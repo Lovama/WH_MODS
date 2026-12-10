@@ -223,6 +223,13 @@ NetEase Cloud Music compatibility remains limited: the sessions exposed through 
     $name: Elastic animation effect
     $description: Enable elastic overshoot and rebound while opening or closing the expanded player. Compact click feedback remains enabled.
     #! $showIf: {Main.DisplayMode: [fullsize, compact]}
+  - PopupElasticity: 20
+    $name: Elasticity of the expanded player (%)
+    $description: "How much the expanded player overshoots and rebounds while opening or closing, with the elastic animation effect on. 0% settles without passing the end, 100% is the original rebound. Accepted range: 0-100%."
+    #! $min: 0
+    #! $max: 100
+    #! $format: slider
+    #! $showIf: {Main.DisplayMode: [fullsize, compact]}
   - AnimationSpeed: 100
     $name: Animation speed (%)
     $description: "Accepted range: 10-400%. 100% is normal speed; lower values such as 25% are useful for slow-motion animation previews."
@@ -522,6 +529,9 @@ struct Settings {
     double hoverLerpSpeed = 28.0;
     double animationSpeed = 1.0;
     bool classicMorphScaleAnimation = true;
+    // lv: how much the expanded player's spring overshoots (0-100, where 100
+    // is the original 0.53 damping ratio). See StepPopupAnimationSpring.
+    int popupElasticity = 20;
     std::wstring material = L"liquid_glass";
     bool allowScreenCapture = false;
 
@@ -901,6 +911,94 @@ double g_islandBaseX = 0.0, g_islandBaseY = 0.0;
 int g_dynamicTransportVisualDirection = -1;
 void UpdateIslandPlacement(bool refreshAnchor = false);
 void ReserveIslandAnchorSpace();
+
+// ---- lv: changes of this version (see the repository's README) ----
+
+// The tray doesn't move while the player is expanded (see
+// SuspendDockEdgeReservation).
+constexpr bool kKeepTrayStillWhileExpanded = true;
+
+// One clock for every animation: the time of the frame being drawn
+// (RenderingEventArgs.RenderingTime), the same for all of a frame's
+// handlers and evenly spaced by the screen's refreshes, instead of when each
+// handler happened to run. Motion then advances by exactly one refresh per
+// frame (180 Hz here), without the jitter of the thread's timing. Mapped
+// onto steady_clock, which the rest of the mod uses, and re-anchored to it
+// after a pause or if the two ever drift apart.
+//
+// It also measures each burst of animation (frames until a pause), logged
+// when the next burst starts, to check the frame rate: frames per second and
+// the longest gap between two frames.
+struct LvFrameClock {
+    bool anchored = false;
+    int64_t anchorTicks = 0;
+    std::chrono::steady_clock::time_point anchorTime{};
+    int64_t lastTicks = 0;
+    std::chrono::steady_clock::time_point lastRealTime{};
+    // The current burst.
+    int frames = 0;
+    int64_t burstStartTicks = 0;
+    int64_t worstGapTicks = 0;
+    int slowFrames = 0;
+};
+LvFrameClock g_lvFrameClock;
+
+void LvLogFrameBurst() {
+    auto& clock = g_lvFrameClock;
+    if (clock.frames > 2 && clock.lastTicks > clock.burstStartTicks) {
+        double seconds = (clock.lastTicks - clock.burstStartTicks) / 1e7;
+        Wh_Log(L"Animation: %d frames in %.0f ms (%.1f FPS), longest gap %.2f "
+               L"ms, %d frames slower than 7 ms",
+               clock.frames, seconds * 1000, (clock.frames - 1) / seconds,
+               clock.worstGapTicks / 1e4, clock.slowFrames);
+    }
+    clock.frames = 0;
+    clock.worstGapTicks = 0;
+    clock.slowFrames = 0;
+}
+
+std::chrono::steady_clock::time_point LvFrameNow(
+    winrt::Windows::Foundation::IInspectable const& args) {
+    auto real = std::chrono::steady_clock::now();
+    auto rendering = args ? args.try_as<mediax::RenderingEventArgs>() : nullptr;
+    if (!rendering) {
+        // Called directly (a timer fallback): the real time.
+        return real;
+    }
+    auto& clock = g_lvFrameClock;
+    int64_t ticks = rendering.RenderingTime().count();  // 100 ns units.
+    auto mapped = clock.anchorTime +
+                  std::chrono::duration_cast<std::chrono::steady_clock::duration>(
+                      std::chrono::nanoseconds((ticks - clock.anchorTicks) * 100));
+    bool paused = !clock.anchored || real - clock.lastRealTime >
+                                         std::chrono::milliseconds(250);
+    bool drifted = mapped - real > std::chrono::milliseconds(50) ||
+                   real - mapped > std::chrono::milliseconds(50);
+    if (paused || drifted || ticks < clock.lastTicks) {
+        if (paused) LvLogFrameBurst();
+        clock.anchored = true;
+        clock.anchorTicks = ticks;
+        clock.anchorTime = real;
+        mapped = real;
+        if (paused) {
+            clock.burstStartTicks = ticks;
+            clock.lastTicks = ticks;
+        }
+    }
+    if (ticks != clock.lastTicks || clock.frames == 0) {
+        // A new frame (the handlers of one frame share its time).
+        int64_t gap = ticks - clock.lastTicks;
+        if (clock.frames > 0) {
+            clock.worstGapTicks = std::max(clock.worstGapTicks, gap);
+            if (gap > 70000) clock.slowFrames++;
+        }
+        clock.frames++;
+        clock.lastTicks = ticks;
+    }
+    clock.lastRealTime = real;
+    return mapped;
+}
+
 bool IsDynamicCompactMode();
 bool DynamicTransportExpandsRight();
 bool g_expanded = false;
@@ -1777,10 +1875,10 @@ void SyncCircularSideArtworkVisuals() {
     }
 }
 void OnDiscRendering(winrt::Windows::Foundation::IInspectable const&,
-                     winrt::Windows::Foundation::IInspectable const&) {
+                     winrt::Windows::Foundation::IInspectable const& lvFrameArgs) {
     try {
         if(g_unloading||g_islandEnvironmentSuppressed||!g_discRotation||!g_playerGrid||!UseCircularSideArtwork()) {StopDiscRendering();return;}
-        auto now=std::chrono::steady_clock::now();
+        auto now=LvFrameNow(lvFrameArgs);
         double dt=std::chrono::duration<double>(now-g_discFrameTime).count();g_discFrameTime=now;
         ConsumeDiscNavigationRequest();
         g_discMotion.Playback(g_discPlaying);
@@ -2641,13 +2739,13 @@ bool UpdateCompactProgressFromSnapshot();
 
 void OnCompactProjectionRendering(
     winrt::Windows::Foundation::IInspectable const&,
-    winrt::Windows::Foundation::IInspectable const&) {
+    winrt::Windows::Foundation::IInspectable const& lvFrameArgs) {
     try {
         if (g_unloading || g_islandEnvironmentSuppressed || !g_compactGlassProjection || !g_playerGrid) {
             StopCompactProjectionRendering();
             return;
         }
-        auto now = std::chrono::steady_clock::now();
+        auto now = LvFrameNow(lvFrameArgs);
         double dt = Clamp(std::chrono::duration<double>(now - g_compactProjectionFrameTime).count(),
                           0.0, 0.05);
         g_compactProjectionFrameTime = now;
@@ -3074,6 +3172,8 @@ Settings ReadSettings() {
         static_cast<double>(Clamp(GetGroupedIntSetting(L"Main.AnimationSpeed"), 10, 400)) / 100.0;
     settings.classicMorphScaleAnimation =
         GetGroupedIntSetting(L"Main.ClassicMorphScaleAnimation") != 0;
+    settings.popupElasticity =
+        Clamp(Wh_GetIntSetting(L"Behavior.PopupElasticity"), 0, 100);
 
     settings.material = GetStringSetting(L"Main.Material", L"liquid_glass");
     if (settings.material != L"mica_like" &&
@@ -6836,7 +6936,14 @@ bool StepPopupAnimationSpring(double dtSec) {
     double stiffness = 520.0 * speed * speed;
     // This setting controls the physical rebound itself, not merely the jelly
     // rendering style. Slightly overdamped motion cannot cross either endpoint.
-    double damping = (g_settings.classicMorphScaleAnimation ? 24.2 : 48.0) * speed;
+    // lv: with the elastic effect, the damping ratio goes from 1 (no
+    // overshoot) at 0% elasticity to the original 0.53 (two visible
+    // rebounds) at 100%. 22.8 = sqrt(520), the critical damping per speed.
+    double dampingRatio =
+        g_settings.classicMorphScaleAnimation
+            ? 1.0 - 0.47 * (g_settings.popupElasticity / 100.0)
+            : 48.0 / (2.0 * 22.8);
+    double damping = dampingRatio * 2.0 * 22.8 * speed;
 
     int substeps = std::max(1, static_cast<int>(std::ceil(dtSec / (1.0 / 120.0))));
     double step = dtSec / static_cast<double>(substeps);
@@ -6950,7 +7057,8 @@ double PopupElasticDeformation() {
     double speed = Clamp(g_settings.animationSpeed, 0.25, 2.5);
     double normalizedVelocity = Clamp(
         g_popupAnimationVelocity / (8.0 * speed), -1.0, 1.0);
-    return normalizedVelocity * 0.034;
+    // lv: the jelly stretch follows the elasticity setting too.
+    return normalizedVelocity * 0.034 * (g_settings.popupElasticity / 100.0);
 }
 
 double PopupControlOpacityProgress(double progress) {
@@ -12557,7 +12665,135 @@ void ReleaseIslandAnchorSpace() {
     g_islandAnchorMarginReserved=false;
 }
 
+void LvReserveIslandAnchorSpaceFull();
+void LvApplyReservationScale();
+
+// lv: the island's slot follows its reservation scale (see
+// LvSetReservationTarget), also when it's made again (the taskbar was
+// rebuilt, settings changed).
 void ReserveIslandAnchorSpace() {
+    LvReserveIslandAnchorSpaceFull();
+    LvApplyReservationScale();
+}
+
+// lv: the island's slot in the tray closes when there's no media (with
+// "Hide when no media") and opens again when media plays: its size eases
+// between nothing and the island's full size on the frame clock (see
+// LvFrameNow), and the tray's other items slide along. The island itself
+// shows only once the slot is fully open.
+double g_lvReservationScale = 1.0;
+double g_lvReservationFrom = 1.0;
+double g_lvReservationTarget = 1.0;
+double g_lvReservationProgress = 1.0;
+bool g_lvReservationRenderingHooked = false;
+winrt::event_token g_lvReservationRenderingToken{};
+std::chrono::steady_clock::time_point g_lvReservationLastFrame{};
+constexpr double kLvReservationSeconds = 0.30;
+
+double LvFullReservationExtent() {
+    bool vertical = IsVerticalTaskbar();
+    return std::max(1.0, (vertical ? g_layout.compactHeight
+                                   : g_layout.compactWidth) +
+                             4.0 + g_settings.marginLeft +
+                             g_settings.marginRight);
+}
+
+void LvApplyReservationScale() {
+    double extent = LvFullReservationExtent() * g_lvReservationScale;
+    bool vertical = IsVerticalTaskbar();
+    if (g_islandReservationRow) {
+        g_islandReservationRow.Height({extent, GridUnitType::Pixel});
+    } else if (g_islandReservationColumn) {
+        g_islandReservationColumn.Width({extent, GridUnitType::Pixel});
+    } else if (g_islandReservationSpacer) {
+        if (vertical) g_islandReservationSpacer.Height(extent);
+        else g_islandReservationSpacer.Width(extent);
+    } else if (g_islandPlacementAnchor && g_islandAnchorMarginReserved) {
+        auto margin = g_islandAnchorOriginalMargin;
+        if (vertical) {
+            if (g_islandPlacementBefore) margin.Top += extent;
+            else margin.Bottom += extent;
+        } else {
+            if (g_islandPlacementBefore) margin.Left += extent;
+            else margin.Right += extent;
+        }
+        g_islandPlacementAnchor.Margin(margin);
+        g_islandAnchorAppliedMargin = margin;
+    }
+}
+
+void LvStopReservationRenderLoop() {
+    if (g_lvReservationRenderingHooked) {
+        try {
+            mediax::CompositionTarget::Rendering(g_lvReservationRenderingToken);
+        } catch (...) {
+        }
+        g_lvReservationRenderingHooked = false;
+    }
+    g_lvReservationLastFrame = {};
+}
+
+void LvFinishReservationOpen() {
+    if (!g_playerGrid) return;
+    g_islandBasePositionValid = false;
+    UpdateIslandPlacement(true);
+    g_playerGrid.Visibility(Visibility::Visible);
+}
+
+void OnLvReservationRendering(
+    winrt::Windows::Foundation::IInspectable const&,
+    winrt::Windows::Foundation::IInspectable const& lvFrameArgs) {
+    try {
+        if (g_unloading) {
+            LvStopReservationRenderLoop();
+            return;
+        }
+        auto now = LvFrameNow(lvFrameArgs);
+        double dt = 0.0;
+        if (g_lvReservationLastFrame.time_since_epoch().count() != 0) {
+            dt = std::chrono::duration<double>(now - g_lvReservationLastFrame)
+                     .count();
+        }
+        g_lvReservationLastFrame = now;
+        g_lvReservationProgress = Clamp(
+            g_lvReservationProgress + Clamp(dt, 0.0, 0.05) / kLvReservationSeconds,
+            0.0, 1.0);
+        g_lvReservationScale =
+            g_lvReservationFrom + (g_lvReservationTarget - g_lvReservationFrom) *
+                                      SmootherStep(g_lvReservationProgress);
+        LvApplyReservationScale();
+        if (g_lvReservationProgress >= 1.0) {
+            g_lvReservationScale = g_lvReservationTarget;
+            LvApplyReservationScale();
+            LvStopReservationRenderLoop();
+            if (g_lvReservationTarget >= 1.0) LvFinishReservationOpen();
+        }
+    } catch (...) {
+        LvStopReservationRenderLoop();
+    }
+}
+
+void LvSetReservationTarget(double target) {
+    if (target == g_lvReservationTarget) return;
+    g_lvReservationFrom = g_lvReservationScale;
+    g_lvReservationTarget = target;
+    g_lvReservationProgress = 0.0;
+    if (!g_islandReservationRow && !g_islandReservationColumn &&
+        !g_islandReservationSpacer && !g_islandAnchorMarginReserved) {
+        // No slot yet: it's made at this size.
+        g_lvReservationScale = target;
+        g_lvReservationProgress = 1.0;
+        return;
+    }
+    if (!g_lvReservationRenderingHooked) {
+        g_lvReservationLastFrame = {};
+        g_lvReservationRenderingToken =
+            mediax::CompositionTarget::Rendering(OnLvReservationRendering);
+        g_lvReservationRenderingHooked = true;
+    }
+}
+
+void LvReserveIslandAnchorSpaceFull() {
     if (g_dockReservationSuspended) return;
     if (!g_islandPlacementAnchor || g_islandAnchorMarginReserved || g_islandReservationSpacer) return;
     bool vertical = IsVerticalTaskbar();
@@ -12948,6 +13184,11 @@ void TickDockEdgeReservation(double popupProgress) {
 }
 
 void SuspendDockEdgeReservation() {
+    // lv: the tray stays where it is while the player is expanded. Releasing
+    // the island's slot made the tray (clock, icons) jump sideways when a
+    // taskbar styler draws it as its own pill. The expanded player grows out
+    // of the empty slot and returns to it.
+    if (kKeepTrayStillWhileExpanded) return;
     if (g_dockReservationSuspended || !IsDockEdgeReservation()) return;
     g_dockReservationFullExtent=g_islandReservationRow ? g_islandReservationRow.Height().Value :
         g_islandReservationColumn ? g_islandReservationColumn.Width().Value :
@@ -13644,7 +13885,7 @@ void StopCompactTextRenderLoop() {
 }
 
 void OnCompactTextRendering(winrt::Windows::Foundation::IInspectable const&,
-                            winrt::Windows::Foundation::IInspectable const&) {
+                            winrt::Windows::Foundation::IInspectable const& lvFrameArgs) {
     try {
         if (!g_playerGrid || !g_compactTitleTranslate || !g_compactArtistTranslate ||
             !g_compactTitleText || !g_compactArtistText || g_unloading) {
@@ -13653,7 +13894,7 @@ void OnCompactTextRendering(winrt::Windows::Foundation::IInspectable const&,
             return;
         }
 
-        auto now = std::chrono::steady_clock::now();
+        auto now = LvFrameNow(lvFrameArgs);
         double dtSec = 1.0 / 60.0;
         if (g_lastCompactTextFrameTime.time_since_epoch().count() != 0) {
             dtSec = std::chrono::duration_cast<std::chrono::microseconds>(
@@ -13667,7 +13908,9 @@ void OnCompactTextRendering(winrt::Windows::Foundation::IInspectable const&,
         // Slightly slower than the previous pass so the crossfade and slide are
         // more visible. PopupTextMotionEase keeps velocity changes even.
         g_compactTextProgress = Clamp(g_compactTextProgress + dtSec * 2.35, 0.0, 1.0);
-        constexpr double kTextSlideOffset = 21.0;
+        // lv: the text never moves; a new track's title and artist only
+        // crossfade in place.
+        constexpr double kTextSlideOffset = 0.0;
         RefreshCompactTextHostClip(false);
 
         double titleIn = PopupTextMotionEase(Clamp((g_compactTextProgress - 0.02) / 0.92, 0.0, 1.0));
@@ -13730,7 +13973,8 @@ void StartCompactTrackTransition(std::wstring const& oldTitle,
         return;
     }
 
-    constexpr double kTextSlideOffset = 22.0;
+    // lv: no slide (see OnCompactTextRendering).
+    constexpr double kTextSlideOffset = 0.0;
     g_compactTextProgress = 0.0;
     g_lastCompactTextFrameTime = std::chrono::steady_clock::now();
 
@@ -14243,7 +14487,7 @@ void OnPopupXamlRendering(winrt::Windows::Foundation::IInspectable const&,
         PositionExpandedPopup();
         RenderExpandedPopupLayer();
         g_popupXamlRoot.UpdateLayout();
-        g_lastPopupFrameTime=std::chrono::steady_clock::now();
+        g_lastPopupFrameTime=LvFrameNow(renderingArgs);
         if (AdvancePopupOpeningHandoff(bool(renderingArgs))) {
             if (g_popupXamlCanvas) g_popupXamlCanvas.Opacity(1.0);
             SetCompactIslandSuppressed(true);
@@ -14251,7 +14495,7 @@ void OnPopupXamlRendering(winrt::Windows::Foundation::IInspectable const&,
         }
         return;
     }
-    auto now = std::chrono::steady_clock::now();
+    auto now = LvFrameNow(renderingArgs);
     double dt = 1.0 / 60.0;
     if (g_lastPopupFrameTime.time_since_epoch().count() != 0) {
         dt = std::chrono::duration_cast<std::chrono::microseconds>(
@@ -17891,14 +18135,14 @@ void ResetCompactIslandPressMotion() {
 }
 
 void OnHoverRendering(winrt::Windows::Foundation::IInspectable const&,
-                      winrt::Windows::Foundation::IInspectable const&) {
+                      winrt::Windows::Foundation::IInspectable const& lvFrameArgs) {
     try {
         if (!g_islandScale || !g_islandPressScale || g_unloading) {
             StopHoverRenderLoop();
             return;
         }
 
-        auto now = std::chrono::steady_clock::now();
+        auto now = LvFrameNow(lvFrameArgs);
         double dtSec = 1.0 / 60.0;
         if (g_lastHoverFrameTime.time_since_epoch().count() != 0) {
             dtSec = std::chrono::duration_cast<std::chrono::microseconds>(
@@ -19274,13 +19518,13 @@ void StopCompactNavigationRenderLoop() {
 
 void OnCompactNavigationRendering(
     winrt::Windows::Foundation::IInspectable const&,
-    winrt::Windows::Foundation::IInspectable const&) {
+    winrt::Windows::Foundation::IInspectable const& lvFrameArgs) {
     try {
         if (!g_playerGrid || g_unloading) {
             StopCompactNavigationRenderLoop();
             return;
         }
-        auto now = std::chrono::steady_clock::now();
+        auto now = LvFrameNow(lvFrameArgs);
         double dt = g_lastCompactNavigationFrameTime.time_since_epoch().count() == 0
                         ? 1.0 / 60.0
                         : std::chrono::duration<double>(
@@ -19398,7 +19642,7 @@ void CheckSideHoverExit() {
 
 void OnDynamicCompactRendering(
     winrt::Windows::Foundation::IInspectable const&,
-    winrt::Windows::Foundation::IInspectable const&) {
+    winrt::Windows::Foundation::IInspectable const& lvFrameArgs) {
     try {
         if (!IsDynamicCompactMode() || !g_playerGrid ||
             !g_dynamicMainIsland || g_unloading) {
@@ -19406,7 +19650,7 @@ void OnDynamicCompactRendering(
             return;
         }
 
-        auto now = std::chrono::steady_clock::now();
+        auto now = LvFrameNow(lvFrameArgs);
         double dtSec = 1.0 / 60.0;
         if (g_lastDynamicCompactFrameTime.time_since_epoch().count() != 0) {
             dtSec = std::chrono::duration_cast<std::chrono::microseconds>(
@@ -20795,9 +21039,9 @@ void StopCompactTintTransition() {
 
 void OnCompactTintRendering(
     winrt::Windows::Foundation::IInspectable const&,
-    winrt::Windows::Foundation::IInspectable const&) {
+    winrt::Windows::Foundation::IInspectable const& lvFrameArgs) {
     try {
-        auto now = std::chrono::steady_clock::now();
+        auto now = LvFrameNow(lvFrameArgs);
         double dt = g_lastCompactTintFrameTime.time_since_epoch().count() == 0
                         ? 1.0 / 60.0
                         : std::chrono::duration<double>(
@@ -22912,7 +23156,11 @@ void UpdatePlayerContents() {
         RenderExpandedPopupLayer();
     }
 
-    g_playerGrid.Visibility((g_settings.hideWhenNoMedia && !state.hasSession)
+    // lv: the slot closes and opens with the media (see
+    // LvSetReservationTarget); the island shows once its slot is open.
+    bool lvNoMedia = g_settings.hideWhenNoMedia && !state.hasSession;
+    LvSetReservationTarget(lvNoMedia ? 0.0 : 1.0);
+    g_playerGrid.Visibility((lvNoMedia || g_lvReservationScale < 0.999)
                                ? Visibility::Collapsed
                                : Visibility::Visible);
     EnsureCompactIslandInteractive();
@@ -22994,6 +23242,10 @@ void RemoveIslandGridImpl() {
     g_islandPointerHandlers = {};
     RevokeTransportLayoutHandlers();
     g_dockReservationSuspended=false; // Teardown must not re-create a suspended slot.
+    // lv: the slot's animation ends with it; its size stays where it was.
+    LvStopReservationRenderLoop();
+    g_lvReservationProgress = 1.0;
+    g_lvReservationFrom = g_lvReservationTarget = g_lvReservationScale;
     g_dockReservationSurface=nullptr;
     g_dockReservationReturning=false;
     g_trackGlowTransition = {};
