@@ -2,7 +2,7 @@
 // @id              island-media-controls-lv
 // @name            Island Media Controls (lv)
 // @description     Dynamic island-like media controls for the Windows 11 taskbar.
-// @version         1.0.15-lv.4
+// @version         1.0.15-lv.5
 // @author          usho
 // @github          https://github.com/usho-lear
 // @license         MIT
@@ -964,6 +964,54 @@ void LvLogFrameBurst() {
     clock.frames = 0;
     clock.worstGapTicks = 0;
     clock.slowFrames = 0;
+}
+
+// lv: where the expanded card's frame time goes, per part, logged next to
+// "popup animation timing".
+struct LvCardProfile {
+    bool active = false;
+    int frames = 0;
+    double sum[13]{}, max[13]{};
+    std::chrono::steady_clock::time_point last;
+};
+LvCardProfile g_lvCardProfile;
+
+void LvCardBegin() {
+    g_lvCardProfile.active = true;
+    g_lvCardProfile.last = std::chrono::steady_clock::now();
+}
+
+void LvCardMark(int part) {
+    auto& profile = g_lvCardProfile;
+    if (!profile.active || part < 0 || part >= 13) return;
+    auto now = std::chrono::steady_clock::now();
+    double ms = std::chrono::duration<double, std::milli>(now - profile.last).count();
+    profile.sum[part] += ms;
+    profile.max[part] = std::max(profile.max[part], ms);
+    profile.last = now;
+}
+
+void LvCardEnd() {
+    if (g_lvCardProfile.active) ++g_lvCardProfile.frames;
+    g_lvCardProfile.active = false;
+}
+
+void LvCardReport() {
+    auto& p = g_lvCardProfile;
+    if (p.frames > 0) {
+        static wchar_t const* const names[13] = {
+            L"window", L"region", L"glass", L"progress data", L"visuals start",
+            L"backdrop", L"art", L"projection", L"panel+text", L"progress bar",
+            L"times", L"controls+rest", L"XAML layout"};
+        std::wstring line = L"Card frame parts (avg/max ms):";
+        for (int i = 0; i < 13; ++i) {
+            wchar_t part[64];
+            swprintf_s(part, L" %s %.2f/%.2f;", names[i], p.sum[i] / p.frames, p.max[i]);
+            line += part;
+        }
+        Wh_Log(L"%s", line.c_str());
+    }
+    p = {};
 }
 
 std::chrono::steady_clock::time_point LvFrameNow(
@@ -6619,7 +6667,6 @@ unsigned PopupPointerButtons() {
     return result;
 }
 constexpr UINT kTaskbarLayoutMonitorIntervalMs = 600;
-constexpr int kPopupBackdropOverlayRefreshMs = 90;
 constexpr int kPopupBackdropOverlayMaxCaptureSize = 320;
 
 double SmoothStep(double value) {
@@ -6967,6 +7014,7 @@ void RecordPopupAnimationTiming(double interval,double work,double dock,double p
         Wh_Log(L"popup animation timing mode=%s direction=%s frames=%u intervalMaxMs=%.2f uiAvgMs=%.2f uiMaxMs=%.2f dockAvgMs=%.2f paintAvgMs=%.2f",
             g_settings.compact?L"compact":L"fullsize",g_popupClosing?L"close":L"open",timing.frames,
             timing.maxInterval,timing.work/timing.frames,timing.maxWork,timing.dock/timing.frames,timing.paint/timing.frames);
+        LvCardReport();
         timing.active=false;
     }
 }
@@ -11738,6 +11786,7 @@ void UpdatePopupXamlVisuals() {
             0.0f});
         g_popupXamlShadowVisual.Opacity(shadowOpacity);
     }
+    LvCardMark(4);
     if (g_popupXamlBackdrop) {
         try {
             int shadowDepth = static_cast<int>(std::lround(
@@ -11839,6 +11888,7 @@ void UpdatePopupXamlVisuals() {
                                             ? Thickness{1.35, 1.35, 1.35, 1.35}
                                             : Thickness{1.2, 1.2, 1.2, 1.2});
     g_popupXamlArtFrame.BorderBrush(PopupAlbumArtStrokeBrush(true));
+    LvCardMark(5);
     g_popupXamlArtFrame.Clip(nullptr);
     double artWidth = std::max(1.0, static_cast<double>(artScreen.right - artScreen.left));
     double artHeight = std::max(1.0, static_cast<double>(artScreen.bottom - artScreen.top));
@@ -11908,6 +11958,7 @@ void UpdatePopupXamlVisuals() {
     double projectionShellRadius = Clamp(
         LerpDouble(sourceShellRadius, PopupShellTargetRadius(backdropWidth, backdropHeight), morphProgress),
         1.0, std::min(backdropScreen.right-backdropScreen.left, backdropScreen.bottom-backdropScreen.top)*0.5);
+    LvCardMark(6);
     UpdatePopupPanelProjection(backdropScreen, cardScreen, panelRadius,
                                projectionShellRadius, cardOpacity * SmootherStep(morphProgress));
     g_popupXamlPanel.CornerRadius({0, 0, 0, 0});
@@ -11945,6 +11996,7 @@ void UpdatePopupXamlVisuals() {
         Wh_Log(L"popup G2 visual update failed unknown");
     }
     g_popupXamlPanel.Opacity(cardOpacity);
+    LvCardMark(7);
     ApplyPopupSeekScaledLayout(g_popupXamlPanel,
                                g_popupXamlPanelScale,
                                g_popupXamlPanelTranslate,
@@ -12051,6 +12103,7 @@ void UpdatePopupXamlVisuals() {
     RECT progressScreen = lerpRect(progressSource, targetProgress, controlsProgress);
     double progressRatio = g_popupProgressMotion.valid
                                ? g_popupProgressMotion.value : 0.0;
+    LvCardMark(8);
     if (g_popupXamlProgress) {
         g_popupXamlProgress.Visibility(showControls ? Visibility::Visible : Visibility::Collapsed);
         g_popupXamlProgress.Opacity(0.0);
@@ -12290,6 +12343,7 @@ void UpdatePopupXamlVisuals() {
                         progressSource.bottom + 2,
                         progressSource.right,
                         progressSource.bottom + 16};
+    LvCardMark(9);
     placeTimeText(g_popupXamlElapsed, elapsedSource, targetElapsed, false);
     placeTimeText(g_popupXamlDuration, durationSource, targetDuration, true);
 
@@ -12333,6 +12387,7 @@ void UpdatePopupXamlVisuals() {
                    controlsTrailDirectionX * controlsLayerLag * 88.0)),
                static_cast<int>(std::lround(
                    controlsTrailDirectionY * controlsLayerLag * 58.0)));
+    LvCardMark(10);
     if (g_popupXamlControls) {
         g_popupXamlControls.Visibility(showControls ? Visibility::Visible : Visibility::Collapsed);
         g_popupXamlControls.Opacity(controlsOpacity);
@@ -13727,8 +13782,11 @@ void PositionExpandedPopup() {
                 MoveWindow(g_popupXamlChild, 0, 0, width, height, FALSE);
             }
         }
+        LvCardMark(0);
         UpdatePopupTaskbarExclusionRegion();
+        LvCardMark(1);
         UpdatePopupBackdropOverlayWindow();
+        LvCardMark(2);
         return;
     }
 
@@ -14580,11 +14638,21 @@ void OnPopupXamlRendering(winrt::Windows::Foundation::IInspectable const&,
     auto dockBegan=std::chrono::steady_clock::now();
     TickDockEdgeReservation(g_popupAnimationProgress);
     auto paintBegan=std::chrono::steady_clock::now();
+    LvCardBegin();
 
     PositionExpandedPopup();
     UpdatePopupLiveProgressFromSnapshot();
+    LvCardMark(3);
     RenderExpandedPopupLayer();
     auto paintEnded=std::chrono::steady_clock::now();
+    LvCardMark(11);
+    if (g_lvCardProfile.active) {
+        // XAML lays the tree out after this callback anyway; doing it here
+        // measures it.
+        g_popupXamlRoot.UpdateLayout();
+        LvCardMark(12);
+    }
+    LvCardEnd();
     RecordPopupAnimationTiming(frameInterval,
         std::chrono::duration<double,std::milli>(paintEnded-now).count(),
         std::chrono::duration<double,std::milli>(paintBegan-dockBegan).count(),
@@ -16411,7 +16479,13 @@ void ResetPopupOverlayWgcDeviceResourcesLocked() {
     g_popupOverlayWgcMonitorRectPx = {};
 }
 
-void StopPopupOverlayWgcBackdrop() {
+void LvStopPopupOverlayWgcBackdrop(bool keepDevice);
+void StopPopupOverlayWgcBackdrop() { LvStopPopupOverlayWgcBackdrop(false); }
+// lv: keepDevice keeps the D3D/D2D/DComp objects, swap chain and capture item
+// for the next opening (rebuilding them cost about 40 ms on every click).
+void LvStopPopupOverlayWgcBackdrop(bool keepDevice) {
+    keepDevice = keepDevice && g_popupOverlayWgcRenderFailCount == 0 &&
+        g_popupOverlayWgcLastHr == S_OK;
     capture::GraphicsCaptureSession sessionToClose{nullptr};
     capture::Direct3D11CaptureFramePool framePoolToClose{nullptr};
     winrt::event_token frameArrivedToken{};
@@ -16454,7 +16528,15 @@ void StopPopupOverlayWgcBackdrop() {
 
     {
         std::lock_guard lock(g_popupOverlayWgcMutex);
-        ResetPopupOverlayWgcDeviceResourcesLocked();
+        if (keepDevice) {
+            g_popupOverlayWgcSession = nullptr;
+            g_popupOverlayWgcFramePool = nullptr;
+            g_popupOverlayWgcFrameArrivedToken = {};
+            g_popupOverlayWgcCaptureBitmapValid = false;
+            g_popupOverlayWgcWashPresented.store(false, std::memory_order_release);
+        } else {
+            ResetPopupOverlayWgcDeviceResourcesLocked();
+        }
         g_popupOverlayWgcStartupValidationStartTime = {};
         g_popupOverlayWgcLastRenderTime = {};
         g_popupOverlayWgcLastResizeTime = {};
@@ -16625,7 +16707,7 @@ bool StartPopupOverlayWgcBackdrop(
         }
     }
 
-    StopPopupOverlayWgcBackdrop();
+    LvStopPopupOverlayWgcBackdrop(true);
 
     if (!capture::GraphicsCaptureSession::IsSupported()) {
         Wh_Log(L"overlay WGC state not supported");
@@ -16649,7 +16731,9 @@ bool StartPopupOverlayWgcBackdrop(
     }
 
     capture::GraphicsCaptureItem captureItem{nullptr};
-    if (!CreatePopupOverlayWgcCaptureItemForMonitor(monitor, captureItem)) {
+    // lv: reuse the kept capture item of the same monitor.
+    if (g_popupOverlayWgcItem && g_popupOverlayWgcMonitor == monitor) captureItem = g_popupOverlayWgcItem;
+    else if (!CreatePopupOverlayWgcCaptureItemForMonitor(monitor, captureItem)) {
         g_popupOverlayWgcCreateItemFailed = true;
         Wh_Log(L"overlay WGC state Create capture item failed hr=0x%08X; throttling retries",
                static_cast<unsigned>(g_popupOverlayWgcCreateItemHr));
@@ -17092,47 +17176,6 @@ bool CaptureLowResScreenPixels(RECT const& screenRect,
     return !!ok;
 }
 
-void SampleBilinearPbgra(std::vector<BYTE> const& pixels,
-                       int width,
-                       int height,
-                       double x,
-                       double y,
-                       double& b,
-                       double& g,
-                       double& r) {
-    if (width <= 0 || height <= 0 || pixels.empty()) {
-        b = g = r = 0;
-        return;
-    }
-
-    x = Clamp(x, 0.0, static_cast<double>(width - 1));
-    y = Clamp(y, 0.0, static_cast<double>(height - 1));
-    int x0 = Clamp(static_cast<int>(std::floor(x)), 0, width - 1);
-    int y0 = Clamp(static_cast<int>(std::floor(y)), 0, height - 1);
-    int x1 = Clamp(x0 + 1, 0, width - 1);
-    int y1 = Clamp(y0 + 1, 0, height - 1);
-    double fx = x - x0;
-    double fy = y - y0;
-
-    auto pixel = [&](int px, int py) -> BYTE const* {
-        return pixels.data() + (static_cast<size_t>(py) * width + px) * 4;
-    };
-
-    BYTE const* p00 = pixel(x0, y0);
-    BYTE const* p10 = pixel(x1, y0);
-    BYTE const* p01 = pixel(x0, y1);
-    BYTE const* p11 = pixel(x1, y1);
-
-    auto blend = [&](int channel) -> double {
-        double top = p00[channel] * (1.0 - fx) + p10[channel] * fx;
-        double bottom = p01[channel] * (1.0 - fx) + p11[channel] * fx;
-        return Clamp(top * (1.0 - fy) + bottom * fy, 0.0, 255.0);
-    };
-
-    b = blend(0);
-    g = blend(1);
-    r = blend(2);
-}
 
 // lv: static backdrop for "Allow screen capture", made cheap enough for 180 Hz.
 // The screen behind the whole animation (the island's slot to the open card)
@@ -17481,7 +17524,7 @@ bool EnsurePopupBackdropOverlayWindow() {
 void HidePopupBackdropOverlayWindowVisualOnly() {
     // Hide before removing the clip/capture exclusion or tearing down DComp.
     if (g_popupBackdropOverlay) ParkPopupWindow(g_popupBackdropOverlay);
-    StopPopupOverlayWgcBackdrop();
+    LvStopPopupOverlayWgcBackdrop(true);
     if (g_popupBackdropOverlay) {
         SetPopupWindowCaptureExclusion(g_popupBackdropOverlay, false);
         SetWindowRgn(g_popupBackdropOverlay, nullptr, FALSE);
