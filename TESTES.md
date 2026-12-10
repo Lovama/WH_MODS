@@ -2,7 +2,7 @@
 
 Log: DbgViewMini (ou **Mostrar Log de saída** no editor do Windhawk).
 
-## island-media-controls-lv (1.0.15-lv.4, Entrega 1)
+## island-media-controls-lv (1.0.15-lv.8, Entregas 1 e 2)
 
 Antes: no Windhawk, desative o **Island Media Controls** original. Crie um mod
 novo, cole `island-media-controls/island-media-controls-lv.wh.cpp`, compile e
@@ -20,6 +20,11 @@ liberado.
 | 7 | Reiniciar o explorer com música tocando e sem música | A ilha volta certa nos dois casos |
 | 8 | Com música tocando, abrir uma janela nova maximizada (navegador, Explorer) e mostrar a barra | A ilha já está lá, com capa e texto, sem atraso |
 | 9 | Abrir e fechar o card várias vezes, com e sem música trocando | Abre na hora, sem engasgo no primeiro quadro; vidro desenhado pela GPU |
+| 10 | Passar o mouse na ilha pequena | Ela **não cresce**; um brilho de vidro aparece suave e segue o mouse; some suave ao sair |
+| 11 | Tocar algo no YouTube (Opera) e no Spotify ao mesmo tempo e abrir o card | Pílula no canto da capa com os dois ícones; o app controlado tem um anel |
+| 12 | Clicar no ícone do outro app | Título, capa e controles passam para esse app; a ilha também |
+| 13 | Clicar no ícone do app atual | O app vem para frente (restaurado se minimizado) e o card fecha |
+| 14 | Depois de escolher um app, dar play num terceiro | A ilha volta a seguir quem começou a tocar |
 
 Mande do log as linhas `Animation:` (FPS e maior intervalo entre quadros),
 `popup animation timing`, `Card open:` (tempo do clique) e `Card backdrop:`

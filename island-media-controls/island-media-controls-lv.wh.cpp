@@ -2,13 +2,13 @@
 // @id              island-media-controls-lv
 // @name            Island Media Controls (lv)
 // @description     Dynamic island-like media controls for the Windows 11 taskbar.
-// @version         1.0.15-lv.7
+// @version         1.0.15-lv.8
 // @author          usho
 // @github          https://github.com/usho-lear
 // @license         MIT
 // @include         explorer.exe
 // @architecture    x86-64
-// @compilerOptions -lole32 -loleaut32 -lruntimeobject -lwindowsapp -luuid -luser32 -lgdi32 -lmsimg32 -lshlwapi -lwindowscodecs -ldwmapi -ld3d11 -ld2d1 -ldcomp -lcomctl32
+// @compilerOptions -lole32 -loleaut32 -lruntimeobject -lwindowsapp -luuid -luser32 -lgdi32 -lmsimg32 -lshlwapi -lwindowscodecs -ldwmapi -ld3d11 -ld2d1 -ldcomp -lcomctl32 -lshell32
 // ==/WindhawkMod==
 
 // ==WindhawkModReadme==
@@ -236,16 +236,9 @@ NetEase Cloud Music compatibility remains limited: the sessions exposed through 
     #! $min: 10
     #! $max: 400
     #! $format: slider
-  - HoverScale: 106
-    $name: Hover scale (%)
-    $description: "Accepted range: 100-125%."
-    #! $min: 100
-    #! $max: 125
-    #! $format: slider
   - HoverLerpSpeed: 28
-    $name: Hover smoothing
-    $description: "Accepted range: 1-80."
-    #! $hideIf: {Behavior.HoverScale: 100}
+    $name: Hover glow speed
+    $description: "How fast the island's glow fades in and out under the pointer. Accepted range: 1-80."
     #! $min: 1
     #! $max: 80
   - AllowScreenCapture: true
@@ -341,6 +334,10 @@ NetEase Cloud Music compatibility remains limited: the sessions exposed through 
 #include <shlwapi.h>
 #include <wincodec.h>
 #include <commctrl.h>
+#include <shobjidl.h>
+#include <shellapi.h>
+#include <propsys.h>
+#include <appmodel.h>
 #include <windows.ui.xaml.hosting.desktopwindowxamlsource.h>
 
 
@@ -441,6 +438,7 @@ extern "C" HRESULT __stdcall CreateDirect3D11DeviceFromDXGIDevice(
 #include <climits>
 #include <condition_variable>
 #include <deque>
+#include <map>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -869,6 +867,7 @@ struct IslandPointerHandlers {
     UIElement::PointerReleased_revoker released;
     UIElement::PointerCanceled_revoker canceled;
     UIElement::PointerCaptureLost_revoker captureLost;
+    UIElement::PointerMoved_revoker moved;
 };
 [[clang::no_destroy]] IslandPointerHandlers g_islandPointerHandlers;
 
@@ -1473,6 +1472,19 @@ bool g_popupXamlChildSubclassed = false;
 [[clang::no_destroy]] Grid g_popupXamlRoot = nullptr;
 [[clang::no_destroy]] ScaleTransform g_popupXamlJellyScale = nullptr;
 [[clang::no_destroy]] controls::Canvas g_popupXamlCanvas = nullptr;
+// lv: media selector state (see LvCreateSessionSelector).
+struct LvAppIcon {
+    imaging::WriteableBitmap bitmap{nullptr};
+    std::wstring name;
+    std::wstring launchPath;
+};
+[[clang::no_destroy]] std::map<std::wstring, LvAppIcon> g_lvAppIcons;
+[[clang::no_destroy]] Border g_lvSelector{nullptr};
+[[clang::no_destroy]] controls::StackPanel g_lvSelectorPanel{nullptr};
+std::wstring g_lvSelectorBuiltKey;
+std::wstring g_lvSelectorOptimistic;
+std::chrono::steady_clock::time_point g_lvSelectorOptimisticUntil{};
+int g_lvSelectorCount = 0;
 [[clang::no_destroy]] ScaleTransform g_popupXamlSurfaceFeedbackScale = nullptr;
 [[clang::no_destroy]] Border g_popupXamlShadow = nullptr;
 [[clang::no_destroy]] composition::SpriteVisual g_popupXamlShadowVisual = nullptr;
@@ -3257,8 +3269,9 @@ Settings ReadSettings() {
     settings.feedbackAnimation = GetGroupedIntSetting(L"Main.FeedbackAnimation") != 0;
     settings.compactIslandTint =
         Wh_GetIntSetting(L"Main.CompactIslandTint") != 0;
-    settings.hoverScale =
-        static_cast<double>(Clamp(GetGroupedIntSetting(L"Main.HoverScale"), 100, 125)) / 100.0;
+    // lv: the island no longer grows under the pointer; it glows instead
+    // (see g_lvIslandLight).
+    settings.hoverScale = 1.0;
     settings.hoverLerpSpeed =
         static_cast<double>(Clamp(GetGroupedIntSetting(L"Main.HoverLerpSpeed"), 1, 80));
     settings.animationSpeed =
@@ -3887,6 +3900,22 @@ RequestMediaManagerWithTimeout(std::chrono::milliseconds timeout) {
     }
 }
 
+// lv: media session selector. The worker publishes the sessions (one per app)
+// for the expanded card; a session picked there is pinned until it goes away
+// or another app starts playing.
+struct LvSessionEntry {
+    std::wstring aumid;
+    bool playing = false;
+    bool operator==(LvSessionEntry const& other) const {
+        return aumid == other.aumid && playing == other.playing;
+    }
+};
+std::mutex g_lvSessionsMutex;
+std::vector<LvSessionEntry> g_lvSessions;
+std::wstring g_lvPinnedAumid;
+std::vector<std::wstring> g_lvPlayingAtPin;
+std::atomic<uint64_t> g_lvSessionsRevision{0};
+
 gsm::GlobalSystemMediaTransportControlsSession SelectBestSession(
     gsm::GlobalSystemMediaTransportControlsSessionManager const& manager,
     bool* readFailed = nullptr) {
@@ -3903,6 +3932,14 @@ gsm::GlobalSystemMediaTransportControlsSession SelectBestSession(
         int bestScore = -1;
         auto metadataDeadline = std::chrono::steady_clock::now() +
                                 std::chrono::milliseconds(600);
+        std::vector<LvSessionEntry> lvEntries;
+        std::wstring lvPinned;
+        {
+            std::lock_guard lock(g_lvSessionsMutex);
+            lvPinned = g_lvPinnedAumid;
+        }
+        gsm::GlobalSystemMediaTransportControlsSession lvPinnedBest{nullptr};
+        int lvPinnedBestScore = -1;
         for (auto const& session : sessions) {
 
             bool isPlaying = false;
@@ -3934,11 +3971,60 @@ gsm::GlobalSystemMediaTransportControlsSession SelectBestSession(
             }
             int score = (hasMetadata ? 4 : 0) + (isPlaying ? 2 : 0) +
                         (isCurrent ? 1 : 0);
+            std::wstring lvAumid;
+            try { lvAumid = std::wstring(session.SourceAppUserModelId()); } catch (...) {}
+            if (!lvAumid.empty() && (hasMetadata || isPlaying)) {
+                auto it = std::find_if(lvEntries.begin(), lvEntries.end(),
+                    [&](LvSessionEntry const& e) { return e.aumid == lvAumid; });
+                if (it == lvEntries.end()) lvEntries.push_back({lvAumid, isPlaying});
+                else it->playing = it->playing || isPlaying;
+            }
+            if (!lvPinned.empty() && lvAumid == lvPinned && score > lvPinnedBestScore) {
+                lvPinnedBest = session;
+                lvPinnedBestScore = score;
+            }
             if (score > bestScore) {
                 best = session;
                 bestScore = score;
             }
         }
+        {
+            std::lock_guard lock(g_lvSessionsMutex);
+            if (!g_lvPinnedAumid.empty()) {
+                // Apps that stopped playing leave the "already playing" list, so
+                // starting again later counts as new playback.
+                std::vector<std::wstring> stillPlaying;
+                for (auto const& aumid : g_lvPlayingAtPin) {
+                    for (auto const& e : lvEntries) {
+                        if (e.aumid == aumid && e.playing) { stillPlaying.push_back(aumid); break; }
+                    }
+                }
+                g_lvPlayingAtPin = std::move(stillPlaying);
+                bool newPlayback = false;
+                for (auto const& e : lvEntries) {
+                    if (e.playing && e.aumid != g_lvPinnedAumid &&
+                        std::find(g_lvPlayingAtPin.begin(), g_lvPlayingAtPin.end(), e.aumid) ==
+                            g_lvPlayingAtPin.end()) newPlayback = true;
+                }
+                if (!lvPinnedBest || newPlayback) {
+                    Wh_Log(L"Media selector: pin on %s released (%s)", g_lvPinnedAumid.c_str(),
+                           lvPinnedBest ? L"another app started playing" : L"session gone");
+                    g_lvPinnedAumid.clear();
+                    g_lvPlayingAtPin.clear();
+                    lvPinnedBest = nullptr;
+                }
+            } else {
+                lvPinnedBest = nullptr;
+            }
+            if (lvEntries != g_lvSessions) {
+                g_lvSessions = lvEntries;
+                std::wstring list;
+                for (auto const& e : lvEntries) list += L" " + e.aumid + (e.playing ? L" (playing)" : L"");
+                Wh_Log(L"Media sessions:%s", list.empty() ? L" none" : list.c_str());
+                g_lvSessionsRevision.fetch_add(1, std::memory_order_release);
+            }
+        }
+        if (lvPinnedBest) return lvPinnedBest;
         return best ? best : current;
     } catch (...) {
         if (readFailed) *readFailed = true;
@@ -10240,6 +10326,34 @@ void LvPlacePointerLight(LvPointerLightGpu& g, winrt::Windows::Foundation::Point
     g.rimBrush.Opacity(opacity);
 }
 
+// lv: the compact island's hover glow: the expanded card's pointer light,
+// faded in and out by the hover loop instead of growing the island.
+[[clang::no_destroy]] Border g_lvIslandLight{nullptr};
+[[clang::no_destroy]] LvPointerLightGpu g_lvIslandLightGpu;
+double g_lvIslandLightCurrent = 0.0, g_lvIslandLightTarget = 0.0;
+bool g_lvIslandHoverWanted = false;
+
+void LvUpdateIslandLightBrushes() {
+    if (!g_lvIslandLight) return;
+    bool dark = IsDarkModeApprox();
+    auto tint = IsTransparentMaterial() ? PopupBrightThemeTint(0.86) : Color(255, 255, 255, 255);
+    std::array<double, 4> channels{double(tint.B), double(tint.G), double(tint.R), 255.0};
+    bool fullGlass = IsLiquidGlassMaterial() && !dark;
+    LvEnsurePointerLightTextures(g_lvIslandLightGpu, channels,
+        (dark ? 30.0 : 44.0) * 0.75 * (fullGlass ? 1.15 : 1.0), channels,
+        (dark ? 140.0 : 175.0) * (fullGlass ? 1.35 : 1.0), fullGlass);
+    if (g_lvIslandLight.Background() != g_lvIslandLightGpu.fillBrush)
+        g_lvIslandLight.Background(g_lvIslandLightGpu.fillBrush);
+    if (g_lvIslandLight.BorderBrush() != g_lvIslandLightGpu.rimBrush)
+        g_lvIslandLight.BorderBrush(g_lvIslandLightGpu.rimBrush);
+}
+
+void LvPlaceIslandLight(input::PointerRoutedEventArgs const& args) {
+    if (!g_lvIslandLight || !g_lvIslandLightGpu.fill) return;
+    auto point = args.GetCurrentPoint(g_lvIslandLight).Position();
+    LvPlacePointerLight(g_lvIslandLightGpu, point, true, 1.0);
+}
+
 void UpdatePopupBackgroundPointerLights() {
     if(!g_popupXamlRoot)return;
     auto now=std::chrono::steady_clock::now();
@@ -10589,6 +10703,10 @@ void ResetPopupXamlElementState() {
     g_popupXamlRoot = nullptr;
     g_popupXamlJellyScale = nullptr;
     g_popupXamlCanvas = nullptr;
+    g_lvSelector = nullptr;
+    g_lvSelectorPanel = nullptr;
+    g_lvSelectorBuiltKey.clear();
+    g_lvAppIcons.clear();
     g_popupXamlSurfaceFeedbackScale = nullptr;
     g_popupXamlShadow = nullptr;
     g_popupXamlShadowVisual = nullptr;
@@ -10710,6 +10828,350 @@ void ResetPopupXamlElementState() {
     g_popupXamlThemeButtonStyle.clear();
     g_popupXamlThemeShadowDepth = -1;
     g_popupXamlThemeShadowOpacity = -1;
+}
+
+// lv: media selector in the expanded card. A small glass pill in the cover's
+// corner shows one icon per app with media. Clicking another app's icon
+// switches the controlled media to it; clicking the current app's icon
+// brings that app to the front (restored if minimized) and closes the card.
+void BeginCloseExpandedPopup();
+
+constexpr double kLvSelectorItem = 26.0, kLvSelectorIcon = 20.0, kLvSelectorGap = 4.0,
+                 kLvSelectorPadding = 4.0, kLvSelectorInset = 10.0;
+// PKEY_AppUserModel_ID
+constexpr PROPERTYKEY kLvPkeyAppUserModelId{
+    {0x9F4C2855, 0x9F79, 0x4B39, {0xA8, 0xD0, 0xE1, 0xD4, 0x2D, 0xE1, 0xD5, 0xF3}}, 5};
+
+std::wstring LvLower(std::wstring s) {
+    for (auto& c : s) c = static_cast<wchar_t>(std::towlower(c));
+    return s;
+}
+
+// "C:\x\Spotify.exe" or "Spotify.exe" -> "spotify"
+std::wstring LvExeStem(std::wstring s) {
+    s = LvLower(std::move(s));
+    if (auto slash = s.find_last_of(L"\\/"); slash != std::wstring::npos) s = s.substr(slash + 1);
+    if (s.size() > 4 && s.compare(s.size() - 4, 4, L".exe") == 0) s.resize(s.size() - 4);
+    return s;
+}
+
+// Desktop players publish their exe name ("Spotify.exe") or a short app id
+// ("Chrome", "MSEdge", "Opera GXStable") instead of a packaged AUMID.
+bool LvExeMatchesAumid(std::wstring const& exePath, std::wstring const& aumid) {
+    std::wstring exe = LvExeStem(exePath), want = LvExeStem(aumid);
+    if (exe.empty() || want.empty()) return false;
+    if (exe == want) return true;
+    return exe.size() >= 4 && want.size() >= 4 &&
+           (want.rfind(exe, 0) == 0 || exe.rfind(want, 0) == 0);
+}
+
+std::wstring LvProcessPath(DWORD pid) {
+    std::wstring path;
+    if (HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid)) {
+        wchar_t buffer[MAX_PATH * 2];
+        DWORD size = ARRAYSIZE(buffer);
+        if (QueryFullProcessImageNameW(process, 0, buffer, &size)) path.assign(buffer, size);
+        CloseHandle(process);
+    }
+    return path;
+}
+
+std::wstring LvFindProcessPathForAumid(std::wstring const& aumid) {
+    std::wstring found;
+    HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snapshot == INVALID_HANDLE_VALUE) return found;
+    PROCESSENTRY32W entry{sizeof(entry)};
+    for (BOOL ok = Process32FirstW(snapshot, &entry); ok; ok = Process32NextW(snapshot, &entry)) {
+        if (LvExeMatchesAumid(entry.szExeFile, aumid)) {
+            found = LvProcessPath(entry.th32ProcessID);
+            if (!found.empty()) break;
+        }
+    }
+    CloseHandle(snapshot);
+    return found;
+}
+
+LvAppIcon& LvAppIconFor(std::wstring const& aumid) {
+    auto [it, inserted] = g_lvAppIcons.try_emplace(aumid);
+    LvAppIcon& icon = it->second;
+    if (!inserted) return icon;
+    try {
+        winrt::com_ptr<IShellItem> item;
+        HRESULT hr = SHCreateItemFromParsingName((L"shell:AppsFolder\\" + aumid).c_str(), nullptr,
+                                                 IID_PPV_ARGS(item.put()));
+        if (FAILED(hr) || !item) {
+            item = nullptr;
+            icon.launchPath = LvFindProcessPathForAumid(aumid);
+            if (!icon.launchPath.empty())
+                hr = SHCreateItemFromParsingName(icon.launchPath.c_str(), nullptr, IID_PPV_ARGS(item.put()));
+        }
+        if (FAILED(hr) || !item) {
+            Wh_Log(L"Media selector: no icon for %s", aumid.c_str());
+            return icon;
+        }
+        PWSTR display = nullptr;
+        if (SUCCEEDED(item->GetDisplayName(SIGDN_NORMALDISPLAY, &display)) && display) {
+            icon.name = display;
+            CoTaskMemFree(display);
+        }
+        auto factory = item.try_as<IShellItemImageFactory>();
+        HBITMAP hbitmap = nullptr;
+        if (!factory || FAILED(factory->GetImage({48, 48}, SIIGBF_ICONONLY, &hbitmap)) || !hbitmap)
+            return icon;
+        BITMAP info{};
+        GetObjectW(hbitmap, sizeof(info), &info);
+        int width = info.bmWidth, height = std::abs(info.bmHeight);
+        std::vector<BYTE> pixels(size_t(width) * height * 4);
+        BITMAPINFO bi{};
+        bi.bmiHeader.biSize = sizeof(bi.bmiHeader);
+        bi.bmiHeader.biWidth = width;
+        bi.bmiHeader.biHeight = -height;
+        bi.bmiHeader.biPlanes = 1;
+        bi.bmiHeader.biBitCount = 32;
+        bi.bmiHeader.biCompression = BI_RGB;
+        HDC dc = GetDC(nullptr);
+        int rows = GetDIBits(dc, hbitmap, 0, height, pixels.data(), &bi, DIB_RGB_COLORS);
+        ReleaseDC(nullptr, dc);
+        DeleteObject(hbitmap);
+        if (rows != height || width <= 0) return icon;
+        // Shell icons may come straight or premultiplied; XAML wants premultiplied.
+        bool anyAlpha = false, straight = false;
+        for (size_t i = 0; i < pixels.size(); i += 4) {
+            if (pixels[i + 3]) anyAlpha = true;
+            if (pixels[i] > pixels[i + 3] || pixels[i + 1] > pixels[i + 3] || pixels[i + 2] > pixels[i + 3])
+                straight = true;
+        }
+        for (size_t i = 0; i < pixels.size(); i += 4) {
+            if (!anyAlpha) { pixels[i + 3] = 255; continue; }
+            if (straight)
+                for (int c = 0; c < 3; ++c) pixels[i + c] = BYTE(pixels[i + c] * pixels[i + 3] / 255);
+        }
+        imaging::WriteableBitmap bitmap(width, height);
+        winrt::com_ptr<IBufferByteAccess> access;
+        winrt::check_hresult(winrt::get_unknown(bitmap.PixelBuffer())->QueryInterface(
+            kIID_IBufferByteAccess, access.put_void()));
+        BYTE* target = nullptr;
+        winrt::check_hresult(access->Buffer(&target));
+        std::memcpy(target, pixels.data(), pixels.size());
+        bitmap.Invalidate();
+        icon.bitmap = bitmap;
+    } catch (...) {
+        Wh_Log(L"Media selector: icon for %s failed", aumid.c_str());
+    }
+    return icon;
+}
+
+bool LvWindowBelongsToAumid(HWND window, std::wstring const& aumid) {
+    winrt::com_ptr<IPropertyStore> store;
+    if (SUCCEEDED(SHGetPropertyStoreForWindow(window, IID_PPV_ARGS(store.put()))) && store) {
+        PROPVARIANT value;
+        PropVariantInit(&value);
+        bool match = SUCCEEDED(store->GetValue(kLvPkeyAppUserModelId, &value)) &&
+                     value.vt == VT_LPWSTR && value.pwszVal &&
+                     !_wcsicmp(value.pwszVal, aumid.c_str());
+        PropVariantClear(&value);
+        if (match) return true;
+    }
+    DWORD pid = 0;
+    GetWindowThreadProcessId(window, &pid);
+    if (HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid)) {
+        wchar_t packaged[256];
+        UINT32 length = ARRAYSIZE(packaged);
+        bool match = GetApplicationUserModelId(process, &length, packaged) == ERROR_SUCCESS &&
+                     !_wcsicmp(packaged, aumid.c_str());
+        CloseHandle(process);
+        if (match) return true;
+    }
+    return LvExeMatchesAumid(LvProcessPath(pid), aumid);
+}
+
+// Brings the app's most recent window to the front, or starts the app.
+void LvActivateApp(std::wstring const& aumid) {
+    struct Search { std::wstring const* aumid; HWND found; } search{&aumid, nullptr};
+    EnumWindows([](HWND window, LPARAM param) -> BOOL {
+        auto& s = *reinterpret_cast<Search*>(param);
+        if (!IsWindowVisible(window) || GetWindow(window, GW_OWNER) ||
+            (GetWindowLongPtrW(window, GWL_EXSTYLE) & WS_EX_TOOLWINDOW) ||
+            !GetWindowTextLengthW(window)) return TRUE;
+        DWORD cloaked = 0;
+        if (SUCCEEDED(DwmGetWindowAttribute(window, DWMWA_CLOAKED, &cloaked, sizeof(cloaked))) && cloaked)
+            return TRUE;
+        if (!LvWindowBelongsToAumid(window, *s.aumid)) return TRUE;
+        s.found = window;
+        return FALSE;
+    }, reinterpret_cast<LPARAM>(&search));
+    if (search.found) {
+        if (IsIconic(search.found)) ShowWindow(search.found, SW_RESTORE);
+        if (!SetForegroundWindow(search.found)) SwitchToThisWindow(search.found, TRUE);
+        Wh_Log(L"Media selector: brought %s to the front", aumid.c_str());
+        return;
+    }
+    auto const& icon = LvAppIconFor(aumid);
+    std::wstring target = icon.launchPath.empty() ? L"shell:AppsFolder\\" + aumid : icon.launchPath;
+    auto result = reinterpret_cast<INT_PTR>(
+        ShellExecuteW(nullptr, L"open", target.c_str(), nullptr, nullptr, SW_SHOWNORMAL));
+    Wh_Log(L"Media selector: no window for %s, started %s (%d)", aumid.c_str(), target.c_str(),
+           static_cast<int>(result));
+}
+
+std::wstring LvActiveMediaAumid() {
+    std::lock_guard lock(g_mediaMutex);
+    return g_media.hasSession ? g_media.sourceAppUserModelId : std::wstring{};
+}
+
+void LvOnSelectorClick(std::wstring const& aumid) {
+    std::wstring active = LvActiveMediaAumid();
+    if (!g_lvSelectorOptimistic.empty() && std::chrono::steady_clock::now() < g_lvSelectorOptimisticUntil)
+        active = g_lvSelectorOptimistic;
+    if (aumid == active) {
+        LvActivateApp(aumid);
+        BeginCloseExpandedPopup();
+        return;
+    }
+    {
+        std::lock_guard lock(g_lvSessionsMutex);
+        g_lvPinnedAumid = aumid;
+        g_lvPlayingAtPin.clear();
+        for (auto const& e : g_lvSessions)
+            if (e.playing && e.aumid != aumid) g_lvPlayingAtPin.push_back(e.aumid);
+    }
+    Wh_Log(L"Media selector: switched to %s", aumid.c_str());
+    g_lvSelectorOptimistic = aumid;
+    g_lvSelectorOptimisticUntil = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+    g_lvSelectorBuiltKey.clear();
+    RequestMediaRefresh();
+}
+
+void LvCreateSessionSelector(controls::Canvas const& parent) {
+    Border pill;
+    pill.Name(L"IslandMedia_Selector");
+    double radius = (kLvSelectorItem + 2.0 * kLvSelectorPadding) * 0.5;
+    pill.CornerRadius({radius, radius, radius, radius});
+    pill.Padding({kLvSelectorPadding, kLvSelectorPadding, kLvSelectorPadding, kLvSelectorPadding});
+    pill.Background(mediax::SolidColorBrush(Color(0x66, 0x14, 0x14, 0x18)));
+    pill.BorderBrush(mediax::SolidColorBrush(Color(0x40, 0xFF, 0xFF, 0xFF)));
+    pill.BorderThickness({1, 1, 1, 1});
+    pill.Visibility(Visibility::Collapsed);
+    pill.Opacity(0.0);
+    controls::StackPanel panel;
+    panel.Orientation(controls::Orientation::Horizontal);
+    panel.Spacing(kLvSelectorGap);
+    pill.Child(panel);
+    parent.Children().Append(pill);
+    g_lvSelector = pill;
+    g_lvSelectorPanel = panel;
+    g_lvSelectorBuiltKey.clear();
+    g_lvSelectorCount = 0;
+}
+
+void LvBuildSelectorItems(std::vector<LvSessionEntry> const& sessions, std::wstring const& active) {
+    auto children = g_lvSelectorPanel.Children();
+    children.Clear();
+    for (auto const& session : sessions) {
+        bool isActive = session.aumid == active;
+        Border item;
+        item.Width(kLvSelectorItem);
+        item.Height(kLvSelectorItem);
+        double r = kLvSelectorItem * 0.5;
+        item.CornerRadius({r, r, r, r});
+        item.BorderThickness({1.5, 1.5, 1.5, 1.5});
+        item.BorderBrush(mediax::SolidColorBrush(isActive ? Color(0xE6, 0xFF, 0xFF, 0xFF) : Color(0, 0, 0, 0)));
+        auto restBackground = isActive ? Color(0x2E, 0xFF, 0xFF, 0xFF) : Color(0x01, 0xFF, 0xFF, 0xFF);
+        item.Background(mediax::SolidColorBrush(restBackground));
+        item.Opacity(isActive ? 1.0 : 0.72);
+        auto& icon = LvAppIconFor(session.aumid);
+        if (icon.bitmap) {
+            Image image;
+            image.Width(kLvSelectorIcon);
+            image.Height(kLvSelectorIcon);
+            image.Stretch(mediax::Stretch::Uniform);
+            image.HorizontalAlignment(HorizontalAlignment::Center);
+            image.VerticalAlignment(VerticalAlignment::Center);
+            image.Source(icon.bitmap);
+            item.Child(image);
+        } else {
+            TextBlock letter;
+            std::wstring name = icon.name.empty() ? session.aumid : icon.name;
+            letter.Text(name.substr(0, 1));
+            letter.FontSize(13);
+            letter.Foreground(mediax::SolidColorBrush(Color(0xFF, 0xFF, 0xFF, 0xFF)));
+            letter.HorizontalAlignment(HorizontalAlignment::Center);
+            letter.VerticalAlignment(VerticalAlignment::Center);
+            item.Child(letter);
+        }
+        std::wstring tip = icon.name.empty() ? session.aumid : icon.name;
+        tip += isActive ? L" \u2014 open" : L" \u2014 control this";
+        controls::ToolTipService::SetToolTip(item, winrt::box_value(tip));
+        std::wstring aumid = session.aumid;
+        item.PointerEntered([isActive](auto const& sender, auto const&) {
+            if (auto b = sender.template try_as<Border>()) b.Opacity(1.0);
+            (void)isActive;
+        });
+        item.PointerExited([isActive](auto const& sender, auto const&) {
+            if (auto b = sender.template try_as<Border>()) b.Opacity(isActive ? 1.0 : 0.72);
+        });
+        item.PointerPressed([](auto const& sender, input::PointerRoutedEventArgs const& e) {
+            e.Handled(true);
+            if (auto b = sender.template try_as<Border>()) {
+                b.CapturePointer(e.Pointer());
+                b.Opacity(0.55);
+            }
+        });
+        item.PointerReleased([aumid, isActive](auto const& sender, input::PointerRoutedEventArgs const& e) {
+            e.Handled(true);
+            bool inside = true;
+            if (auto b = sender.template try_as<Border>()) {
+                b.ReleasePointerCapture(e.Pointer());
+                b.Opacity(isActive ? 1.0 : 0.72);
+                auto p = e.GetCurrentPoint(b).Position();
+                inside = p.X >= 0 && p.Y >= 0 && p.X <= b.ActualWidth() && p.Y <= b.ActualHeight();
+            }
+            if (inside) {
+                try { LvOnSelectorClick(aumid); } catch (...) {}
+            }
+        });
+        children.Append(item);
+    }
+    g_lvSelectorCount = static_cast<int>(sessions.size());
+}
+
+// Called every card frame; rebuilds only when the sessions or the active one change.
+void LvUpdateSessionSelector(RECT const& anchor, RECT const& popupScreen, double opacity) {
+    if (!g_lvSelector || !g_lvSelectorPanel) return;
+    try {
+        std::wstring active = LvActiveMediaAumid();
+        if (!g_lvSelectorOptimistic.empty()) {
+            if (active == g_lvSelectorOptimistic ||
+                std::chrono::steady_clock::now() >= g_lvSelectorOptimisticUntil)
+                g_lvSelectorOptimistic.clear();
+            else
+                active = g_lvSelectorOptimistic;
+        }
+        uint64_t revision = g_lvSessionsRevision.load(std::memory_order_acquire);
+        std::wstring key = std::to_wstring(revision) + L"|" + active;
+        if (key != g_lvSelectorBuiltKey) {
+            std::vector<LvSessionEntry> sessions;
+            {
+                std::lock_guard lock(g_lvSessionsMutex);
+                sessions = g_lvSessions;
+            }
+            LvBuildSelectorItems(sessions, active);
+            g_lvSelectorBuiltKey = key;
+        }
+        if (g_lvSelectorCount == 0 || opacity <= 0.002) {
+            if (g_lvSelector.Visibility() != Visibility::Collapsed) g_lvSelector.Visibility(Visibility::Collapsed);
+            return;
+        }
+        double width = g_lvSelectorCount * kLvSelectorItem + (g_lvSelectorCount - 1) * kLvSelectorGap +
+                       2.0 * kLvSelectorPadding + 2.0;
+        double left = anchor.right - popupScreen.left - width - kLvSelectorInset;
+        double top = anchor.top - popupScreen.top + kLvSelectorInset;
+        SetCanvasPositionIfChanged(g_lvSelector, left, top);
+        if (g_lvSelector.Visibility() != Visibility::Visible) g_lvSelector.Visibility(Visibility::Visible);
+        g_lvSelector.Opacity(opacity);
+        g_lvSelector.IsHitTestVisible(opacity > 0.9);
+    } catch (...) {
+    }
 }
 
 bool InitializePopupXamlHost(HWND hwnd) {
@@ -11136,6 +11598,7 @@ bool InitializePopupXamlHost(HWND hwnd) {
         progressHitTarget.Height(22);
         progressHitTarget.Background(Brush(Color(0x01, 0x00, 0x00, 0x00)));
         inputCanvas.Children().Append(progressHitTarget);
+        LvCreateSessionSelector(inputCanvas);
 
         controls::Canvas controlsPanel;
         controlsPanel.Width(PopupControlsWidth());
@@ -12659,6 +13122,7 @@ void UpdatePopupXamlVisuals() {
         }
     }
 
+    LvUpdateSessionSelector(g_settings.compact ? backdropScreen : artScreen, popupScreen, controlsOpacity);
     LvCardMark(15);
     ApplyPopupMediaTransitionVisuals();
     UpdatePopupArtworkBreath();
@@ -18377,6 +18841,10 @@ void DestroyExpandedPopup() {
     g_popupXamlRoot = nullptr;
     g_popupXamlJellyScale = nullptr;
     g_popupXamlCanvas = nullptr;
+    g_lvSelector = nullptr;
+    g_lvSelectorPanel = nullptr;
+    g_lvSelectorBuiltKey.clear();
+    g_lvAppIcons.clear();
     g_popupXamlSurfaceFeedbackScale = nullptr;
     g_popupXamlShadow = nullptr;
     g_popupXamlShadowVisual = nullptr;
@@ -18563,6 +19031,13 @@ void OnHoverRendering(winrt::Windows::Foundation::IInspectable const&,
         if (hoverSettled) {
             g_currentHoverScale = g_targetHoverScale;
         }
+        g_lvIslandLightCurrent += (g_lvIslandLightTarget - g_lvIslandLightCurrent) * alpha;
+        if (std::abs(g_lvIslandLightTarget - g_lvIslandLightCurrent) < 0.002) {
+            g_lvIslandLightCurrent = g_lvIslandLightTarget;
+        } else {
+            hoverSettled = false;
+        }
+        if (g_lvIslandLight) g_lvIslandLight.Opacity(g_lvIslandLightCurrent);
 
         double speed = Clamp(g_settings.animationSpeed, 0.25, 2.5);
         int substeps = std::max(
@@ -18629,6 +19104,10 @@ void OnHoverRendering(winrt::Windows::Foundation::IInspectable const&,
 
 void StartHoverRenderLoop(double targetScale) {
     g_targetHoverScale = targetScale;
+    // lv: only a pointer entering the island (which sets this first) lights it;
+    // every other call (leaving, pressing, expanding) fades the glow out.
+    g_lvIslandLightTarget = g_lvIslandHoverWanted ? 1.0 : 0.0;
+    g_lvIslandHoverWanted = false;
     if (!g_islandScale || !g_islandPressScale) {
         return;
     }
@@ -20348,6 +20827,7 @@ void ApplyExpandedState() {
     if (g_compactBackgroundBorder) {
         g_compactBackgroundBorder.CornerRadius({g_layout.cornerRadius, g_layout.cornerRadius,
                                                g_layout.cornerRadius, g_layout.cornerRadius});
+        if (g_lvIslandLight) g_lvIslandLight.CornerRadius(g_compactBackgroundBorder.CornerRadius());
         g_compactBackgroundBorder.BorderBrush(IslandBorderBrush());
     }
     if (auto clipHost = FindChildByName(g_playerGrid, L"Island_MainWashClip")) {
@@ -21708,6 +22188,7 @@ void UpdateThemeVisuals() {
         g_compactBackgroundBorder.BorderBrush(IslandBorderBrush());
         g_compactBackgroundBorder.CornerRadius({g_layout.cornerRadius, g_layout.cornerRadius,
                                                g_layout.cornerRadius, g_layout.cornerRadius});
+        if (g_lvIslandLight) g_lvIslandLight.CornerRadius(g_compactBackgroundBorder.CornerRadius());
     }
     if (g_dynamicMainWash) {
         g_dynamicMainWash.Opacity(DynamicMainWashOpacity());
@@ -21936,6 +22417,7 @@ Grid BuildIslandGrid() {
     g_projectionBreathRunning = false;
     g_compactGlassProjection = nullptr;
     g_compactBackgroundBorder = nullptr;
+    g_lvIslandLight = nullptr;
     g_dynamicTransportStrokeBorder = nullptr;
     g_dynamicTransportWashTransitionActive = false;
     g_dynamicTransportWashProgress = 1.0;
@@ -22430,6 +22912,19 @@ Grid BuildIslandGrid() {
     }
     mainIsland.Children().Append(content);
     mainIsland.Children().Append(mainOutline);
+    {
+        // lv: hover glow above the outline, below the click target.
+        Border light;
+        light.Name(L"Island_PointerLight");
+        light.CornerRadius(mainOutline.CornerRadius());
+        light.BorderThickness({1.1, 1.1, 1.1, 1.1});
+        light.IsHitTestVisible(false);
+        light.Opacity(0.0);
+        controls::Canvas::SetZIndex(light, 5);
+        mainIsland.Children().Append(light);
+        g_lvIslandLight = light;
+        g_lvIslandLightCurrent = g_lvIslandLightTarget = 0.0;
+    }
     wrapper.Children().Append(mainIsland);
 
     if (IsDynamicCompactMode()) {
@@ -22735,9 +23230,15 @@ Grid BuildIslandGrid() {
         g_dynamicTransportControls = nullptr;
         g_dynamicTransportScale = nullptr;
         g_dynamicTransportTranslate = nullptr;
-        g_islandPointerHandlers.entered = wrapper.PointerEntered(winrt::auto_revoke, [](auto const&, auto const&) {
+        g_islandPointerHandlers.entered = wrapper.PointerEntered(winrt::auto_revoke, [](auto const&, input::PointerRoutedEventArgs const& e) {
             if (g_popupClosing) return; // Landing spring owns the scale until input interrupts it.
+            LvUpdateIslandLightBrushes();
+            LvPlaceIslandLight(e);
+            g_lvIslandHoverWanted = true;
             StartHoverRenderLoop(g_settings.hoverScale);
+        });
+        g_islandPointerHandlers.moved = wrapper.PointerMoved(winrt::auto_revoke, [](auto const&, input::PointerRoutedEventArgs const& e) {
+            LvPlaceIslandLight(e);
         });
         g_islandPointerHandlers.exited = wrapper.PointerExited(winrt::auto_revoke, [](auto const&, auto const&) {
             if (g_popupClosing) return;
@@ -23691,6 +24192,7 @@ void RemoveIslandGridImpl() {
     g_projectionBreathRunning = false;
     g_compactGlassProjection = nullptr;
     g_compactBackgroundBorder = nullptr;
+    g_lvIslandLight = nullptr;
     g_dynamicTransportStrokeBorder = nullptr;
 
     if (!g_injectionParent || !g_playerGrid) {
