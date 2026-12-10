@@ -2,7 +2,7 @@
 // @id              island-media-controls-lv
 // @name            Island Media Controls (lv)
 // @description     Dynamic island-like media controls for the Windows 11 taskbar.
-// @version         1.0.15-lv.6
+// @version         1.0.15-lv.7
 // @author          usho
 // @github          https://github.com/usho-lear
 // @license         MIT
@@ -6720,6 +6720,14 @@ bool UpdatePopupProgressEllipticalGlowTextures(double trailLength,
         motionKey == g_popupProgressGlowTextureMotion) {
         return true;
     }
+    // lv: while the card is moving, keep the last textures; the GPU scales
+    // them. They were re-drawn on the CPU on every frame of the morph.
+    if (g_popupProgressGlowHaloBitmap && g_popupProgressGlowCoreBitmap &&
+        g_popupProgressFiberBitmap && colorKey == g_popupProgressGlowTextureColor &&
+        (std::abs(g_popupAnimationTarget - g_popupAnimationProgress) >= 0.003 ||
+         std::abs(g_popupAnimationVelocity) >= 0.05)) {
+        return true;
+    }
 
     try {
         if (!g_popupProgressGlowHaloBitmap) {
@@ -7281,6 +7289,25 @@ void UpdatePopupG2ContinuousPath(shapes::Path const& path,
        std::abs(radius-key.Width)<0.001 && key.Height==(g_settings.compact?1.0f:0.0f))return;
     path.Tag(winrt::box_value(winrt::Windows::Foundation::Rect{
         static_cast<float>(width),static_cast<float>(height),static_cast<float>(radius),g_settings.compact?1.0f:0.0f}));
+    // lv: the card shell's layers all share one contour. Build it once per
+    // size and share it, instead of a new geometry per layer every frame.
+    [[clang::no_destroy]] static mediax::PathGeometry s_lvShared{nullptr};
+    static float s_lvSharedKey[4]{-1, -1, -1, -1};
+    static int s_lvShareFailures = 0;
+    float lvKey[4]{static_cast<float>(width), static_cast<float>(height),
+                   static_cast<float>(radius), g_settings.compact ? 1.0f : 0.0f};
+    if (s_lvShared && s_lvShareFailures < 2 &&
+        !std::memcmp(lvKey, s_lvSharedKey, sizeof(lvKey))) {
+        try {
+            path.Width(width);
+            path.Height(height);
+            path.Data(s_lvShared);
+            return;
+        } catch (...) {
+            ++s_lvShareFailures;
+            Wh_Log(L"shell contour can't be shared (%d)", s_lvShareFailures);
+        }
+    }
 
     constexpr double inset = 0.65;
     double left = inset;
@@ -7366,6 +7393,8 @@ void UpdatePopupG2ContinuousPath(shapes::Path const& path,
     path.Width(width);
     path.Height(height);
     path.Data(geometry);
+    s_lvShared = geometry;
+    std::memcpy(s_lvSharedKey, lvKey, sizeof(lvKey));
 }
 
 shapes::Path PopupPanelG2PathAt(uint32_t index) {
@@ -10121,6 +10150,96 @@ struct PopupPointerLightCache {
 };
 [[clang::no_destroy]] std::optional<std::array<PopupPointerLightCache,3>> g_popupPointerLightCaches;
 
+// lv: GPU pointer light. The light is a radial falloff around the pointer
+// with one color, so it's drawn once into a texture (2x the original density)
+// and the GPU moves and scales it with a brush transform. The original
+// repainted two 256x192 bitmaps per surface on the CPU whenever the card
+// changed size or the pointer moved, every frame of the morph.
+constexpr int kLvPointerLightTexture = 384;
+constexpr double kLvPointerLightRadius = 160.0;  // PopupBackgroundPointerFalloff's reach
+struct LvPointerLightGpu {
+    imaging::WriteableBitmap fill{nullptr}, rim{nullptr};
+    mediax::ImageBrush fillBrush{nullptr}, rimBrush{nullptr};
+    mediax::CompositeTransform fillTransform{nullptr}, rimTransform{nullptr};
+    std::array<double, 8> key{};
+};
+[[clang::no_destroy]] std::optional<std::array<LvPointerLightGpu, 3>> g_lvPointerLights;
+
+void LvEnsurePointerLightTextures(LvPointerLightGpu& g,
+                                  std::array<double, 4> const& fill, double fillScale,
+                                  std::array<double, 4> const& rim, double rimScale,
+                                  bool clampRim) {
+    std::array<double, 8> key{fill[0], fill[1], fill[2], fillScale,
+                              rim[0], rim[1], rim[2], rimScale * (clampRim ? -1.0 : 1.0)};
+    if (g.fill && g.key == key) return;
+    constexpr int size = kLvPointerLightTexture;
+    if (!g.fill) {
+        auto makeBrush = [](imaging::WriteableBitmap const& bitmap,
+                            mediax::CompositeTransform& transform) {
+            mediax::ImageBrush brush;
+            brush.ImageSource(bitmap);
+            brush.Stretch(mediax::Stretch::None);
+            brush.AlignmentX(mediax::AlignmentX::Left);
+            brush.AlignmentY(mediax::AlignmentY::Top);
+            transform = mediax::CompositeTransform();
+            brush.Transform(transform);
+            return brush;
+        };
+        g.fill = imaging::WriteableBitmap(size, size);
+        g.rim = imaging::WriteableBitmap(size, size);
+        g.fillBrush = makeBrush(g.fill, g.fillTransform);
+        g.rimBrush = makeBrush(g.rim, g.rimTransform);
+    }
+    auto bufferOf = [](imaging::WriteableBitmap const& bitmap) {
+        winrt::com_ptr<IBufferByteAccess> access;
+        winrt::check_hresult(winrt::get_unknown(bitmap.PixelBuffer())->QueryInterface(
+            kIID_IBufferByteAccess, access.put_void()));
+        BYTE* pixels = nullptr;
+        winrt::check_hresult(access->Buffer(&pixels));
+        return pixels;
+    };
+    BYTE* fillPixels = bufferOf(g.fill);
+    BYTE* rimPixels = bufferOf(g.rim);
+    double dipPerPixel = 2.0 * kLvPointerLightRadius / size;
+    for (int y = 0; y < size; ++y) {
+        for (int x = 0; x < size; ++x) {
+            double distance = std::hypot(x + 0.5 - size * 0.5, y + 0.5 - size * 0.5) * dipPerPixel;
+            double falloff = PopupBackgroundPointerFalloff(distance);
+            // Same stable sub-LSB dither as the original.
+            uint32_t noiseKey = static_cast<uint32_t>(x + y * size) * 747796405u + 2891336453u;
+            noiseKey = ((noiseKey >> ((noiseKey >> 28u) + 4u)) ^ noiseKey) * 277803737u;
+            double noise = ((noiseKey >> 22u) ^ noiseKey) % 1024 / 1024.0 - 0.5;
+            double a = Clamp(fillScale * falloff, 0.0, 120.0);
+            double rimAlpha = rimScale * falloff;
+            if (clampRim) rimAlpha = std::min(255.0, rimAlpha);
+            BYTE* f = fillPixels + (size_t(y) * size + x) * 4;
+            BYTE* r = rimPixels + (size_t(y) * size + x) * 4;
+            for (int c = 0; c < 4; ++c) {
+                f[c] = static_cast<BYTE>(Clamp(std::lround(fill[c] * a / 255.0 + noise), 0L, 255L));
+                r[c] = static_cast<BYTE>(Clamp(std::lround(rim[c] * rimAlpha / 255.0 + noise), 0L, 255L));
+            }
+        }
+    }
+    g.fill.Invalidate();
+    g.rim.Invalidate();
+    g.key = key;
+}
+
+// Puts the light's centre on the pointer, in the target element's units.
+void LvPlacePointerLight(LvPointerLightGpu& g, winrt::Windows::Foundation::Point point,
+                         bool valid, double factor) {
+    double scale = 2.0 * kLvPointerLightRadius / kLvPointerLightTexture * factor;
+    for (auto const& transform : {g.fillTransform, g.rimTransform}) {
+        transform.ScaleX(scale);
+        transform.ScaleY(scale);
+        transform.TranslateX((point.X - kLvPointerLightRadius) * factor);
+        transform.TranslateY((point.Y - kLvPointerLightRadius) * factor);
+    }
+    double opacity = valid ? 1.0 : 0.0;
+    g.fillBrush.Opacity(opacity);
+    g.rimBrush.Opacity(opacity);
+}
+
 void UpdatePopupBackgroundPointerLights() {
     if(!g_popupXamlRoot)return;
     auto now=std::chrono::steady_clock::now();
@@ -10174,6 +10293,44 @@ void UpdatePopupBackgroundPointerLights() {
             auto packed=[](winrt::Windows::UI::Color c){return double((unsigned(c.R)<<16)|(unsigned(c.G)<<8)|c.B);};
             std::array<double,9> key{width,height,point.X,point.Y,double(valid),packed(hoverTint),packed(rimTint),double(IsDarkModeApprox()),double(g_settings.compact)+2.0*double(IsTransparentMaterial())};
             bool lightFullGlass=IsLiquidGlassMaterial()&&!g_settings.compact&&!IsDarkModeApprox();
+            if(!hasRipples) {
+                // lv: GPU light (see LvPointerLightGpu); only click ripples still
+                // need the per-pixel path below.
+                if (!g_lvPointerLights) g_lvPointerLights.emplace();
+                auto& gpu=(*g_lvPointerLights)[index];
+                double fillScale=(IsDarkModeApprox()?30.0:44.0)*(index==0?(g_settings.compact?0.55:0.65):0.75)*
+                    (lightFullGlass && index<2?1.15:1.0);
+                double rimScale=(index==2&&IsTransparentMaterial()?(IsDarkModeApprox()?190.0:210.0):(IsDarkModeApprox()?140.0:175.0))*
+                    (lightFullGlass?1.35:1.0);
+                std::array<double,4> rimChannels{rimTint.B+(255-rimTint.B)*brighten,rimTint.G+(255-rimTint.G)*brighten,
+                    rimTint.R+(255-rimTint.R)*brighten,255.0};
+                LvEnsurePointerLightTextures(gpu,lightChannels,fillScale,rimChannels,rimScale,lightFullGlass);
+                double factor=1.0;
+                if(index==0) {
+                    if(g_popupXamlBackdropPointerLight.Background()!=gpu.fillBrush) g_popupXamlBackdropPointerLight.Background(gpu.fillBrush);
+                    if(g_popupXamlBackdropPointerLight.BorderBrush()!=gpu.rimBrush) g_popupXamlBackdropPointerLight.BorderBrush(gpu.rimBrush);
+                    g_popupXamlBackdropPointerLight.BorderThickness({1.1,1.1,1.1,1.1});
+                } else if(index==1) {
+                    if(g_popupXamlPanelPointerLight.Fill()!=gpu.fillBrush) g_popupXamlPanelPointerLight.Fill(gpu.fillBrush);
+                    if(g_popupXamlPanelPointerLight.Stroke()!=gpu.rimBrush) g_popupXamlPanelPointerLight.Stroke(gpu.rimBrush);
+                    g_popupXamlPanelPointerLight.StrokeThickness(1.1);
+                } else {
+                    auto bounds=surface.TransformToVisual(g_popupXamlCanvas).TransformBounds(
+                        {0,0,static_cast<float>(width),static_cast<float>(height)});
+                    auto rim=g_popupXamlArtPointerRim;
+                    rim.Width(bounds.Width);rim.Height(bounds.Height);
+                    controls::Canvas::SetLeft(rim,bounds.X);controls::Canvas::SetTop(rim,bounds.Y);
+                    factor=bounds.Width/width;
+                    auto corners=surface.CornerRadius();
+                    rim.CornerRadius({corners.TopLeft*factor,corners.TopRight*factor,corners.BottomRight*factor,corners.BottomLeft*factor});
+                    rim.BorderThickness({1.25*factor,1.25*factor,1.25*factor,1.25*factor});
+                    if(rim.BorderBrush()!=gpu.rimBrush) rim.BorderBrush(gpu.rimBrush);
+                }
+                LvPlacePointerLight(gpu,point,valid,factor);
+                cache.valid=false;
+                opacity(index==2?surface.Opacity():1.0);
+                continue;
+            }
             bool repaint=!cache.valid||cache.key!=key||cache.art!=g_popupLiquidWashCurrent||hasRipples;
             if(repaint) {
                 winrt::com_ptr<IBufferByteAccess> access;
@@ -18185,6 +18342,7 @@ void DestroyExpandedPopup() {
     g_popupButtonLensCaches.reset();
     g_popupArtBreathCache.reset();
     g_popupPointerLightCaches.reset();
+    g_lvPointerLights.reset();
 
     g_popupProgressMotion = {};
     g_popupCometSpeedMotion = {};
