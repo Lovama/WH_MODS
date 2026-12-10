@@ -2,7 +2,7 @@
 // @id              island-media-controls-lv
 // @name            Island Media Controls (lv)
 // @description     Dynamic island-like media controls for the Windows 11 taskbar.
-// @version         1.0.15-lv.1
+// @version         1.0.15-lv.2
 // @author          usho
 // @github          https://github.com/usho-lear
 // @license         MIT
@@ -875,9 +875,17 @@ struct IslandPointerHandlers {
 bool g_islandEnvironmentSuppressed = false;
 void SyncIslandPlacementVisibility() {
     if (!g_islandPlacementHost) return;
-    auto visibility = g_islandEnvironmentSuppressed ? xaml::Visibility::Collapsed : xaml::Visibility::Visible;
-    if (g_islandPlacementHost.Visibility() != visibility)
-        g_islandPlacementHost.Visibility(visibility);
+    // lv: hidden by opacity, not collapsed. A collapsed island lost its
+    // layout and decoded artwork, and took a moment to lay out and load
+    // again when it came back. Hidden this way it's ready at once; its
+    // animations stop while suppressed anyway.
+    if (g_islandPlacementHost.Visibility() != xaml::Visibility::Visible)
+        g_islandPlacementHost.Visibility(xaml::Visibility::Visible);
+    double opacity = g_islandEnvironmentSuppressed ? 0.0 : 1.0;
+    if (g_islandPlacementHost.Opacity() != opacity)
+        g_islandPlacementHost.Opacity(opacity);
+    if (g_islandPlacementHost.IsHitTestVisible() == g_islandEnvironmentSuppressed)
+        g_islandPlacementHost.IsHitTestVisible(!g_islandEnvironmentSuppressed);
 }
 [[clang::no_destroy]] FrameworkElement g_islandPlacementAnchor = nullptr;
 xaml::Thickness g_islandAnchorOriginalMargin{};
@@ -914,9 +922,10 @@ void ReserveIslandAnchorSpace();
 
 // ---- lv: changes of this version (see the repository's README) ----
 
-// The tray doesn't move while the player is expanded (see
-// SuspendDockEdgeReservation).
-constexpr bool kKeepTrayStillWhileExpanded = true;
+// Whether the tray stays still while the player is expanded (see
+// SuspendDockEdgeReservation). Off: the island's slot shrinks with the
+// opening, clock fixed (see SetDockReservationExtent).
+constexpr bool kKeepTrayStillWhileExpanded = false;
 
 // One clock for every animation: the time of the frame being drawn
 // (RenderingEventArgs.RenderingTime), the same for all of a frame's
@@ -13132,6 +13141,11 @@ void SetDockReservationExtent(double extent) {
     else if (vertical) g_islandReservationSpacer.Height(extent);
     else g_islandReservationSpacer.Width(extent);
     g_injectionParent.UpdateLayout();
+    // lv: in the tray, the taskbar's own layout already keeps the tray's far
+    // edge (the clock) in place while the slot shrinks, and only its near
+    // edge moves. The shift below measured the wrong edge there (with a
+    // taskbar styler's pill) and threw the whole tray sideways.
+    if (g_settings.position.rfind(L"tray", 0) == 0) return;
     double delta=fixedEdge-DockReservationFixedEdge();
     if (!std::isfinite(delta) || std::abs(delta)<.001) return;
     if (!g_islandReservationShiftTarget) {
@@ -13184,10 +13198,9 @@ void TickDockEdgeReservation(double popupProgress) {
 }
 
 void SuspendDockEdgeReservation() {
-    // lv: the tray stays where it is while the player is expanded. Releasing
-    // the island's slot made the tray (clock, icons) jump sideways when a
-    // taskbar styler draws it as its own pill. The expanded player grows out
-    // of the empty slot and returns to it.
+    // lv: optionally, the tray stays where it is while the player is
+    // expanded. Otherwise the slot shrinks with the opening, the clock in
+    // place (the sideways jump is fixed in SetDockReservationExtent).
     if (kKeepTrayStillWhileExpanded) return;
     if (g_dockReservationSuspended || !IsDockEdgeReservation()) return;
     g_dockReservationFullExtent=g_islandReservationRow ? g_islandReservationRow.Height().Value :
@@ -22487,8 +22500,15 @@ void RefreshIslandEnvironmentVisibility() {
     if (!taskbar) return;
     HWND foreground = GetForegroundWindow();
     WatchFullscreenLocation(foreground);
+    // lv: a maximized window isn't fullscreen content. Browsers, Explorer and
+    // other apps that draw their own title bar fill the whole monitor with
+    // their client area when maximized (and an auto-hidden taskbar slides in
+    // over them), so they hid the island for no reason, and it came back
+    // late. Only real fullscreen (video, games, F11) hides it.
+    HWND foregroundRoot = foreground ? GetAncestor(foreground, GA_ROOT) : nullptr;
+    bool maximized = foregroundRoot && IsZoomed(foregroundRoot);
     bool suppressed = !IsWindowVisible(taskbar) ||
-        WindowCoversTaskbarMonitor(foreground, taskbar);
+        (!maximized && WindowCoversTaskbarMonitor(foreground, taskbar));
     bool wasSuppressed = g_islandEnvironmentSuppressed;
     g_islandEnvironmentSuppressed = suppressed;
     if (suppressed != wasSuppressed) {

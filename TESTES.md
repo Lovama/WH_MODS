@@ -2,7 +2,7 @@
 
 Log: DbgViewMini (ou **Mostrar Log de saída** no editor do Windhawk).
 
-## island-media-controls-lv (1.0.15-lv.1, Entrega 1)
+## island-media-controls-lv (1.0.15-lv.2, Entrega 1)
 
 Antes: no Windhawk, desative o **Island Media Controls** original. Crie um mod
 novo, cole `island-media-controls/island-media-controls-lv.wh.cpp`, compile e
@@ -13,11 +13,12 @@ liberado.
 |---|---|---|
 | 1 | Tocar música e pausar/fechar o player até não haver mídia | O espaço ao lado da bandeja fecha suave (~0,3 s); a bandeja desliza para a direita, sem pulo |
 | 2 | Voltar a tocar | O espaço abre suave e a ilha aparece quando ele termina de abrir |
-| 3 | Clicar na ilha para expandir e fechar o card | Relógio, idioma e ícones da bandeja **não se mexem** |
+| 3 | Clicar na ilha para expandir e fechar o card | O espaço da ilha encolhe junto com a abertura e volta ao fechar; o **relógio fica parado** e só a borda esquerda da pílula desliza |
 | 4 | Abrir e fechar o card várias vezes | Movimento liso; assenta sem quicar (elasticidade 20%, ajustável) |
 | 5 | Trocar de música | Título e artista trocam com um fade no lugar, **sem deslizar** |
 | 6 | Card aberto + print (Win+Shift+S, PrtSc, NVIDIA Alt+F1) | O card aparece no print |
 | 7 | Reiniciar o explorer com música tocando e sem música | A ilha volta certa nos dois casos |
+| 8 | Com música tocando, abrir uma janela nova maximizada (navegador, Explorer) e mostrar a barra | A ilha já está lá, com capa e texto, sem atraso |
 
 Mande do log as linhas `Animation:` (FPS e maior intervalo entre quadros) e
 `popup animation timing`. A última linha `Animation:` só é escrita quando a
