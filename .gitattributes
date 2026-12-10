@@ -1,0 +1,3 @@
+*.wh.cpp -text
+*.md text eol=crlf
+*.sh text eol=lf
