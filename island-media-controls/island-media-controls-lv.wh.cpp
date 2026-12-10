@@ -2,7 +2,7 @@
 // @id              island-media-controls-lv
 // @name            Island Media Controls (lv)
 // @description     Dynamic island-like media controls for the Windows 11 taskbar.
-// @version         1.0.15-lv.5
+// @version         1.0.15-lv.6
 // @author          usho
 // @github          https://github.com/usho-lear
 // @license         MIT
@@ -971,7 +971,7 @@ void LvLogFrameBurst() {
 struct LvCardProfile {
     bool active = false;
     int frames = 0;
-    double sum[13]{}, max[13]{};
+    double sum[19]{}, max[19]{};
     std::chrono::steady_clock::time_point last;
 };
 LvCardProfile g_lvCardProfile;
@@ -983,7 +983,7 @@ void LvCardBegin() {
 
 void LvCardMark(int part) {
     auto& profile = g_lvCardProfile;
-    if (!profile.active || part < 0 || part >= 13) return;
+    if (!profile.active || part < 0 || part >= 19) return;
     auto now = std::chrono::steady_clock::now();
     double ms = std::chrono::duration<double, std::milli>(now - profile.last).count();
     profile.sum[part] += ms;
@@ -999,12 +999,14 @@ void LvCardEnd() {
 void LvCardReport() {
     auto& p = g_lvCardProfile;
     if (p.frames > 0) {
-        static wchar_t const* const names[13] = {
+        static wchar_t const* const names[19] = {
             L"window", L"region", L"glass", L"progress data", L"visuals start",
-            L"backdrop", L"art", L"projection", L"panel+text", L"progress bar",
-            L"times", L"controls+rest", L"XAML layout"};
+            L"backdrop", L"art", L"projection", L"panel+text", L"progress core glow",
+            L"times", L"wash snapshot+rest", L"XAML layout", L"progress base",
+            L"progress glow mask", L"controls", L"transition+breath+lights",
+            L"shell paths", L"morph source"};
         std::wstring line = L"Card frame parts (avg/max ms):";
-        for (int i = 0; i < 13; ++i) {
+        for (int i = 0; i < 19; ++i) {
             wchar_t part[64];
             swprintf_s(part, L" %s %.2f/%.2f;", names[i], p.sum[i] / p.frames, p.max[i]);
             line += part;
@@ -12213,6 +12215,7 @@ void UpdatePopupXamlVisuals() {
         Clamp(g_popupCometPlaybackPhase / 0.55, 0.0, 1.0));
     bool showCometGlow = g_settings.feedbackLighting && showControls && hasAnyProgress &&
                          cometPlaybackOpacity > 0.001;
+    LvCardMark(13);
     if (g_popupXamlProgressGlowMask) {
         constexpr double kGlowTextureHeight = 72.0;
         double trailLength =
@@ -12298,6 +12301,7 @@ void UpdatePopupXamlVisuals() {
 
     // The bright endpoint is now part of the fill gradient. Keep every
     // standalone circular layer hidden so no isolated knob appears.
+    LvCardMark(14);
     for (auto const& layer : PopupProgressCoreBlurLayers()) {
         layer.Visibility(Visibility::Collapsed);
         layer.Opacity(0.0);
@@ -12498,16 +12502,19 @@ void UpdatePopupXamlVisuals() {
         }
     }
 
+    LvCardMark(15);
     ApplyPopupMediaTransitionVisuals();
     UpdatePopupArtworkBreath();
     UpdatePopupBackgroundPointerLights();
     // Every shell path is in the animated host's local coordinates. Final-size
     // paths protruded from the host while the native glass followed the morph.
+    LvCardMark(16);
     double shellWidth=std::max<double>(1.0,backdropScreen.right-backdropScreen.left);
     double shellHeight=std::max<double>(1.0,backdropScreen.bottom-backdropScreen.top);
     SyncPopupShellPaths(shellWidth, shellHeight,
         Clamp(LerpDouble(sourceShellRadius, PopupShellTargetRadius(backdropWidth, backdropHeight), morphProgress),
               1.0,std::min(shellWidth,shellHeight)*.5));
+    LvCardMark(17);
     if (g_popupMorphSourceSurface) {
         double radius=Clamp(LerpDouble(sourceShellRadius,PopupShellTargetRadius(backdropWidth, backdropHeight),morphProgress),1.0,std::min(shellWidth,shellHeight)*.5);
         for (auto const& layer:g_popupMorphSourceLayers) layer.CornerRadius({radius,radius,radius,radius});
@@ -12515,6 +12522,7 @@ void UpdatePopupXamlVisuals() {
         SetCanvasPositionIfChanged(g_popupMorphSourceSurface,backdropScreen.left,backdropScreen.top,.001);
         g_popupMorphSourceSurface.Opacity(visibilityProgress*(1.0-PopupMorphMaterialProgress(morphProgress)));
     }
+    LvCardMark(18);
     UpdatePopupLiquidWashSnapshot();
 }
 
@@ -16484,8 +16492,9 @@ void StopPopupOverlayWgcBackdrop() { LvStopPopupOverlayWgcBackdrop(false); }
 // lv: keepDevice keeps the D3D/D2D/DComp objects, swap chain and capture item
 // for the next opening (rebuilding them cost about 40 ms on every click).
 void LvStopPopupOverlayWgcBackdrop(bool keepDevice) {
-    keepDevice = keepDevice && g_popupOverlayWgcRenderFailCount == 0 &&
-        g_popupOverlayWgcLastHr == S_OK;
+    // Keep it unless the GPU device was lost.
+    keepDevice = keepDevice && g_popupOverlayWgcD3dDevice &&
+        SUCCEEDED(g_popupOverlayWgcD3dDevice->GetDeviceRemovedReason());
     capture::GraphicsCaptureSession sessionToClose{nullptr};
     capture::Direct3D11CaptureFramePool framePoolToClose{nullptr};
     winrt::event_token frameArrivedToken{};
@@ -16732,7 +16741,10 @@ bool StartPopupOverlayWgcBackdrop(
 
     capture::GraphicsCaptureItem captureItem{nullptr};
     // lv: reuse the kept capture item of the same monitor.
-    if (g_popupOverlayWgcItem && g_popupOverlayWgcMonitor == monitor) captureItem = g_popupOverlayWgcItem;
+    if (g_popupOverlayWgcItem && g_popupOverlayWgcMonitor == monitor) {
+        captureItem = g_popupOverlayWgcItem;
+        Wh_Log(L"overlay WGC reusing the kept device and capture item");
+    }
     else if (!CreatePopupOverlayWgcCaptureItemForMonitor(monitor, captureItem)) {
         g_popupOverlayWgcCreateItemFailed = true;
         Wh_Log(L"overlay WGC state Create capture item failed hr=0x%08X; throttling retries",
