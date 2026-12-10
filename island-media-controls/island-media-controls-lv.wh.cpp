@@ -2,7 +2,7 @@
 // @id              island-media-controls-lv
 // @name            Island Media Controls (lv)
 // @description     Dynamic island-like media controls for the Windows 11 taskbar.
-// @version         1.0.15-lv.8
+// @version         1.0.15-lv.9
 // @author          usho
 // @github          https://github.com/usho-lear
 // @license         MIT
@@ -241,10 +241,6 @@ NetEase Cloud Music compatibility remains limited: the sessions exposed through 
     $description: "How fast the island's glow fades in and out under the pointer. Accepted range: 1-80."
     #! $min: 1
     #! $max: 80
-  - AllowScreenCapture: true
-    $name: Expanded player capturable blurred backdrop
-    $description: Hide the expanded player from screenshots, recordings, and screen sharing when off. When on, blurred materials use a static background sample.
-    #! $showIf: {Main.DisplayMode: [fullsize, compact]}
   $name: Animation and behavior
 - Advanced:
   - AutoSizeToTaskbar: true
@@ -3292,8 +3288,10 @@ Settings ReadSettings() {
     }
     ApplySettingsMigrations(&settings);
     settings.material = CanonicalMaterialSetting(std::move(settings.material));
-    settings.allowScreenCapture =
-        GetGroupedIntSetting(L"Main.AllowScreenCapture") != 0;
+    // lv: the card's glass always follows the screen live. A kept image
+    // (so screenshots could include the card) made the close animation
+    // show a stale background. The card stays out of screenshots instead.
+    settings.allowScreenCapture = false;
     return settings;
 }
 
