@@ -2,7 +2,7 @@
 // @id              island-media-controls-lv
 // @name            Island Media Controls (lv)
 // @description     Dynamic island-like media controls for the Windows 11 taskbar.
-// @version         1.0.15-lv.9
+// @version         1.0.15-lv.10
 // @author          usho
 // @github          https://github.com/usho-lear
 // @license         MIT
@@ -1468,6 +1468,9 @@ bool g_popupXamlChildSubclassed = false;
 [[clang::no_destroy]] Grid g_popupXamlRoot = nullptr;
 [[clang::no_destroy]] ScaleTransform g_popupXamlJellyScale = nullptr;
 [[clang::no_destroy]] controls::Canvas g_popupXamlCanvas = nullptr;
+// lv: open-app click targets over the cover and the title (see LvCreateOpenAppTargets).
+[[clang::no_destroy]] Border g_lvOpenArtTarget{nullptr};
+[[clang::no_destroy]] Border g_lvOpenTextTarget{nullptr};
 // lv: media selector state (see LvCreateSessionSelector).
 struct LvAppIcon {
     imaging::WriteableBitmap bitmap{nullptr};
@@ -6805,11 +6808,13 @@ bool UpdatePopupProgressEllipticalGlowTextures(double trailLength,
         return true;
     }
     // lv: while the card is moving, keep the last textures; the GPU scales
-    // them. They were re-drawn on the CPU on every frame of the morph.
+    // them. They were re-drawn on the CPU on every frame of the morph. Closing
+    // always counts as moving: the close spring has its own progress.
     if (g_popupProgressGlowHaloBitmap && g_popupProgressGlowCoreBitmap &&
-        g_popupProgressFiberBitmap && colorKey == g_popupProgressGlowTextureColor &&
-        (std::abs(g_popupAnimationTarget - g_popupAnimationProgress) >= 0.003 ||
-         std::abs(g_popupAnimationVelocity) >= 0.05)) {
+        g_popupProgressFiberBitmap &&
+        (g_popupClosing || (colorKey == g_popupProgressGlowTextureColor &&
+         (std::abs(g_popupAnimationTarget - g_popupAnimationProgress) >= 0.003 ||
+          std::abs(g_popupAnimationVelocity) >= 0.05)))) {
         return true;
     }
 
@@ -10702,6 +10707,8 @@ void ResetPopupXamlElementState() {
     g_popupXamlJellyScale = nullptr;
     g_popupXamlCanvas = nullptr;
     g_lvSelector = nullptr;
+    g_lvOpenArtTarget = nullptr;
+    g_lvOpenTextTarget = nullptr;
     g_lvSelectorPanel = nullptr;
     g_lvSelectorBuiltKey.clear();
     g_lvAppIcons.clear();
@@ -11172,6 +11179,95 @@ void LvUpdateSessionSelector(RECT const& anchor, RECT const& popupScreen, double
     }
 }
 
+// lv: clicking the cover or the title/artist in the card brings the playing
+// app to the front (or starts it) and closes the card. Two invisible click
+// targets sit over them, below the selector pill.
+
+Border LvCreateOpenAppTarget(controls::Canvas const& parent, wchar_t const* name) {
+    Border target;
+    target.Name(name);
+    target.Background(mediax::SolidColorBrush(Color(0x01, 0, 0, 0)));
+    target.Visibility(Visibility::Collapsed);
+    target.PointerPressed([](auto const& sender, input::PointerRoutedEventArgs const& e) {
+        auto b = sender.template try_as<Border>();
+        if (!b || !e.GetCurrentPoint(b).Properties().IsLeftButtonPressed()) return;
+        e.Handled(true);
+        b.CapturePointer(e.Pointer());
+    });
+    target.PointerReleased([](auto const& sender, input::PointerRoutedEventArgs const& e) {
+        auto b = sender.template try_as<Border>();
+        if (!b) return;
+        e.Handled(true);
+        b.ReleasePointerCapture(e.Pointer());
+        auto p = e.GetCurrentPoint(b).Position();
+        if (p.X < 0 || p.Y < 0 || p.X > b.ActualWidth() || p.Y > b.ActualHeight()) return;
+        std::wstring aumid = LvActiveMediaAumid();
+        if (aumid.empty()) return;
+        try {
+            LvActivateApp(aumid);
+            BeginCloseExpandedPopup();
+        } catch (...) {
+        }
+    });
+    controls::ToolTipService::SetToolTip(target, winrt::box_value(L"Open the app"));
+    parent.Children().Append(target);
+    return target;
+}
+
+void LvCreateOpenAppTargets(controls::Canvas const& parent) {
+    g_lvOpenArtTarget = LvCreateOpenAppTarget(parent, L"IslandMedia_OpenAppArt");
+    g_lvOpenTextTarget = LvCreateOpenAppTarget(parent, L"IslandMedia_OpenAppText");
+}
+
+// Placed only once the card has finished opening; hidden while it moves.
+void LvUpdateOpenAppTargets(RECT const& art, RECT const& popupScreen, bool usable) {
+    if (!g_lvOpenArtTarget || !g_lvOpenTextTarget) return;
+    try {
+        if (!usable) {
+            for (auto const& t : {g_lvOpenArtTarget, g_lvOpenTextTarget})
+                if (t.Visibility() != Visibility::Collapsed) t.Visibility(Visibility::Collapsed);
+            return;
+        }
+        double artWidth = art.right - art.left, artHeight = art.bottom - art.top;
+        if (artWidth > 8 && artHeight > 8 && !g_settings.compact) {
+            SetElementSizeIfChanged(g_lvOpenArtTarget, artWidth, artHeight, 0.5);
+            SetCanvasPositionIfChanged(g_lvOpenArtTarget, art.left - popupScreen.left,
+                                       art.top - popupScreen.top, 0.5);
+            if (g_lvOpenArtTarget.Visibility() != Visibility::Visible)
+                g_lvOpenArtTarget.Visibility(Visibility::Visible);
+        } else if (g_lvOpenArtTarget.Visibility() != Visibility::Collapsed) {
+            g_lvOpenArtTarget.Visibility(Visibility::Collapsed);
+        }
+        winrt::Windows::Foundation::Rect text{};
+        bool hasText = false;
+        for (auto const& host : {g_popupXamlTitleHost, g_popupXamlArtistHost}) {
+            if (!host || host.ActualWidth() <= 0 || host.ActualHeight() <= 0) continue;
+            auto bounds = host.TransformToVisual(g_popupXamlCanvas).TransformBounds(
+                {0, 0, static_cast<float>(host.ActualWidth()), static_cast<float>(host.ActualHeight())});
+            if (!hasText) {
+                text = bounds;
+                hasText = true;
+            } else {
+                float right = std::max(text.X + text.Width, bounds.X + bounds.Width);
+                float bottom = std::max(text.Y + text.Height, bounds.Y + bounds.Height);
+                text.X = std::min(text.X, bounds.X);
+                text.Y = std::min(text.Y, bounds.Y);
+                text.Width = right - text.X;
+                text.Height = bottom - text.Y;
+            }
+        }
+        if (hasText) {
+            SetElementSizeIfChanged(g_lvOpenTextTarget, text.Width, text.Height, 0.5);
+            SetCanvasPositionIfChanged(g_lvOpenTextTarget, text.X, text.Y, 0.5);
+            if (g_lvOpenTextTarget.Visibility() != Visibility::Visible)
+                g_lvOpenTextTarget.Visibility(Visibility::Visible);
+        } else if (g_lvOpenTextTarget.Visibility() != Visibility::Collapsed) {
+            g_lvOpenTextTarget.Visibility(Visibility::Collapsed);
+        }
+    } catch (...) {
+    }
+}
+
 bool InitializePopupXamlHost(HWND hwnd) {
     try {
         g_popupXamlSource = hosting::DesktopWindowXamlSource();
@@ -11596,6 +11692,7 @@ bool InitializePopupXamlHost(HWND hwnd) {
         progressHitTarget.Height(22);
         progressHitTarget.Background(Brush(Color(0x01, 0x00, 0x00, 0x00)));
         inputCanvas.Children().Append(progressHitTarget);
+        LvCreateOpenAppTargets(inputCanvas);
         LvCreateSessionSelector(inputCanvas);
 
         controls::Canvas controlsPanel;
@@ -13120,6 +13217,9 @@ void UpdatePopupXamlVisuals() {
         }
     }
 
+    LvUpdateOpenAppTargets(artScreen, popupScreen,
+        !g_popupClosing && controlsOpacity > 0.9 &&
+        std::abs(g_popupAnimationTarget - g_popupAnimationProgress) < 0.003);
     LvUpdateSessionSelector(g_settings.compact ? backdropScreen : artScreen, popupScreen, controlsOpacity);
     LvCardMark(15);
     ApplyPopupMediaTransitionVisuals();
@@ -16239,6 +16339,15 @@ bool EnsurePopupOverlayWgcDeviceResourcesLocked(HWND hwnd,
         g_popupOverlayWgcTargetHeightPx == heightPx) {
         return true;
     }
+    // lv: only the size changed (the card closed at another size): keep the
+    // device, D2D, DComp and the monitor capture item, and only rebuild the
+    // swap chain. Rebuilding all of it cost ~50 ms on every card open.
+    if (g_popupOverlayWgcD3dDevice && g_popupOverlayWgcD2dContext &&
+        g_popupOverlayWgcGraphicsDevice && g_popupOverlayDcompDevice &&
+        SUCCEEDED(g_popupOverlayWgcD3dDevice->GetDeviceRemovedReason())) {
+        if (RecreatePopupOverlayWgcReadbackTextures(widthPx, heightPx)) return true;
+        Wh_Log(L"overlay WGC swap chain resize failed, rebuilding the device");
+    }
 
     g_popupOverlayWgcSession = nullptr;
     if (g_popupOverlayWgcFramePool && g_popupOverlayWgcFrameCallbackHooked) {
@@ -18840,6 +18949,8 @@ void DestroyExpandedPopup() {
     g_popupXamlJellyScale = nullptr;
     g_popupXamlCanvas = nullptr;
     g_lvSelector = nullptr;
+    g_lvOpenArtTarget = nullptr;
+    g_lvOpenTextTarget = nullptr;
     g_lvSelectorPanel = nullptr;
     g_lvSelectorBuiltKey.clear();
     g_lvAppIcons.clear();

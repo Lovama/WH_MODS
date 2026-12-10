@@ -2,7 +2,7 @@
 
 Log: DbgViewMini (ou **Mostrar Log de saída** no editor do Windhawk).
 
-## island-media-controls-lv (1.0.15-lv.9, Entregas 1 e 2)
+## island-media-controls-lv (1.0.15-lv.10, Entregas 1 e 2)
 
 Antes: no Windhawk, desative o **Island Media Controls** original. Crie um mod
 novo, cole `island-media-controls/island-media-controls-lv.wh.cpp`, compile e
@@ -24,6 +24,8 @@ ative. As configurações começam iguais às suas.
 | 12 | Clicar no ícone do outro app | Título, capa e controles passam para esse app; a ilha também |
 | 13 | Clicar no ícone do app atual | O app vem para frente (restaurado se minimizado) e o card fecha |
 | 14 | Depois de escolher um app, dar play num terceiro | A ilha volta a seguir quem começou a tocar |
+| 15 | Card aberto: clicar na capa, depois (reabrindo) no título ou artista | O app que está tocando vem para frente e o card fecha |
+| 16 | Abrir o card várias vezes | Abre na hora; no log, `Card open` com `show` bem menor que 50 ms e `overlay WGC reusing` em vez de `CreateForMonitor` |
 
 Mande do log as linhas `Animation:` (FPS e maior intervalo entre quadros),
 `popup animation timing`, `Card open:` (tempo do clique) e `Card backdrop:`
