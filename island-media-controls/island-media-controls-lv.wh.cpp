@@ -2,7 +2,7 @@
 // @id              island-media-controls-lv
 // @name            Island Media Controls (lv)
 // @description     Dynamic island-like media controls for the Windows 11 taskbar.
-// @version         1.0.15-lv.2
+// @version         1.0.15-lv.3
 // @author          usho
 // @github          https://github.com/usho-lear
 // @license         MIT
@@ -1250,7 +1250,37 @@ std::chrono::steady_clock::time_point
     g_popupBackdropOverlayLastCaptureTime{};
 bool g_popupBackdropOverlayLowPixelsValid = false;
 
+// lv: reused bitmap and cost counters of the static card backdrop (see
+// UpdatePopupBackdropOverlayLayeredBlur).
+HDC g_lvOverlayDc = nullptr;
+HBITMAP g_lvOverlayBitmap = nullptr;
+HGDIOBJ g_lvOverlayOldBitmap = nullptr;
+void* g_lvOverlayBits = nullptr;
+int g_lvOverlayDibWidth = 0, g_lvOverlayDibHeight = 0;
+extern int g_lvBackdropFrames, g_lvBackdropCaptures;
+extern double g_lvBackdropTotalMs, g_lvBackdropMaxMs, g_lvBackdropCaptureMs;
+
+void LvFreeOverlayBitmap() {
+    if (g_lvOverlayDc && g_lvOverlayOldBitmap) SelectObject(g_lvOverlayDc, g_lvOverlayOldBitmap);
+    if (g_lvOverlayBitmap) DeleteObject(g_lvOverlayBitmap);
+    if (g_lvOverlayDc) DeleteDC(g_lvOverlayDc);
+    g_lvOverlayDc = nullptr;
+    g_lvOverlayBitmap = nullptr;
+    g_lvOverlayOldBitmap = nullptr;
+    g_lvOverlayBits = nullptr;
+    g_lvOverlayDibWidth = g_lvOverlayDibHeight = 0;
+}
+
 void ClearPopupBackdropOverlayHandoffCache() {
+    if (g_lvBackdropFrames > 0 || g_lvBackdropCaptures > 0) {
+        Wh_Log(L"Card backdrop: %d frames, average %.2f ms, longest %.2f ms; %d screen readings, %.1f ms in all",
+               g_lvBackdropFrames,
+               g_lvBackdropFrames ? g_lvBackdropTotalMs / g_lvBackdropFrames : 0.0,
+               g_lvBackdropMaxMs, g_lvBackdropCaptures, g_lvBackdropCaptureMs);
+    }
+    g_lvBackdropFrames = g_lvBackdropCaptures = 0;
+    g_lvBackdropTotalMs = g_lvBackdropMaxMs = g_lvBackdropCaptureMs = 0.0;
+    LvFreeOverlayBitmap();
     g_popupBackdropOverlayFallbackRect = {};
     g_popupBackdropOverlayFallbackWidth = 0;
     g_popupBackdropOverlayFallbackHeight = 0;
@@ -1377,6 +1407,10 @@ float g_popupOverlayDcompLastScaleY = 0.0f;
 [[clang::no_destroy]] capture::Direct3D11CaptureFramePool g_popupOverlayWgcFramePool{nullptr};
 [[clang::no_destroy]] capture::GraphicsCaptureSession g_popupOverlayWgcSession{nullptr};
 winrt::event_token g_popupOverlayWgcFrameArrivedToken{};
+// lv: with "Allow screen capture", the GPU backdrop stops capturing once the
+// card has settled and keeps its last image (see LvFreezePopupOverlayWgcCapture).
+bool g_lvWgcFrozen = false;
+RECT g_lvWgcLastFrameCaptureRect{};
 std::chrono::steady_clock::time_point g_popupOverlayWgcStartupValidationStartTime{};
 std::chrono::steady_clock::time_point g_popupOverlayWgcLastRenderTime{};
 std::chrono::steady_clock::time_point g_popupOverlayWgcLastResizeTime{};
@@ -16085,6 +16119,7 @@ void RenderPopupOverlayWgcFrameLocked(
                 D2D1_INTERPOLATION_MODE_LINEAR, sourceRect);
             winrt::check_hresult(g_popupOverlayWgcD2dContext->EndDraw());
             g_popupOverlayWgcCaptureBitmapValid = true;
+            g_lvWgcLastFrameCaptureRect = captureRect;
         }
         if (!g_popupOverlayWgcCaptureBitmapValid) return;
         if (useLiquidLensWarp && !EnsurePopupLiquidWashResources(g_popupOverlayWgcD2dContext.get(), renderParameters.wash)) {
@@ -16385,6 +16420,7 @@ void StopPopupOverlayWgcBackdrop() {
     {
         std::lock_guard lock(g_popupOverlayWgcMutex);
         g_popupOverlayWgcRunning = false;
+        g_lvWgcFrozen = false;
         sessionToClose = g_popupOverlayWgcSession;
         framePoolToClose = g_popupOverlayWgcFramePool;
         frameArrivedToken = g_popupOverlayWgcFrameArrivedToken;
@@ -16452,6 +16488,48 @@ void StopPopupOverlayWgcBackdrop() {
     } catch (...) {
     }
 }
+// lv: GPU backdrop that still lets screenshots see the card. The live capture
+// (which needs the card hidden from capture) runs only while the card moves.
+// Once it has settled and a frame of its final place was drawn, the capture
+// stops, the swap chain keeps showing that blurred image, and the card can be
+// captured again. Album changes still re-render from the kept image.
+void LvFreezePopupOverlayWgcCapture() {
+    capture::GraphicsCaptureSession session{nullptr};
+    capture::Direct3D11CaptureFramePool framePool{nullptr};
+    winrt::event_token token{};
+    bool hooked = false;
+    {
+        std::unique_lock lock(g_popupOverlayWgcMutex, std::try_to_lock);
+        if (!lock.owns_lock() || !g_popupOverlayWgcRunning || g_lvWgcFrozen ||
+            !g_popupOverlayWgcCaptureBitmapValid) return;
+        RECT const& want = g_popupOverlayWgcCaptureRectPx;
+        RECT const& have = g_lvWgcLastFrameCaptureRect;
+        if (std::abs(want.left - have.left) > 2 || std::abs(want.top - have.top) > 2 ||
+            std::abs(want.right - have.right) > 2 || std::abs(want.bottom - have.bottom) > 2)
+            return;  // the last frame was drawn for an earlier place; wait for the next
+        session = g_popupOverlayWgcSession;
+        framePool = g_popupOverlayWgcFramePool;
+        token = g_popupOverlayWgcFrameArrivedToken;
+        hooked = g_popupOverlayWgcFrameCallbackHooked;
+        g_popupOverlayWgcFrameCallbackHooked = false;
+        g_popupOverlayWgcSession = nullptr;
+        g_popupOverlayWgcFramePool = nullptr;
+        g_popupOverlayWgcFrameArrivedToken = {};
+        g_lvWgcFrozen = true;
+    }
+    try { if (framePool && hooked) framePool.FrameArrived(token); } catch (...) {}
+    try { if (framePool) framePool.Close(); } catch (...) {}
+    while (g_popupOverlayWgcCallbacksInFlight.load(std::memory_order_acquire) != 0) Sleep(1);
+    try { if (session) session.Close(); } catch (...) {}
+    if (g_expandedPopup) SetWindowDisplayAffinity(g_expandedPopup, WDA_NONE);
+    if (g_popupXamlChild) SetWindowDisplayAffinity(g_popupXamlChild, WDA_NONE);
+    if (g_popupBackdropOverlay) SetWindowDisplayAffinity(g_popupBackdropOverlay, WDA_NONE);
+    g_expandedPopupCaptureExcluded = false;
+    g_popupXamlChildCaptureExcluded = false;
+    g_popupBackdropOverlayCaptureExcluded = false;
+    Wh_Log(L"Card backdrop: GPU image kept, live capture stopped, screenshots allowed");
+}
+
 void ReleasePopupOverlayWgcDeviceResources() {
     StopPopupOverlayWgcBackdrop();
 
@@ -16617,6 +16695,8 @@ bool StartPopupOverlayWgcBackdrop(
     g_popupOverlayWgcRenderFailCount = 0;
     g_popupOverlayWgcStartupValidationStartTime = std::chrono::steady_clock::now();
     g_popupOverlayWgcLastResizeTime = g_popupOverlayWgcStartupValidationStartTime;
+    g_lvWgcFrozen = false;
+    g_lvWgcLastFrameCaptureRect = {};
     g_popupOverlayWgcFramesToSkip =
         renderParameters.morphing ? 0 : PopupBackdropInitialFrameSkip();
 
@@ -17054,6 +17134,64 @@ void SampleBilinearPbgra(std::vector<BYTE> const& pixels,
     r = blend(2);
 }
 
+// lv: static backdrop for "Allow screen capture", made cheap enough for 180 Hz.
+// The screen behind the whole animation (the island's slot to the open card)
+// is read and blurred once, before the card shows. Every frame then only
+// samples its own part of that image with integer math into a reused bitmap.
+// The original re-sampled every pixel in floating point per frame and read
+// the screen back (with a DwmFlush) every 90 ms, all on the taskbar's thread.
+RECT g_lvBackdropCaptureRect{};
+bool g_lvBackdropCaptureWanted = false;
+int g_lvBackdropFrames = 0, g_lvBackdropCaptures = 0;
+double g_lvBackdropTotalMs = 0.0, g_lvBackdropMaxMs = 0.0, g_lvBackdropCaptureMs = 0.0;
+std::vector<int> g_lvBackdropColumns;
+
+bool LvCapturePopupBackdrop(RECT captureRect, HWND overlay, bool popupVisible) {
+    auto start = std::chrono::steady_clock::now();
+    int captureWidth = captureRect.right - captureRect.left;
+    int captureHeight = captureRect.bottom - captureRect.top;
+    if (captureWidth <= 2 || captureHeight <= 2) return false;
+    int scale = PopupBackdropFallbackCaptureScale();
+    int lowWidth = Clamp(captureWidth / scale, 40, 2 * kPopupBackdropOverlayMaxCaptureSize);
+    int lowHeight = Clamp(captureHeight / scale, 40, 2 * kPopupBackdropOverlayMaxCaptureSize);
+    std::vector<BYTE> capturedPixels;
+    // Only a visible card has to be kept out of the reading.
+    bool affinityChanged = popupVisible && SetExpandedPopupCaptureExclusion(true);
+    if (affinityChanged) DwmFlush();
+    bool captured = CaptureLowResScreenPixels(captureRect, lowWidth, lowHeight,
+                                              capturedPixels, overlay);
+    if (affinityChanged) SetExpandedPopupCaptureExclusion(false);
+    g_popupBackdropOverlayLastCaptureTime = std::chrono::steady_clock::now();
+    if (!captured) return false;
+    int blurPasses = PopupBackdropFallbackBlurPasses();
+    if (IsLiquidGlassMaterial()) blurPasses = std::max(blurPasses, 3);
+    BoxBlurPbgraPixels(capturedPixels, lowWidth, lowHeight, blurPasses);
+    g_popupBackdropOverlayLowPixels = std::move(capturedPixels);
+    g_popupBackdropOverlayLowPixelsRect = captureRect;
+    g_popupBackdropOverlayLowPixelsWidth = lowWidth;
+    g_popupBackdropOverlayLowPixelsHeight = lowHeight;
+    g_popupBackdropOverlayLowPixelsValid = true;
+    ++g_lvBackdropCaptures;
+    g_lvBackdropCaptureMs += std::chrono::duration<double, std::milli>(
+        std::chrono::steady_clock::now() - start).count();
+    return true;
+}
+
+// Called by ShowExpandedPopup: the area this opening will cover, read once by
+// the CPU fallback (the GPU backdrop reads the screen by itself).
+void LvPlanPopupBackdropCapture(RECT hostRect) {
+    g_lvBackdropCaptureWanted = false;
+    if (!g_settings.allowScreenCapture || !UseOverlayPopupBackdropMaterial()) return;
+    HMONITOR monitor = MonitorFromRect(&hostRect, MONITOR_DEFAULTTONEAREST);
+    MONITORINFO info{sizeof(info)};
+    if (!GetMonitorInfoW(monitor, &info)) return;
+    RECT rect = hostRect;
+    InflateRect(&rect, 32, 32);  // room for the spring's overshoot
+    if (!IntersectRect(&rect, &rect, &info.rcMonitor)) return;
+    g_lvBackdropCaptureRect = rect;
+    g_lvBackdropCaptureWanted = true;
+}
+
 bool UpdatePopupBackdropOverlayLayeredBlur(HWND hwnd,
                                            RECT const& screenRect,
                                            int width,
@@ -17063,67 +17201,42 @@ bool UpdatePopupBackdropOverlayLayeredBlur(HWND hwnd,
     if (!hwnd || width <= 2 || height <= 2) {
         return false;
     }
+    auto frameStart = std::chrono::steady_clock::now();
 
     BYTE frameAlpha=static_cast<BYTE>(std::lround(255.0*Clamp(
         PopupClosingShellOpacity(PopupProgress())*PopupMorphMaterialProgress(PopupProgress()),0.0,1.0)));
-    auto now = std::chrono::steady_clock::now();
-    bool outputGeometryChanged =
-        !g_popupBackdropOverlayFallbackValid ||
-        g_popupBackdropOverlayFallbackAlpha!=frameAlpha ||
-        width != g_popupBackdropOverlayFallbackWidth ||
-        height != g_popupBackdropOverlayFallbackHeight ||
-        cornerRadiusPx != g_popupBackdropOverlayFallbackRadius ||
-        !EqualRect(&g_popupBackdropOverlayFallbackRect, &screenRect);
-    bool captureGeometryChanged =
-        !g_popupBackdropOverlayLowPixelsValid ||
-        !EqualRect(&g_popupBackdropOverlayLowPixelsRect, &screenRect);
-    auto captureAge = std::chrono::duration_cast<std::chrono::milliseconds>(
-                          now - g_popupBackdropOverlayLastCaptureTime)
-                          .count();
-    bool needCapture =
-        !g_popupBackdropOverlayLowPixelsValid ||
-        (captureGeometryChanged &&
-         (!morphing || captureAge >= kPopupBackdropOverlayRefreshMs));
-
-    if (!outputGeometryChanged && !needCapture) {
-        return true;
+    BLENDFUNCTION blend{AC_SRC_OVER, 0, frameAlpha, AC_SRC_ALPHA};
+    bool sameGeometry =
+        g_popupBackdropOverlayFallbackValid &&
+        width == g_popupBackdropOverlayFallbackWidth &&
+        height == g_popupBackdropOverlayFallbackHeight &&
+        cornerRadiusPx == g_popupBackdropOverlayFallbackRadius &&
+        EqualRect(&g_popupBackdropOverlayFallbackRect, &screenRect);
+    bool covered = false;
+    if (g_popupBackdropOverlayLowPixelsValid) {
+        RECT both{};
+        IntersectRect(&both, &g_popupBackdropOverlayLowPixelsRect, &screenRect);
+        covered = EqualRect(&both, &screenRect);
+    }
+    if (sameGeometry && covered) {
+        if (g_popupBackdropOverlayFallbackAlpha == frameAlpha) return true;
+        // Fading only: keep the painted pixels, change the window's opacity.
+        if (UpdateLayeredWindow(hwnd, nullptr, nullptr, nullptr, nullptr,
+                                nullptr, 0, &blend, ULW_ALPHA)) {
+            g_popupBackdropOverlayFallbackAlpha = frameAlpha;
+            return true;
+        }
     }
 
-    if (needCapture) {
-        int captureScale = PopupBackdropFallbackCaptureScale();
-        int lowWidth = Clamp(width / captureScale,
-                             40, kPopupBackdropOverlayMaxCaptureSize);
-        int lowHeight = Clamp(height / captureScale,
-                              40, kPopupBackdropOverlayMaxCaptureSize);
-        std::vector<BYTE> capturedPixels;
-        bool popupCaptureAffinityChanged = false;
-        if (g_settings.allowScreenCapture) {
-            popupCaptureAffinityChanged =
-                SetExpandedPopupCaptureExclusion(true);
-            if (popupCaptureAffinityChanged) {
-                DwmFlush();
-            }
-        }
-        bool captured = CaptureLowResScreenPixels(
-            screenRect, lowWidth, lowHeight, capturedPixels, hwnd);
-        // Throttle failed attempts too; otherwise a transient capture
-        // failure would put DwmFlush back on the per-frame path.
-        g_popupBackdropOverlayLastCaptureTime = now;
-        if (g_settings.allowScreenCapture) {
-            SetExpandedPopupCaptureExclusion(false);
-        }
-        if (captured) {
-            int blurPasses = PopupBackdropFallbackBlurPasses();
-            if (g_settings.allowScreenCapture && IsLiquidGlassMaterial()) {
-                blurPasses = std::max(blurPasses, 3);
-            }
-            BoxBlurPbgraPixels(capturedPixels, lowWidth, lowHeight, blurPasses);
-            g_popupBackdropOverlayLowPixels = std::move(capturedPixels);
-            g_popupBackdropOverlayLowPixelsRect = screenRect;
-            g_popupBackdropOverlayLowPixelsWidth = lowWidth;
-            g_popupBackdropOverlayLowPixelsHeight = lowHeight;
-            g_popupBackdropOverlayLowPixelsValid = true;
-        } else if (!g_popupBackdropOverlayLowPixelsValid) {
+    if (!covered) {
+        // Outside this opening's reading (moved card, or no reading yet).
+        RECT captureRect = screenRect;
+        if (g_lvBackdropCaptureWanted) UnionRect(&captureRect, &captureRect, &g_lvBackdropCaptureRect);
+        g_lvBackdropCaptureRect = captureRect;
+        g_lvBackdropCaptureWanted = true;
+        if (!LvCapturePopupBackdrop(captureRect, hwnd,
+                                    g_expandedPopup && IsWindowVisible(g_expandedPopup)) &&
+            !g_popupBackdropOverlayLowPixelsValid) {
             return false;
         }
     }
@@ -17131,89 +17244,108 @@ bool UpdatePopupBackdropOverlayLayeredBlur(HWND hwnd,
     auto const& lowPixels = g_popupBackdropOverlayLowPixels;
     int lowWidth = g_popupBackdropOverlayLowPixelsWidth;
     int lowHeight = g_popupBackdropOverlayLowPixelsHeight;
+    RECT const& lowRect = g_popupBackdropOverlayLowPixelsRect;
+    int lowRectWidth = std::max(1L, lowRect.right - lowRect.left);
+    int lowRectHeight = std::max(1L, lowRect.bottom - lowRect.top);
     if (lowPixels.empty() || lowWidth <= 0 || lowHeight <= 0) {
         return false;
     }
 
-    std::vector<BYTE> out(static_cast<size_t>(width) * height * 4);
+    // Reused bitmap, grown when needed.
+    if (!g_lvOverlayDc || width > g_lvOverlayDibWidth || height > g_lvOverlayDibHeight) {
+        LvFreeOverlayBitmap();
+        int dibWidth = std::max(width, 64), dibHeight = std::max(height, 64);
+        BITMAPINFO info{};
+        info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+        info.bmiHeader.biWidth = dibWidth;
+        info.bmiHeader.biHeight = -dibHeight;
+        info.bmiHeader.biPlanes = 1;
+        info.bmiHeader.biBitCount = 32;
+        info.bmiHeader.biCompression = BI_RGB;
+        g_lvOverlayDc = CreateCompatibleDC(nullptr);
+        if (!g_lvOverlayDc) return false;
+        g_lvOverlayBitmap = CreateDIBSection(g_lvOverlayDc, &info, DIB_RGB_COLORS,
+                                             &g_lvOverlayBits, nullptr, 0);
+        if (!g_lvOverlayBitmap || !g_lvOverlayBits) {
+            LvFreeOverlayBitmap();
+            return false;
+        }
+        g_lvOverlayOldBitmap = SelectObject(g_lvOverlayDc, g_lvOverlayBitmap);
+        g_lvOverlayDibWidth = dibWidth;
+        g_lvOverlayDibHeight = dibHeight;
+    }
+
     bool dark = IsDarkModeApprox();
-    constexpr double kDarkDim = 0.94;
-    constexpr double kLightDim = 1.00;
     // Match Acrylic's neutral fallback treatment in both transparent modes.
-    double dim = dark ? kDarkDim : kLightDim;
-    BYTE maxAlpha = PopupBackdropOverlayMaxAlpha();
+    double dim = dark ? 0.94 : 1.00;
+    int maxAlpha = PopupBackdropOverlayMaxAlpha();
+    int radius = Clamp(cornerRadiusPx, 1, std::max(1, std::min(width, height) / 2));
+    int band = radius + 2;
+
+    // Screen pixel -> reading position, 16.16 fixed point (pixel centres).
+    int64_t stepX = (int64_t(lowWidth) << 16) / lowRectWidth;
+    int64_t stepY = (int64_t(lowHeight) << 16) / lowRectHeight;
+    int64_t originX = int64_t(screenRect.left - lowRect.left) * stepX + stepX / 2 - 32768;
+    int64_t originY = int64_t(screenRect.top - lowRect.top) * stepY + stepY / 2 - 32768;
+    int64_t maxX = int64_t(lowWidth - 1) << 16, maxY = int64_t(lowHeight - 1) << 16;
+    g_lvBackdropColumns.resize(size_t(width) * 3);
+    for (int x = 0; x < width; ++x) {
+        int64_t sx = Clamp<int64_t>(originX + stepX * x, 0, maxX);
+        int x0 = int(sx >> 16);
+        g_lvBackdropColumns[size_t(x) * 3] = x0 * 4;
+        g_lvBackdropColumns[size_t(x) * 3 + 1] = std::min(x0 + 1, lowWidth - 1) * 4;
+        g_lvBackdropColumns[size_t(x) * 3 + 2] = int((sx >> 8) & 255);
+    }
+    auto weight = [&](int alpha) {
+        return int(std::lround(dim * alpha / 255.0 * 65536.0));
+    };
+    int innerWeight = weight(maxAlpha);
+    BYTE const* src = lowPixels.data();
+    size_t lowStride = size_t(lowWidth) * 4;
+    BYTE* bits = static_cast<BYTE*>(g_lvOverlayBits);
+    size_t dibStride = size_t(g_lvOverlayDibWidth) * 4;
 
     for (int y = 0; y < height; ++y) {
-        double sampleY =
-            ((static_cast<double>(y) + 0.5) * lowHeight / height) - 0.5;
-        for (int x = 0; x < width; ++x) {
-            double sampleX =
-                ((static_cast<double>(x) + 0.5) * lowWidth / width) - 0.5;
-            BYTE edgeAlpha = PopupRoundedRectAlpha(
-                x, y, width, height, cornerRadiusPx);
-            BYTE a = static_cast<BYTE>(
-                (static_cast<int>(edgeAlpha) * maxAlpha) / 255);
-
-            double sb = 0;
-            double sg = 0;
-            double sr = 0;
-            SampleBilinearPbgra(
-                lowPixels, lowWidth, lowHeight, sampleX, sampleY, sb, sg, sr);
-
-
-            BYTE* dst = out.data() +
-                        (static_cast<size_t>(y) * width + x) * 4;
-            // UpdateLayeredWindow expects premultiplied BGRA for AC_SRC_ALPHA.
-            double noise=SurfaceQuantizationNoise(x,y);
-            dst[0]=QuantizeSurfaceChannel(sb*dim*a/255.0,noise,a);
-            dst[1]=QuantizeSurfaceChannel(sg*dim*a/255.0,noise,a);
-            dst[2]=QuantizeSurfaceChannel(sr*dim*a/255.0,noise,a);
-            dst[3] = a;
+        int64_t sy = Clamp<int64_t>(originY + stepY * y, 0, maxY);
+        int y0 = int(sy >> 16);
+        int wy = int((sy >> 8) & 255);
+        BYTE const* row0 = src + size_t(y0) * lowStride;
+        BYTE const* row1 = src + size_t(std::min(y0 + 1, lowHeight - 1)) * lowStride;
+        bool cornerRows = y < band || y >= height - band;
+        BYTE* dst = bits + size_t(y) * dibStride;
+        for (int x = 0; x < width; ++x, dst += 4) {
+            int a = maxAlpha, k = innerWeight;
+            if (cornerRows && (x < band || x >= width - band)) {
+                a = (int(PopupRoundedRectAlpha(x, y, width, height, cornerRadiusPx)) * maxAlpha) / 255;
+                k = weight(a);
+                if (a == 0) { dst[0] = dst[1] = dst[2] = dst[3] = 0; continue; }
+            }
+            int const* column = &g_lvBackdropColumns[size_t(x) * 3];
+            BYTE const* p00 = row0 + column[0];
+            BYTE const* p10 = row0 + column[1];
+            BYTE const* p01 = row1 + column[0];
+            BYTE const* p11 = row1 + column[1];
+            int wx = column[2];
+            // Same dithering as SurfaceQuantizationNoise, in 1/256 steps.
+            uint32_t key = uint32_t(x) * 747796405u + uint32_t(y) * 2891336453u + 277803737u;
+            key = ((key >> ((key >> 28u) + 4u)) ^ key) * 277803737u;
+            int noise = int((((key >> 22u) ^ key) & 65535u) >> 8);  // dither, plus 0.5 rounding
+            for (int c = 0; c < 3; ++c) {
+                int top = p00[c] * (256 - wx) + p10[c] * wx;
+                int bottom = p01[c] * (256 - wx) + p11[c] * wx;
+                int value = (top * (256 - wy) + bottom * wy) >> 8;  // x256
+                int premultiplied = int((int64_t(value) * k) >> 16);
+                dst[c] = BYTE(Clamp((premultiplied + noise) >> 8, 0, a));
+            }
+            dst[3] = BYTE(a);
         }
     }
 
-    HDC screenDc = GetDC(nullptr);
-    if (!screenDc) {
-        return false;
-    }
-    HDC memDc = CreateCompatibleDC(screenDc);
-    if (!memDc) {
-        ReleaseDC(nullptr, screenDc);
-        return false;
-    }
-
-    BITMAPINFO info{};
-    info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
-    info.bmiHeader.biWidth = width;
-    info.bmiHeader.biHeight = -height;
-    info.bmiHeader.biPlanes = 1;
-    info.bmiHeader.biBitCount = 32;
-    info.bmiHeader.biCompression = BI_RGB;
-
-    void* bits = nullptr;
-    HBITMAP bitmap = CreateDIBSection(
-        screenDc, &info, DIB_RGB_COLORS, &bits, nullptr, 0);
-    if (!bitmap || !bits) {
-        if (bitmap) DeleteObject(bitmap);
-        DeleteDC(memDc);
-        ReleaseDC(nullptr, screenDc);
-        return false;
-    }
-    std::memcpy(bits, out.data(), out.size());
-
-    HGDIOBJ oldBitmap = SelectObject(memDc, bitmap);
     POINT srcPoint{0, 0};
     SIZE size{width, height};
     POINT dstPoint{screenRect.left, screenRect.top};
-    BLENDFUNCTION blend{AC_SRC_OVER, 0, frameAlpha, AC_SRC_ALPHA};
-
-    BOOL ok = UpdateLayeredWindow(hwnd, screenDc, &dstPoint, &size,
-                                  memDc, &srcPoint, 0, &blend, ULW_ALPHA);
-
-    SelectObject(memDc, oldBitmap);
-    DeleteObject(bitmap);
-    DeleteDC(memDc);
-    ReleaseDC(nullptr, screenDc);
+    BOOL ok = UpdateLayeredWindow(hwnd, nullptr, &dstPoint, &size,
+                                  g_lvOverlayDc, &srcPoint, 0, &blend, ULW_ALPHA);
 
     if (ok) {
         g_popupBackdropOverlayFallbackAlpha=frameAlpha;
@@ -17226,6 +17358,12 @@ bool UpdatePopupBackdropOverlayLayeredBlur(HWND hwnd,
         g_popupBackdropOverlayFallbackRadius = cornerRadiusPx;
         g_popupBackdropOverlayFallbackValid = true;
     }
+    double frameMs = std::chrono::duration<double, std::milli>(
+        std::chrono::steady_clock::now() - frameStart).count();
+    ++g_lvBackdropFrames;
+    g_lvBackdropTotalMs += frameMs;
+    g_lvBackdropMaxMs = std::max(g_lvBackdropMaxMs, frameMs);
+    (void)morphing;
     return !!ok;
 }
 
@@ -17261,6 +17399,14 @@ LRESULT CALLBACK PopupBackdropOverlayWndProc(HWND hwnd, UINT message, WPARAM wPa
                 return 0;
             case kPopupBackdropOverlayFrameReadyMessage:
                 ShowPopupBackdropOverlayWhenReady(hwnd);
+                // lv: freeze the GPU backdrop once the card has settled.
+                if (g_settings.allowScreenCapture && g_expanded && !g_popupClosing &&
+                    g_popupAnimationTarget >= 1.0 &&
+                    std::abs(g_popupAnimationTarget - g_popupAnimationProgress) < 0.003 &&
+                    std::abs(g_popupAnimationVelocity) < 0.05 &&
+                    std::abs(PopupElasticDeformation()) < 0.0002 &&
+                    !PopupSeekFeedbackActive() && IsWindowVisible(hwnd))
+                    LvFreezePopupOverlayWgcCapture();
                 if (g_expanded && g_popupMorphMaterialAvailability<1.0) StartPopupXamlRenderLoop();
                 UpdatePopupWashLayerOwnership();
                 return 0;
@@ -17662,11 +17808,13 @@ void UpdatePopupBackdropOverlayWindow() {
         }
     };
 
-    if (g_settings.allowScreenCapture) {
-        if (g_popupOverlayWgcRunning) {
-            StopPopupOverlayWgcBackdrop();
-        }
-        paintLayeredBlurFallback();
+    // lv: "Allow screen capture" also uses the GPU backdrop now. It's frozen
+    // into a still image as soon as the card settles (see
+    // LvFreezePopupOverlayWgcCapture); the CPU image is only the fallback.
+    if (g_settings.allowScreenCapture && g_lvWgcFrozen && g_popupOverlayWgcRunning) {
+        g_popupOverlayWgcFallbackPainted = false;
+        StartPopupOverlayWgcBackdrop(overlayRect, renderWidth, renderHeight, renderParameters);
+        UpdatePopupOverlayDcompVisualTransform(width, height);
         return;
     }
 
@@ -17688,6 +17836,10 @@ void UpdatePopupBackdropOverlayWindow() {
     if (wgcStarted || g_popupOverlayWgcRunning) {
         g_popupOverlayWgcFallbackPainted = false;
         UpdatePopupOverlayDcompVisualTransform(width, height);
+        if (g_settings.allowScreenCapture && !morphing && !g_popupClosing &&
+            IsWindowVisible(g_popupBackdropOverlay)) {
+            LvFreezePopupOverlayWgcCapture();
+        }
         return;
     }
 
@@ -17869,6 +18021,11 @@ void PrepareTransparentPopupForegroundContrast() {
 }
 
 void ShowExpandedPopup() {
+    // lv: time spent on the click, logged per stage.
+    auto lvT0 = std::chrono::steady_clock::now();
+    auto lvMs = [](std::chrono::steady_clock::time_point a, std::chrono::steady_clock::time_point b) {
+        return std::chrono::duration<double, std::milli>(b - a).count();
+    };
     g_popupOutsideButtons = PopupPointerButtons();
     StopPopupXamlRenderLoop();
     g_popupOpeningFramesPending=0;
@@ -17881,6 +18038,7 @@ void ShowExpandedPopup() {
     g_expandedPopupCaptureExcluded = false;
     g_popupXamlChildCaptureExcluded = false;
     g_popupBackdropOverlayCaptureExcluded = false;
+    bool lvCreated = !g_expandedPopup;
     if (!EnsureExpandedPopup()) {
         g_expanded = false;
         return;
@@ -17899,6 +18057,8 @@ void ShowExpandedPopup() {
     g_popupOutsideClickArmed = false;
     CapturePopupSourceGeometry();
     g_popupHostRect = UnionPopupRects(g_popupSourceRect, g_popupFinalRect);
+    LvPlanPopupBackdropCapture(g_popupHostRect);
+    auto lvT1 = std::chrono::steady_clock::now();
     g_popupAnimationProgress = 0.0;
     g_popupAnimationTarget = 1.0;
     g_popupAnimationVelocity = 0.0;
@@ -17924,6 +18084,7 @@ void ShowExpandedPopup() {
     } else {
         UpdatePopupAlbumBitmap(SnapshotMediaForUi());
     }
+    auto lvT2 = std::chrono::steady_clock::now();
     PrepareTransparentPopupForegroundContrast();
     ApplyPopupXamlTheme(true);
     CapturePopupMorphSourceSurface();
@@ -17931,6 +18092,7 @@ void ShowExpandedPopup() {
     PositionExpandedPopup();
     RenderExpandedPopupLayer();
     if (g_popupXamlRoot) g_popupXamlRoot.UpdateLayout();
+    auto lvT3 = std::chrono::steady_clock::now();
     // Prepare/layout the incoming surface before handing off the source.
     ShowWindow(g_expandedPopup, SW_SHOW);
     SetCompactIslandSuppressed(true);
@@ -17948,6 +18110,10 @@ void ShowExpandedPopup() {
     if (g_popupXamlRoot) {
         StartPopupXamlRenderLoop();
     }
+    auto lvT4 = std::chrono::steady_clock::now();
+    Wh_Log(L"Card open: %.1f ms on the click (prepare %.1f%s, contents %.1f, look and layout %.1f, show %.1f)",
+           lvMs(lvT0, lvT4), lvMs(lvT0, lvT1), lvCreated ? L" with a new window" : L"",
+           lvMs(lvT1, lvT2), lvMs(lvT2, lvT3), lvMs(lvT3, lvT4));
 }
 
 void DestroyExpandedPopup() {

@@ -2,7 +2,7 @@
 
 Log: DbgViewMini (ou **Mostrar Log de saída** no editor do Windhawk).
 
-## island-media-controls-lv (1.0.15-lv.2, Entrega 1)
+## island-media-controls-lv (1.0.15-lv.3, Entrega 1)
 
 Antes: no Windhawk, desative o **Island Media Controls** original. Crie um mod
 novo, cole `island-media-controls/island-media-controls-lv.wh.cpp`, compile e
@@ -16,12 +16,15 @@ liberado.
 | 3 | Clicar na ilha para expandir e fechar o card | O espaço da ilha encolhe junto com a abertura e volta ao fechar; o **relógio fica parado** e só a borda esquerda da pílula desliza |
 | 4 | Abrir e fechar o card várias vezes | Movimento liso; assenta sem quicar (elasticidade 20%, ajustável) |
 | 5 | Trocar de música | Título e artista trocam com um fade no lugar, **sem deslizar** |
-| 6 | Card aberto + print (Win+Shift+S, PrtSc, NVIDIA Alt+F1) | O card aparece no print |
+| 6 | Card aberto (depois de terminar de abrir) + print (Win+Shift+S, PrtSc, NVIDIA Alt+F1) | O card aparece no print, com o vidro Liquid Glass |
 | 7 | Reiniciar o explorer com música tocando e sem música | A ilha volta certa nos dois casos |
 | 8 | Com música tocando, abrir uma janela nova maximizada (navegador, Explorer) e mostrar a barra | A ilha já está lá, com capa e texto, sem atraso |
+| 9 | Abrir e fechar o card várias vezes, com e sem música trocando | Abre na hora, sem engasgo no primeiro quadro; vidro desenhado pela GPU |
 
-Mande do log as linhas `Animation:` (FPS e maior intervalo entre quadros) e
-`popup animation timing`. A última linha `Animation:` só é escrita quando a
+Mande do log as linhas `Animation:` (FPS e maior intervalo entre quadros),
+`popup animation timing`, `Card open:` (tempo do clique) e `Card backdrop:`
+(deve dizer "GPU image kept"; se aparecer "frames, average", o vidro caiu no
+modo CPU de reserva). A última linha `Animation:` só é escrita quando a
 próxima animação começa, então passe o mouse na ilha no final do teste.
 
 Esperado no log: cerca de 180 FPS e maior intervalo de ~5,6 ms.
