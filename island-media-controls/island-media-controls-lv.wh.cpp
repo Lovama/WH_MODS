@@ -2,7 +2,7 @@
 // @id              island-media-controls-lv
 // @name            Island Media Controls (lv)
 // @description     Dynamic island-like media controls for the Windows 11 taskbar.
-// @version         1.0.15-lv.3
+// @version         1.0.15-lv.4
 // @author          usho
 // @github          https://github.com/usho-lear
 // @license         MIT
@@ -17814,6 +17814,16 @@ void UpdatePopupBackdropOverlayWindow() {
     if (g_settings.allowScreenCapture && g_lvWgcFrozen && g_popupOverlayWgcRunning) {
         g_popupOverlayWgcFallbackPainted = false;
         StartPopupOverlayWgcBackdrop(overlayRect, renderWidth, renderHeight, renderParameters);
+        {
+            // No capture frames arrive any more: redraw from the kept image
+            // so the closing fade and shape mask still follow every frame.
+            std::unique_lock lock(g_popupOverlayWgcMutex, std::try_to_lock);
+            if (lock.owns_lock() && g_popupOverlayWgcCaptureBitmapValid &&
+                (morphing || g_popupClosing ||
+                 g_popupBackdropOverlayFrameAlpha.load(std::memory_order_relaxed) <
+                     PopupBackdropOverlayMaxAlpha()))
+                RenderPopupOverlayWgcFrameLocked(nullptr);
+        }
         UpdatePopupOverlayDcompVisualTransform(width, height);
         return;
     }

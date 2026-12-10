@@ -2,7 +2,7 @@
 
 Log: DbgViewMini (ou **Mostrar Log de saída** no editor do Windhawk).
 
-## island-media-controls-lv (1.0.15-lv.3, Entrega 1)
+## island-media-controls-lv (1.0.15-lv.4, Entrega 1)
 
 Antes: no Windhawk, desative o **Island Media Controls** original. Crie um mod
 novo, cole `island-media-controls/island-media-controls-lv.wh.cpp`, compile e
