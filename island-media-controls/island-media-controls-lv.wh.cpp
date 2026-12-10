@@ -23190,7 +23190,7 @@ Grid BuildIslandGrid() {
 
         ApplyDynamicMainIslandShadow();
 
-        g_islandPointerHandlers.entered = wrapper.PointerEntered(winrt::auto_revoke, [](auto const&, auto const&) {
+        g_islandPointerHandlers.entered = wrapper.PointerEntered(winrt::auto_revoke, [](auto const&, input::PointerRoutedEventArgs const& e) {
             POINT cursor{};
             if (g_sideHoverRequirePointerMove && GetCursorPos(&cursor) &&
                 std::abs(cursor.x - g_sideHoverExitCursor.x) < 2 &&
@@ -23198,7 +23198,13 @@ Grid BuildIslandGrid() {
             g_sideHoverExitPending = false;
             g_sideHoverRequirePointerMove = false;
             StartDynamicCompactRenderLoop(1.0);
+            LvUpdateIslandLightBrushes();
+            LvPlaceIslandLight(e);
+            g_lvIslandHoverWanted = true;
             StartHoverRenderLoop(g_settings.hoverScale);
+        });
+        g_islandPointerHandlers.moved = wrapper.PointerMoved(winrt::auto_revoke, [](auto const&, input::PointerRoutedEventArgs const& e) {
+            LvPlaceIslandLight(e);
         });
         g_islandPointerHandlers.exited = wrapper.PointerExited(winrt::auto_revoke, [](auto const&, auto const&) {
             if (g_dynamicTransportTargetReveal <= 0.5) return;
