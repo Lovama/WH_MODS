@@ -3,7 +3,7 @@
 // @name            Alt+Tab Flip 3D (vsync)
 // @description     Replaces Alt+Tab with fluid switchers of live windows, from the Windows Vista Flip 3D stack to Cover Flow, a radial wheel and more
 // @description:pt-BR Substitui o Alt+Tab por alternadores fluidos de janelas ao vivo, da pilha Flip 3D do Windows Vista ao Cover Flow, uma roda radial e muito mais
-// @version         1.8.0-vsync.2
+// @version         1.8.0-vsync.4
 // @author          caliberda
 // @github          https://github.com/cesarkali
 // @homepage        https://caliberda.com.br
@@ -3256,6 +3256,8 @@ class Switcher {
     bool m_commit = false;
     // The chosen window was activated when the closing animation started.
     bool m_activatedEarly = false;
+    // vsync: the minimized window restored behind the overlay, if any.
+    HWND m_restoredEarly = nullptr;
     // The shortcut that opened the session, whose style it uses.
     Shortcut m_sessionShortcut = Shortcut::AltTab;
     // Which hidden windows the session shows, and the virtual desktop
@@ -3366,6 +3368,41 @@ class Switcher {
 };
 
 Switcher* g_switcher;
+
+// vsync: Windows' own minimize/restore animation, turned off for as long as
+// the switcher restores a minimized window behind its overlay, so the window
+// is simply there, in place, when the overlay goes (no flash of what was
+// under it, no second animation from the taskbar). Only for this session,
+// never saved; always given back (FinishClose, Shutdown).
+bool g_minAnimateSaved = false;
+int g_minAnimatePrevious = 1;
+
+void SuppressMinimizeAnimation() {
+    if (g_minAnimateSaved) {
+        return;
+    }
+    ANIMATIONINFO info = {sizeof(info)};
+    if (!SystemParametersInfoW(SPI_GETANIMATION, sizeof(info), &info, 0)) {
+        return;
+    }
+    g_minAnimatePrevious = info.iMinAnimate;
+    g_minAnimateSaved = true;
+    if (info.iMinAnimate) {
+        info.iMinAnimate = 0;
+        SystemParametersInfoW(SPI_SETANIMATION, sizeof(info), &info, 0);
+    }
+}
+
+void RestoreMinimizeAnimation() {
+    if (!g_minAnimateSaved) {
+        return;
+    }
+    g_minAnimateSaved = false;
+    if (g_minAnimatePrevious) {
+        ANIMATIONINFO info = {sizeof(info), g_minAnimatePrevious};
+        SystemParametersInfoW(SPI_SETANIMATION, sizeof(info), &info, 0);
+    }
+}
 
 LRESULT CALLBACK OverlayWndProc(HWND hwnd,
                                 UINT msg,
@@ -4071,6 +4108,7 @@ bool Switcher::EnsureSwapChain(UINT width, UINT height) {
 }
 
 void Switcher::Shutdown() {
+    RestoreMinimizeAnimation();
     g_ready = false;
     UpdateHotkeys();
     EndSwitching();
@@ -5627,16 +5665,23 @@ void Switcher::BeginClose(bool commit) {
     // Bring the chosen window up right away, behind the overlay, so the
     // desktop revealed as the switcher fades out already matches where the
     // windows are flying to. Otherwise the old front window shows through
-    // while they move (a double image when frames come slowly). Minimized
-    // windows wait for the end, so their restore animation stays hidden, and
-    // so do always-on-top ones, which would come up above the overlay, and
+    // while they move (a double image when frames come slowly).
+    // vsync: minimized windows too (e.g. after Win+D), restored right now
+    // without Windows' restore animation, so they're already in place when
+    // the overlay goes; FinishClose waits for them. Always-on-top ones still
+    // wait for the end, as they would come up above the overlay, and so do
     // hidden ones, whose virtual desktop or workspace is switched to.
     m_activatedEarly = false;
+    m_restoredEarly = nullptr;
     HWND target = CommitTarget();
     const int selected = SelectedIndex();
     const bool hidden = m_commit && selected >= 0 && m_items[selected]->hidden;
-    if (target && !hidden && !IsIconic(target) &&
+    if (target && !hidden &&
         !(GetWindowLongPtrW(target, GWL_EXSTYLE) & WS_EX_TOPMOST)) {
+        if (IsIconic(target)) {
+            SuppressMinimizeAnimation();
+            m_restoredEarly = target;
+        }
         ActivateWindow(target);
         m_activatedEarly = true;
     }
@@ -5660,11 +5705,29 @@ void Switcher::FinishClose() {
         // Give DWM a frame to bring the window up before revealing it.
         DwmFlush();
     }
+    // vsync: a window restored behind the overlay (see BeginClose) must be
+    // up and drawn before the overlay goes, or what was under it flashes.
+    // The overlay keeps showing its last frame, the window already in its
+    // place, so waiting doesn't show. Bounded, for an app that hangs.
+    if (HWND restored = m_restoredEarly) {
+        m_restoredEarly = nullptr;
+        const double deadline = NowSeconds() + 0.25;
+        while (IsWindow(restored) && IsIconic(restored) &&
+               NowSeconds() < deadline) {
+            DwmFlush();
+        }
+        // One refresh for its first frame on screen, one for safety.
+        DwmFlush();
+        DwmFlush();
+    }
     EndSession();
 }
 
 void Switcher::EndSession() {
     HideOverlay();
+    // vsync: Windows' restore animation back (see SuppressMinimizeAnimation).
+    RestoreMinimizeAnimation();
+    m_restoredEarly = nullptr;
     Teardown();
     m_state = State::Idle;
     LogFrameStats();
@@ -6006,7 +6069,14 @@ Pose Switcher::FlatPose(const Item& item) const {
     pose.y = (item.rect.top + item.rect.bottom) / 2.0f - m_monitor.top -
              m_height / 2;
     // Windows that aren't on the screen fade in and out instead.
-    const bool offScreen = item.minimized || item.hidden;
+    // vsync: except the minimized window being switched to, which lands
+    // where it comes back (restored behind the overlay, see BeginClose): it
+    // fading out while the others land showed them before it.
+    bool offScreen = item.minimized || item.hidden;
+    if (offScreen && m_state == State::Closing && m_restoredEarly &&
+        item.hwnd == m_restoredEarly) {
+        offScreen = false;
+    }
     pose.scale = offScreen ? 0.85f : 1.0f;
     pose.opacity = offScreen ? 0.0f : 1.0f;
     return pose;
