@@ -3,8 +3,8 @@
 // @name            Desktop Marquee (lv)
 // @description     Retângulo de seleção da área de trabalho na sua cor de destaque, com fade suave ao soltar
 // @version         1.0.0-lv.2
-// @author          lv (base: angel_lov)
-// @github          https://github.com/Twilight0Sparkle
+// @author          Lovama
+// @github          https://github.com/Lovama
 // @include         explorer.exe
 // @compilerOptions -luser32 -lgdi32 -ldwmapi
 // @license         MIT

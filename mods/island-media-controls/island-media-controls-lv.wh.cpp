@@ -3,8 +3,8 @@
 // @name            Media Island (lv)
 // @description     Ilha de mídia na barra de tarefas: capa, título e controles, com cartão de vidro ao vivo
 // @version         1.0.15-lv.12
-// @author          lv (base: usho)
-// @github          https://github.com/usho-lear
+// @author          Lovama
+// @github          https://github.com/Lovama
 // @license         MIT
 // @include         explorer.exe
 // @architecture    x86-64

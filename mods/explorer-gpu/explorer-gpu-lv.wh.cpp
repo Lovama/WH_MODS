@@ -2,12 +2,12 @@
 // @id              explorer-gpu-lv
 // @name            Explorer GPU (lv)
 // @description     Explorador de Arquivos desenhado pela GPU: listas fluidas, transições de pasta e aba, cores sólidas em camadas
-// @version         1.1.1-lv.5
-// @author          lv (base: DarkionAvey)
+// @version         1.1.1-lv.6
+// @author          Lovama
+// @github          https://github.com/Lovama
 // @include         explorer.exe
 // @architecture    x86-64
 // @compilerOptions -ldcomp -ld3d11 -ldxgi -ld2d1 -lshell32 -lole32 -loleaut32 -luuid -lshlwapi -luser32 -lgdi32 -lwindowscodecs -ldwmapi -luxtheme -lpropsys -lcomctl32 -lruntimeobject -lninput
-// @github          https://github.com/DarkionAvey
 // @license         GPL-2.0
 // ==/WindhawkMod==
 
@@ -27,7 +27,8 @@ placa de vídeo, no ritmo do monitor.
   lateral, ajustáveis em Cores.
 - Tamanhos de texto e linhas iguais aos do Windows.
 
-Baseado no GPU Accelerated Explorer View, de DarkionAvey.
+Baseado no GPU Accelerated Explorer View, de DarkionAvey, e no Confirm Closing
+Multiple Explorer Tabs, de Kitsune.
 */
 // ==/WindhawkModReadme==
 
@@ -35861,6 +35862,40 @@ LRESULT CALLBACK OverlayProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) 
     WindowCallbackGuard callback;
     MessageProfileScope profileMessage(L"overlay",hwnd,msg,wParam);
     auto* s = State(hwnd);
+    // lv-convert's stage (Context Menu lv) asks where an item's icon is drawn,
+    // so converted files fly from and land on the GPU list. The query lives in
+    // a small named mapping (lParam = its cookie), so any process can ask.
+    static const UINT itemRectMessage = RegisterWindowMessageW(L"lv-explorer-gpu-item-rect");
+    if (msg == itemRectMessage && itemRectMessage && s && lParam) {
+        struct Query { DWORD size; RECT icon, cell; wchar_t path[1024]; };
+        wchar_t name[64];
+        swprintf_s(name, L"Local\\lv-explorer-gpu-item-rect-%u", static_cast<unsigned>(lParam));
+        HANDLE map = OpenFileMappingW(FILE_MAP_READ | FILE_MAP_WRITE, FALSE, name);
+        if (!map) return 0;
+        auto* q = static_cast<Query*>(MapViewOfFile(map, FILE_MAP_READ | FILE_MAP_WRITE, 0, 0, sizeof(Query)));
+        LRESULT found = 0;
+        if (q && q->size == sizeof(Query) && s->visible) {
+            q->path[ARRAYSIZE(q->path) - 1] = 0;
+            if (const int row = GpuRowForNativePath(*s, q->path); row >= 0) {
+                const auto geometry = RenameItemGeometry(*s, row);
+                RECT client{}; ViewClientRect(*s, &client);
+                auto screen = [&](const D2D1_RECT_F& r) {
+                    RECT o{static_cast<LONG>(std::floor(s->rtlLayout ? client.right - r.right : r.left)),
+                        static_cast<LONG>(std::floor(r.top)),
+                        static_cast<LONG>(std::ceil(s->rtlLayout ? client.right - r.left : r.right)),
+                        static_cast<LONG>(std::ceil(r.bottom))};
+                    MapWindowPoints(hwnd, nullptr, reinterpret_cast<POINT*>(&o), 2);
+                    return o;
+                };
+                q->icon = screen(geometry.icon);
+                q->cell = screen(geometry.cell);
+                found = 1;
+            }
+        }
+        if (q) UnmapViewOfFile(q);
+        CloseHandle(map);
+        return found;
+    }
     // Any newer press, double-click, key, wheel or menu request on this view
     // supersedes a pending slow-click rename (validated again when it fires).
     if (s && (msg == WM_LBUTTONDOWN || msg == WM_LBUTTONDBLCLK || msg == WM_RBUTTONDOWN ||

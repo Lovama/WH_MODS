@@ -199,3 +199,18 @@ A vsync.4 já foi aprovada (troca para minimizada sem piscada). Novos itens:
 | 24 | Fluidez | Movimento sem travadas a 180 Hz, inclusive com um vídeo codificando (`%TEMP%\lv-convert.log`, linha "quadros:") |
 | 25 | Duas conversões ao mesmo tempo | Cada uma tem a sua animação; nenhuma trava a outra |
 | 26 | Desligar o mod no meio de uma conversão | A animação termina normalmente, o Explorer não fecha |
+
+## context-menu-lv 1.0-lv.13 + explorer-gpu-lv 1.1.1-lv.6 + lv-convert 1.4 (formatos novos, extrair e compactar, pouso exato)
+
+| # | Ação | Esperado |
+|---|---|---|
+| 1 | Foto › Converter para | Também aparecem HEIC ("metade do tamanho") e, depois de uma linha, Reduzir para 1920 px / 1280 px |
+| 2 | Foto › Reduzir para 1280 px | "foto (1280 px).jpg" ao lado, mesmo formato (PNG continua PNG, com transparência) |
+| 3 | Foto › HEIC | .heic abre no app Fotos; bem menor que o JPG |
+| 4 | PDF escaneado ou com fotos › Compactar PDF | "doc (compacto).pdf" bem menor; se o PDF já for pequeno: "O PDF já está compacto" e nada é gravado |
+| 5 | Vídeo › GIF | GIF animado dos primeiros 10 s, 12 quadros/s, até 640 px de largura, repetindo |
+| 6 | Clique direito num .zip (ou .7z, .rar) › Extrair aqui | Pasta com o nome do arquivo; se dentro houver uma pasta só, ela fica no lugar, sem pasta dentro de pasta; nomes com acento corretos |
+| 7 | Selecionar arquivos e pastas › Compactar em .zip | Um item: "nome.zip"; vários: "<pasta>.zip" ao lado deles; pastas entram inteiras |
+| 8 | Num .zip | Só "Extrair aqui" (não oferece compactar o próprio .zip) |
+| 9 | Converter/compactar com o Explorer GPU (lv) ligado | Os arquivos decolam dos ícones desenhados pela GPU e o resultado pousa exatamente no ícone novo (antes ia para "Salvo em <pasta>") |
+| 10 | Fluidez | 180 fps no log (`%TEMP%\lv-convert.log`, linha "quadros:") também ao extrair e compactar |

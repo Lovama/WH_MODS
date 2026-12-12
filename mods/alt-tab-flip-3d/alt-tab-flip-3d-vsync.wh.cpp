@@ -3,10 +3,8 @@
 // @name            Flip 3D Alt+Tab (lv)
 // @description     Alt+Tab com janelas ao vivo em 3D, travado no vsync do monitor, sem flashes ao trocar de janela
 // @version         1.8.0-vsync.5
-// @author          lv (base: caliberda)
-// @github          https://github.com/cesarkali
-// @homepage        https://caliberda.com.br
-// @donateUrl       https://github.com/sponsors/cesarkali
+// @author          Lovama
+// @github          https://github.com/Lovama
 // @include         windhawk.exe
 // @include         explorer.exe
 // @compilerOptions -ld3d11 -ldxgi -ld2d1 -ldcomp -ldwrite -ldwmapi -lole32 -loleaut32 -luuid -lruntimeobject -lwindowscodecs -lshcore -lshell32 -lgdi32 -ladvapi32

@@ -3,9 +3,8 @@
 // @name            Taskbar Instant Reveal (lv)
 // @description     Barra de tarefas oculta que aparece na hora, com animação travada no vsync
 // @version         2.2-vsync.1
-// @author          lv (base: Bo0ii)
-// @github          https://github.com/Bo0ii
-// @homepage        https://github.com/Bo0ii/windhawk-mods
+// @author          Lovama
+// @github          https://github.com/Lovama
 // @include         explorer.exe
 // @architecture    x86-64
 // @compilerOptions -lversion -ldwmapi

@@ -3,8 +3,8 @@
 // @name            Magic Pointer (lv)
 // @description     Chacoalhe o mouse, selecione qualquer coisa na tela e mande para o app do Claude ou do Gemini
 // @version         1.0.5-lv.4
-// @author          lv (base: Rono)
-// @github          https://github.com/rono-zeroseven
+// @author          Lovama
+// @github          https://github.com/Lovama
 // @include         windhawk.exe
 // @compilerOptions -luser32 -lgdi32 -lshell32 -ladvapi32 -lole32 -loleaut32 -lwinhttp -limm32 -ld3d11 -ldxgi -ldcomp
 // ==/WindhawkMod==

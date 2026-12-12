@@ -1,18 +1,20 @@
-// lv-convert: converte arquivos a partir do menu do botão direito (Context Menu lv).
+// lv-convert 1.4: converte, extrai e compacta arquivos a partir do menu do botão direito (Context Menu lv).
 //
 //   lv-convert.exe <destino> <arquivo>... | @lista.txt
-//   lv-convert.exe --nogui <destino> <arquivo>...   (sem o cartão, para testes)
+//   lv-convert.exe --nogui <destino> <arquivo>...   (sem animação, para testes)
 //
-// Destinos: png jpg bmp tiff ico pdf pdfmerge docx txt mp4 mp3 m4a wav.
+// Destinos: png jpg heic bmp tiff ico pdf pdfmerge pdfsmall fit1920 fit1280 docx txt mp4 gif mp3 m4a wav
+//           unzip zip.
 //
-// Cada coisa onde rende mais: imagens e áudio na CPU (WIC e Media
-// Foundation: exatos e instantâneos), páginas de PDF pelo renderizador nativo
-// do Windows num contexto Direct2D, e vídeo inteiro na GPU (NVDEC decodifica,
-// os quadros ficam em textura NV12 e a NVENC codifica). Office e HTML usam o
-// próprio Word/Excel/PowerPoint e o Edge.
+// Cada coisa onde rende mais: imagens e áudio na CPU (WIC e Media Foundation), páginas de PDF pelo
+// renderizador nativo do Windows num contexto Direct2D, vídeo na GPU (NVDEC decodifica, inclusive HEVC 10
+// bits/HDR, e a NVENC codifica). Office e HTML usam o próprio Word/Excel/PowerPoint e o Edge; extrair e
+// compactar, o tar.exe do Windows.
 //
-// O progresso aparece num cartão de vidro (blur ao vivo da tela, como o
-// menu), desenhado a cada vsync por uma swap chain com latência 1.
+// A animação (palco) é desenhada pela GPU a cada vsync com DirectComposition. Compilado com
+// -DLV_STAGE_DLL vira lv-stage.dll: o Context Menu a carrega no explorer, porque o DWM limita a 30
+// atualizações por segundo uma janela de processo que não está em primeiro plano. O trabalho vai para um
+// processo à parte (--worker) e o progresso volta por memória compartilhada.
 
 #include <windows.h>
 #include <windowsx.h>
@@ -164,7 +166,7 @@ bool ReadAll(const std::wstring& path, std::string& out) {
 ////////////////////////////////////////////////////////////////////////////////
 // Tipos de arquivo e destinos (o menu usa a mesma tabela).
 
-enum Kind { kImage, kPdf, kWord, kExcel, kSlides, kWeb, kVideo, kAudio, kOther };
+enum Kind { kImage, kPdf, kWord, kExcel, kSlides, kWeb, kVideo, kAudio, kArchive, kOther };
 
 Kind KindOf(const std::wstring& path) {
     const std::wstring e = ExtOf(path);
@@ -186,12 +188,17 @@ Kind KindOf(const std::wstring& path) {
         return kVideo;
     if (in({L".mp3", L".wav", L".flac", L".m4a", L".aac", L".wma", L".ogg", L".opus", L".aif", L".aiff"}))
         return kAudio;
+    if (in({L".zip", L".7z", L".rar", L".tar", L".gz", L".tgz", L".bz2", L".tbz2", L".xz", L".txz", L".cab", L".iso"}))
+        return kArchive;
     return kOther;
 }
 
 std::wstring TargetLabel(const std::wstring& t) {
     if (t == L"pdfmerge") return L"PDF";
+    if (t == L"pdfsmall") return L"PDF compacto";
     if (t == L"docx") return L"Word";
+    if (t == L"fit1920") return L"1920 px";
+    if (t == L"fit1280") return L"1280 px";
     std::wstring u = t;
     for (auto& c : u) c = static_cast<wchar_t>(towupper(c));
     return u;
@@ -573,6 +580,12 @@ bool Encode(Gpu& gpu, const Pixels& px, REFGUID container, IStream* stream, bool
         v.vt = VT_UI1;
         v.bVal = 3;  // WICJpegYCrCbSubsampling444: cor sem subamostragem.
         PropWrite(bag.Get(), L"JpegYCrCbSubsampling", v);
+    } else if (container == GUID_ContainerFormatHeif) {
+        VARIANT v;
+        VariantInit(&v);
+        v.vt = VT_R4;
+        v.fltVal = std::max(g_opt.jpgQuality, 0.9f);
+        PropWrite(bag.Get(), L"ImageQuality", v);
     } else if (container == GUID_ContainerFormatTiff) {
         VARIANT v;
         VariantInit(&v);
@@ -1295,6 +1308,25 @@ Media Transcode(const std::wstring& in, const std::wstring& target, const std::w
         if (major == MFMediaType_Audio && aIdx == kNone) aIdx = i, aNative = nt;
     }
     if (!wantVideo) vIdx = kNone;
+    // HEVC de 10 bits (Main 10, comum em gravações de jogos e celulares): pedir NV12 de 8 bits ao
+    // decodificador o faz decodificar na CPU (5 núcleos). Em P010, ele usa a GPU (6x mais rápido, 15x
+    // menos CPU) e o gravador converte para 8 bits, também na GPU. Sem o processador avançado do leitor.
+    bool tenBit = false;
+    if (hardware && vIdx != kNone) {
+        GUID sub{};
+        vNative->GetGUID(MF_MT_SUBTYPE, &sub);
+        tenBit = sub == MFVideoFormat_HEVC && MFGetAttributeUINT32(vNative.Get(), MF_MT_MPEG2_PROFILE, 0) == 2;
+        if (tenBit) {
+            ra->DeleteItem(MF_SOURCE_READER_ENABLE_ADVANCED_VIDEO_PROCESSING);
+            ComPtr<IMFSourceReader> plain;
+            if (SUCCEEDED(MFCreateSourceReaderFromURL(in.c_str(), ra.Get(), &plain))) {
+                reader = plain;
+                reader->SetStreamSelection(static_cast<DWORD>(MF_SOURCE_READER_ALL_STREAMS), FALSE);
+            } else {
+                tenBit = false;
+            }
+        }
+    }
     if (wantVideo && vIdx == kNone) {
         err = L"O arquivo não tem vídeo";
         return Media::Fail;
@@ -1361,8 +1393,20 @@ Media Transcode(const std::wstring& in, const std::wstring& target, const std::w
         ComPtr<IMFMediaType> rt, cur, ot;
         MFCreateMediaType(&rt);
         rt->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video);
-        rt->SetGUID(MF_MT_SUBTYPE, MFVideoFormat_NV12);
-        MFSetAttributeSize(rt.Get(), MF_MT_FRAME_SIZE, w, h);
+        rt->SetGUID(MF_MT_SUBTYPE, tenBit ? MFVideoFormat_P010 : MFVideoFormat_NV12);
+        if (tenBit) {
+            UINT32 cw = 0, ch = 0;
+            MFGetAttributeSize(vNative.Get(), MF_MT_FRAME_SIZE, &cw, &ch);
+            MFSetAttributeSize(rt.Get(), MF_MT_FRAME_SIZE, cw, ch);  // Tamanho codificado; o recorte vai junto.
+            // O espaço de cores da fonte (HDR10: BT.2020 + PQ), para o gravador converter para SDR BT.709.
+            for (const GUID& key : {MF_MT_VIDEO_PRIMARIES, MF_MT_TRANSFER_FUNCTION, MF_MT_YUV_MATRIX,
+                                    MF_MT_VIDEO_NOMINAL_RANGE}) {
+                UINT32 v = 0;
+                if (SUCCEEDED(vNative->GetUINT32(key, &v))) rt->SetUINT32(key, v);
+            }
+        } else {
+            MFSetAttributeSize(rt.Get(), MF_MT_FRAME_SIZE, w, h);
+        }
         MFSetAttributeRatio(rt.Get(), MF_MT_FRAME_RATE, fn, fd);
         MFSetAttributeRatio(rt.Get(), MF_MT_PIXEL_ASPECT_RATIO, pn, pdn);
         rt->SetUINT32(MF_MT_INTERLACE_MODE, MFVideoInterlace_Progressive);
@@ -1383,13 +1427,18 @@ Media Transcode(const std::wstring& in, const std::wstring& target, const std::w
         ot->SetUINT32(MF_MT_AVG_BITRATE, static_cast<UINT32>(rate));
         ot->SetUINT32(MF_MT_INTERLACE_MODE, MFVideoInterlace_Progressive);
         ot->SetUINT32(MF_MT_MPEG2_PROFILE, eAVEncH264VProfile_High);
+        ot->SetUINT32(MF_MT_VIDEO_PRIMARIES, MFVideoPrimaries_BT709);
+        ot->SetUINT32(MF_MT_TRANSFER_FUNCTION, MFVideoTransFunc_709);
+        ot->SetUINT32(MF_MT_YUV_MATRIX, MFVideoTransferMatrix_BT709);
+        ot->SetUINT32(MF_MT_VIDEO_NOMINAL_RANGE, MFNominalRange_16_235);
         UINT32 rotation = 0;
         if (SUCCEEDED(vNative->GetUINT32(MF_MT_VIDEO_ROTATION, &rotation)) && rotation)
             ot->SetUINT32(MF_MT_VIDEO_ROTATION, rotation);
         if (FAILED(hr = writer->AddStream(ot.Get(), &wv)) ||
             FAILED(hr = writer->SetInputMediaType(wv, cur.Get(), nullptr)))
             return fail(soft, hr);
-        Log(L"vídeo %ux%u %.3f fps, %u bps (fonte %u), gpu=%d", w, h, fps, static_cast<UINT32>(rate), src, hardware);
+        Log(L"vídeo %ux%u %.3f fps, %u bps (fonte %u), gpu=%d%ls", w, h, fps, static_cast<UINT32>(rate), src, hardware,
+            tenBit ? L", HEVC 10 bits decodificado na GPU" : L"");
     }
     if (aIdx != kNone) {
         reader->SetStreamSelection(aIdx, TRUE);
@@ -1534,11 +1583,439 @@ void SelectInOpenWindows(const std::vector<std::wstring>& items) {
 ////////////////////////////////////////////////////////////////////////////////
 // O trabalho.
 
+////////////////////////////////////////////////////////////////////////////////
+// Formatos extras: imagem reduzida, PDF compacto, GIF de vídeo, extrair e compactar.
+
+// "Reduzir para 1920 px": o mesmo formato (JPG para os que o Windows não grava), lado maior limitado.
+bool FitImage(Gpu& gpu, const std::wstring& in, int maxSide, std::vector<std::wstring>& select, std::wstring& err) {
+    if (!gpu.InitWic()) {
+        err = L"WIC indisponível";
+        return false;
+    }
+    Source s;
+    if (!LoadImageFile(gpu, in, s, err)) return false;
+    const std::wstring e = ExtOf(in);
+    GUID c = GUID_ContainerFormatJpeg;
+    std::wstring ext = L".jpg";
+    if (e == L".png" || e == L".gif" || e == L".ico" || e == L".webp") c = GUID_ContainerFormatPng, ext = L".png";
+    else if (e == L".bmp" || e == L".dib") c = GUID_ContainerFormatBmp, ext = L".bmp";
+    else if (e == L".tif" || e == L".tiff") c = GUID_ContainerFormatTiff, ext = L".tiff";
+    else if (e == L".heic" || e == L".heif") c = GUID_ContainerFormatHeif, ext = L".heic";
+    const int keep = g_opt.maxSide;
+    g_opt.maxSide = maxSide;
+    UINT ow, oh;
+    FitMax(s.ow(), s.oh(), ow, oh);
+    g_opt.maxSide = keep;
+    const bool alpha = c == GUID_ContainerFormatPng || c == GUID_ContainerFormatTiff;
+    Pixels px;
+    if (!RenderSource(gpu, s, ow, oh, D2D1::RectF(0, 0, float(ow), float(oh)), !alpha, px, err)) return false;
+    const std::wstring out = Unique(OutDir(in), StemOf(in) + L" (" + std::to_wstring(maxSide) + L" px)", ext);
+    if (!EncodeToFile(gpu, px, c, out, alpha && px.HasAlpha(), err)) return false;
+    select.push_back(out);
+    return true;
+}
+
+// PDF compacto: cada página vira JPEG a 150 DPI. Ótimo para PDFs escaneados ou cheios de fotos; o texto
+// deixa de ser selecionável. Se não ficar menor, o original basta e nada é gravado.
+bool PdfCompress(Gpu& gpu, const std::wstring& in, size_t index, size_t total, std::vector<std::wstring>& select,
+                 std::wstring& err) {
+    using namespace winrt::Windows::Data::Pdf;
+    using namespace winrt::Windows::Storage;
+    PdfDocument doc{nullptr};
+    try {
+        doc = PdfDocument::LoadFromFileAsync(StorageFile::GetFileFromPathAsync(winrt::hstring(in)).get()).get();
+    } catch (winrt::hresult_error const& e) {
+        err = e.code() == HRESULT_FROM_WIN32(ERROR_WRONG_PASSWORD) ? L"PDF protegido por senha"
+                                                                    : std::wstring(e.message());
+        return false;
+    }
+    static HMODULE lib = LoadLibraryW(L"Windows.Data.Pdf.dll");
+    auto create = lib ? reinterpret_cast<PdfCreateRendererFn>(GetProcAddress(lib, "PdfCreateRenderer")) : nullptr;
+    ComPtr<IDXGIDevice> dxgi;
+    ComPtr<IPdfRendererNative> renderer;
+    if (!create || FAILED(gpu.d3d.As(&dxgi)) || FAILED(create(dxgi.Get(), &renderer)) || !gpu.InitWic()) {
+        err = L"Renderizador de PDF indisponível";
+        return false;
+    }
+    const UINT pages = doc.PageCount();
+    PdfOut pdf;
+    const int catalog = pdf.New(), pagesId = pdf.New();
+    std::vector<int> kids;
+    const float keepQ = g_opt.jpgQuality;
+    g_opt.jpgQuality = 0.78f;
+    struct Restore {
+        float q;
+        ~Restore() { g_opt.jpgQuality = q; }
+    } restore{keepQ};
+    for (UINT i = 0; i < pages; i++) {
+        if (g.cancel) return false;
+        SetText(L"", NameOf(in) + L" · página " + std::to_wstring(i + 1) + L" de " + std::to_wstring(pages));
+        auto page = doc.GetPage(i);
+        const auto size = page.Size();  // DIPs.
+        const double k = 150.0 / 96.0;
+        const UINT w = std::max(1u, UINT(std::lround(size.Width * k))), h = std::max(1u, UINT(std::lround(size.Height * k)));
+        auto props = D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_TARGET,
+                                             D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED),
+                                             96, 96);
+        ComPtr<ID2D1Bitmap1> bmp;
+        HRESULT hr = gpu.dc->CreateBitmap(D2D1::SizeU(w, h), nullptr, 0, props, &bmp);
+        if (FAILED(hr)) {
+            err = HrText(hr);
+            return false;
+        }
+        PdfRenderParams params{};
+        params.DestinationWidth = w;
+        params.DestinationHeight = h;
+        params.BackgroundColor = D2D1::ColorF(1, 1, 1, 1);
+        params.IgnoreHighContrast = TRUE;
+        gpu.dc->SetTarget(bmp.Get());
+        gpu.dc->BeginDraw();
+        gpu.dc->Clear(D2D1::ColorF(1, 1, 1, 1));
+        hr = renderer->RenderPageToDeviceContext(reinterpret_cast<::IUnknown*>(winrt::get_abi(page)), gpu.dc.Get(),
+                                                 &params);
+        const HRESULT end = gpu.dc->EndDraw();
+        gpu.dc->SetTarget(nullptr);
+        Pixels px;
+        std::string jpg;
+        if (FAILED(hr) || FAILED(end) || !ReadBack(gpu, bmp.Get(), px) ||
+            !EncodeToMemory(gpu, px, GUID_ContainerFormatJpeg, false, jpg, err)) {
+            if (err.empty()) err = HrText(FAILED(hr) ? hr : end);
+            return false;
+        }
+        const double pw = size.Width * 72.0 / 96.0, ph = size.Height * 72.0 / 96.0;
+        const int img = pdf.New(), content = pdf.New(), pg = pdf.New();
+        pdf.Stream(img, "/Type /XObject /Subtype /Image /Width " + std::to_string(w) + " /Height " + std::to_string(h) +
+                            " /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode",
+                   jpg);
+        pdf.Stream(content, "", "q " + Num(pw) + " 0 0 " + Num(ph) + " 0 0 cm /Im0 Do Q");
+        pdf.Obj(pg, "<< /Type /Page /Parent " + std::to_string(pagesId) + " 0 R /MediaBox [0 0 " + Num(pw) + " " +
+                        Num(ph) + "] /Resources << /XObject << /Im0 " + std::to_string(img) + " 0 R >> >> /Contents " +
+                        std::to_string(content) + " 0 R >>");
+        kids.push_back(pg);
+        g.progress = (double(index) + double(i + 1) / pages) / double(total);
+    }
+    WIN32_FILE_ATTRIBUTE_DATA fa{};
+    GetFileAttributesExW(in.c_str(), GetFileExInfoStandard, &fa);
+    const ULONGLONG before = (ULONGLONG(fa.nFileSizeHigh) << 32) | fa.nFileSizeLow;
+    std::string list;
+    for (int kid : kids) list += std::to_string(kid) + " 0 R ";
+    pdf.Obj(pagesId, "<< /Type /Pages /Kids [ " + list + "] /Count " + std::to_string(kids.size()) + " >>");
+    pdf.Obj(catalog, "<< /Type /Catalog /Pages " + std::to_string(pagesId) + " 0 R >>");
+    pdf.Finish(catalog);
+    if (before && pdf.b.size() >= before * 95 / 100) {
+        err = L"O PDF já está compacto";
+        return false;
+    }
+    const std::wstring out = Unique(OutDir(in), StemOf(in) + L" (compacto)", L".pdf");
+    if (!WriteAll(out, pdf.b.data(), pdf.b.size())) {
+        err = L"Não deu para gravar o PDF";
+        return false;
+    }
+    Log(L"pdf compacto: %llu -> %zu bytes", before, pdf.b.size());
+    select.push_back(out);
+    return true;
+}
+
+// GIF animado: até 10 s, 12 quadros por segundo, até 640 px de largura, paleta própria de cada quadro.
+bool VideoToGif(Gpu& gpu, const std::wstring& in, const std::wstring& out, size_t index, size_t total,
+                std::wstring& err) {
+    if (!gpu.InitWic()) {
+        err = L"WIC indisponível";
+        return false;
+    }
+    ComPtr<IMFAttributes> ra;
+    MFCreateAttributes(&ra, 1);
+    ra->SetUINT32(MF_SOURCE_READER_ENABLE_ADVANCED_VIDEO_PROCESSING, TRUE);
+    ComPtr<IMFSourceReader> reader;
+    HRESULT hr;
+    if (FAILED(hr = MFCreateSourceReaderFromURL(in.c_str(), ra.Get(), &reader))) {
+        err = L"O Windows não lê este vídeo";
+        return false;
+    }
+    const DWORD vs = static_cast<DWORD>(MF_SOURCE_READER_FIRST_VIDEO_STREAM);
+    reader->SetStreamSelection(static_cast<DWORD>(MF_SOURCE_READER_ALL_STREAMS), FALSE);
+    reader->SetStreamSelection(vs, TRUE);
+    ComPtr<IMFMediaType> native, rt;
+    if (FAILED(hr = reader->GetNativeMediaType(vs, 0, &native))) {
+        err = L"O arquivo não tem vídeo";
+        return false;
+    }
+    UINT32 w = 0, h = 0;
+    MFGetAttributeSize(native.Get(), MF_MT_FRAME_SIZE, &w, &h);
+    MFVideoArea area{};
+    UINT32 got = 0;
+    if (SUCCEEDED(native->GetBlob(MF_MT_MINIMUM_DISPLAY_APERTURE, reinterpret_cast<UINT8*>(&area), sizeof(area), &got)) &&
+        got == sizeof(area) && area.Area.cx > 0 && area.Area.cy > 0)
+        w = UINT32(area.Area.cx), h = UINT32(area.Area.cy);
+    if (!w || !h) {
+        err = L"Tamanho de vídeo desconhecido";
+        return false;
+    }
+    const UINT32 ow = std::min<UINT32>(w, 640) & ~1u, oh = std::max<UINT32>(2, UINT32(std::lround(double(h) * ow / w)) & ~1u);
+    MFCreateMediaType(&rt);
+    rt->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video);
+    rt->SetGUID(MF_MT_SUBTYPE, MFVideoFormat_RGB32);
+    MFSetAttributeSize(rt.Get(), MF_MT_FRAME_SIZE, ow, oh);
+    if (FAILED(hr = reader->SetCurrentMediaType(vs, nullptr, rt.Get()))) {
+        err = HrText(hr);
+        return false;
+    }
+    ComPtr<IWICStream> stream;
+    ComPtr<IWICBitmapEncoder> enc;
+    if (FAILED(hr = gpu.wic->CreateStream(&stream)) || FAILED(hr = stream->InitializeFromFilename(out.c_str(), GENERIC_WRITE)) ||
+        FAILED(hr = gpu.wic->CreateEncoder(GUID_ContainerFormatGif, nullptr, &enc)) ||
+        FAILED(hr = enc->Initialize(stream.Get(), WICBitmapEncoderNoCache))) {
+        err = HrText(hr);
+        return false;
+    }
+    {
+        // Repetir para sempre (extensão NETSCAPE2.0).
+        ComPtr<IWICMetadataQueryWriter> meta;
+        if (SUCCEEDED(enc->GetMetadataQueryWriter(&meta))) {
+            PROPVARIANT v;
+            PropVariantInit(&v);
+            static UCHAR app[] = "NETSCAPE2.0";
+            v.vt = VT_UI1 | VT_VECTOR;
+            v.caub.cElems = 11;
+            v.caub.pElems = app;
+            meta->SetMetadataByName(L"/appext/Application", &v);
+            static UCHAR loop[] = {3, 1, 0, 0, 0};
+            v.caub.cElems = 5;
+            v.caub.pElems = loop;
+            meta->SetMetadataByName(L"/appext/Data", &v);
+        }
+    }
+    constexpr LONGLONG kStep = 10000000 / 12, kMax = 10LL * 10000000;
+    LONGLONG next = 0;
+    int frames = 0;
+    std::vector<BYTE> pix(size_t(ow) * oh * 4);
+    auto fail = [&](HRESULT why) {
+        enc.Reset();
+        stream.Reset();
+        DeleteFileW(out.c_str());
+        if (err.empty()) err = HrText(why);
+        return false;
+    };
+    for (;;) {
+        if (g.cancel) return fail(E_ABORT);
+        DWORD si = 0, flags = 0;
+        LONGLONG ts = 0;
+        ComPtr<IMFSample> sample;
+        if (FAILED(hr = reader->ReadSample(vs, 0, &si, &flags, &ts, &sample))) return fail(hr);
+        if ((flags & MF_SOURCE_READERF_ENDOFSTREAM) || ts > kMax) break;
+        if (!sample || ts < next) continue;
+        next += kStep;
+        ComPtr<IMFMediaBuffer> buf;
+        BYTE* data = nullptr;
+        DWORD len = 0;
+        if (FAILED(sample->ConvertToContiguousBuffer(&buf)) || FAILED(buf->Lock(&data, nullptr, &len))) continue;
+        // RGB32 do Media Foundation vem de baixo para cima quando o passo é positivo.
+        const size_t row = size_t(ow) * 4;
+        if (len >= row * oh)
+            for (UINT32 y = 0; y < oh; y++) memcpy(&pix[y * row], data + y * row, row);
+        buf->Unlock();
+        ComPtr<IWICBitmap> bmp;
+        ComPtr<IWICPalette> pal;
+        ComPtr<IWICFormatConverter> conv;
+        ComPtr<IWICBitmapFrameEncode> frame;
+        WICPixelFormatGUID pf = GUID_WICPixelFormat8bppIndexed;
+        if (FAILED(hr = gpu.wic->CreateBitmapFromMemory(ow, oh, GUID_WICPixelFormat32bppBGR, UINT(row), UINT(pix.size()),
+                                                        pix.data(), &bmp)) ||
+            FAILED(hr = gpu.wic->CreatePalette(&pal)) || FAILED(hr = pal->InitializeFromBitmap(bmp.Get(), 256, FALSE)) ||
+            FAILED(hr = gpu.wic->CreateFormatConverter(&conv)) ||
+            FAILED(hr = conv->Initialize(bmp.Get(), pf, WICBitmapDitherTypeErrorDiffusion, pal.Get(), 0,
+                                         WICBitmapPaletteTypeCustom)) ||
+            FAILED(hr = enc->CreateNewFrame(&frame, nullptr)) || FAILED(hr = frame->Initialize(nullptr)) ||
+            FAILED(hr = frame->SetSize(ow, oh)) || FAILED(hr = frame->SetPixelFormat(&pf)) ||
+            FAILED(hr = frame->SetPalette(pal.Get())))
+            return fail(hr);
+        ComPtr<IWICMetadataQueryWriter> meta;
+        if (SUCCEEDED(frame->GetMetadataQueryWriter(&meta))) {
+            PROPVARIANT v;
+            PropVariantInit(&v);
+            v.vt = VT_UI2;
+            v.uiVal = 8;  // 1/100 s: ~12 quadros por segundo.
+            meta->SetMetadataByName(L"/grctlext/Delay", &v);
+        }
+        if (FAILED(hr = frame->WriteSource(conv.Get(), nullptr)) || FAILED(hr = frame->Commit())) return fail(hr);
+        frames++;
+        g.progress = (double(index) + std::min(1.0, double(ts) / double(kMax))) / double(total);
+    }
+    if (!frames) {
+        err = L"Nenhum quadro lido";
+        return fail(E_FAIL);
+    }
+    if (FAILED(hr = enc->Commit())) return fail(hr);
+    Log(L"gif: %d quadros %ux%u", frames, ow, oh);
+    return true;
+}
+
+// tar.exe (bsdtar, já vem no Windows): lê .zip, .7z, .rar, .tar.*, .cab e .iso, e grava .zip. O progresso
+// vem da lista de itens que ele escreve (-v), comparada ao total.
+bool RunTar(const std::wstring& args, const std::wstring& cwd, size_t expected, size_t index, size_t total,
+            std::vector<std::string>* listing, std::wstring& err) {
+    wchar_t exe[MAX_PATH];
+    GetSystemDirectoryW(exe, MAX_PATH);
+    wcscat_s(exe, L"\\tar.exe");
+    SECURITY_ATTRIBUTES sa{sizeof(sa), nullptr, TRUE};
+    HANDLE rd = nullptr, wr = nullptr;
+    if (!CreatePipe(&rd, &wr, &sa, 0)) {
+        err = L"Não deu para abrir o tar";
+        return false;
+    }
+    SetHandleInformation(rd, HANDLE_FLAG_INHERIT, 0);
+    STARTUPINFOW si{sizeof(si)};
+    si.dwFlags = STARTF_USESTDHANDLES;
+    si.hStdOutput = si.hStdError = wr;
+    si.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
+    PROCESS_INFORMATION pi{};
+    std::wstring cmd = L"\"" + std::wstring(exe) + L"\" " + args;
+    const BOOL ok = CreateProcessW(exe, cmd.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW, nullptr,
+                                   cwd.empty() ? nullptr : cwd.c_str(), &si, &pi);
+    CloseHandle(wr);
+    if (!ok) {
+        CloseHandle(rd);
+        err = L"tar.exe não encontrado";
+        return false;
+    }
+    CloseHandle(pi.hThread);
+    std::string pending, lastLine;
+    size_t lines = 0;
+    char buf[4096];
+    DWORD n = 0;
+    while (ReadFile(rd, buf, sizeof(buf), &n, nullptr) && n) {
+        if (g.cancel) {
+            TerminateProcess(pi.hProcess, 1);
+            break;
+        }
+        pending.append(buf, n);
+        for (size_t nl; (nl = pending.find('\n')) != std::string::npos;) {
+            std::string line = pending.substr(0, nl);
+            if (!line.empty() && line.back() == '\r') line.pop_back();
+            pending.erase(0, nl + 1);
+            if (line.empty()) continue;
+            lines++;
+            lastLine = line;
+            if (listing) listing->push_back(line);
+            if (expected) g.progress = (double(index) + std::min(1.0, double(lines) / double(expected))) / double(total);
+        }
+    }
+    CloseHandle(rd);
+    WaitForSingleObject(pi.hProcess, INFINITE);
+    DWORD code = 1;
+    GetExitCodeProcess(pi.hProcess, &code);
+    CloseHandle(pi.hProcess);
+    if (g.cancel) return false;
+    if (code != 0) {
+        err = L"O tar recusou o arquivo";
+        if (!lastLine.empty()) {
+            int len = MultiByteToWideChar(CP_OEMCP, 0, lastLine.data(), int(lastLine.size()), nullptr, 0);
+            std::wstring w(len, L'\0');
+            MultiByteToWideChar(CP_OEMCP, 0, lastLine.data(), int(lastLine.size()), w.data(), len);
+            err += L": " + w;
+        }
+        return false;
+    }
+    return true;
+}
+
+// "Extrair aqui": numa pasta com o nome do arquivo; se dentro houver uma pasta só, ela sobe no lugar.
+bool Unzip(const std::wstring& in, size_t index, size_t total, std::vector<std::wstring>& select, std::wstring& err) {
+    std::vector<std::string> entries;
+    if (!RunTar(L"-tf \"" + in + L"\"", L"", 0, index, total, &entries, err)) return false;
+    std::wstring stem = StemOf(in);
+    if (Lower(ExtOf(stem)) == L".tar") stem = StemOf(stem);  // nome.tar.gz
+    const std::wstring folder = Unique(OutDir(in), stem, L"");
+    if (!CreateDirectoryW(folder.c_str(), nullptr)) {
+        err = L"Não deu para criar a pasta";
+        return false;
+    }
+    if (!RunTar(L"-xvf \"" + in + L"\" -C \"" + folder + L"\"", L"", entries.size(), index, total, nullptr, err)) {
+        if (g.cancel) RemoveTree(folder);
+        return false;
+    }
+    // Uma pasta só lá dentro (o caso comum): ela vira o resultado, sem pasta dentro de pasta.
+    WIN32_FIND_DATAW fd;
+    HANDLE f = FindFirstFileW((folder + L"\\*").c_str(), &fd);
+    std::vector<std::wstring> items;
+    bool onlyDir = true;
+    if (f != INVALID_HANDLE_VALUE) {
+        do {
+            if (!wcscmp(fd.cFileName, L".") || !wcscmp(fd.cFileName, L"..")) continue;
+            items.push_back(fd.cFileName);
+            onlyDir = onlyDir && (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY);
+        } while (FindNextFileW(f, &fd));
+        FindClose(f);
+    }
+    if (items.size() == 1 && onlyDir) {
+        const std::wstring inner = folder + L"\\" + items[0];
+        const std::wstring target = Unique(OutDir(in), items[0], L"");
+        const std::wstring temp = folder + L".lv-tmp";
+        if (MoveFileW(inner.c_str(), temp.c_str()) && RemoveDirectoryW(folder.c_str()) &&
+            MoveFileW(temp.c_str(), target.c_str())) {
+            select.push_back(target);
+            return true;
+        }
+        if (Exists(temp)) MoveFileW(temp.c_str(), inner.c_str());
+    }
+    select.push_back(folder);
+    return true;
+}
+
+size_t CountFiles(const std::wstring& path) {
+    const DWORD a = GetFileAttributesW(path.c_str());
+    if (a == INVALID_FILE_ATTRIBUTES || !(a & FILE_ATTRIBUTE_DIRECTORY)) return 1;
+    size_t n = 1;
+    WIN32_FIND_DATAW fd;
+    HANDLE f = FindFirstFileW((path + L"\\*").c_str(), &fd);
+    if (f == INVALID_HANDLE_VALUE) return n;
+    do {
+        if (!wcscmp(fd.cFileName, L".") || !wcscmp(fd.cFileName, L"..")) continue;
+        n += CountFiles(path + L"\\" + fd.cFileName);
+    } while (FindNextFileW(f, &fd));
+    FindClose(f);
+    return n;
+}
+
+// "Compactar em .zip": um item vira <nome>.zip; vários, <pasta>.zip, ao lado deles.
+bool ZipFiles(const std::vector<std::wstring>& files, std::vector<std::wstring>& select, std::wstring& err) {
+    if (files.empty()) return false;
+    const std::wstring dir = DirOf(files[0]);
+    std::wstring name;
+    if (files.size() == 1) {
+        const DWORD a = GetFileAttributesW(files[0].c_str());
+        name = (a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_DIRECTORY)) ? NameOf(files[0]) : StemOf(files[0]);
+    } else {
+        name = NameOf(dir).empty() ? L"Arquivos" : NameOf(dir);
+    }
+    const std::wstring out = Unique(OutDir(files[0]), name, L".zip");
+    std::wstring args = L"-a -cvf \"" + out + L"\"";
+    size_t expected = 0;
+    for (const auto& f : files) {
+        if (DirOf(f) != dir) {
+            err = L"Os itens precisam estar na mesma pasta";
+            return false;
+        }
+        args += L" \"" + NameOf(f) + L"\"";
+        expected += CountFiles(f);
+    }
+    SetText(L"", files.size() == 1 ? NameOf(files[0]) : std::to_wstring(files.size()) + L" itens");
+    if (!RunTar(args, dir, expected, 0, 1, nullptr, err)) {
+        DeleteFileW(out.c_str());
+        return false;
+    }
+    select.push_back(out);
+    return true;
+}
+
 const wchar_t* ExtFor(const std::wstring& t) {
     if (t == L"png") return L".png";
     if (t == L"jpg") return L".jpg";
     if (t == L"bmp") return L".bmp";
     if (t == L"tiff") return L".tiff";
+    if (t == L"heic") return L".heic";
+    if (t == L"gif") return L".gif";
+    if (t == L"pdfsmall") return L".pdf";
     if (t == L"ico") return L".ico";
     if (t == L"pdf" || t == L"pdfmerge") return L".pdf";
     if (t == L"docx") return L".docx";
@@ -1553,6 +2030,9 @@ const wchar_t* ExtFor(const std::wstring& t) {
 bool ConvertOne(Gpu& gpu, const std::wstring& in, const std::wstring& target, size_t index, size_t total,
                 std::vector<std::wstring>& select, std::wstring& err) {
     const Kind kind = KindOf(in);
+    if (kind == kArchive && target == L"unzip") return Unzip(in, index, total, select, err);
+    if (kind == kImage && target.starts_with(L"fit")) return FitImage(gpu, in, target == L"fit1280" ? 1280 : 1920,
+                                                                      select, err);
     const wchar_t* ext = ExtFor(target);
     if (!ext) {
         err = L"Destino desconhecido";
@@ -1593,12 +2073,24 @@ bool ConvertOne(Gpu& gpu, const std::wstring& in, const std::wstring& target, si
             if (!RenderSource(gpu, s, ow, oh, D2D1::RectF(0, 0, float(ow), float(oh)), !keepsAlpha, px,
                               err))
                 return false;
-            const GUID& c = target == L"png"   ? GUID_ContainerFormatPng
-                            : target == L"jpg" ? GUID_ContainerFormatJpeg
-                            : target == L"bmp" ? GUID_ContainerFormatBmp
-                                               : GUID_ContainerFormatTiff;
+            const GUID& c = target == L"png"    ? GUID_ContainerFormatPng
+                            : target == L"jpg"  ? GUID_ContainerFormatJpeg
+                            : target == L"bmp"  ? GUID_ContainerFormatBmp
+                            : target == L"heic" ? GUID_ContainerFormatHeif
+                                                : GUID_ContainerFormatTiff;
             if (!EncodeToFile(gpu, px, c, out, keepsAlpha && px.HasAlpha(), err)) return false;
         }
+        select.push_back(out);
+        return true;
+    }
+    if (kind == kPdf && target == L"pdfsmall") {
+        g.creep = false;
+        return needGpu() && PdfCompress(gpu, in, index, total, select, err);
+    }
+    if (kind == kVideo && target == L"gif") {
+        g.creep = false;
+        std::wstring out = Unique(dir, stem, ext);
+        if (!VideoToGif(gpu, in, out, index, total, err)) return false;
         select.push_back(out);
         return true;
     }
@@ -1649,11 +2141,21 @@ void Work(std::wstring target, std::vector<std::wstring> files) {
     Gpu gpu;
     const size_t n = files.size();
     const std::wstring label = TargetLabel(target);
-    SetText(L"Convertendo para " + label, n ? NameOf(files[0]) : L"");
+    const bool unzip = target == L"unzip", zip = target == L"zip", fit = target.starts_with(L"fit");
+    SetText(unzip ? L"Extraindo" : zip ? L"Compactando" : fit ? L"Reduzindo para " + label : L"Convertendo para " + label,
+            n ? NameOf(files[0]) : L"");
     std::vector<std::wstring> select;
     size_t okCount = 0, failed = 0;
     std::wstring firstErr;
-    if (target == L"pdfmerge") {
+    if (target == L"zip") {
+        std::wstring err;
+        g.creep = true;
+        if (ZipFiles(files, select, err)) okCount = 1;
+        else if (!g.cancel) {
+            failed = 1;
+            firstErr = err;
+        }
+    } else if (target == L"pdfmerge") {
         std::wstring err;
         PdfOut pdf;
         int catalog = pdf.New(), pages = pdf.New();
@@ -1712,7 +2214,8 @@ void Work(std::wstring target, std::vector<std::wstring> files) {
             g.detail = okCount ? std::to_wstring(okCount) + L" já convertido(s) ficaram" : L"";
         } else if (!failed) {
             g.state = State::Done;
-            g.title = L"Convertido para " + label;
+            g.title = unzip ? L"Extraído" : zip ? L"Compactado" : fit ? L"Reduzido para " + label
+                                                                      : L"Convertido para " + label;
             g.detail = (select.size() == 1 ? NameOf(select[0]) : std::to_wstring(select.size()) + L" arquivos") +
                        L" · clique para mostrar";
         } else if (okCount) {
@@ -1824,8 +2327,6 @@ struct Win {
     ComPtr<ID2D1Factory1> factory;
     ComPtr<ID2D1Device> d2d;
     ComPtr<ID2D1DeviceContext> dc;
-    ComPtr<IDXGISwapChain2> swap;
-    HANDLE waitable = nullptr;
     // Superfície do DirectComposition (padrão): sem Present, então o limite de quadros do driver para
     // processos em segundo plano não se aplica; o ritmo vem do relógio do compositor.
     ComPtr<IDCompositionSurface> surf;
@@ -2093,7 +2594,7 @@ bool InitWin(HINSTANCE inst, float cardWdip, float maxHdip, float hdip, bool cen
     RegisterClassExW(&wc);
     DWORD ex = WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOREDIRECTIONBITMAP | (center ? 0 : WS_EX_NOACTIVATE);
     // O palco deixa os cliques passarem (só o cartão do canto os recebe).
-    if (stage) ex |= (GetEnvironmentVariableW(L"LVCONVERT_NOLAYERED", nullptr, 0) ? 0 : WS_EX_LAYERED) | WS_EX_TRANSPARENT;
+    if (stage) ex |= WS_EX_LAYERED | WS_EX_TRANSPARENT;
     t.hwnd = CreateWindowExW(ex, cls, L"Conversor", WS_POPUP, t.origin.x, t.origin.y, t.winW, t.winH, nullptr,
                              nullptr, inst, nullptr);
     if (!t.hwnd) return false;
@@ -2105,27 +2606,18 @@ bool InitWin(HINSTANCE inst, float cardWdip, float maxHdip, float hdip, bool cen
     const double tm0 = NowMs();
     const D3D_FEATURE_LEVEL levels[] = {D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0};
     ComPtr<IDXGIDevice> dxgi;
-    ComPtr<IDXGIAdapter> adapter;
-    ComPtr<IDXGIFactory2> dxgiFactory;
     D2D1_FACTORY_OPTIONS options{};
     // A GPU dedicada (a RTX), mesmo que exista outra.
     ComPtr<IDXGIAdapter1> fast;
     {
         ComPtr<IDXGIFactory6> f6;
-        if (!GetEnvironmentVariableW(L"LVCONVERT_DEFAULTGPU", nullptr, 0) && SUCCEEDED(CreateDXGIFactory2(0, IID_PPV_ARGS(&f6))))
+        if (SUCCEEDED(CreateDXGIFactory2(0, IID_PPV_ARGS(&f6))))
             f6->EnumAdapterByGpuPreference(0, DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE, IID_PPV_ARGS(&fast));
     }
-    if (GetEnvironmentVariableW(L"LVCONVERT_WARP", nullptr, 0)) fast.Reset();
-    if (FAILED(D3D11CreateDevice(fast.Get(), fast ? D3D_DRIVER_TYPE_UNKNOWN
-                                                   : (GetEnvironmentVariableW(L"LVCONVERT_WARP", nullptr, 0)
-                                                          ? D3D_DRIVER_TYPE_WARP
-                                                          : D3D_DRIVER_TYPE_HARDWARE),
-                                 nullptr,
+    if (FAILED(D3D11CreateDevice(fast.Get(), fast ? D3D_DRIVER_TYPE_UNKNOWN : D3D_DRIVER_TYPE_HARDWARE, nullptr,
                                  D3D11_CREATE_DEVICE_BGRA_SUPPORT, levels, 2, D3D11_SDK_VERSION, &t.d3d, nullptr,
                                  &t.ctx)) ||
-        FAILED(t.d3d.As(&dxgi)) || FAILED(dxgi->GetAdapter(&adapter)) ||
-        FAILED(adapter->GetParent(IID_PPV_ARGS(&dxgiFactory))) ||
-        FAILED(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, __uuidof(ID2D1Factory1), &options,
+        FAILED(t.d3d.As(&dxgi)) || FAILED(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, __uuidof(ID2D1Factory1), &options,
                                  reinterpret_cast<void**>(t.factory.GetAddressOf()))) ||
         FAILED(t.factory->CreateDevice(dxgi.Get(), &t.d2d)) ||
         FAILED(t.d2d->CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE, &t.dc)) ||
@@ -2134,53 +2626,18 @@ bool InitWin(HINSTANCE inst, float cardWdip, float maxHdip, float hdip, bool cen
         return false;
     t.dc->SetDpi(96, 96);
     // Animação em primeiro plano mesmo sem o foco: prioridade de GPU alta.
-    if (!GetEnvironmentVariableW(L"LVCONVERT_NOPRIO", nullptr, 0)) dxgi->SetGPUThreadPriority(7);
+    dxgi->SetGPUThreadPriority(7);
     const double tm1 = NowMs();
 
-    const bool useSurface = !GetEnvironmentVariableW(L"LVCONVERT_SWAPCHAIN", nullptr, 0);
-    if (useSurface) {
-        if (FAILED(DCompositionCreateDevice(dxgi.Get(), __uuidof(IDCompositionDevice),
-                                            reinterpret_cast<void**>(t.dcomp.GetAddressOf()))) ||
-            FAILED(t.dcomp->CreateTargetForHwnd(t.hwnd, TRUE, &t.target)) ||
-            FAILED(t.dcomp->CreateVisual(&t.visual)) ||
-            FAILED(t.dcomp->CreateSurface(t.winW, t.winH, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_ALPHA_MODE_PREMULTIPLIED,
-                                          &t.surf)) ||
-            FAILED(t.visual->SetContent(t.surf.Get())) || FAILED(t.target->SetRoot(t.visual.Get())))
-            return false;
-        t.dcomp->Commit();
-    }
-    DXGI_SWAP_CHAIN_DESC1 sd{};
-    sd.Width = t.winW;
-    sd.Height = t.winH;
-    sd.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
-    sd.SampleDesc.Count = 1;
-    sd.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
-    sd.BufferCount = 2;
-    sd.Scaling = DXGI_SCALING_STRETCH;
-    sd.SwapEffect = DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL;
-    sd.AlphaMode = DXGI_ALPHA_MODE_PREMULTIPLIED;
-    sd.Flags = DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT;
-    ComPtr<IDXGISwapChain1> swap1;
-    ComPtr<IDXGISurface> buffer;
-    if (useSurface) {
-        // (sem swap chain)
-    } else if (FAILED(dxgiFactory->CreateSwapChainForComposition(t.d3d.Get(), &sd, nullptr, &swap1)) ||
-        FAILED(swap1.As(&t.swap)) || FAILED(t.swap->GetBuffer(0, IID_PPV_ARGS(&buffer))))
-        return false;
-    if (!useSurface) {
-    t.swap->SetMaximumFrameLatency(1);
-    t.waitable = t.swap->GetFrameLatencyWaitableObject();
-    auto props = D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_TARGET | D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
-                                         D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED),
-                                         96, 96);
-    if (FAILED(t.dc->CreateBitmapFromDxgiSurface(buffer.Get(), &props, &t.back))) return false;
+    // Uma superfície do DirectComposition, sem swap chain: o ritmo vem do relógio do compositor.
     if (FAILED(DCompositionCreateDevice(dxgi.Get(), __uuidof(IDCompositionDevice),
                                         reinterpret_cast<void**>(t.dcomp.GetAddressOf()))) ||
         FAILED(t.dcomp->CreateTargetForHwnd(t.hwnd, TRUE, &t.target)) || FAILED(t.dcomp->CreateVisual(&t.visual)) ||
-        FAILED(t.visual->SetContent(t.swap.Get())) || FAILED(t.target->SetRoot(t.visual.Get())))
+        FAILED(t.dcomp->CreateSurface(t.winW, t.winH, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_ALPHA_MODE_PREMULTIPLIED,
+                                      &t.surf)) ||
+        FAILED(t.visual->SetContent(t.surf.Get())) || FAILED(t.target->SetRoot(t.visual.Get())))
         return false;
     t.dcomp->Commit();
-    }
     const double tm2 = NowMs();
 
     const wchar_t* text = FamilyExists(L"Segoe UI Variable Text") ? L"Segoe UI Variable Text" : L"Segoe UI";
@@ -2270,7 +2727,7 @@ void ReleaseWin() {
 }
 
 void BeginFrame() {
-    if (t.surf) {
+    {
         t.drawing.Reset();
         t.back.Reset();
         t.surfOk = SUCCEEDED(t.surf->BeginDraw(nullptr, IID_PPV_ARGS(&t.drawing), &t.surfOff));
@@ -2293,12 +2750,7 @@ void BeginFrame() {
                                   D2D1_ANTIALIAS_MODE_ALIASED);
         t.dc->Clear(D2D1::ColorF(0, 0, 0, 0));
         t.dc->SetTransform(t.base);
-        return;
     }
-    t.base = D2D1::Matrix3x2F::Identity();
-    t.dc->SetTarget(t.back.Get());
-    t.dc->BeginDraw();
-    t.dc->Clear(D2D1::ColorF(0, 0, 0, 0));
 }
 
 void PushCard(float opacity, float scale, float dy) {
@@ -2318,10 +2770,10 @@ void PopCard() {
 void SaveBackBuffer(const std::wstring& path) {
     ComPtr<ID3D11Texture2D> buf, staging;
     if (!t.wic) return;
-    if (t.surf ? !t.surfOk || FAILED(t.drawing.As(&buf)) : FAILED(t.swap->GetBuffer(0, IID_PPV_ARGS(&buf)))) return;
+    if (!t.surfOk || FAILED(t.drawing.As(&buf))) return;
     D3D11_TEXTURE2D_DESC d{};
     buf->GetDesc(&d);
-    const POINT off = t.surf ? t.surfOff : POINT{0, 0};
+    const POINT off = t.surfOff;
     d.Width = t.winW;
     d.Height = t.winH;
     d.Usage = D3D11_USAGE_STAGING;
@@ -2362,7 +2814,7 @@ void SaveBackBuffer(const std::wstring& path) {
 
 void EndFrame() {
     double p0 = NowMs();
-    if (t.surf) t.dc->PopAxisAlignedClip();
+    t.dc->PopAxisAlignedClip();
     t.dc->EndDraw();
     g_prof[2] += NowMs() - p0;
     t.dc->SetTarget(nullptr);
@@ -2373,15 +2825,11 @@ void EndFrame() {
         g_snaps.erase(g_snaps.begin());
     }
     p0 = NowMs();
-    if (t.surf) {
-        t.back.Reset();
-        if (t.surfOk) t.surf->EndDraw();
-        t.drawing.Reset();
-        t.surfOk = false;
-        t.dcomp->Commit();
-    } else {
-        t.swap->Present(1, 0);
-    }
+    t.back.Reset();
+    if (t.surfOk) t.surf->EndDraw();
+    t.drawing.Reset();
+    t.surfOk = false;
+    t.dcomp->Commit();
     g_prof[3] += NowMs() - p0;
 }
 
@@ -2479,26 +2927,14 @@ void RunLoop(F step) {
     static const auto waitClock = reinterpret_cast<WaitClockFn>(
         GetProcAddress(GetModuleHandleW(L"dcomp.dll"), "DCompositionWaitForCompositorClock"));
     for (;;) {
-        if (t.surf) {
-            // Um quadro por batida do compositor (180 Hz), atendendo as mensagens entre elas.
-            MSG msg;
-            while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
-                TranslateMessage(&msg);
-                DispatchMessageW(&msg);
-            }
-            if (waitClock) waitClock(0, nullptr, 100);
-            else DwmFlush();
+        // Um quadro por batida do compositor (180 Hz), atendendo as mensagens entre elas.
+        MSG msg;
+        while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
+            TranslateMessage(&msg);
+            DispatchMessageW(&msg);
         }
-        DWORD r = t.surf ? WAIT_OBJECT_0
-                         : MsgWaitForMultipleObjectsEx(1, &t.waitable, 1000, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
-        if (r == WAIT_OBJECT_0 + 1) {
-            MSG msg;
-            while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
-                TranslateMessage(&msg);
-                DispatchMessageW(&msg);
-            }
-            continue;
-        }
+        if (waitClock) waitClock(0, nullptr, 100);
+        else DwmFlush();
         t.now = NowMs();
         const double raw = t.now - last;
         double dt = std::min(raw, 100.0);
@@ -2511,6 +2947,8 @@ void RunLoop(F step) {
             frames = 1;
         }
         if (t.closeT0 >= 0 && t.now - t.closeT0 >= kCloseMs) break;
+        double before[4];
+        std::copy(g_prof, g_prof + 4, before);
         double p0 = NowMs();
         PollCapture();
         g_prof[0] += NowMs() - p0;
@@ -2518,7 +2956,11 @@ void RunLoop(F step) {
         const double spent = NowMs() - t.now;
         work += spent;
         workWorst = std::max(workWorst, spent);
-        if (spent > 6 || raw > 9) Log(L"quadro lento: trabalho %.1f ms, intervalo %.1f ms, em %.0f ms", spent, raw, t.now - g_snapT0);
+        if (spent > 6 || raw > 9)
+            Log(L"quadro lento: trabalho %.1f ms (captura %.1f, lógica %.1f, EndDraw %.1f, entrega %.1f), intervalo %.1f "
+                L"ms, em %.0f ms",
+                spent, g_prof[0] - before[0], g_prof[1] - before[1], g_prof[2] - before[2], g_prof[3] - before[3], raw,
+                t.now - g_snapT0);
         if (!more) break;
     }
 }
@@ -2534,13 +2976,13 @@ std::vector<std::wstring> TargetsFor(const std::vector<std::wstring>& files) {
         const std::wstring ext = ExtOf(files[i]);
         std::vector<std::wstring> all;
         switch (KindOf(files[i])) {
-            case kImage: all = {L"png", L"jpg", L"bmp", L"tiff", L"ico", L"pdf"}; break;
-            case kPdf: all = {L"png", L"jpg", L"docx", L"txt"}; break;
+            case kImage: all = {L"png", L"jpg", L"heic", L"bmp", L"tiff", L"ico", L"pdf"}; break;
+            case kPdf: all = {L"png", L"jpg", L"docx", L"txt", L"pdfsmall"}; break;
             case kWord: all = {L"pdf", L"docx", L"txt"}; break;
             case kExcel:
             case kSlides:
             case kWeb: all = {L"pdf"}; break;
-            case kVideo: all = {L"mp4", L"mp3", L"m4a"}; break;
+            case kVideo: all = {L"mp4", L"gif", L"mp3", L"m4a"}; break;
             case kAudio: all = {L"mp3", L"m4a", L"wav"}; break;
             default: break;
         }
@@ -3257,8 +3699,69 @@ bool UiaItemRect(const View& v, const std::wstring& path, RECT& out) {
     return ok;
 }
 
+// Explorer GPU (lv) desenha a lista por conta própria: a posição nativa não vale. O palco pergunta à janela do
+// mod onde o ícone está; a pergunta e a resposta vão numa memória compartilhada pequena.
+bool GpuItemRect(const View& v, const std::wstring& path, RECT& icon, RECT& shown) {
+    static const UINT msg = RegisterWindowMessageW(L"lv-explorer-gpu-item-rect");
+    if (!msg || !v.root || !v.list || path.size() >= 1024) return false;
+    RECT list;
+    GetWindowRect(v.list, &list);
+    const POINT mid{(list.left + list.right) / 2, (list.top + list.bottom) / 2};
+    struct Query {
+        DWORD size;
+        RECT icon, cell;
+        wchar_t path[1024];
+    };
+    static std::atomic<unsigned> serial{0};
+    const unsigned cookie = (GetCurrentProcessId() << 12) ^ ++serial;
+    wchar_t name[64];
+    swprintf_s(name, L"Local\\lv-explorer-gpu-item-rect-%u", cookie);
+    HANDLE map = CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, sizeof(Query), name);
+    if (!map) return false;
+    auto* q = static_cast<Query*>(MapViewOfFile(map, FILE_MAP_ALL_ACCESS, 0, 0, sizeof(Query)));
+    bool ok = false;
+    if (q) {
+        q->size = sizeof(Query);
+        wcscpy_s(q->path, path.c_str());
+        for (HWND w = FindWindowExW(v.root, nullptr, nullptr, nullptr); w && !ok;
+             w = FindWindowExW(v.root, w, nullptr, nullptr)) {
+            wchar_t cls[96] = {};
+            GetClassNameW(w, cls, 96);
+            const size_t n = wcslen(cls);
+            if (n < 8 || wcscmp(cls + n - 8, L"-overlay") || !wcsstr(cls, L"explorer-gpu") || !IsWindowVisible(w))
+                continue;
+            RECT r;
+            GetWindowRect(w, &r);
+            if (!PtInRect(&r, mid)) continue;
+            DWORD_PTR found = 0;
+            ok = SendMessageTimeoutW(w, msg, 0, cookie, SMTO_ABORTIFHUNG, 250, &found) && found &&
+                 q->icon.right > q->icon.left && q->icon.bottom > q->icon.top;
+            if (ok) {
+                icon = q->icon;
+                shown = r;  // A lista nativa fica escondida; o que se vê é a janela do mod.
+            }
+        }
+        UnmapViewOfFile(q);
+    }
+    CloseHandle(map);
+    return ok;
+}
+
 bool ItemRectOn(const View& v, const std::wstring& path, const RECT& mon, POINT origin, D2D1_RECT_F& out,
                 POINT* screenCenter) {
+    RECT gpu{}, visible{};
+    if (GpuItemRect(v, path, gpu, visible)) {
+        // O retângulo do ícone como a lista da GPU o desenha (miniaturas mantêm a caixa quadrada do slot).
+        const int side = std::min(gpu.right - gpu.left, gpu.bottom - gpu.top);
+        const int left = (gpu.left + gpu.right - side) / 2, top = (gpu.top + gpu.bottom - side) / 2;
+        const POINT c{left + side / 2, top + side / 2};
+        if (!g_snaps.empty())
+            Log(L"posição %ls (gpu): (%d,%d) %d px", NameOf(path).c_str(), left, top, side);
+        if (!PtInRect(&visible, c) || !PtInRect(&mon, c)) return false;
+        if (screenCenter) *screenCenter = c;
+        out = {float(left - origin.x), float(top - origin.y), float(left + side - origin.x), float(top + side - origin.y)};
+        return true;
+    }
     const float scale = GetDpiForWindow(v.list) / 96.0f;
     int iconSize = 48;
     FOLDERVIEWMODE mode = FVM_ICON;
@@ -3298,7 +3801,7 @@ bool ItemRectOn(const View& v, const std::wstring& path, const RECT& mon, POINT 
         if (!g_snaps.empty()) Log(L"posição: não achada (%08X) %ls", unsigned(hr), path.c_str());
         return false;
     }
-    RECT visible;
+    visible = {};
     GetWindowRect(v.list, &visible);
     const POINT c{left + size / 2, top + size / 2};
     if (!g_snaps.empty())
@@ -3326,7 +3829,10 @@ bool Occluded(HWND root, POINT p) {
         if (wcsncmp(cls, L"LvConvert", 9) == 0) continue;
         RECT r;
         if (FAILED(DwmGetWindowAttribute(w, DWMWA_EXTENDED_FRAME_BOUNDS, &r, sizeof(r)))) GetWindowRect(w, &r);
-        if (PtInRect(&r, p)) return true;
+        if (PtInRect(&r, p)) {
+            if (!g_snaps.empty()) Log(L"coberto por %ls (%ld,%ld)-(%ld,%ld)", cls, r.left, r.top, r.right, r.bottom);
+            return true;
+        }
     }
     return false;
 }
@@ -3808,16 +4314,10 @@ bool StageStep(double dt) {
                           : detail);
 
     BeginFrame();
-    static const bool empty = GetEnvironmentVariableW(L"LVCONVERT_EMPTY", nullptr, 0) != 0;
-    if (empty) {
-        EndFrame();
-        return true;
-    }
     auto& dc = t.dc;
     // Fundo: a tela desfocada de leve e um pouco mais escura.
     if (dim > 0.003f) {
-        static const bool noBlur = GetEnvironmentVariableW(L"LVCONVERT_NOBLUR", nullptr, 0) != 0;
-        if (t.capValid && t.lastBmp && t.bgBlur && !noBlur) {
+        if (t.capValid && t.lastBmp && t.bgBlur) {
             t.bgBlur->SetInput(0, t.lastBmp.Get());
             const float in = Phase(t.glassT0, kGlassMs);
             dc->PushLayer(D2D1::LayerParameters1(D2D1::InfiniteRect(), nullptr, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
@@ -4151,7 +4651,7 @@ HANDLE StartWorker(Handoff& ho, const std::wstring& wire, const std::wstring& ta
 
 int Main(HINSTANCE inst, std::vector<std::wstring> args, bool dll) {
     // Fora do modo de eficiência (EcoQoS): o Windows desacelera processos sem janela em foco.
-    if (!dll && !GetEnvironmentVariableW(L"LVCONVERT_NOPRIO", nullptr, 0)) {
+    if (!dll) {
         PROCESS_POWER_THROTTLING_STATE pt{PROCESS_POWER_THROTTLING_CURRENT_VERSION,
                                           PROCESS_POWER_THROTTLING_EXECUTION_SPEED |
                                               PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION,
@@ -4296,7 +4796,7 @@ int Main(HINSTANCE inst, std::vector<std::wstring> args, bool dll) {
         return 0;
     }
     HANDLE map = nullptr;
-    if (!workerWire.empty() && !GetEnvironmentVariableW(L"LVCONVERT_NOPRIO", nullptr, 0)) {
+    if (!workerWire.empty()) {
         // A animação vem primeiro: a conversão usa a GPU (NVENC, decodificação, D2D) com prioridade abaixo
         // do normal, para o palco no Explorer não perder batidas do monitor enquanto um vídeo codifica.
         using SetClassFn = LONG(APIENTRY*)(HANDLE, int);

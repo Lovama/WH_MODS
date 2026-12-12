@@ -2,70 +2,52 @@
 // @id              context-menu-lv
 // @name            Context Menu (lv)
 // @description     Menu do botão direito em vidro desfocado ao vivo, desenhado pela GPU no Explorer, na área de trabalho e na barra de tarefas: animações suaves, itens organizados
-// @version         1.0-lv.12
-// @author          lv
+// @version         1.0-lv.13
+// @author          Lovama
+// @github          https://github.com/Lovama
 // @include         explorer.exe
 // @architecture    x86-64
 // @compilerOptions -ld2d1 -ldwrite -ldcomp -ld3d11 -ldxgi -ldwmapi -lshcore -lgdi32 -luser32 -lole32 -loleaut32 -luuid -lshell32 -lshlwapi -lruntimeobject -lwindowsapp
+// @license         MIT
 // ==/WindhawkMod==
 
 // ==WindhawkModReadme==
 /*
 # Context Menu (lv)
 
-O menu do botão direito do Explorer, da área de trabalho e da barra de
-tarefas passa a ser desenhado pela placa de vídeo, no ritmo do monitor.
+O menu do botão direito (Explorer, área de trabalho e barra de tarefas)
+desenhado pela GPU, no ritmo do monitor.
 
-- **Vidro desfocado ao vivo**: o fundo do menu desfoca o que está atrás dele
-  em tempo real (vídeo tocando atrás continua se mexendo), com um véu
-  grafite liso e uniforme, sombra suave e borda clara por dentro.
-- O item sob o mouse fica no **roxo de destaque** do Windows, na hora, sem
-  atraso.
-- **Abre saindo do cursor**: fade, leve crescimento (96% → 100%) e 6 px de
-  deslize, em 140 ms. Os itens entram em cascata e o desfoque aparece logo
-  em seguida.
-- **Submenus deslizam** 8 px do lado em que abrem; trocar de submenu faz
-  crossfade, sem piscar.
-- **Clique confirma**: o item escolhido dá um flash roxo e o menu some com
-  fade e leve encolhimento. Sem molas, tudo no ritmo do monitor.
-- **Novo** (fundo de pasta e área de trabalho) com lista própria: Pasta e,
-  em ordem alfabética, Arquivo de texto, Batch, CSS, Excel, HTML, JavaScript,
-  PowerPoint, Python e Word. O item é criado (Office a partir dos modelos do
-  próprio Office), o ícone dele **voa do menu até o lugar** onde o item
-  apareceu, crescendo até o tamanho real, e aí já fica pronto para renomear.
-  A pasta ou a área de trabalho se atualiza sozinha.
-- **Nome do item** na faixa de ícones: em arquivos e pastas, o nome aparece à
-  esquerda de Recortar/Copiar/…; nome longo esmaece antes dos ícones.
-- **Seção Abrir** no topo: Abrir, Abrir em nova guia/janela, Abrir com,
-  Editar, Abrir no Terminal… juntos entre duas linhas, cada um com o ícone do
-  app que vai abrir.
-- **Perguntar ao Claude / ao Gemini** (clique direito em arquivos): abre o
-  app num chat novo com os arquivos anexados, sem enviar a mensagem.
-- **Copiar caminho** (arquivos e pastas): caminho, entre aspas, com \\\\ (para
-  código), com / (Python, web, Git Bash), nome, nome sem extensão e a pasta
-  onde está; cada opção mostra uma prévia. Vários itens: um por linha.
-- **Converter para** (arquivos): só os formatos que fazem sentido para o que
-  foi selecionado. Imagens → PNG, JPG, BMP, TIFF, ICO, PDF (várias: **Juntar
-  em um PDF**); PDF → PNG/JPG (uma por página), Word, TXT; Word, Excel,
-  PowerPoint e HTML → PDF; vídeo → MP4 (H.264 na GPU), MP3, M4A; áudio → MP3,
-  M4A, WAV. A conversão roda no lv-convert, fora do Explorer, com um cartão
-  de vidro de progresso a cada vsync; o arquivo novo já aparece selecionado.
-  **Mais opções…** abre uma janela de vidro com formato, tamanho, qualidade,
-  DPI, página (A4/Carta), resolução do vídeo e pasta de destino.
-- Some do menu: Perguntar ao Copilot, Novo+ (PowerToys) e os itens do VLC
-  em pastas.
-- **Submenus abrem na hora** do hover; indo na diagonal até um submenu aberto,
-  ele não fecha no caminho.
+- **Vidro desfocado ao vivo**, véu grafite, sombra suave; o item sob o mouse
+  fica roxo na hora.
+- **Animações curtas, sem molas**: abre saindo do cursor, submenus deslizam,
+  o clique confirma com um flash.
 - **Organizado**: Recortar, Copiar, Colar, Renomear, Compartilhar e Excluir
-  numa faixa de ícones no topo; os itens de programas (WinRAR, 7-Zip, VLC,
-  Git…) num submenu **Programas**; itens raros do Windows (Enviar para, Criar
-  atalho, Imprimir…) em **Mais opções**. Abrir com Code e Abrir no Claude Code
-  ficam no menu principal.
-- **Shift + clique direito** mostra o menu completo, sem agrupar.
-- Teclado: setas, Enter e Esc.
+  numa faixa de ícones; Abrir e Abrir com juntos no topo; itens de programas
+  em **Programas** e itens raros em **Mais opções**. **Shift + clique
+  direito** mostra o menu completo.
+- **Novo** com lista própria (Pasta, texto, Office, código); o ícone voa até
+  o lugar e o item já fica pronto para renomear.
+- **Perguntar ao Claude / ao Gemini**: abre o app com os arquivos anexados.
+- **Copiar caminho** em vários formatos, cada um com prévia.
+- **Converter para**: só os formatos que fazem sentido.
+  - Imagens: PNG, JPG, HEIC, BMP, TIFF, ICO, PDF (várias: juntar em um PDF),
+    reduzir para 1920 ou 1280 px.
+  - PDF: PNG/JPG por página, Word, TXT, compactar.
+  - Word, Excel, PowerPoint e HTML: PDF.
+  - Vídeo: MP4 (H.264 na GPU), GIF, MP3, M4A.
+  - Áudio: MP3, M4A, WAV.
+- **Extrair aqui** (.zip, .7z, .rar, .tar, .gz, .cab, .iso) e **Compactar em
+  .zip**.
 
-Os itens continuam sendo os do Windows e dos programas instalados: o mod só
-muda como o menu é desenhado e organizado.
+O trabalho roda no lv-convert, fora do Explorer. A animação roda dentro dele,
+a 180 fps: os arquivos saem dos ícones, giram no centro e o resultado pousa
+no lugar exato (com o Explorer GPU (lv), no ícone desenhado pela GPU).
+Trabalhos longos vão para um cartão no canto. **Mais opções…** abre a janela
+com formato, tamanho, qualidade, DPI, página, vídeo e pasta de destino.
+
+Requer o lv-convert em `%LOCALAPPDATA%\Programs\lv-convert`
+(`tools/build-converter.sh`).
 */
 // ==/WindhawkModReadme==
 
@@ -2746,10 +2728,10 @@ Entry MakeCopyGroup(const Selection& sel) {
     return group;
 }
 
-// lv.9: "Converter para". The work runs in lv-convert.exe (its own process,
-// so a long video or a stuck Word never holds up explorer), which shows its
-// progress in a glass card. Only the formats that make sense for every
-// selected file are offered.
+// "Converter para" (lv.9+). The work runs in lv-convert.exe (its own process,
+// so a long video or a stuck Word never holds up explorer); the animation runs
+// in explorer through lv-stage.dll (StartStage). Only the formats that make
+// sense for every selected file are offered.
 constexpr UINT kConvertBase = 0x7F003000;
 
 enum ConvKind { ConvImage, ConvPdf, ConvWord, ConvExcel, ConvSlides, ConvWeb, ConvVideo, ConvAudio, ConvNone };
@@ -2780,13 +2762,13 @@ ConvKind ConvKindOf(const std::wstring& ext) {
 std::vector<std::wstring> ConvTargets(const std::wstring& ext) {
     std::vector<std::wstring> all;
     switch (ConvKindOf(ext)) {
-        case ConvImage: all = {L"png", L"jpg", L"bmp", L"tiff", L"ico", L"pdf"}; break;
-        case ConvPdf: all = {L"png", L"jpg", L"docx", L"txt"}; break;
+        case ConvImage: all = {L"png", L"jpg", L"heic", L"bmp", L"tiff", L"ico", L"pdf", L"fit1920", L"fit1280"}; break;
+        case ConvPdf: all = {L"png", L"jpg", L"docx", L"txt", L"pdfsmall"}; break;
         case ConvWord: all = {L"pdf", L"docx", L"txt"}; break;
         case ConvExcel:
         case ConvSlides:
         case ConvWeb: all = {L"pdf"}; break;
-        case ConvVideo: all = {L"mp4", L"mp3", L"m4a"}; break;
+        case ConvVideo: all = {L"mp4", L"gif", L"mp3", L"m4a"}; break;
         case ConvAudio: all = {L"mp3", L"m4a", L"wav"}; break;
         default: break;
     }
@@ -2835,7 +2817,7 @@ Entry MakeConvertGroup(const Selection& sel, std::vector<std::wstring>& targets)
     for (size_t i = 0; i < targets.size(); i++) {
         const std::wstring& t = targets[i];
         Entry e;
-        if (t == L"pdfmerge") {
+        if (t == L"pdfmerge" || t == L"pdfsmall" || (t == L"fit1920" && i > 0 && targets[i - 1] != L"fit1920")) {
             Entry sep;
             sep.kind = Entry::Separator;
             group.children.push_back(std::move(sep));
@@ -2848,6 +2830,18 @@ Entry MakeConvertGroup(const Selection& sel, std::vector<std::wstring>& targets)
         } else if (t == L"jpg") {
             e.text = L"JPG";
             e.shortcut = first == ConvPdf ? (pt ? L"uma por página" : L"one per page") : (pt ? L"menor" : L"smaller");
+        } else if (t == L"heic") {
+            e.text = L"HEIC";
+            e.shortcut = pt ? L"metade do tamanho" : L"half the size";
+        } else if (t == L"fit1920" || t == L"fit1280") {
+            e.text = (pt ? L"Reduzir para " : L"Shrink to ") + t.substr(3) + L" px";
+            e.shortcut = pt ? L"mesmo formato" : L"same format";
+        } else if (t == L"pdfsmall") {
+            e.text = pt ? L"Compactar PDF" : L"Compress PDF";
+            e.shortcut = pt ? L"páginas como imagem" : L"pages as images";
+        } else if (t == L"gif") {
+            e.text = L"GIF";
+            e.shortcut = pt ? L"até 10 s" : L"up to 10 s";
         } else if (t == L"bmp") {
             e.text = L"BMP";
         } else if (t == L"tiff") {
@@ -2881,7 +2875,8 @@ Entry MakeConvertGroup(const Selection& sel, std::vector<std::wstring>& targets)
         }
         e.glyph = (t == L"mp4") ? 0xE714
                   : (t == L"mp3" || t == L"m4a" || t == L"wav") ? 0xE8D6
-                  : (t == L"pdf" || t == L"pdfmerge" || t == L"docx" || t == L"txt") ? 0xE8A5
+                  : (t == L"pdf" || t == L"pdfmerge" || t == L"pdfsmall" || t == L"docx" || t == L"txt") ? 0xE8A5
+                  : (t == L"fit1920" || t == L"fit1280") ? 0xE740
                                                                                       : 0xE91B;
         e.key = Normalize(e.text);
         group.children.push_back(std::move(e));
@@ -2898,6 +2893,39 @@ Entry MakeConvertGroup(const Selection& sel, std::vector<std::wstring>& targets)
     group.children.push_back(std::move(more));
     targets.push_back(L"options");
     return group;
+}
+
+// lv.13: "Extrair aqui" (archives) and "Compactar em .zip" (any files or
+// folders), done by lv-convert with tar.exe and shown with the same animation.
+// They share the convert ids: their targets go after the "Converter para" ones.
+bool IsArchive(const std::wstring& path) {
+    const std::wstring e = Lower(PathFindExtensionW(path.c_str()));
+    for (auto x : {L".zip", L".7z", L".rar", L".tar", L".gz", L".tgz", L".bz2", L".tbz2", L".xz", L".txz", L".cab",
+                   L".iso"})
+        if (e == x) return true;
+    return false;
+}
+
+std::vector<Entry> MakeArchiveEntries(const Selection& sel, std::vector<std::wstring>& targets) {
+    std::vector<Entry> out;
+    if (!g_settings.convert || sel.paths.empty() || ConverterExe().empty()) return out;
+    const bool pt = IsPortuguese();
+    bool allArchives = sel.files.size() == sel.paths.size();
+    for (const auto& f : sel.files) allArchives = allArchives && IsArchive(f);
+    auto add = [&](const std::wstring& target, const wchar_t* ptText, const wchar_t* enText, wchar_t glyph) {
+        Entry e;
+        e.kind = Entry::Command;
+        e.id = kConvertBase + static_cast<UINT>(targets.size());
+        e.text = pt ? ptText : enText;
+        e.key = Normalize(e.text);
+        e.glyph = glyph;
+        targets.push_back(target);
+        out.push_back(std::move(e));
+    };
+    if (allArchives) add(L"unzip", L"Extrair aqui", L"Extract here", 0xE838);
+    if (!(allArchives && sel.paths.size() == 1 && Lower(PathFindExtensionW(sel.paths[0].c_str())) == L".zip"))
+        add(L"zip", L"Compactar em .zip", L"Compress to .zip", 0xE7B8);
+    return out;
 }
 
 // lv-convert started in advance when "Converter para" opens, so the GPU driver
@@ -3438,6 +3466,7 @@ struct Session {
     RECT picked{};  // The chosen row's icon on screen (the Novo flight starts there).
     std::vector<std::wstring> copyPaths;  // For "Copiar caminho".
     std::vector<std::wstring> convertFiles, convertTargets;  // For "Converter para".
+    std::vector<std::wstring> zipPaths;                      // "Compactar em .zip" takes folders too.
     WarmConverter warm;  // lv-convert waiting since "Converter para" opened.
 };
 
@@ -3958,6 +3987,8 @@ BOOL RunMenu(HMENU menu, UINT flags, int x, int y, HWND owner, const TPMPARAMS* 
                 asks.push_back(std::move(convert));
                 ss.convertFiles = sel.files;
             }
+            for (auto& e : MakeArchiveEntries(sel, ss.convertTargets)) asks.push_back(std::move(e));
+            ss.zipPaths = sel.paths;
         }
         Wh_Log(L"menu: item=%d known=%d folders=%d files=%d first=%s title=%s", itemMenu, sel.known,
                sel.onlyFolders, static_cast<int>(sel.files.size()), sel.first.c_str(), sel.title.c_str());
@@ -4039,7 +4070,9 @@ BOOL RunMenu(HMENU menu, UINT flags, int x, int y, HWND owner, const TPMPARAMS* 
         result = 0;
     }
     if (result >= kConvertBase && result < kConvertBase + ss.convertTargets.size()) {
-        StartConvert(ss.warm, ss.convertTargets[result - kConvertBase], ss.convertFiles, POINT{x, y}, owner);
+        const std::wstring& target = ss.convertTargets[result - kConvertBase];
+        StartConvert(ss.warm, target, target == L"zip" || target == L"unzip" ? ss.zipPaths : ss.convertFiles, POINT{x, y},
+                     owner);
         result = 0;
     }
     if (result == kAskBase + kAskClaude || result == kAskBase + kAskGemini) {

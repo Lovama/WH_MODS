@@ -3,10 +3,12 @@
 // @name            Taskbar Smooth Motion (lv)
 // @description     Ícones da barra de tarefas deslizam ao abrir e fechar apps; o dock acompanha, tudo pela GPU
 // @version         1.0-lv.2
-// @author          lv
+// @author          Lovama
+// @github          https://github.com/Lovama
 // @include         explorer.exe
 // @architecture    x86-64
 // @compilerOptions -lole32 -loleaut32 -lruntimeobject -luser32
+// @license         MIT
 // ==/WindhawkMod==
 
 // ==WindhawkModReadme==

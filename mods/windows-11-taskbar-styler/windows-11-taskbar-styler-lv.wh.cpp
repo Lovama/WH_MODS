@@ -3,10 +3,8 @@
 // @name            Taskbar Styler (lv)
 // @description     Temas para a barra de tarefas do Windows 11, com o DockLike ajustado
 // @version         1.11.2-lv.4
-// @author          lv (base: m417z)
-// @github          https://github.com/m417z
-// @twitter         https://twitter.com/m417z
-// @homepage        https://m417z.com/
+// @author          Lovama
+// @github          https://github.com/Lovama
 // @include         explorer.exe
 // @architecture    x86-64
 // @compilerOptions -lcomctl32 -lgdi32 -lole32 -loleaut32 -lruntimeobject -lshlwapi

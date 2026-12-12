@@ -3,7 +3,8 @@
 // @name            Window Motion (lv)
 // @description     Animações de janela pela GPU, travadas no monitor: abrir, minimizar, maximizar e fechar
 // @version         1.0-lv.5
-// @author          lv
+// @author          Lovama
+// @github          https://github.com/Lovama
 // @include         *
 // @include         windhawk.exe
 // @exclude         dwm.exe
