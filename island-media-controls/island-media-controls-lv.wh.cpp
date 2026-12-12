@@ -1,9 +1,9 @@
 // ==WindhawkMod==
 // @id              island-media-controls-lv
-// @name            Island Media Controls (lv)
-// @description     Dynamic island-like media controls for the Windows 11 taskbar.
-// @version         1.0.15-lv.10
-// @author          usho
+// @name            Media Island (lv)
+// @description     Ilha de mídia na barra de tarefas: capa, título e controles, com cartão de vidro ao vivo
+// @version         1.0.15-lv.12
+// @author          lv (base: usho)
 // @github          https://github.com/usho-lear
 // @license         MIT
 // @include         explorer.exe
@@ -13,97 +13,23 @@
 
 // ==WindhawkModReadme==
 /*
-# Island Media Controls
+# Media Island (lv)
 
-Highly **recommend** updating to **Windhawk 2.0 or later** to use the redesigned settings interface.
+Uma ilha na barra de tarefas mostra o que está tocando (capa, título e
+artista) com os controles de mídia. Um clique abre o cartão com a capa
+grande, a barra de progresso e os botões.
 
-Bring the current media session into the Windows 11 taskbar as a compact, clickable island. It shows the active track, artist, artwork, playback state, and progress, then expands into a larger player with seek, previous, play/pause, and next controls.
+O que esta versão (lv) acrescenta:
 
-## We are hitting 30K！
+- **Encaixa na bandeja** mesmo com o tema DockLike: a ilha fica no espaço
+  reservado ao lado dos ícones da bandeja, nunca por cima dos apps.
+- O vidro do cartão acompanha a tela ao vivo, inclusive ao abrir e fechar.
+- Hover com brilho em vez de crescer; clicar na capa ou no título abre o app
+  que está tocando.
+- Abertura mais rápida e fechamento mais leve, sem molas.
+- Sem mídia tocando, a ilha some e a bandeja volta ao tamanho normal.
 
-It has only been four months since I discovered Windhawk and started trying to write a few mods to solve little problems of my own. Somehow, my very first mod has already reached 27K downloads. A huge thank-you to everyone who has given Island Media Controls a try—and especially those who have decided to keep it around.
-
-I use this mod every day myself, so most updates really just come from my own taste and the things I want it to do. Whenever I get a new idea, I will keep working on it. I may not always be very active, but I do check my inbox and read your feedback.
-
-> One small favor, though—please stop sending PRs to this media repository! Please head over to the [mod's Windhawk page](https://windhawk.net/mods/island-media-controls) for feedback, and send code PRs to the [Windhawk mods repository](https://github.com/ramensoftware/windhawk-mods/pulls). I am much more likely to see them there. Thanks again, everyone!
-
-网易云音乐的适配看来是个不小的问题。就我目前测试的情况而言，它没有通过 Windows 的系统媒体会话完整提供组件所需的信息，因此高清封面和播放进度都不方便直接获取。这里涉及的是 **系统媒体传输控件（SMTC）**，以及本组件用来读取媒体会话的 **GSMTC 接口**。目前我暂时还没有可靠的解决方案；如果有大佬了解这方面，请不吝赐教了 orz。
-
-NetEase Cloud Music compatibility remains limited: the sessions exposed through Windows System Media Transport Controls (SMTC/GSMTC) do not reliably provide the high-resolution artwork and playback timeline needed here. I do not have a reliable workaround yet; implementation advice is welcome.
-
-## Preview
-
-| Transparent borderless | Transparent |
-| :--- | :--- |
-| ![Transparent borderless · dark · tint and breathing off](https://raw.githubusercontent.com/usho-lear/island-media-controls/main/previews/layoutpreview/hq-0.10.234/transparent-taskbar-borderless-dark.gif) | ![Transparent · dark · tint and breathing off](https://raw.githubusercontent.com/usho-lear/island-media-controls/main/previews/layoutpreview/hq-0.10.234/transparent-taskbar-bordered-dark.gif) |
-
-## Layout previews
-
-| Layout | Dark theme | Light theme |
-| :--- | :--- | :--- |
-| **Fullsize** · Glass | ![liquid-glass-fullsize-dark](https://raw.githubusercontent.com/usho-lear/island-media-controls/main/previews/layoutpreview/pr-0.10.239/liquid-glass-fullsize-dark.gif) | ![liquid-glass-fullsize-light](https://raw.githubusercontent.com/usho-lear/island-media-controls/main/previews/layoutpreview/pr-0.10.239/liquid-glass-fullsize-light.gif) |
-| Borderless | ![transparent-borderless-fullsize-dark](https://raw.githubusercontent.com/usho-lear/island-media-controls/main/previews/layoutpreview/pr-0.10.239/transparent-borderless-fullsize-dark.gif) | ![transparent-borderless-fullsize-light](https://raw.githubusercontent.com/usho-lear/island-media-controls/main/previews/layoutpreview/pr-0.10.239/transparent-borderless-fullsize-light.gif) |
-| **Compact** · Glass | ![liquid-glass-compact-dark](https://raw.githubusercontent.com/usho-lear/island-media-controls/main/previews/layoutpreview/hq-0.10.234/liquid-glass-compact-dark.gif) | ![liquid-glass-compact-light](https://raw.githubusercontent.com/usho-lear/island-media-controls/main/previews/layoutpreview/hq-0.10.234/liquid-glass-compact-light.gif) |
-| Borderless | ![transparent-borderless-compact-dark](https://raw.githubusercontent.com/usho-lear/island-media-controls/main/previews/layoutpreview/hq-0.10.234/transparent-borderless-compact-dark.gif) | ![transparent-borderless-compact-light](https://raw.githubusercontent.com/usho-lear/island-media-controls/main/previews/layoutpreview/hq-0.10.234/transparent-borderless-compact-light.gif) |
-| **Side** · Glass | ![liquid-glass-sideexpansion-dark](https://raw.githubusercontent.com/usho-lear/island-media-controls/main/previews/layoutpreview/hq-0.10.234/liquid-glass-sideexpansion-dark.gif) | ![liquid-glass-sideexpansion-light](https://raw.githubusercontent.com/usho-lear/island-media-controls/main/previews/layoutpreview/hq-0.10.234/liquid-glass-sideexpansion-light.gif) |
-| Borderless | ![transparent-borderless-sideexpansion-dark](https://raw.githubusercontent.com/usho-lear/island-media-controls/main/previews/layoutpreview/hq-0.10.234/transparent-borderless-sideexpansion-dark.gif) | ![transparent-borderless-sideexpansion-light](https://raw.githubusercontent.com/usho-lear/island-media-controls/main/previews/layoutpreview/hq-0.10.234/transparent-borderless-sideexpansion-light.gif) |
-| **Side · Left** · Glass | ![liquid-glass-sideexpansion-left-dark](https://raw.githubusercontent.com/usho-lear/island-media-controls/main/previews/layoutpreview/hq-0.10.234/liquid-glass-sideexpansion-left-dark.gif) | ![liquid-glass-sideexpansion-left-light](https://raw.githubusercontent.com/usho-lear/island-media-controls/main/previews/layoutpreview/hq-0.10.234/liquid-glass-sideexpansion-left-light.gif) |
-| Borderless | ![transparent-borderless-sideexpansion-left-dark](https://raw.githubusercontent.com/usho-lear/island-media-controls/main/previews/layoutpreview/hq-0.10.234/transparent-borderless-sideexpansion-left-dark.gif) | ![transparent-borderless-sideexpansion-left-light](https://raw.githubusercontent.com/usho-lear/island-media-controls/main/previews/layoutpreview/hq-0.10.234/transparent-borderless-sideexpansion-left-light.gif) |
-
-## What's new
-
-- **Better Windows 11 taskbar integration**, with an optional disc-style main island.
-- **More polished button styles**, plus an optional experimental glass button style.
-- **A redesigned Compact layout** that makes better use of its smaller footprint.
-- **Reworked materials**, with richer lighting and more intuitive interaction feedback.
-- **Refined transition animations** for opening, closing, and everyday interactions.
-- **A simpler, easier-to-use settings interface.**
-
-## Features
-
-- **A Dynamic Island-style media hub:** Bring your current song, artwork,
-  progress, and playback controls into a small island on the Windows 11 taskbar.
-- **Multiple layout styles:** Use a full expanded player, a tighter compact
-  player, or a side-expansion mode that reveals quick controls next to the island.
-- **Detailed layout customization:** Adjust the island size, expanded player
-  size, cover behavior, background strength, button style, and animation feel to
-  match your setup.
-- **Flexible taskbar placement:** Place the island near the tray, beside the
-  clock, or along the taskbar edge, with automatic sizing for different taskbar
-  heights.
-- **Smooth, playful animations:** Hover, click, expand, collapse, play/pause,
-  and failed actions all respond with soft motion so the island feels alive
-  instead of static.
-- **Polished visual styles:** Choose from Mica-like, Acrylic, Liquid
-  Glass, Transparent, and Transparent borderless materials, with album-color
-  highlights and refined dark/light mode treatment.
-- **Artwork that fits the moment:** Keep original thumbnails or replace rough
-  browser/video artwork with generated abstract covers for a cleaner look.
-- **Useful playback controls:** Open the player to seek through the track, switch
-  songs, and control playback without leaving the taskbar.
-
-> The island currently attaches to the primary taskbar. Taskbar placement
-> follows the top, bottom, left, or right edge automatically. On a vertical
-> taskbar, the island becomes an album button and opens toward the desktop;
-> Side expansion stacks its original transport buttons downward near the top
-> and upward near the bottom. Tray left/right and overlay
-> left/right correspond to top/bottom on vertical taskbars.
->
-> While the expanded player is open, Acrylic, Liquid Glass, and transparent materials use
-> Windows Graphics Capture to blur the monitor content directly behind it.
-> By default, the expanded player is hidden from screenshots, recordings, and
-> screen sharing to prevent the blur from capturing itself. Enable **Expanded
-> player capturable blurred backdrop** if it needs to appear in captures.
-
-## Material previews
-
-| Material | Dark mode | Light mode |
-| :--- | :--- | :--- |
-| **Mica-like** | ![Mica-like dark](https://raw.githubusercontent.com/usho-lear/island-media-controls/main/previews/materials/0.10.237/mica-dark.png) | ![Mica-like light](https://raw.githubusercontent.com/usho-lear/island-media-controls/main/previews/materials/0.10.237/mica-light.png) |
-| **Acrylic** | ![Acrylic dark](https://raw.githubusercontent.com/usho-lear/island-media-controls/main/previews/materials/0.10.237/acrylic-dark.png) | ![Acrylic light](https://raw.githubusercontent.com/usho-lear/island-media-controls/main/previews/materials/0.10.237/acrylic-light.png) |
-| **Liquid Glass** | ![Liquid Glass dark](https://raw.githubusercontent.com/usho-lear/island-media-controls/main/previews/materials/0.10.237/liquid-glass-dark.png) | ![Liquid Glass light](https://raw.githubusercontent.com/usho-lear/island-media-controls/main/previews/materials/0.10.237/liquid-glass-light.png) |
-| **Transparent** | ![Transparent dark](https://raw.githubusercontent.com/usho-lear/island-media-controls/main/previews/materials/0.10.237/transparent-dark.png) | ![Transparent light](https://raw.githubusercontent.com/usho-lear/island-media-controls/main/previews/materials/0.10.237/transparent-light.png) |
-| **Transparent borderless** | ![Transparent borderless dark](https://raw.githubusercontent.com/usho-lear/island-media-controls/main/previews/materials/0.10.237/transparent-borderless-dark.png) | ![Transparent borderless light](https://raw.githubusercontent.com/usho-lear/island-media-controls/main/previews/materials/0.10.237/transparent-borderless-light.png) |
+Baseado no Island Media Controls, de usho.
 */
 // ==/WindhawkModReadme==
 
@@ -856,6 +782,7 @@ std::chrono::steady_clock::time_point g_glassBreathFrameTime{};
 int g_playerColumn = -1;
 bool g_playerUsesRow = false;
 [[clang::no_destroy]] controls::Canvas g_islandPlacementHost = nullptr;
+bool g_islandBaseFromSlot = false;  // lv: g_islandBaseX/Y came from the tray slot.
 struct IslandPointerHandlers {
     UIElement::PointerEntered_revoker entered;
     UIElement::PointerExited_revoker exited;
@@ -13558,6 +13485,23 @@ void LvStopReservationRenderLoop() {
     g_lvReservationLastFrame = {};
 }
 
+// lv: a closed slot (no media) is removed from the tray, not left at zero
+// size: an empty grid column still takes the grid's column spacing, which
+// left a gap in the tray after the media was closed.
+bool LvReservationClosed() {
+    return g_lvReservationTarget <= 0.0 && g_lvReservationScale <= 0.0;
+}
+
+void LvRemoveClosedReservation() {
+    if (g_dockReservationSuspended || !LvReservationClosed()) return;
+    if (!g_islandReservationRow && !g_islandReservationColumn &&
+        !g_islandReservationSpacer && !g_islandAnchorMarginReserved) return;
+    ReleaseIslandAnchorSpace();
+    if (g_injectionParent) g_injectionParent.UpdateLayout();
+    g_islandBasePositionValid = false;
+    Wh_Log(L"No media: the tray slot is removed");
+}
+
 void LvFinishReservationOpen() {
     if (!g_playerGrid) return;
     g_islandBasePositionValid = false;
@@ -13592,6 +13536,7 @@ void OnLvReservationRendering(
             LvApplyReservationScale();
             LvStopReservationRenderLoop();
             if (g_lvReservationTarget >= 1.0) LvFinishReservationOpen();
+            else LvRemoveClosedReservation();
         }
     } catch (...) {
         LvStopReservationRenderLoop();
@@ -13603,8 +13548,18 @@ void LvSetReservationTarget(double target) {
     g_lvReservationFrom = g_lvReservationScale;
     g_lvReservationTarget = target;
     g_lvReservationProgress = 0.0;
-    if (!g_islandReservationRow && !g_islandReservationColumn &&
-        !g_islandReservationSpacer && !g_islandAnchorMarginReserved) {
+    bool hasSlot = g_islandReservationRow || g_islandReservationColumn ||
+                   g_islandReservationSpacer || g_islandAnchorMarginReserved;
+    if (!hasSlot && target > 0.0 && g_lvReservationScale <= 0.0) {
+        // The slot was removed when the media closed: make it again, closed,
+        // and open it from there.
+        LvReserveIslandAnchorSpaceFull();
+        LvApplyReservationScale();
+        if (g_injectionParent) g_injectionParent.UpdateLayout();
+        hasSlot = g_islandReservationRow || g_islandReservationColumn ||
+                  g_islandReservationSpacer || g_islandAnchorMarginReserved;
+    }
+    if (!hasSlot) {
         // No slot yet: it's made at this size.
         g_lvReservationScale = target;
         g_lvReservationProgress = 1.0;
@@ -13620,6 +13575,7 @@ void LvSetReservationTarget(double target) {
 
 void LvReserveIslandAnchorSpaceFull() {
     if (g_dockReservationSuspended) return;
+    if (LvReservationClosed()) return;  // No media: no slot (see above).
     if (!g_islandPlacementAnchor || g_islandAnchorMarginReserved || g_islandReservationSpacer) return;
     bool vertical = IsVerticalTaskbar();
     double reserve = std::max(1.0,(vertical ? g_layout.compactHeight : g_layout.compactWidth) + 4.0 +
@@ -13815,6 +13771,11 @@ void UpdateIslandPlacement(bool refreshAnchor) {
         (g_dynamicTransportReveal > 0.001 || g_dynamicTransportTargetReveal > 0.5 ||
          std::abs(g_dynamicTransportRevealVelocity) > 0.02);
     bool sampleAnchor = !g_islandBasePositionValid || (refreshAnchor && !animating);
+    // lv: a position read from the tray's reserved slot is kept as is. With a
+    // dock theme the tray sits beside the taskbar frame, outside the grid that
+    // hosts the island; clamping into that grid pulled the island over the
+    // last app buttons, in the middle of the dock.
+    bool fromSlot = !sampleAnchor && g_islandBaseFromSlot;
     if (!sampleAnchor) {
         x = g_islandBaseX;
         y = g_islandBaseY;
@@ -13823,6 +13784,7 @@ void UpdateIslandPlacement(bool refreshAnchor) {
             {0,0,float(g_islandReservationSpacer.ActualWidth()),float(g_islandReservationSpacer.ActualHeight())});
         x=vertical?bounds.X+(bounds.Width-width)*.5:bounds.X+g_settings.marginLeft;
         y=vertical?bounds.Y+g_settings.marginLeft:bounds.Y+(bounds.Height-height)*.5;
+        fromSlot = true;
         if (IsDynamicCompactMode()) {
             if (vertical && !g_sideTransportOpensDown) y += std::max(0.0,g_playerGrid.Height()-height);
             else if (!vertical && !DynamicTransportExpandsRight()) x += std::max(0.0,g_playerGrid.Width()-width);
@@ -13840,6 +13802,7 @@ void UpdateIslandPlacement(bool refreshAnchor) {
                                        : bounds.X + bounds.Width + gap + g_settings.marginLeft;
             y = (hostHeight - height) * 0.5;
         }
+        fromSlot = true;
     } else {
         bool center = g_settings.position == L"taskbar_center_edge";
         bool end = g_settings.position == L"taskbar_right_edge" ||
@@ -13851,9 +13814,16 @@ void UpdateIslandPlacement(bool refreshAnchor) {
                       : center ? (hostHeight - height) * 0.5
                       : end ? hostHeight - height - g_settings.marginRight : g_settings.marginLeft;
     }
-    x = Clamp(x, 0.0, std::max(0.0, hostWidth - width));
-    y = Clamp(y, 0.0, std::max(0.0, hostHeight - height));
+    if (!fromSlot) {
+        x = Clamp(x, 0.0, std::max(0.0, hostWidth - width));
+        y = Clamp(y, 0.0, std::max(0.0, hostHeight - height));
+    } else if (vertical) {
+        x = Clamp(x, 0.0, std::max(0.0, hostWidth - width));
+    } else {
+        y = Clamp(y, 0.0, std::max(0.0, hostHeight - height));
+    }
     g_islandBaseX = x; g_islandBaseY = y; g_islandBasePositionValid = true;
+    g_islandBaseFromSlot = fromSlot;
     double overlayWidth = g_playerGrid.Width(), overlayHeight = g_playerGrid.Height();
     if (vertical && IsDynamicCompactMode()) {
         // Keep direction stable throughout a spring; choose once while closed.
@@ -14038,6 +14008,7 @@ bool RestoreDockEdgeReservation() {
     g_dockReservationSurface=nullptr;
     g_dockReservationSuspended=false;
     ReserveIslandAnchorSpace();
+    LvRemoveClosedReservation();  // lv: the media closed while expanded.
     if (g_injectionParent) g_injectionParent.UpdateLayout();
     g_islandBasePositionValid=false;
     UpdateIslandPlacement(true);

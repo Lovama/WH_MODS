@@ -34,3 +34,168 @@ modo CPU de reserva). A última linha `Animation:` só é escrita quando a
 próxima animação começa, então passe o mouse na ilha no final do teste.
 
 Esperado no log: cerca de 180 FPS e maior intervalo de ~5,6 ms.
+
+## explorer-gpu-lv 1.1.1-lv.1 (curvas sem mola)
+
+Instalar como mod novo, desativar **GPU-accelerated explorer.exe list and
+grid views** antes de ativar. O fork começa com as configurações padrão do
+mod (Windhawk não copia as do original).
+
+| # | Ação | Esperado |
+|---|---|---|
+| 1 | Passar o mouse pelos arquivos | O destaque acende e apaga devagar no começo e no fim, sem tranco |
+| 2 | Setas ↓/↑ uma vez | A seleção sai devagar, acelera e chega devagar |
+| 3 | Segurar ↓ | A seleção corre contínua, sem parar a cada linha |
+| 4 | Arrastar uma coluna (Detalhes) para outra posição | As colunas deslizam e **param no lugar**, sem passar e voltar |
+| 5 | Rolar com a roda, vários cliques seguidos | Igual a antes: contínuo, sem travar entre cliques |
+| 6 | Ctrl+roda | Zoom igual a antes |
+| 7 | Agrupar/ordenar | Grupos abrem e fecham suaves, sem quique |
+
+## explorer-gpu-lv 1.1.1-lv.4 (tudo de uma vez + tamanhos do Windows + carvão)
+
+Antes: no Windhawk, **desative "Confirm Closing Multiple Tabs in File
+Explorer"** (o fork já faz isso). Abra o nosso mod, **Edit**, cole, compile.
+
+| # | Ação | Esperado |
+|---|---|---|
+| 1 | Passar o mouse pelos arquivos, rápido e devagar | O destaque fica **só em volta do nome**, em roxo, e acompanha o mouse **no mesmo instante**, sem rastro ao sair |
+| 2 | Passar o mouse na barra de rolagem | Ela engrossa na hora, sem atraso |
+| 3 | Abrir uma pasta (duplo clique) | A página entra vindo 8 px da esquerda com fade (128 ms); os arquivos sobem 6 px em cascata, de cima para baixo; tudo termina em ~¼ s |
+| 4 | Voltar (Alt+←) e avançar | Mesma entrada, sem piscar a pasta antiga antes |
+| 5 | F5 na mesma pasta | **Nenhuma** animação (só pasta nova anima) |
+| 6 | Trocar de aba (Ctrl+Tab e clique) | A aba nova aparece com fade de 128 ms. **Observe se pisca** um quadro cheio antes do fade e me conte |
+| 7 | Janela com 2+ abas: clicar no X | O conteúdo desfoca e escurece, o cartão "Fechar N abas?" cresce de 96% com fade |
+| 8 | No cartão: mouse nos botões | Realce instantâneo; "Fechar abas" na sua cor de destaque |
+| 9 | Esc, ou Enter com o padrão | Cancela; o cartão some suave e a janela continua |
+| 10 | Tab/setas e Enter em "Fechar abas" | Anel de foco aparece; Enter fecha a janela |
+| 11 | Alt+F4 com o cartão aberto | Nada (não abre um segundo) |
+| 12 | Janela com 1 aba: fechar | Fecha direto, sem cartão |
+| 13 | Linhas, texto e margens | Texto do mesmo tamanho do painel da esquerda (fonte de 12 px), linhas de 32 px, margem de 10 px, sem listras |
+| 14 | Este Computador | Embaixo da barra de cada disco: "X GB livres de Y GB  ·  N% usado" |
+| 15 | Fundo carvão em camadas | Abas #080808, endereço e barra de comandos #0B0B0B com linha fina embaixo, painel esquerdo e detalhes #101010, lista #151515. Sem translucidez, sem tom azul |
+| 16 | Fade de pasta e de aba | Durante o fade aparece o #151515 da lista, nunca um cinza mais claro |
+
+## modern-run-dialog-ui-lv 7.0.1.0-lv.5 (opaco de verdade, mouse sem atraso, rolagem suave)
+
+| # | Ação | Esperado |
+|---|---|---|
+| 1 | Win+R sobre uma janela clara | Fundo #151515 100% opaco; nada do que está atrás aparece |
+| 2 | Passar o mouse bem rápido por 5 linhas | Cada linha acende no instante em que o ponteiro passa, sem tempo mínimo e sem fade |
+| 3 | Rolar o histórico com a roda (devagar e depois rápido) | Os itens deslizam suave, começando a andar no mesmo instante do giro; sem mola, sem passar do ponto; giros seguidos continuam de onde a lista está |
+| 4 | Clicar numa linha | A seleção vai direto para ela |
+| 5 | Setas ↑/↓ | A seleção ainda desliza suave (só no teclado) |
+| 6 | Mouse nos botões | Realce instantâneo |
+| 7 | Mover o mouse sobre a caixa | Nenhum brilho seguindo o ponteiro |
+
+## alt-tab-flip-3d-vsync 1.8.0-vsync.5 (janelas minimizadas saem e voltam pela barra de tarefas)
+
+A vsync.4 já foi aprovada (troca para minimizada sem piscada). Novos itens:
+
+| # | Ação | Esperado |
+|---|---|---|
+| 1 | Win+D, depois segurar Alt+Tab | Cada cartão sai do botão do próprio app na barra (mesmo escondida, sai da borda de baixo, na altura do botão) e cresce até a pilha; nada surge do nada |
+| 2 | Win+D, Alt+Tab, escolher app1 | O app1 pousa no lugar; os outros cartões voltam encolhendo para o botão de cada um |
+| 3 | Win+D, abrir o Flip 3D e apertar Esc | Todos os cartões voltam para os botões da barra; a área de trabalho fica limpa, sem nada piscando |
+| 4 | App1 na frente, app2 minimizado, Alt+Tab para app2 | Continua como na vsync.4: app2 pousa, app1 nunca aparece por cima |
+| 5 | Janela "sempre visível" minimizada (ex.: Calculadora com o pino), Alt+Tab para ela | Pousa no lugar e aparece sem piscar nem animação do Windows |
+| 6 | Abrir um app novo e minimizá-lo, depois Alt+Tab | O cartão dele também sai do botão certo (no máximo o primeiro sai do meio da barra) |
+| 7 | Depois dos testes, minimizar e restaurar pela barra | A animação normal do Windows continua funcionando |
+
+## desktop-marquee-fade-lv 1.0.0-lv.1 (cor de acento)
+
+| # | Ação | Esperado |
+|---|---|---|
+| 1 | Arrastar uma seleção na área de trabalho | O retângulo é roxo (#680081, o mesmo do Explorer) enquanto arrasta |
+| 2 | Soltar o mouse | O fade continua no mesmo roxo; sem troca de cor no instante de soltar |
+| 3 | Trocar a cor de acento nas Configurações e arrastar de novo | Já usa a nova cor |
+| 4 | Renomear um ícone da área de trabalho (F2) e selecionar o texto | Seleção do texto pode ficar roxa (efeito esperado, mesma cor) |
+| 5 | Desativar o mod | O retângulo volta à cor normal do Windows |
+
+## magic-pointer-lv 1.0.5-lv.2 (cartão limpo, sem API, fecha fácil)
+
+| # | Ação | Esperado |
+|---|---|---|
+| 1 | Selecionar algo | Em cima só as fotos, o + e o X; sem texto de chave de API e sem caixa de pergunta; embaixo a lista (Claude, Gemini, Lens, copiar) |
+| 2 | Perguntar ao Gemini, depois clicar com o botão direito no Gemini | A foto entra uma vez só; o clique direito não cola de novo |
+| 3 | Perguntar ao Claude | Abre conversa nova no app com a foto, uma vez; o cartão some sozinho |
+| 4 | Cartão aberto, apertar Esc | Fecha |
+| 5 | Cartão aberto, clicar em qualquer lugar fora dele | Fecha, e o clique ainda vale onde foi feito |
+| 6 | Pointer ativo, começar a digitar | Nada acontece no mod (o texto vai para o app) |
+
+## magic-pointer-lv 1.0.5-lv.3 (voo da seleção, opção pisca e fecha)
+
+| # | Ação | Esperado |
+|---|---|---|
+| 1 | Selecionar uma área grande | A imagem da área encolhe e viaja suave até o quadradinho do cartão, arredondando os cantos ao chegar; sem piscar, sem imagem dupla |
+| 2 | Selecionar uma área pequena | Ela cresce até o quadradinho |
+| 3 | Clicar no + e selecionar outra área | A nova voa para o segundo quadradinho |
+| 4 | Clicar em Copiar imagem / Copiar texto / Lens | O texto da opção pisca em negrito com brilho roxo e o cartão fecha sozinho; nenhuma mensagem escrita |
+| 5 | Clicar em Perguntar ao Claude / Gemini | Pisca e abre o app; o cartão some |
+| 6 | Ícone do Gemini na lista | Do mesmo tamanho visual do ícone do Claude |
+
+## magic-pointer-lv 1.0.5-lv.4 (só pt-BR/inglês, negrito, cascata, teclado)
+
+| # | Ação | Esperado |
+|---|---|---|
+| 1 | Abrir o cartão | As opções entram uma após a outra, deslizando um pouco e aparecendo suave |
+| 2 | Clicar em Claude, Gemini ou Lens | O texto fica em negrito (sem brilho) e o cartão fecha sozinho |
+| 3 | Clicar em Copiar imagem ou Copiar texto | Negrito rápido, o ícone vira um ✓ roxo por ~1,5 s; o cartão continua aberto, sem mensagem |
+| 4 | Esc ou clicar fora | O cartão some com um fade curto, descendo levemente |
+| 5 | Setas ↑↓ (ou Tab) e Enter | Move o destaque entre as opções e escolhe; 1 a 5 escolhem direto |
+| 6 | Configurações do mod | Textos em português; idioma só oferece Auto, English, Português |
+
+## Correções de 2026-12-12
+
+| # | Ação | Esperado |
+|---|---|---|
+| 1 | Fechar todas as janelas do Explorer e abrir de novo | Painel da esquerda sólido, com os nomes visíveis; nada da área de trabalho aparecendo por trás; barra de status sólida |
+| 2 | Explorer ativo e inativo (clicar em outra janela) | Continua sólido nos dois casos, nunca preto vazio |
+| 3 | Colar Media Island lv.12 e tocar uma mídia | A ilha fica no espaço vazio à esquerda dos ícones da bandeja, não dentro do dock dos apps |
+| 4 | Pausar até a ilha sumir e tocar de novo | Ela volta no mesmo lugar da bandeja |
+| 5 | Página de cada mod no Windhawk | Nome curto com (lv), descrição e texto em português |
+
+## context-menu-lv 1.0-lv.1 (substitui o Nilesoft)
+
+| # | Ação | Esperado |
+|---|---|---|
+| 1 | Clique direito num arquivo no Explorer | Menu grafite com cantos arredondados, abre com fade descendo 6 px; ícones Recortar/Copiar/Renomear/Compartilhar/Excluir numa faixa no topo |
+| 2 | Passar o mouse pelos itens | Destaque roxo instantâneo, sem atraso nem rastro |
+| 3 | Programas › e Mais opções › | Abrem na hora do hover; WinRAR, 7-Zip, VLC, Git etc. dentro de Programas; Enviar para, Criar atalho etc. em Mais opções; Code e Claude Code no menu principal |
+| 4 | Ir na diagonal até um submenu aberto passando por outros itens | O submenu não fecha no caminho |
+| 5 | Escolher itens (Abrir, Copiar, Propriedades, um de submenu como Enviar para › Área de trabalho, Novo › Pasta) | A ação acontece normalmente |
+| 6 | Shift + clique direito | Menu completo, sem faixa de ícones e sem agrupar |
+| 7 | Clique direito no fundo da pasta e na área de trabalho | Menu grafite com Exibir, Classificar, Novo etc.; submenus com marca de seleção |
+| 8 | Clique direito na barra de tarefas vazia | Menu grafite abrindo para cima |
+| 9 | Esc, clique fora, setas ↑↓→← e Enter | Fecha com fade curto; teclado navega e escolhe |
+| 10 | Monitor com outra escala ou perto da borda da tela | Menu no tamanho nativo e sempre dentro da tela |
+
+## context-menu-lv 1.0-lv.12 + lv-convert 1.3 (Converter para + Mais opções… + palco no Explorer)
+
+| # | Ação | Esperado |
+|---|---|---|
+| 1 | Clique direito numa foto › Converter para | PNG/JPG/BMP/TIFF/ICO/PDF, sem o formato da própria foto, cada um com dica à direita |
+| 2 | Escolher PNG | Cartão de vidro no canto inferior direito (fade + 6 px subindo, 140 ms), barra roxa, "Convertido para PNG"; o arquivo novo aparece selecionado na pasta aberta |
+| 3 | Clicar no cartão depois de pronto | Abre/seleciona o resultado no Explorer e o cartão some com fade |
+| 4 | Selecionar 3 imagens › Converter para | Aparece "Juntar em um PDF · 3 páginas"; gera um PDF com uma página por imagem |
+| 5 | PDF › PNG | Uma imagem por página (300 DPI); várias páginas vão para uma pasta com o nome do PDF |
+| 6 | PDF › Word (DOCX) | Sem janela do Word; nenhum aviso "o Word vai converter seu PDF" |
+| 7 | .docx / .xlsx / .pptx / .html › PDF | PDF gerado pelo Office/Edge, sem janelas aparecendo |
+| 8 | Vídeo (.mov/.mkv/.mp4 do ShadowPlay) › MP4 / MP3 | Rápido (vídeo na NVENC, ~8x o tempo real em 1080p); a barra anda de forma contínua |
+| 9 | Durante um vídeo longo, clicar no X do cartão | "Cancelando…", depois "Cancelado"; o arquivo pela metade é apagado |
+| 10 | Duas conversões ao mesmo tempo | Os cartões empilham, um acima do outro |
+| 11 | Mouse em cima do cartão pronto | Ele não some enquanto o mouse estiver em cima; o X tem destaque instantâneo |
+| 12 | Converter para › Mais opções… | Janela de vidro no meio da tela (fade + leve crescimento), com Formato, opções do formato e Salvar em; arrastável pelo cabeçalho |
+| 13 | Trocar o Formato (ex.: PNG → PDF numa foto) | As linhas mudam (Página aparece) e o cartão muda de altura suavemente |
+| 14 | Abrir uma lista | Desliza 4 px com fade; item sob o mouse em roxo na hora; ✓ no escolhido; ↑↓ e Enter funcionam; Esc fecha só a lista |
+| 15 | Salvar em › Escolher pasta… | Abre o seletor de pastas; a pasta escolhida vira a opção marcada e o arquivo vai para lá |
+| 16 | Foto › PDF, Tamanho até 1280, Página A4 › Converter | PDF A4 deitado com a foto centrada, menor que o original |
+| 17 | Vídeo › MP4, Qualidade "Arquivo menor", 720p | Arquivo bem menor, em 1280×720 |
+| 18 | Esc ou Cancelar na janela | Fecha sem converter nada |
+| 19 | Converter uma foto numa pasta (rápido) | O arquivo decola do ponto do clique e vai ao meio da tela crescendo; a tela esmaece e desfoca de leve; anel roxo gira; ✓ aparece; vira o arquivo novo; volta para onde foi o clique e some; tudo em ~1,5 s, sem cartão |
+| 20 | Vários arquivos de uma vez | Todos voam juntos e formam uma pilha com a contagem; voltam juntos |
+| 21 | Vídeo longo (>2 s) | Aos 2 s a pilha com o anel desliza para o cartão no canto e a tela volta ao normal; o anel mostra o progresso; no fim o arquivo voa do cartão para a pasta |
+| 22 | Mais opções… › Salvar em outra pasta (fechada) | A pilha vai para o lado, a pasta de destino aparece, os arquivos entram nela, a pasta desliza para o cartão "Em <pasta> · clique para mostrar" |
+| 23 | Arquivo na área de trabalho | Decola e pousa no ícone exato (a área de trabalho informa a posição) |
+| 24 | Fluidez | Movimento sem travadas a 180 Hz, inclusive com um vídeo codificando (`%TEMP%\lv-convert.log`, linha "quadros:") |
+| 25 | Duas conversões ao mesmo tempo | Cada uma tem a sua animação; nenhuma trava a outra |
+| 26 | Desligar o mod no meio de uma conversão | A animação termina normalmente, o Explorer não fecha |

@@ -1,0 +1,5 @@
+# Pastas de trabalho de outras sessões do Claude Code
+.claude/worktrees/
+# Binários gerados
+*.exe
+*.dll

@@ -1,10 +1,9 @@
 // ==WindhawkMod==
 // @id              alt-tab-flip-3d-vsync
-// @name            Alt+Tab Flip 3D (vsync)
-// @description     Replaces Alt+Tab with fluid switchers of live windows, from the Windows Vista Flip 3D stack to Cover Flow, a radial wheel and more
-// @description:pt-BR Substitui o Alt+Tab por alternadores fluidos de janelas ao vivo, da pilha Flip 3D do Windows Vista ao Cover Flow, uma roda radial e muito mais
-// @version         1.8.0-vsync.4
-// @author          caliberda
+// @name            Flip 3D Alt+Tab (lv)
+// @description     Alt+Tab com janelas ao vivo em 3D, travado no vsync do monitor, sem flashes ao trocar de janela
+// @version         1.8.0-vsync.5
+// @author          lv (base: caliberda)
 // @github          https://github.com/cesarkali
 // @homepage        https://caliberda.com.br
 // @donateUrl       https://github.com/sponsors/cesarkali
@@ -16,365 +15,22 @@
 
 // ==WindhawkModReadme==
 /*
-# Alt+Tab Flip 3D
+# Flip 3D Alt+Tab (lv)
 
-![The animation styles, one after the other](https://i.imgur.com/C5OVLxA.gif)
+Troca o Alt+Tab por uma pilha 3D de janelas ao vivo, no estilo do Flip 3D do
+Windows Vista, com Cover Flow, roda radial e outros modos.
 
-**English** | [Português](#português)
+O que esta versão (lv) acrescenta:
 
-Brings back the Windows Vista **Flip 3D** window switcher on Windows 11, with
-smooth, spring-based animations inspired by macOS.
+- **Travado no vsync**: cada quadro sai junto com a atualização do monitor
+  (180 Hz aqui), sem tremidas nem quadros duplicados.
+- **Sem flash** ao escolher uma janela minimizada: ela já pousa no lugar,
+  opaca, sem a animação do Windows por cima.
+- **Janelas minimizadas** saem e voltam para o próprio botão na barra de
+  tarefas; o Esc devolve cada uma para lá.
+- Movimento sempre suave (devagar, rápido, devagar), sem molas.
 
-Press **Alt+Tab** and your windows fly from their real positions into a 3D
-stack, one behind the other, showing their **live content**. Keep Alt held and
-flip through them; release Alt and the chosen window flies back into place.
-
-Made in Brazil by **caliberda** · bugs and ideas: [an issue on
-GitHub](https://github.com/ramensoftware/windhawk-mods/issues/new?title=%5BAlt%2BTab%20Flip%203D%5D%20&body=Mod%20author%3A%20%40cesarkali%0A%0A) · Instagram [@cesar.kali](https://www.instagram.com/cesar.kali) ·
-[caliberda.com.br](https://caliberda.com.br)
-
-## Animation styles
-
-![All animation styles](https://i.imgur.com/38YT826.png)
-
-* **Flip 3D**: the Windows Vista stack, receding up and to the left.
-* **Cascade**: a deck of windows tilted backwards, receding upwards.
-* **Cover Flow**: the selected window faces you, the others are turned on
-  both sides.
-* **iTab**: Cover Flow on a glossy floor. The windows stand on it and are
-  reflected in it, the ones on the sides turned almost edge-on and packed
-  close together, with the title centered under them and a scroll bar
-  showing where you are in the list. Four versions: on a black floor of its
-  own or on your *Background* setting, each with the app's name under the
-  title or with the title only.
-* **Carousel**: a 3D ring of windows that rotates around its center.
-* **Grid**: every window side by side, like Mission Control.
-* **Helix**: a 3D spiral that turns and rises as you flip.
-* **Fan**: windows spread like playing cards held in a hand.
-* **Panorama**: a row of windows on a wall curving around you.
-* **Tunnel**: windows sinking into a twisting tunnel.
-* **Rolodex**: a vertical wheel, windows roll over the top and under the
-  bottom.
-* **Cube**: each window is a face of a cube that turns to the next one.
-* **Sphere**: windows spread over a ball, in bands that spiral around it;
-  the ball turns to bring the chosen one to the middle of its front.
-* **Shuffle**: a deck of windows; the front one is lifted over the deck and
-  slid in at the back.
-* **Domino**: windows standing in a row; the front one falls over.
-
-Simpler 2D styles, for those who want something closer to the default:
-
-* **Windows 11 (enhanced)**: the native layout, with windows flying into their
-  thumbnails and a selection that slides smoothly.
-* **Thumbnails with titles below**: squared panel, titles under the
-  thumbnails.
-* **Icons and titles**: a row of large icons with their titles.
-* **Vertical list**: a compact list of icons and titles.
-* **Classic (Windows XP)**: the old icon grid with the title in a box below.
-* **Radial wheel**: the windows' icons around a ring, with the app's name and
-  the title in the middle. Tab goes around it clockwise, and moving the mouse
-  towards a slice picks it, like the weapon wheel of a game. The wheel fits
-  any screen, and grows with the number of windows.
-* **Native Windows Alt+Tab**: the mod leaves Alt+Tab alone.
-
-The switcher opens on the monitor where the mouse cursor is (or, optionally,
-where the active window is). It can show only the windows on that monitor
-(*Only the windows on the switcher's monitor*); a key then shows the windows
-of every monitor while it's open, and pressing it again goes back. It's the
-key left of 1 by default, and can be changed (*Key that shows every
-monitor*).
-
-## Controls
-
-| Key / action              | What it does                                  |
-|---------------------------|-----------------------------------------------|
-| Alt+Tab                   | Open the stack / next window                  |
-| Alt+Shift+Tab             | Previous window                               |
-| Ctrl+Alt+Tab              | Open the stack and keep it open (optional)    |
-| Arrow keys, mouse wheel   | Flip forward / backward                       |
-| Move the mouse            | Select the slice it points at (radial wheel)  |
-| Release Alt, Enter, Space | Switch to the window in front                 |
-| Click a window            | Switch to that window                         |
-| Middle-click a window     | Close that window (optional)                  |
-| Click the X on a window   | Close that window (optional)                  |
-| Key left of 1 (or chosen) | Windows of every monitor (optional)           |
-| Esc                       | Cancel and go back to where you were          |
-
-Win+Tab can open the switcher too, instead of Alt+Tab or together with it
-(see the *Shortcut* setting). Release Win to switch. With both, Win+Tab can
-use a style of its own (*Win+Tab animation style*).
-
-More shortcuts can be added in *Extra shortcuts*, each with a style of its
-own: **Win+Ctrl+Tab**, which keeps the switcher open like Ctrl+Alt+Tab (the
-original Flip 3D shortcut; off by default, so Windows keeps it until you add
-it), and **Ctrl+Alt+Tab**, to give it a style of its own.
-
-A quick Alt+Tab tap (shorter than the *show delay*) switches instantly to the
-previous window without showing the stack, just like the native switcher.
-With *Show at once on the second Tab*, pressing Tab again shows the stack
-without waiting for the delay.
-
-## How it compares with similar mods
-
-* **[Aero Flip 3D Recreation](https://windhawk.net/mods/aero-flip3d-recreation)**
-  brings Flip 3D back on **Win+Tab**. This mod replaces **Alt+Tab** instead,
-  draws the windows with real perspective from their live content, and adds
-  fourteen more 3D layouts. Both can be installed together, since they use
-  different shortcuts, unless the *Shortcut* setting here includes Win+Tab.
-* **[Simple Window Switcher](https://windhawk.net/mods/simple-window-switcher)**
-  and **[Legacy Alt+Tab dialog](https://windhawk.net/mods/legacy-alt-tab)**
-  also replace Alt+Tab. The 2D styles here are close to them, and are included
-  so that every style, 3D or 2D, can be picked from one place and share the
-  same animations, keys and settings.
-
-**Don't combine this mod with another Alt+Tab replacement**, such as the two
-above. Only one of them can take over Alt+Tab.
-
-## Notes
-
-* Windows 11 only (uses Windows Graphics Capture without the yellow border).
-* Bars and docks that stay on top of the screen, such as YASB and WindowSill,
-  are left out of the switcher. Other apps can be left out with the
-  *Excluded apps* setting.
-* If the wallpaper can't be read (for example a format Windows shows but
-  can't decode, or Windows Spotlight), the copy Windows keeps of the current
-  wallpaper is used. If there's none, the desktop shows through, dimmed.
-* With an animated wallpaper (Wallpaper Engine, Lively Wallpaper and
-  similar apps), the *Live desktop* background shows the real desktop behind
-  the stack, still playing. If the wallpaper app pauses while another app is
-  maximized or in front, it stays paused there too. See that app's settings.
-* Windows on other virtual desktops follow the Windows setting for Alt+Tab,
-  or the *Virtual desktops* setting. Picking one switches to its desktop.
-* Tiling window managers such as komorebi hide the windows of their other
-  workspaces. To show them too, like the native Alt+Tab, turn on
-  *Show windows hidden by window managers*.
-* The switcher runs in its own background process, so a problem in it can't
-  affect the taskbar or the desktop. Only the small part that handles the case
-  below runs inside explorer.
-* Also works when a program running as administrator is in front: the mod
-  catches the Alt+Tab hotkey inside explorer before the native switcher opens,
-  and hands it to the switcher. Win+Ctrl+Tab is registered as a hotkey for
-  the same reason.
-* Minimized windows show their last content, like the taskbar previews (this
-  can be turned off). Windows that refuse to be captured are shown as a card
-  with the app icon.
-* On a monitor with HDR on, windows with HDR content (videos, games, photos)
-  keep their full brightness in the switcher, like in the native Alt+Tab
-  (*HDR* setting).
-* With the *Dim only* background, the real windows stay visible behind the
-  stack. The wallpaper backgrounds hide them, like the original Flip 3D.
-* The *Mica* and *Mica Alt* backgrounds are the materials of Windows 11 apps,
-  made from the wallpaper in the Windows mode (light or dark). With them, a
-  low *Background dimming* (or 0) looks closest to the apps.
-* If the switcher can't start (e.g. no GPU device), the native Alt+Tab keeps
-  working. If the graphics driver is updated or reset, the switcher starts
-  over by itself.
-* On laptops with two GPUs, the switcher draws on the one the screen is
-  connected to. On slower PCs, the *Frame rate limit* and *Live window
-  content* settings make it lighter. The limit can also be a number of your
-  own (*Custom*).
-
-## Contact
-
-I'm **caliberda**, a developer from Brazil, and I keep working on this mod:
-new versions bring fixes and what users ask for. Write in English,
-Portuguese or your own language.
-
-* **Bugs and ideas: an issue on GitHub**, the best way: [report a
-  bug](https://github.com/ramensoftware/windhawk-mods/issues/new?labels=mod-bug&title=%5BAlt%2BTab%20Flip%203D%5D%20&body=Mod%20author%3A%20%40cesarkali%0A%0A) or [suggest an
-  idea](https://github.com/ramensoftware/windhawk-mods/issues/new?labels=mod-enhancement&title=%5BAlt%2BTab%20Flip%203D%5D%20&body=Mod%20author%3A%20%40cesarkali%0A%0A).
-  It mentions me (@cesarkali), so I see it, and GitHub tells you when the
-  version with the fix or the idea comes out.
-* **Instagram [@cesar.kali](https://www.instagram.com/cesar.kali)**: to talk to me
-  and follow my projects.
-* **[caliberda.com.br](https://caliberda.com.br)**: my site, with my other
-  projects and a Discord link.
-
-## Credits
-
-* Inspired by **Windows Flip 3D** from Windows Vista and Windows 7 (Microsoft).
-
----
-
-## Português
-
-Traz de volta o alternador de janelas **Flip 3D** do Windows Vista para o
-Windows 11, com animações suaves baseadas em molas, inspiradas no macOS.
-
-Pressione **Alt+Tab** e suas janelas voam de suas posições reais para uma pilha
-3D, uma atrás da outra, mostrando o **conteúdo ao vivo**. Segure o Alt e vá
-passando por elas; solte o Alt e a janela escolhida volta voando para o lugar.
-
-Feito no Brasil por **caliberda** · pode falar comigo em português · bugs e
-ideias: [uma issue no
-GitHub](https://github.com/ramensoftware/windhawk-mods/issues/new?title=%5BAlt%2BTab%20Flip%203D%5D%20&body=Mod%20author%3A%20%40cesarkali%0A%0A) · Instagram
-[@cesar.kali](https://www.instagram.com/cesar.kali) · [caliberda.com.br](https://caliberda.com.br)
-
-### Estilos de animação
-
-![Todos os estilos de animação](https://i.imgur.com/38YT826.png)
-
-* **Flip 3D**: a pilha do Windows Vista, indo para cima e para a esquerda.
-* **Cascata**: um baralho de janelas inclinado para trás, subindo.
-* **Cover Flow**: a janela escolhida fica de frente, as outras viradas dos
-  dois lados.
-* **iTab**: o Cover Flow sobre um chão brilhante. As janelas ficam em pé
-  nele e refletidas nele, as dos lados viradas quase de perfil e bem
-  juntas, com o título centralizado embaixo e uma barra de rolagem mostrando
-  onde você está na lista. Quatro versões: num chão preto próprio ou no seu
-  *Fundo*, cada uma com o nome do app embaixo do título ou só com o título.
-* **Carrossel**: um anel 3D de janelas que gira em volta do centro.
-* **Grade**: todas as janelas lado a lado, como o Mission Control.
-* **Hélice**: uma espiral 3D que gira e sobe enquanto você troca.
-* **Leque**: janelas abertas como cartas de baralho na mão.
-* **Panorama**: uma fileira de janelas numa parede curva em volta de você.
-* **Túnel**: janelas afundando num túnel que gira.
-* **Rolodex**: uma roda vertical, as janelas rolam por cima e por baixo.
-* **Cubo**: cada janela é uma face de um cubo que gira para a próxima.
-* **Esfera**: janelas espalhadas numa bola, em faixas que dão a volta nela
-  em espiral; a bola gira para trazer a escolhida para o meio da frente.
-* **Embaralhar**: um baralho de janelas; a da frente é levantada por cima e
-  colocada no fundo.
-* **Dominó**: janelas em pé numa fileira; a da frente cai.
-
-Estilos 2D mais simples, para quem quer algo mais perto do padrão:
-
-* **Windows 11 (aprimorado)**: o layout nativo, com as janelas voando até as
-  miniaturas e uma seleção que desliza suave.
-* **Miniaturas com título embaixo**: painel quadrado, títulos sob as
-  miniaturas.
-* **Ícones e títulos**: uma fileira de ícones grandes com os títulos.
-* **Lista vertical**: uma lista compacta de ícones e títulos.
-* **Clássico (Windows XP)**: a grade de ícones antiga com o título numa caixa
-  embaixo.
-* **Roda radial**: os ícones das janelas em volta de um anel, com o nome do
-  app e o título no meio. O Tab gira no sentido horário, e mexer o mouse na
-  direção de uma fatia escolhe ela, como a roda de armas de um jogo. A roda se
-  ajusta a qualquer tela e cresce com o número de janelas.
-* **Alt+Tab nativo do Windows**: o mod deixa o Alt+Tab em paz.
-
-O alternador abre no monitor onde está o cursor do mouse (ou, se preferir,
-onde está a janela ativa). Ele pode mostrar só as janelas desse monitor (*Só
-as janelas do monitor do alternador*); com ele aberto, uma tecla mostra então
-as janelas de todos os monitores, e apertar de novo volta. Por padrão é a
-tecla à esquerda do 1, e dá para trocar (*Tecla que mostra todos os
-monitores*).
-
-### Controles
-
-| Tecla / ação                 | O que faz                                  |
-|------------------------------|--------------------------------------------|
-| Alt+Tab                      | Abre a pilha / próxima janela              |
-| Alt+Shift+Tab                | Janela anterior                            |
-| Ctrl+Alt+Tab                 | Abre a pilha e a mantém aberta (opcional)  |
-| Setas, roda do mouse         | Avança / volta na pilha                    |
-| Mexer o mouse                | Escolhe a fatia apontada (roda radial)     |
-| Soltar Alt, Enter, Espaço    | Muda para a janela da frente               |
-| Clicar numa janela           | Muda para essa janela                      |
-| Clique do meio numa janela   | Fecha essa janela (opcional)               |
-| Clicar no X de uma janela    | Fecha essa janela (opcional)               |
-| Tecla à esquerda do 1 (ou outra) | Janelas de todos os monitores (opcional) |
-| Esc                          | Cancela e volta para onde você estava      |
-
-O Win+Tab também pode abrir o alternador, no lugar do Alt+Tab ou junto com
-ele (veja a configuração *Atalho*). Solte o Win para trocar. Com os dois, o
-Win+Tab pode ter um estilo próprio (*Estilo da animação no Win+Tab*).
-
-Dá para adicionar mais atalhos em *Atalhos extras*, cada um com seu próprio
-estilo: **Win+Ctrl+Tab**, que mantém o alternador aberto como o Ctrl+Alt+Tab
-(o atalho original do Flip 3D; vem desligado, então o Windows continua com
-ele até você adicioná-lo), e o **Ctrl+Alt+Tab**, para ter um estilo próprio.
-
-Um toque rápido no Alt+Tab (menor que o *atraso para exibir*) troca na hora
-para a janela anterior sem mostrar a pilha, igual ao alternador nativo.
-Com *Mostrar na hora no segundo Tab*, apertar o Tab de novo mostra a pilha
-sem esperar o atraso.
-
-### Comparação com mods parecidos
-
-* O **[Aero Flip 3D Recreation](https://windhawk.net/mods/aero-flip3d-recreation)**
-  traz o Flip 3D de volta no **Win+Tab**. Este mod substitui o **Alt+Tab**,
-  desenha as janelas com perspectiva real a partir do conteúdo ao vivo e tem
-  mais quatorze layouts 3D. Os dois podem ficar instalados juntos, porque usam
-  atalhos diferentes, a menos que a configuração *Atalho* daqui inclua o
-  Win+Tab.
-* O **[Simple Window Switcher](https://windhawk.net/mods/simple-window-switcher)**
-  e o **[Legacy Alt+Tab dialog](https://windhawk.net/mods/legacy-alt-tab)**
-  também substituem o Alt+Tab. Os estilos 2D daqui são parecidos com eles e
-  estão incluídos para que todos os estilos, 3D ou 2D, possam ser escolhidos
-  num lugar só, com as mesmas animações, teclas e configurações.
-
-**Não use este mod junto com outro substituto do Alt+Tab**, como os dois
-acima. Só um deles consegue assumir o Alt+Tab.
-
-### Observações
-
-* Somente Windows 11 (usa o Windows Graphics Capture sem a borda amarela).
-* Barras e docks que ficam sempre por cima na tela, como o YASB e o
-  WindowSill, ficam fora do alternador. Outros apps podem ser tirados com a
-  configuração *Apps excluídos*.
-* Se o papel de parede não puder ser lido (por exemplo, um formato que o
-  Windows mostra mas não decodifica, ou o Windows Spotlight), é usada a cópia
-  que o Windows guarda do papel de parede atual. Se não houver, a área de
-  trabalho aparece por trás, escurecida.
-* Com um papel de parede animado (Wallpaper Engine, Lively Wallpaper e apps
-  parecidos), o fundo *Área de trabalho ao vivo* mostra a área de trabalho de
-  verdade atrás da pilha, ainda animada. Se o app do papel de parede pausar
-  quando outro app está maximizado ou na frente, ele fica pausado ali também.
-  Veja as configurações desse app.
-* Janelas de outras áreas de trabalho virtuais seguem a configuração do
-  Windows para o Alt+Tab, ou a configuração *Áreas de trabalho virtuais*.
-  Escolher uma delas troca para a área dela.
-* Gerenciadores de janelas lado a lado, como o komorebi, escondem as janelas
-  dos outros espaços de trabalho deles. Para mostrá-las também,
-  como no Alt+Tab nativo, ligue *Mostrar janelas escondidas por gerenciadores
-  de janelas*.
-* O alternador roda num processo próprio, em segundo plano, então um problema
-  nele não afeta a barra de tarefas nem a área de trabalho. Só a pequena parte
-  que trata o caso abaixo roda dentro do explorer.
-* Funciona também com um programa rodando como administrador na frente: o mod
-  pega o atalho Alt+Tab dentro do explorer antes do alternador nativo abrir e
-  repassa para o alternador. O Win+Ctrl+Tab é registrado como tecla de atalho
-  pelo mesmo motivo.
-* Janelas minimizadas mostram o último conteúdo, como as miniaturas da barra de
-  tarefas (dá para desligar). Janelas que bloqueiam captura aparecem como um
-  cartão com o ícone do app.
-* Num monitor com HDR ligado, janelas com conteúdo HDR (vídeos, jogos, fotos)
-  mantêm o brilho todo no alternador, como no Alt+Tab nativo (configuração
-  *HDR*).
-* Com o fundo *Apenas escurecer*, as janelas reais continuam visíveis atrás da
-  pilha. Os fundos com papel de parede as escondem, como no Flip 3D original.
-* Os fundos *Mica* e *Mica Alt* são os materiais dos apps do Windows 11,
-  feitos a partir do papel de parede no modo do Windows (claro ou escuro).
-  Com eles, um *Escurecimento do fundo* baixo (ou 0) fica mais parecido com os
-  apps.
-* Se o alternador não conseguir iniciar (ex.: sem dispositivo de GPU), o Alt+Tab
-  nativo continua funcionando. Se o driver de vídeo for atualizado ou
-  reiniciado, o alternador recomeça sozinho.
-* Em notebooks com duas placas de vídeo, o alternador desenha na placa ligada
-  à tela. Em PCs mais fracos, as configurações *Limite de quadros por segundo*
-  e *Conteúdo ao vivo das janelas* deixam ele mais leve. O limite também pode
-  ser um número seu (*Personalizado*).
-
-### Contato
-
-Sou o **caliberda**, desenvolvedor brasileiro, e continuo melhorando este
-mod: as novas versões trazem correções e o que os usuários pedem. Pode
-escrever em português.
-
-* **Bugs e ideias: uma issue no GitHub**, o melhor caminho: [relatar um
-  bug](https://github.com/ramensoftware/windhawk-mods/issues/new?labels=mod-bug&title=%5BAlt%2BTab%20Flip%203D%5D%20&body=Mod%20author%3A%20%40cesarkali%0A%0A) ou [sugerir uma
-  ideia](https://github.com/ramensoftware/windhawk-mods/issues/new?labels=mod-enhancement&title=%5BAlt%2BTab%20Flip%203D%5D%20&body=Mod%20author%3A%20%40cesarkali%0A%0A).
-  Ela já me marca (@cesarkali), então eu vejo, e o GitHub avisa você quando
-  sair a versão com a correção ou a ideia.
-* **Instagram [@cesar.kali](https://www.instagram.com/cesar.kali)**: para conversar
-  comigo e acompanhar meus projetos.
-* **[caliberda.com.br](https://caliberda.com.br)**: meu site, com meus outros
-  projetos e um link para o Discord.
-
-### Créditos
-
-* Inspirado no **Windows Flip 3D** do Windows Vista e Windows 7 (Microsoft).
+Baseado no Alt+Tab Flip 3D, de caliberda.
 */
 // ==/WindhawkModReadme==
 
@@ -927,6 +583,7 @@ escrever em português.
 #include <shlobj.h>
 #include <shobjidl.h>
 #include <tlhelp32.h>
+#include <uiautomation.h>
 #include <wincodec.h>
 #include <windows.graphics.capture.interop.h>
 
@@ -940,6 +597,7 @@ escrever em português.
 #include <atomic>
 #include <cmath>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -2929,6 +2587,13 @@ struct Item {
     Pose slideFrom;
     bool slides = false;
 
+    // vsync: where a minimized window comes from and goes back to: its
+    // taskbar button (see ResolveTaskbarPoints), on the switcher's monitor.
+    bool tbKnown = false;
+    bool tbExact = false;  // Its own button, not the taskbar's middle.
+    D2D1_POINT_2F tbPoint{};
+    float tbSize = 0;
+
     float Width() const { return (float)(rect.right - rect.left); }
     float Height() const { return (float)(rect.bottom - rect.top); }
 };
@@ -3036,6 +2701,7 @@ class Switcher {
     HWND CommitTarget() const;
 
     void ComputeLayout();
+    void ResolveTaskbarPoints(bool onlyInexact);
     Pose FlatPose(const Item& item) const;
     Pose LayoutPose(const Item& item, int index, float rel) const;
     Quad Project(const Pose& pose, float width, float height) const;
@@ -3256,8 +2922,10 @@ class Switcher {
     bool m_commit = false;
     // The chosen window was activated when the closing animation started.
     bool m_activatedEarly = false;
-    // vsync: the minimized window restored behind the overlay, if any.
-    HWND m_restoredEarly = nullptr;
+    // vsync: the minimized window switched to, restored under (or, always on
+    // top, right above) the overlay's last frame, where its card lands.
+    HWND m_landWnd = nullptr;
+    unsigned m_tbGenerationSeen = 0;
     // The shortcut that opened the session, whose style it uses.
     Shortcut m_sessionShortcut = Shortcut::AltTab;
     // Which hidden windows the session shows, and the virtual desktop
@@ -3401,6 +3069,126 @@ void RestoreMinimizeAnimation() {
     if (g_minAnimatePrevious) {
         ANIMATIONINFO info = {sizeof(info), g_minAnimatePrevious};
         SystemParametersInfoW(SPI_SETANIMATION, sizeof(info), &info, 0);
+    }
+}
+
+// vsync: the taskbar buttons, read through UI Automation on a thread of
+// their own (about 20 ms), so no session ever waits for them. Read again when
+// a session starts and when it ends; a session uses what's there.
+struct TaskbarButton {
+    std::wstring appId;  // Without the "Appid: " prefix.
+    RECT rect;
+};
+std::mutex g_tbMutex;
+std::vector<TaskbarButton> g_tbButtons;
+std::atomic<unsigned> g_tbGeneration{0};
+std::atomic<bool> g_tbBusy{false};
+HANDLE g_tbThread = nullptr;
+
+BOOL CALLBACK TaskbarWindowsProc(HWND hwnd, LPARAM lParam) {
+    WCHAR className[32];
+    if (GetClassNameW(hwnd, className, ARRAYSIZE(className)) &&
+        (wcscmp(className, L"Shell_TrayWnd") == 0 ||
+         wcscmp(className, L"Shell_SecondaryTrayWnd") == 0)) {
+        reinterpret_cast<std::vector<HWND>*>(lParam)->push_back(hwnd);
+    }
+    return TRUE;
+}
+
+DWORD WINAPI TaskbarScanProc(LPVOID) {
+    SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    const bool com = SUCCEEDED(CoInitializeEx(nullptr, COINIT_MULTITHREADED));
+    std::vector<TaskbarButton> found;
+    bool ok = false;
+    {
+        com_ptr<IUIAutomation> uia;
+        com_ptr<IUIAutomationCondition> condition;
+        VARIANT value;
+        VariantInit(&value);
+        value.vt = VT_BSTR;
+        value.bstrVal = SysAllocString(L"Taskbar.TaskListButtonAutomationPeer");
+        if (com &&
+            SUCCEEDED(CoCreateInstance(__uuidof(CUIAutomation), nullptr,
+                                       CLSCTX_INPROC_SERVER,
+                                       IID_PPV_ARGS(uia.put()))) &&
+            SUCCEEDED(uia->CreatePropertyCondition(UIA_ClassNamePropertyId,
+                                                   value, condition.put()))) {
+            ok = true;
+            std::vector<HWND> taskbars;
+            EnumWindows(TaskbarWindowsProc,
+                        reinterpret_cast<LPARAM>(&taskbars));
+            for (HWND taskbar : taskbars) {
+                // The buttons are in the taskbar's XAML content.
+                HWND root = FindWindowExW(
+                    taskbar, nullptr,
+                    L"Windows.UI.Composition.DesktopWindowContentBridge",
+                    nullptr);
+                com_ptr<IUIAutomationElement> element;
+                com_ptr<IUIAutomationElementArray> buttons;
+                if (FAILED(uia->ElementFromHandle(root ? root : taskbar,
+                                                  element.put())) ||
+                    FAILED(element->FindAll(TreeScope_Descendants,
+                                            condition.get(), buttons.put())) ||
+                    !buttons) {
+                    continue;
+                }
+                int length = 0;
+                buttons->get_Length(&length);
+                for (int i = 0; i < length; i++) {
+                    com_ptr<IUIAutomationElement> button;
+                    BSTR id = nullptr;
+                    RECT rect{};
+                    if (FAILED(buttons->GetElement(i, button.put())) ||
+                        FAILED(button->get_CurrentAutomationId(&id)) ||
+                        FAILED(button->get_CurrentBoundingRectangle(&rect))) {
+                        SysFreeString(id);
+                        continue;
+                    }
+                    std::wstring appId = id ? id : L"";
+                    SysFreeString(id);
+                    constexpr std::wstring_view kPrefix = L"Appid: ";
+                    if (appId.compare(0, kPrefix.size(), kPrefix) == 0) {
+                        appId.erase(0, kPrefix.size());
+                    }
+                    if (rect.right > rect.left && rect.bottom > rect.top) {
+                        found.push_back({std::move(appId), rect});
+                    }
+                }
+            }
+        }
+        VariantClear(&value);
+    }
+    if (com) {
+        CoUninitialize();
+    }
+    if (ok) {
+        std::lock_guard lock(g_tbMutex);
+        g_tbButtons = std::move(found);
+    }
+    g_tbGeneration++;
+    g_tbBusy = false;
+    return 0;
+}
+
+void RefreshTaskbarButtons() {
+    if (g_tbBusy.exchange(true)) {
+        return;
+    }
+    if (g_tbThread) {
+        CloseHandle(g_tbThread);
+    }
+    g_tbThread = CreateThread(nullptr, 0, TaskbarScanProc, nullptr, 0, nullptr);
+    if (!g_tbThread) {
+        g_tbBusy = false;
+    }
+}
+
+void StopTaskbarButtons() {
+    if (g_tbThread) {
+        // UI Automation gives up on a hung taskbar by itself.
+        WaitForSingleObject(g_tbThread, 5000);
+        CloseHandle(g_tbThread);
+        g_tbThread = nullptr;
     }
 }
 
@@ -4109,6 +3897,7 @@ bool Switcher::EnsureSwapChain(UINT width, UINT height) {
 
 void Switcher::Shutdown() {
     RestoreMinimizeAnimation();
+    StopTaskbarButtons();
     g_ready = false;
     UpdateHotkeys();
     EndSwitching();
@@ -4416,6 +4205,8 @@ void Switcher::OnStart(WPARAM flags) {
     }
 
     m_previousForeground = GetForegroundWindow();
+    // vsync: buttons that appeared since the last session (see FlatPose).
+    RefreshTaskbarButtons();
 
     HMONITOR monitor;
     POINT cursor;
@@ -5585,6 +5376,7 @@ void Switcher::ShowOverlay() {
     }
     UpdateBackground();
     UpdateFrameRate();
+    ResolveTaskbarPoints(false);
     if (!m_capturing) {
         StartCaptures();
     }
@@ -5672,16 +5464,20 @@ void Switcher::BeginClose(bool commit) {
     // wait for the end, as they would come up above the overlay, and so do
     // hidden ones, whose virtual desktop or workspace is switched to.
     m_activatedEarly = false;
-    m_restoredEarly = nullptr;
+    m_landWnd = nullptr;
     HWND target = CommitTarget();
     const int selected = SelectedIndex();
     const bool hidden = m_commit && selected >= 0 && m_items[selected]->hidden;
-    if (target && !hidden &&
-        !(GetWindowLongPtrW(target, GWL_EXSTYLE) & WS_EX_TOPMOST)) {
-        if (IsIconic(target)) {
-            SuppressMinimizeAnimation();
-            m_restoredEarly = target;
-        }
+    const bool topmost =
+        target && (GetWindowLongPtrW(target, GWL_EXSTYLE) & WS_EX_TOPMOST);
+    if (target && !hidden && IsIconic(target)) {
+        // Its card lands where it comes back (see FlatPose), and it comes
+        // back without Windows' animation. An always-on-top one comes back
+        // only at the end, right where the card stopped (see FinishClose).
+        SuppressMinimizeAnimation();
+        m_landWnd = target;
+    }
+    if (target && !hidden && !topmost) {
         ActivateWindow(target);
         m_activatedEarly = true;
     }
@@ -5709,8 +5505,8 @@ void Switcher::FinishClose() {
     // up and drawn before the overlay goes, or what was under it flashes.
     // The overlay keeps showing its last frame, the window already in its
     // place, so waiting doesn't show. Bounded, for an app that hangs.
-    if (HWND restored = m_restoredEarly) {
-        m_restoredEarly = nullptr;
+    if (HWND restored = m_landWnd) {
+        m_landWnd = nullptr;
         const double deadline = NowSeconds() + 0.25;
         while (IsWindow(restored) && IsIconic(restored) &&
                NowSeconds() < deadline) {
@@ -5727,7 +5523,9 @@ void Switcher::EndSession() {
     HideOverlay();
     // vsync: Windows' restore animation back (see SuppressMinimizeAnimation).
     RestoreMinimizeAnimation();
-    m_restoredEarly = nullptr;
+    m_landWnd = nullptr;
+    // What changed on the taskbar meanwhile, for the next session.
+    RefreshTaskbarButtons();
     Teardown();
     m_state = State::Idle;
     LogFrameStats();
@@ -6062,6 +5860,102 @@ void Switcher::ComputeLayout() {
     }
 }
 
+// vsync: each minimized window's taskbar button (see FlatPose), matched by
+// the AppUserModelID the shell groups it by, else by its program's file
+// name. Buttons on the switcher's monitor first. Without a match, the middle
+// of the taskbar's buttons. In the switcher's coordinates, kept on its
+// monitor (an auto-hidden taskbar's buttons are past the edge).
+void Switcher::ResolveTaskbarPoints(bool onlyInexact) {
+    std::vector<TaskbarButton> buttons;
+    {
+        std::lock_guard lock(g_tbMutex);
+        buttons = g_tbButtons;
+    }
+    m_tbGenerationSeen = g_tbGeneration;
+    RECT span{LONG_MAX, LONG_MAX, LONG_MIN, LONG_MIN};
+    bool haveSpan = false;
+    for (const auto& button : buttons) {
+        RECT part;
+        if (IntersectRect(&part, &button.rect, &m_monitor) ||
+            (button.rect.left >= m_monitor.left &&
+             button.rect.right <= m_monitor.right)) {
+            span.left = std::min(span.left, button.rect.left);
+            span.top = std::min(span.top, button.rect.top);
+            span.right = std::max(span.right, button.rect.right);
+            span.bottom = std::max(span.bottom, button.rect.bottom);
+            haveSpan = true;
+        }
+    }
+    auto toPoint = [&](const RECT& rect, Item& item) {
+        const float x = (rect.left + rect.right) / 2.0f;
+        const float y = (rect.top + rect.bottom) / 2.0f;
+        item.tbPoint = {
+            std::clamp(x, (float)m_monitor.left, (float)m_monitor.right) -
+                m_monitor.left,
+            std::clamp(y, (float)m_monitor.top, (float)m_monitor.bottom) -
+                m_monitor.top};
+        item.tbSize = (float)std::max(rect.right - rect.left,
+                                      rect.bottom - rect.top);
+        item.tbKnown = true;
+    };
+    for (auto& item : m_items) {
+        if (!item->minimized || item->hidden ||
+            (onlyInexact && item->tbExact)) {
+            continue;
+        }
+        std::wstring appId = GetWindowAppId(item->hwnd);
+        std::wstring exe = GetWindowProcessPath(item->hwnd);
+        // Folder windows are grouped under File Explorer's own ID.
+        if (appId.empty() && exe.size() >= 13 &&
+            _wcsicmp(exe.c_str() + exe.size() - 13, L"\\explorer.exe") == 0) {
+            appId = L"Microsoft.Windows.Explorer";
+        }
+        if (const size_t slash = exe.rfind(L'\\'); slash != std::wstring::npos) {
+            exe = exe.substr(slash);  // With the backslash.
+        }
+        const TaskbarButton* match = nullptr;
+        for (int pass = 0; pass < 2 && !match; pass++) {
+            for (const auto& button : buttons) {
+                RECT part;
+                const bool here =
+                    IntersectRect(&part, &button.rect, &m_monitor) ||
+                    (button.rect.left >= m_monitor.left &&
+                     button.rect.right <= m_monitor.right);
+                if (pass == 0 && !here) {
+                    continue;
+                }
+                const std::wstring& id = button.appId;
+                if ((!appId.empty() && _wcsicmp(id.c_str(), appId.c_str()) == 0) ||
+                    (appId.empty() && exe.size() > 1 && id.size() >= exe.size() &&
+                     _wcsicmp(id.c_str() + id.size() - exe.size(),
+                              exe.c_str()) == 0)) {
+                    match = &button;
+                    break;
+                }
+            }
+        }
+        if (match) {
+            toPoint(match->rect, *item);
+            item->tbExact = true;
+        } else if (!item->tbKnown || !item->tbExact) {
+            RECT middle = haveSpan ? span
+                                   : RECT{m_monitor.left, m_monitor.bottom,
+                                          m_monitor.right, m_monitor.bottom};
+            if (!haveSpan) {
+                const LONG cx = (m_monitor.left + m_monitor.right) / 2;
+                middle = {cx - 24, m_monitor.bottom - 48, cx + 24,
+                          m_monitor.bottom};
+            } else {
+                const LONG cx = (span.left + span.right) / 2;
+                const LONG size = std::min<LONG>(span.bottom - span.top, 64);
+                middle = {cx - size / 2, span.top, cx + size / 2, span.bottom};
+            }
+            toPoint(middle, *item);
+            item->tbExact = false;
+        }
+    }
+}
+
 Pose Switcher::FlatPose(const Item& item) const {
     Pose pose;
     pose.x = (item.rect.left + item.rect.right) / 2.0f - m_monitor.left -
@@ -6073,9 +5967,20 @@ Pose Switcher::FlatPose(const Item& item) const {
     // where it comes back (restored behind the overlay, see BeginClose): it
     // fading out while the others land showed them before it.
     bool offScreen = item.minimized || item.hidden;
-    if (offScreen && m_state == State::Closing && m_restoredEarly &&
-        item.hwnd == m_restoredEarly) {
+    if (offScreen && m_state == State::Closing && m_landWnd &&
+        item.hwnd == m_landWnd) {
         offScreen = false;
+    }
+    // vsync: the other minimized windows come out of their taskbar button
+    // and go back into it, like Windows' own minimize, fading at the button
+    // so nothing pops there.
+    if (offScreen && item.minimized && !item.hidden && item.tbKnown) {
+        pose.x = item.tbPoint.x - m_width / 2;
+        pose.y = item.tbPoint.y - m_height / 2;
+        pose.scale = std::clamp(
+            item.tbSize / std::max(item.Width(), item.Height()), 0.01f, 0.5f);
+        pose.opacity = 0;
+        return pose;
     }
     pose.scale = offScreen ? 0.85f : 1.0f;
     pose.opacity = offScreen ? 0.0f : 1.0f;
@@ -8040,6 +7945,12 @@ void Switcher::LogFrameStats() {
 
 void Switcher::RenderFrame() {
     double now = NowSeconds();
+    // vsync: buttons found after the stack opened, taken only once it's at
+    // rest, so no card ever jumps mid-flight.
+    if (m_tbGenerationSeen != g_tbGeneration && m_state == State::Open &&
+        m_open.Done(now)) {
+        ResolveTaskbarPoints(true);
+    }
     bool locked = false;
     if (std::exchange(m_drawNow, false)) {
         // The first frame: now, and the refreshes' schedule starts over.
