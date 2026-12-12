@@ -8,6 +8,8 @@ comunidade (cada página credita o original); outros são novos.
 3060), na qualidade máxima. Movimentos suaves, sem molas, e hover
 instantâneo. Tamanhos de texto e linhas iguais aos do Windows.
 
+**Quer instalar no seu PC?** Veja o [INSTALAR.md](INSTALAR.md).
+
 ## Mods
 
 | Mod | O que faz | Base |
@@ -39,7 +41,7 @@ converter/   lv-convert.cpp (gera lv-convert.exe e lv-stage.dll)
 upstream/    os originais em que as versões próprias se basearam, para comparar
 tools/       check.sh, install.sh, build-converter.sh
 docs/        TESTES.md, o checklist de cada versão
-backups/     cópias do registro antes de cada instalação
+INSTALAR.md  como instalar em outro PC
 ```
 
 ## Compilar e instalar
@@ -54,8 +56,8 @@ tools/build-converter.sh                                   # lv-convert.exe + lv
 ```
 
 O `install.sh` faz o mesmo que o editor do Windhawk e o mod recarrega sozinho.
-Antes de instalar, exporte a chave do mod para `backups/`:
-`reg export "HKLM\SOFTWARE\Windhawk\Engine\Mods\local@<id>" backups/<id>-<data>.reg`.
+Antes de instalar, exporte a chave do mod para `backups/` (pasta local, fora
+do Git): `reg export "HKLM\SOFTWARE\Windhawk\Engine\Mods\local@<id>" backups/<id>-<data>.reg`.
 Para voltar atrás, desative o mod no Windhawk (e reative o original, se houver).
 
 ## Convenções

@@ -3046,6 +3046,11 @@ std::wstring TargetText(const std::wstring& t, std::wstring* hint) {
     else if (t == L"mp3") text = L"MP3", h = L"áudio";
     else if (t == L"m4a") text = L"M4A", h = L"áudio AAC";
     else if (t == L"wav") text = L"WAV", h = L"sem perdas";
+    else if (t == L"heic") text = L"HEIC", h = L"metade do tamanho";
+    else if (t == L"pdfsmall") text = L"Compactar PDF", h = L"páginas como imagem";
+    else if (t == L"gif") text = L"GIF", h = L"até 10 s";
+    else if (t == L"fit1920" || t == L"fit1280") text = L"Reduzir para " + t.substr(3) + L" px", h = L"mesmo formato";
+    else text = TargetLabel(t);  // Nunca uma linha em branco, mesmo para um destino novo.
     if (hint) *hint = h;
     return text;
 }

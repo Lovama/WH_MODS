@@ -3,3 +3,4 @@
 # Binários gerados
 *.exe
 *.dll
+backups/
