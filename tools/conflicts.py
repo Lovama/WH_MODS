@@ -25,6 +25,7 @@ KNOWN = {
     ("api", "LoadLibraryExW"): "os dois só observam o carregamento de DLLs da barra e repassam a chamada",
     ("api", "SetWindowPos"): "Explorer GPU só reposiciona as janelas nativas da lista",
     ("symbol", "taskbar.dll"): "Media Island e Taskbar Smooth Motion só se conectam em TrayUI::StartTaskbar, chamando o original antes; os outros símbolos são endereços lidos",
+    ("symbol", "module"): "Taskbar Instant Reveal só intercepta TrayUI::SlideWindow; as Miniaturas (lv), CTaskBand/TaskbarHost e o Taskbar.View: nenhum símbolo em comum",
     ("hook", "WH_MOUSE_LL"): "cada um só observa o mouse e repassa (CallNextHookEx)",
     ("hook", "WH_GETMESSAGE"): "cada um só observa as mensagens das suas janelas",
     ("hook", "WH_CALLWNDPROC"): "cada um só observa as mensagens das suas janelas",

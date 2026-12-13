@@ -28,6 +28,7 @@ FORKS = {
     "mods/magic-pointer/magic-pointer-lv.wh.cpp": ["magic-pointer"],
     "mods/modern-run-dialog-ui/modern-run-dialog-ui-lv.wh.cpp": ["modern-run-dialog-ui"],
     "mods/taskbar-autohide-instant-show/taskbar-autohide-instant-show-vsync.wh.cpp": ["taskbar-autohide-instant-show"],
+    "mods/instant-taskbar-thumbnail-previews/instant-taskbar-thumbnail-previews-lv.wh.cpp": ["instant-taskbar-thumbnail-previews"],
     "mods/translucent-windows/translucent-windows-lv.wh.cpp": ["translucent-windows"],
     "mods/windows-11-taskbar-styler/windows-11-taskbar-styler-lv.wh.cpp": ["windows-11-taskbar-styler"],
 }

@@ -31,6 +31,8 @@ Quem lê:
 - **lv-convert** (palco, Mais opções…, Espiar): destaque e vidro, ao abrir.
 - **Explorer GPU**: destaque; refaz as cores ao receber `LvThemeChanged`.
 - **Flip 3D Alt+Tab** e **Desktop Marquee**: destaque.
+- **Miniaturas da barra**: `GlassTint` e `GlassVeil` no fundo do cartão de
+  miniaturas (acrílico), a cada vez que ele abre ou muda de botão.
 
 ## Posição exata de um item — Explorer GPU
 

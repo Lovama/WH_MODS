@@ -163,13 +163,30 @@ Abrir o app continua no clique no título/artista. Testada fora do Explorer
 (180 fps em primeiro plano, 30 fps sem: a armadilha conhecida). Falta o
 dono ver no cartão de verdade (TESTES.md).
 
-## Grupo G: Miniaturas da barra em vidro (fork) — item 21
+## Grupo G: Miniaturas da barra em vidro (fork) — item 21 — pronto
 
-- [ ] Fork de `instant-taskbar-thumbnail-previews` 1.2.1 (Alchemy) como
+- [x] Fork de `instant-taskbar-thumbnail-previews` 1.2.1 (Alchemy) como
   `instant-taskbar-thumbnail-previews-lv`: mantém o atraso zero; troca as
   transições do `HoverFlyoutGrid` por EaseInOut sem mola com fade; vidro
   (fundo do cartão de miniaturas com o tom do Tema). Original em
   `upstream/`. Desligar o original ao instalar o fork.
+
+Feito: `instant-taskbar-thumbnail-previews-lv` 1.2.1-lv.1 (original desligado,
+`Disabled=1`; os atrasos dele, 32/64 ms, viraram os padrões do fork). Ganchos
+novos em `FlyoutFrame::StartEntranceAnimation` (a entrada vira nossa: fade +
+sobe 8 px, EaseInOut 200 ms, na grade `HoverFlyoutGrid`) e
+`PlayReinvokeAnimation` (idem); `StartEntranceAnimationOnNextLayout` só
+guarda o quadro (é ele que chama a entrada depois do layout — chamar antes
+não aparece). No `UpdateFlyoutWindowPosition` as animações implícitas da
+grade (o deslize do Windows, `Offset` 333 ms) viram "this.FinalValue" com
+EaseInOut 240 ms; o fade de 83 ms do `BackgroundBorder` das miniaturas sai
+(destaque instantâneo); o `BackgroundFill` vira `AcrylicBrush` HostBackdrop
+com `GlassTint`/`GlassVeil` do Tema. A saída fica a do Windows (~70 ms):
+pulá-la deixa a janela invisível uns 0,7 s ainda pegando o mouse.
+Lição (derrubou o Explorer duas vezes nos testes): nada de tratador de
+evento XAML (`SizeChanged`) num mod que é recarregado — ao descarregar, o
+tratador fica preso apontando para código que sumiu. Só ganchos e objetos
+de composição.
 
 ## Grupo H: Área de transferência em vidro — item 22
 
@@ -189,4 +206,5 @@ dono ver no cartão de verdade (TESTES.md).
 - Grupo D pronto (falta o dono ejetar um pendrive de verdade).
 - Grupo E pronto.
 - Grupo F pronto (falta o dono ver a capa ampliada e um download de verdade).
-- Próximo: Grupo G (21, fork das miniaturas da barra).
+- Grupo G pronto (falta o dono ver as miniaturas, TESTES.md).
+- Próximo: Grupo H (22, área de transferência em vidro).

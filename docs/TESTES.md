@@ -388,3 +388,20 @@ ampliada, fora do Explorer, anda a 180 fps. Falta o que só se vê:
 | 5 | Clicar em qualquer lugar (ou Esc) | A capa volta para o lugar dela no cartão e some |
 | 6 | Com a capa grande aberta, clicar na barra de tarefas | Fecham as duas (a capa some na hora) |
 | 7 | Clicar no título/artista no cartão | Abre o app que está tocando (o que a capa fazia antes) |
+
+## Miniaturas da barra (lv) 1.2.1-lv.1 (2026-12-13)
+
+Já conferido por mim (fotos a cada ~16 ms): a entrada sobe com fade, o
+deslize entre dois botões é suave com o título trocando em fade, a saída
+some em ~100 ms, o fundo está em vidro escuro e o Explorer não caiu. O
+original (Instant Taskbar Thumbnail Previews) ficou desligado.
+
+| # | Ação | Esperado |
+|---|---|---|
+| 1 | Parar o ponteiro num botão com janela aberta | Miniatura quase na hora (32 ms), subindo uns 8 px com fade, sem pulo nem mola |
+| 2 | Ir de um botão para o vizinho com as miniaturas abertas | O cartão desliza até o outro botão, devagar-rápido-devagar, sem passar do ponto |
+| 3 | Passar o ponteiro por cima de uma miniatura | O destaque dela aparece e some na hora, sem fade |
+| 4 | Olhar o fundo do cartão | Vidro escuro com o que está atrás desfocado, no tom do Tema (o mesmo do menu de contexto) |
+| 5 | App com várias janelas (ex.: 3 do Explorador) | As miniaturas lado a lado, o cartão cresce sem pulo |
+| 6 | Desligar "Movimento sem mola" nas configurações | Volta a animação do Windows; "Vidro do Tema" desligado volta o acrílico claro |
+| 7 | Mudar o tom no Tema (lv) | A próxima vez que as miniaturas abrem, o fundo já está no tom novo |

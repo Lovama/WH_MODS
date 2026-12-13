@@ -24,6 +24,7 @@ instantâneo. Tamanhos de texto e linhas iguais aos do Windows.
 | [Translucent Windows](mods/translucent-windows/translucent-windows-lv.wh.cpp) | Efeitos translúcidos nativos, diálogos clássicos limpos | Translucent Windows (Undisputed00x) |
 | [Taskbar Styler](mods/windows-11-taskbar-styler/windows-11-taskbar-styler-lv.wh.cpp) | Temas da barra de tarefas, DockLike ajustado | Windows 11 Taskbar Styler (m417z) |
 | [Taskbar Instant Reveal](mods/taskbar-autohide-instant-show/taskbar-autohide-instant-show-vsync.wh.cpp) | Barra oculta que aparece na hora | Taskbar Auto-Hide Instant Show (Bo0ii) |
+| [Miniaturas da barra](mods/instant-taskbar-thumbnail-previews/instant-taskbar-thumbnail-previews-lv.wh.cpp) | Miniaturas sem atraso, entrada e deslize sem mola, destaque instantâneo, fundo em vidro do Tema | Instant Taskbar Thumbnail Previews (Alchemy) |
 | [Taskbar Smooth Motion](mods/taskbar-smooth-motion/taskbar-smooth-motion-lv.wh.cpp) | Ícones da barra deslizam ao abrir e fechar apps | próprio |
 | [Window Motion](mods/window-motion/window-motion-lv.wh.cpp) | Animações de janela pela GPU | próprio |
 | [Espiar com Espaço](mods/space-peek/space-peek-lv.wh.cpp) | Espaço numa pasta mostra o arquivo num cartão de vidro, como o Quick Look: vídeo e música tocando, o que tem dentro de um .zip, setas para o vizinho | próprio |
