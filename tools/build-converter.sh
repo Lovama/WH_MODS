@@ -15,7 +15,7 @@ mkdir -p "$dest"
 out="$(cygpath -w "$dest/lv-convert.new.exe")"
 dll="$(cygpath -w "$dest/lv-stage.new.dll")"
 libs=(-ld2d1 -ldwrite -ldcomp -ld3d11 -ldxgi -ldwmapi -lshcore -lwindowscodecs -lmfplat -lmf -lmfreadwrite -lmfuuid
-    -lshell32 -lshlwapi -lole32 -loleaut32 -luuid -luser32 -lgdi32 -lruntimeobject -lwindowsapp)
+    -lshell32 -lshlwapi -lole32 -loleaut32 -luuid -luser32 -lgdi32 -lruntimeobject -lwindowsapp -lrstrtmgr -lbcrypt)
 (cd "$compiler" && ./bin/clang++.exe -std=c++23 -O2 -static -shared -DLV_STAGE_DLL \
     -DUNICODE -D_UNICODE -DWINVER=0x0A00 -D_WIN32_WINNT=0x0A00 -DNTDDI_VERSION=0x0A000008 \
     -target x86_64-w64-mingw32 "$src" -o "$dll" "${libs[@]}")
@@ -25,7 +25,7 @@ mv -f "$dest/lv-stage.new.dll" "$dest/lv-stage.dll"
     -DUNICODE -D_UNICODE -DWINVER=0x0A00 -D_WIN32_WINNT=0x0A00 -DNTDDI_VERSION=0x0A000008 \
     -target x86_64-w64-mingw32 "$src" -o "$out" \
     -ld2d1 -ldwrite -ldcomp -ld3d11 -ldxgi -ldwmapi -lshcore -lwindowscodecs -lmfplat -lmf -lmfreadwrite -lmfuuid \
-    -lshell32 -lshlwapi -lole32 -loleaut32 -luuid -luser32 -lgdi32 -lruntimeobject -lwindowsapp)
+    -lshell32 -lshlwapi -lole32 -loleaut32 -luuid -luser32 -lgdi32 -lruntimeobject -lwindowsapp -lrstrtmgr -lbcrypt)
 
 # A copy that is still running can't be replaced: it's renamed out of the way.
 if [[ -e "$dest/lv-convert.exe" ]]; then

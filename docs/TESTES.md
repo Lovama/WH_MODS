@@ -241,3 +241,37 @@ lv-convert 1.5. Contratos em [CONEXOES.md](CONEXOES.md).
 | 14 | Tema › véu 60, desfoque 60 | Menu e cartões do conversor mais transparentes e mais desfocados |
 | 15 | Desligar o Tema | Tudo volta ao padrão (a chave `HKCU\Software\Lovama\Tema` some) |
 | 16 | `python tools/conflicts.py` | "0 sobreposição(ões) nova(s)" |
+
+## Ferramentas (2026-12-13): context-menu-lv 1.0-lv.15 + lv-convert 1.6 + window-motion-lv 1.0-lv.7
+
+Já conferido por mim (log e quadros salvos, pelo mesmo caminho do Explorer):
+cartões a 169–176 fps; duplicados acha os grupos certos e manda para a
+Lixeira (restaurável); organizar move por tipo; renomear numera; "quem está
+usando" acha o processo que prende o arquivo; limpar dados tira GPS,
+câmera, XMP e comentário e mantém a imagem idêntica e a orientação; cortar
+sem recodificar (H.264, HEVC + AAC, vídeo girado) e recodificando (MKV,
+WebM) dá arquivos que o ffmpeg decodifica sem aviso. Falta o que só se vê
+na tela:
+
+| # | Ação | Esperado |
+|---|---|---|
+| 1 | Clique direito num arquivo | Submenu **Ferramentas** depois de Converter para / Compactar, com "Quem está usando?" |
+| 2 | Abrir um .docx no Word › clique direito nele › Ferramentas › Quem está usando? | Cartão no meio da tela com o Word (ícone, nome, PID) e **Fechar**; fechar o Word faz a linha sumir sozinha e aparece "Nenhum programa está usando" |
+| 3 | Mesmo cartão: um programa que não fecha em 4 s | O botão vira **Forçar**; um programa de administrador mostra "Precisa de admin" |
+| 4 | Selecionar 5 fotos › Ferramentas › Renomear em lote… | Abas Numerar / Substituir / Data; digitar o nome mostra "→ Nome 01.jpg" na hora; Renomear; **Ctrl+Z** na pasta desfaz |
+| 5 | Renomear › Data em fotos de celular | "2024-05-12 14.03.22.jpg" pela data da foto; duas no mesmo segundo ganham " (2)" |
+| 6 | Renomear para um nome que já existe | A linha fica vermelha com o motivo e o botão não deixa aplicar |
+| 7 | Foto de celular com GPS › Ferramentas › Limpar dados da foto | Os arquivos voam (palco a 180 fps) e pousa "foto (sem dados).jpg" ao lado; Propriedades › Detalhes sem GPS nem câmera; a foto continua em pé |
+| 8 | Um vídeo › Ferramentas › Cortar vídeo… | Cartão com o quadro grande e a tira de 12 miniaturas (em menos de 1 s); arrastar as alças mostra o quadro daquele instante; arrastar o meio move o trecho |
+| 9 | No cartão de corte: ←/→ (Shift = 1 s), Tab, Home/End, **Espaço** | Movem a alça ativa / trocam de alça / tocam o trecho com o botão de pausa no canto |
+| 10 | Cortar | Palco + "vídeo (corte).mp4" ao lado; MP4 de celular corta em menos de 1 s (sem recodificar, começa no quadro-chave anterior); MKV/WebM recodifica pela placa |
+| 11 | Vídeo de celular gravado em pé | Prévia e tira em pé; o corte continua em pé |
+| 12 | Clique direito numa pasta › Ferramentas › Organizar pasta | Categorias com caixas (Imagens, Vídeos, Músicas, Documentos, Compactados, Instaladores), contagem e tamanho; mover cria as pastas e seleciona-as; **Ctrl+Z** desfaz |
+| 13 | Fundo de uma pasta (sem item) › Ferramentas | "Organizar esta pasta" e "Achar duplicados aqui" logo depois de Novo |
+| 14 | Achar duplicados numa pasta grande (Downloads) | Barra e fase ("Comparando…"); a Media Island mostra "Procurando duplicados" se nada estiver tocando; grupos por espaço desperdiçado, a cópia mais antiga desmarcada |
+| 15 | Tentar marcar todas as cópias de um grupo | Não deixa: fica pelo menos uma ("Fica pelo menos uma cópia de cada") |
+| 16 | Mover para a Lixeira | As marcadas vão para a Lixeira (dá para restaurar) |
+| 17 | Abrir qualquer cartão de ferramenta com o Window Motion ligado | Só a animação do cartão (sem o "inchar" do Window Motion por cima); ao fechar, sem animação de janela |
+| 18 | Alt+Tab com um cartão de ferramenta aberto | O cartão aparece como janela; dá para voltar à pasta e depois ao cartão |
+| 19 | Configurações do Context Menu › Ferramentas desligado | O submenu some |
+| 20 | `python tools/conflicts.py` | "0 sobreposição(ões) nova(s)" |

@@ -2,7 +2,7 @@
 // @id              context-menu-lv
 // @name            Context Menu (lv)
 // @description     Menu do botão direito em vidro desfocado ao vivo, desenhado pela GPU no Explorer, na área de trabalho e na barra de tarefas: animações suaves, itens organizados
-// @version         1.0-lv.14
+// @version         1.0-lv.15
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
@@ -39,6 +39,16 @@ desenhado pela GPU, no ritmo do monitor.
   - Áudio: MP3, M4A, WAV.
 - **Extrair aqui** (.zip, .7z, .rar, .tar, .gz, .cab, .iso) e **Compactar em
   .zip**.
+- **Ferramentas** (cada uma só onde faz sentido):
+  - **Quem está usando?**: os programas que prendem o arquivo ou a pasta,
+    com Fechar.
+  - **Renomear em lote…**: numerar, substituir ou pela data da foto
+    (Ctrl+Z na pasta desfaz).
+  - **Limpar dados da foto**: uma cópia sem GPS, câmera e datas.
+  - **Cortar vídeo…**: início e fim com prévia; sem recodificar quando dá.
+  - **Organizar pasta**: Imagens, Vídeos, Documentos… (Ctrl+Z desfaz).
+  - **Achar duplicados**: pelo conteúdo; as cópias vão para a Lixeira.
+  - No fundo da pasta: **Organizar esta pasta** e **Achar duplicados aqui**.
 
 O trabalho roda no lv-convert, fora do Explorer. A animação roda dentro dele,
 a 180 fps: os arquivos saem dos ícones, giram no centro e o resultado pousa
@@ -73,6 +83,9 @@ Requer o lv-convert em `%LOCALAPPDATA%\Programs\lv-convert`
 - convert: true
   $name: Converter para
   $description: Em arquivos, converte para outros formatos (imagem, PDF, Word, áudio, vídeo) com o lv-convert, mostrando o progresso num cartão de vidro
+- tools: true
+  $name: Ferramentas
+  $description: Submenu com Quem está usando?, Renomear em lote, Limpar dados da foto, Cortar vídeo, Organizar pasta e Achar duplicados (com o lv-convert)
 */
 // ==/WindhawkModSettings==
 
@@ -158,6 +171,7 @@ struct {
     bool glass = true;
     bool quickNew = true;
     bool convert = true;
+    bool tools = true;
     bool askAssistants = true;
 } g_settings;
 
@@ -3029,6 +3043,79 @@ std::vector<Entry> MakeArchiveEntries(const Selection& sel, std::vector<std::wst
     return out;
 }
 
+// lv.15: "Ferramentas", done by lv-convert (converter/tools/): a glass card in
+// the middle of the screen, drawn inside explorer like the conversions. Each
+// item shows only where it makes sense. Their targets go after the convert and
+// archive ones (same id range) and they all take ss.toolPaths.
+bool IsToolTarget(const std::wstring& t) {
+    return InList(t, {L"locks", L"rename", L"strip", L"trim", L"organize", L"dupes"});
+}
+
+bool IsStripImage(const std::wstring& path) {
+    const std::wstring e = Lower(PathFindExtensionW(path.c_str()));
+    return InList(e, {L".jpg", L".jpeg", L".jpe", L".jfif", L".png", L".webp", L".heic", L".heif", L".tif", L".tiff"});
+}
+
+Entry ToolEntry(std::vector<std::wstring>& targets, const std::wstring& target, const wchar_t* text,
+                const wchar_t* shortcut, wchar_t glyph) {
+    Entry e;
+    e.kind = Entry::Command;
+    e.id = kConvertBase + static_cast<UINT>(targets.size());
+    e.text = text;
+    if (shortcut) e.shortcut = shortcut;
+    e.key = Normalize(e.text);
+    e.glyph = glyph;
+    targets.push_back(target);
+    return e;
+}
+
+Entry ToolsGroup(std::vector<Entry> children) {
+    Entry group;
+    if (children.empty()) return group;
+    group.kind = Entry::Group;
+    group.text = IsPortuguese() ? L"Ferramentas" : L"Tools";
+    group.key = Normalize(group.text);
+    group.glyph = 0xE90F;
+    group.children = std::move(children);
+    return group;
+}
+
+// Selected items.
+Entry MakeToolsGroup(const Selection& sel, std::vector<std::wstring>& targets) {
+    if (!g_settings.tools || sel.paths.empty() || ConverterExe().empty()) return Entry{};
+    const bool pt = IsPortuguese();
+    const size_t n = sel.paths.size();
+    const bool allFiles = sel.files.size() == n;
+    bool allPhotos = allFiles;
+    for (const auto& f : sel.files) allPhotos = allPhotos && IsStripImage(f);
+    const bool oneVideo =
+        allFiles && n == 1 && ConvKindOf(Lower(PathFindExtensionW(sel.files[0].c_str()))) == ConvVideo;
+    const bool oneFolder = n == 1 && sel.firstIsFolder && sel.files.empty() && !PathIsRootW(sel.paths[0].c_str());
+    const bool anyFolder = sel.files.size() < n;
+    std::vector<Entry> c;
+    c.push_back(ToolEntry(targets, L"locks", pt ? L"Quem está usando?" : L"Who is using it?", nullptr, 0xE72E));
+    if (n >= 2) c.push_back(ToolEntry(targets, L"rename", pt ? L"Renomear em lote…" : L"Batch rename…", nullptr, 0xE8AC));
+    if (allPhotos)
+        c.push_back(ToolEntry(targets, L"strip", pt ? L"Limpar dados da foto" : L"Remove photo data",
+                              pt ? L"cópia sem GPS" : L"copy without GPS", 0xEA18));
+    if (oneVideo) c.push_back(ToolEntry(targets, L"trim", pt ? L"Cortar vídeo…" : L"Trim video…", nullptr, 0xE8C6));
+    if (oneFolder) c.push_back(ToolEntry(targets, L"organize", pt ? L"Organizar pasta" : L"Organize folder", nullptr, 0xE8B7));
+    if (anyFolder || n >= 2)
+        c.push_back(ToolEntry(targets, L"dupes", pt ? L"Achar duplicados" : L"Find duplicates", nullptr, 0xE8C8));
+    return ToolsGroup(std::move(c));
+}
+
+// The folder's background menu: the folder itself.
+Entry MakeFolderToolsGroup(const std::wstring& folder, std::vector<std::wstring>& targets) {
+    if (!g_settings.tools || folder.empty() || ConverterExe().empty()) return Entry{};
+    const bool pt = IsPortuguese();
+    std::vector<Entry> c;
+    if (!PathIsRootW(folder.c_str()))
+        c.push_back(ToolEntry(targets, L"organize", pt ? L"Organizar esta pasta" : L"Organize this folder", nullptr, 0xE8B7));
+    c.push_back(ToolEntry(targets, L"dupes", pt ? L"Achar duplicados aqui" : L"Find duplicates here", nullptr, 0xE8C8));
+    return ToolsGroup(std::move(c));
+}
+
 // lv-convert started in advance when "Converter para" opens, so the GPU driver
 // is already loaded when a format is clicked; the order then goes in a file.
 struct WarmConverter {
@@ -3568,6 +3655,7 @@ struct Session {
     std::vector<std::wstring> copyPaths;  // For "Copiar caminho".
     std::vector<std::wstring> convertFiles, convertTargets;  // For "Converter para".
     std::vector<std::wstring> zipPaths;                      // "Compactar em .zip" takes folders too.
+    std::vector<std::wstring> toolPaths;                     // "Ferramentas": the items, or the folder.
     WarmConverter warm;  // lv-convert waiting since "Converter para" opened.
 };
 
@@ -4020,6 +4108,28 @@ void AddQuickNew(Session& ss, Popup& root, HWND owner) {
     root.entries[at] = MakeNewGroup(root.entries[at], static_cast<int>(std::lround(16 * root.s)));
 }
 
+// The folder's background menu (no item clicked): "Ferramentas" right after "Novo".
+void AddFolderTools(Session& ss, Popup& root, HWND owner) {
+    if (!g_settings.tools || !root.row.empty()) return;
+    int after = -1, before = -1;
+    for (size_t i = 0; i < root.entries.size(); i++) {
+        const Entry& e = root.entries[i];
+        if (InList(e.key, {L"excluir", L"delete", L"renomear", L"rename", L"recortar", L"cut"})) return;  // An item.
+        if (InList(e.key, {L"novo", L"new"})) after = static_cast<int>(i);
+        if (before < 0 && InList(e.key, {L"propriedades", L"properties"})) before = static_cast<int>(i);
+    }
+    if (ss.folder.empty()) {
+        if (!ss.view) ss.view = ViewFor(owner);
+        ss.folder = FolderOf(ss.view.Get());
+    }
+    Entry tools = MakeFolderToolsGroup(ss.folder, ss.convertTargets);
+    if (tools.kind != Entry::Group) return;
+    ss.toolPaths = {ss.folder};
+    const size_t at = after >= 0 ? size_t(after) + 1 : before >= 0 ? size_t(before) : root.entries.size();
+    root.entries.insert(root.entries.begin() + static_cast<std::ptrdiff_t>(at), std::move(tools));
+    Wh_Log(L"ferramentas: pasta %s", ss.folder.c_str());
+}
+
 BOOL RunMenu(HMENU menu, UINT flags, int x, int y, HWND owner, const TPMPARAMS* params, bool& handled) {
     handled = false;
     if (g_session || !menu || !IsWindow(owner) || GetWindowThreadProcessId(owner, nullptr) != GetCurrentThreadId()) {
@@ -4091,6 +4201,11 @@ BOOL RunMenu(HMENU menu, UINT flags, int x, int y, HWND owner, const TPMPARAMS* 
             }
             for (auto& e : MakeArchiveEntries(sel, ss.convertTargets)) asks.push_back(std::move(e));
             ss.zipPaths = sel.paths;
+            Entry tools = MakeToolsGroup(sel, ss.convertTargets);
+            if (tools.kind == Entry::Group) {
+                asks.push_back(std::move(tools));
+                ss.toolPaths = sel.paths;
+            }
         }
         Wh_Log(L"menu: item=%d known=%d folders=%d files=%d first=%s title=%s", itemMenu, sel.known,
                sel.onlyFolders, static_cast<int>(sel.files.size()), sel.first.c_str(), sel.title.c_str());
@@ -4106,7 +4221,10 @@ BOOL RunMenu(HMENU menu, UINT flags, int x, int y, HWND owner, const TPMPARAMS* 
         }
         TidySeparators(root->entries);
     }
-    if (place == Place::Files && !full && IsShellItemMenu(owner)) AddQuickNew(ss, *root, owner);
+    if (place == Place::Files && !full && IsShellItemMenu(owner)) {
+        AddQuickNew(ss, *root, owner);
+        AddFolderTools(ss, *root, owner);
+    }
     {
         wchar_t cls[64] = {}, rootCls[64] = {};
         GetClassNameW(owner, cls, ARRAYSIZE(cls));
@@ -4173,8 +4291,11 @@ BOOL RunMenu(HMENU menu, UINT flags, int x, int y, HWND owner, const TPMPARAMS* 
     }
     if (result >= kConvertBase && result < kConvertBase + ss.convertTargets.size()) {
         const std::wstring& target = ss.convertTargets[result - kConvertBase];
-        StartConvert(ss.warm, target, target == L"zip" || target == L"unzip" ? ss.zipPaths : ss.convertFiles, POINT{x, y},
-                     owner);
+        StartConvert(ss.warm, target,
+                     IsToolTarget(target)                       ? ss.toolPaths
+                     : target == L"zip" || target == L"unzip" ? ss.zipPaths
+                                                                : ss.convertFiles,
+                     POINT{x, y}, owner);
         result = 0;
     }
     if (result == kAskBase + kAskClaude || result == kAskBase + kAskGemini) {
@@ -4210,6 +4331,7 @@ void LoadSettings() {
     g_settings.quickNew = Wh_GetIntSetting(L"quickNew") != 0;
     g_settings.askAssistants = Wh_GetIntSetting(L"askAssistants") != 0;
     g_settings.convert = Wh_GetIntSetting(L"convert") != 0;
+    g_settings.tools = Wh_GetIntSetting(L"tools") != 0;
 }
 
 BOOL Wh_ModInit() {

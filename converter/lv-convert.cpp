@@ -1,10 +1,12 @@
-// lv-convert 1.5: converte, extrai e compacta arquivos a partir do menu do botão direito (Context Menu lv).
+// lv-convert 1.6: converte, extrai e compacta arquivos a partir do menu do botão direito (Context Menu lv),
+// e as ferramentas do submenu "Ferramentas".
 //
 //   lv-convert.exe <destino> <arquivo>... | @lista.txt
 //   lv-convert.exe --nogui <destino> <arquivo>...   (sem animação, para testes)
 //
 // Destinos: png jpg heic bmp tiff ico pdf pdfmerge pdfsmall fit1920 fit1280 docx txt mp4 gif mp3 m4a wav
-//           unzip zip.
+//           unzip zip strip trim.
+// Ferramentas (cartão de vidro, converter/tools/): locks rename organize dupes; trim abre o cartão antes.
 //
 // Cada coisa onde rende mais: imagens e áudio na CPU (WIC e Media Foundation), páginas de PDF pelo
 // renderizador nativo do Windows num contexto Direct2D, vídeo na GPU (NVDEC decodifica, inclusive HEVC 10
@@ -43,9 +45,12 @@
 #include <d3d10.h>
 #include <mferror.h>
 #include <codecapi.h>
+#include <restartmanager.h>
+#include <bcrypt.h>
 #include <wrl/client.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cmath>
 #include <cstdio>
@@ -415,6 +420,7 @@ struct Options {
     UINT32 videoHeight = 0;     // 0 = original.
     UINT32 audioBps = 0;        // Bytes/s; 0 = o máximo do codificador.
     std::wstring outDir;        // Vazio = a pasta do arquivo.
+    LONGLONG trimStart = 0, trimEnd = 0;  // "Cortar vídeo": o trecho (100 ns); fim 0 = o vídeo todo.
 };
 Options g_opt;
 
@@ -1545,6 +1551,16 @@ Media Transcode(const std::wstring& in, const std::wstring& target, const std::w
             MFGetAttributeUINT32(ot.Get(), MF_MT_AUDIO_AVG_BYTES_PER_SECOND, 0));
     }
     if (FAILED(hr = writer->BeginWriting())) return fail(soft, hr);
+    // "Cortar vídeo" recodificando: só o trecho, com o começo exato.
+    const bool trimming = g_opt.trimEnd > g_opt.trimStart;
+    if (trimming) {
+        PROPVARIANT v;
+        PropVariantInit(&v);
+        v.vt = VT_I8;
+        v.hVal.QuadPart = g_opt.trimStart;
+        reader->SetCurrentPosition(GUID_NULL, v);
+        duration = g_opt.trimEnd - g_opt.trimStart;
+    }
     bool vEnd = wv == kNone, aEnd = wau == kNone;
     while (!(vEnd && aEnd)) {
         if (g.cancel) return fail(Media::Fail, E_ABORT);
@@ -1559,6 +1575,16 @@ Media Transcode(const std::wstring& in, const std::wstring& target, const std::w
         if (flags & MF_SOURCE_READERF_ENDOFSTREAM) {
             (isVideo ? vEnd : aEnd) = true;
             continue;
+        }
+        if (trimming) {
+            if (ts >= g_opt.trimEnd) {
+                (isVideo ? vEnd : aEnd) = true;
+                reader->SetStreamSelection(si, FALSE);
+                continue;
+            }
+            if (ts < g_opt.trimStart) continue;
+            ts -= g_opt.trimStart;
+            if (sample) sample->SetSampleTime(ts);
         }
         if (flags & MF_SOURCE_READERF_STREAMTICK) writer->SendStreamTick(ws, ts);
         if (sample && FAILED(hr = writer->WriteSample(ws, sample.Get()))) return fail(soft, hr);
@@ -2091,6 +2117,8 @@ bool ZipFiles(const std::vector<std::wstring>& files, std::vector<std::wstring>&
     return true;
 }
 
+#include "tools/work.inc"
+
 const wchar_t* ExtFor(const std::wstring& t) {
     if (t == L"png") return L".png";
     if (t == L"jpg") return L".jpg";
@@ -2116,6 +2144,14 @@ bool ConvertOne(Gpu& gpu, const std::wstring& in, const std::wstring& target, si
     if (kind == kArchive && target == L"unzip") return Unzip(in, index, total, select, err);
     if (kind == kImage && target.starts_with(L"fit")) return FitImage(gpu, in, target == L"fit1280" ? 1280 : 1920,
                                                                       select, err);
+    if (kind == kImage && target == L"strip") return StripImage(gpu, in, select, err);
+    if (kind == kVideo && target == L"trim") {
+        g.creep = false;
+        const std::wstring out = Unique(OutDir(in), StemOf(in) + L" (corte)", L".mp4");
+        if (!TrimVideo(in, out, index, total, err)) return false;
+        select.push_back(out);
+        return true;
+    }
     const wchar_t* ext = ExtFor(target);
     if (!ext) {
         err = L"Destino desconhecido";
@@ -2225,7 +2261,9 @@ void Work(std::wstring target, std::vector<std::wstring> files) {
     const size_t n = files.size();
     const std::wstring label = TargetLabel(target);
     const bool unzip = target == L"unzip", zip = target == L"zip", fit = target.starts_with(L"fit");
-    SetText(unzip ? L"Extraindo" : zip ? L"Compactando" : fit ? L"Reduzindo para " + label : L"Convertendo para " + label,
+    const bool strip = target == L"strip", trim = target == L"trim";
+    SetText(unzip ? L"Extraindo" : zip ? L"Compactando" : fit ? L"Reduzindo para " + label
+            : strip ? L"Limpando os dados" : trim ? L"Cortando" : L"Convertendo para " + label,
             n ? NameOf(files[0]) : L"");
     std::vector<std::wstring> select;
     size_t okCount = 0, failed = 0;
@@ -2297,7 +2335,8 @@ void Work(std::wstring target, std::vector<std::wstring> files) {
             g.detail = okCount ? std::to_wstring(okCount) + L" já convertido(s) ficaram" : L"";
         } else if (!failed) {
             g.state = State::Done;
-            g.title = unzip ? L"Extraído" : zip ? L"Compactado" : fit ? L"Reduzido para " + label
+            g.title = unzip ? L"Extraído" : zip ? L"Compactado" : strip ? L"Dados removidos" : trim ? L"Cortado"
+                      : fit ? L"Reduzido para " + label
                                                                       : L"Convertido para " + label;
             g.detail = (select.size() == 1 ? NameOf(select[0]) : std::to_wstring(select.size()) + L" arquivos") +
                        L" · clique para mostrar";
@@ -4718,15 +4757,17 @@ bool WriteLines(const std::wstring& path, const std::vector<std::wstring>& lines
 // Os ajustes de "Mais opções…" passados ao conversor.
 std::wstring OptsText() {
     wchar_t b[256];
-    swprintf(b, 256, L"%d,%.4f,%.2f,%d,%.4f,%d,%u,%u", g_opt.maxSide, g_opt.jpgQuality, g_opt.pdfDpi, g_opt.pageSize,
-             g_opt.videoFactor, g_opt.videoKeepSource ? 1 : 0, g_opt.videoHeight, g_opt.audioBps);
+    swprintf(b, 256, L"%d,%.4f,%.2f,%d,%.4f,%d,%u,%u,%lld,%lld", g_opt.maxSide, g_opt.jpgQuality, g_opt.pdfDpi,
+             g_opt.pageSize, g_opt.videoFactor, g_opt.videoKeepSource ? 1 : 0, g_opt.videoHeight, g_opt.audioBps,
+             g_opt.trimStart, g_opt.trimEnd);
     return b;
 }
 
 void ParseOpts(const std::wstring& text) {
     int keep = 1;
-    swscanf(text.c_str(), L"%d,%f,%lf,%d,%lf,%d,%u,%u", &g_opt.maxSide, &g_opt.jpgQuality, &g_opt.pdfDpi,
-            &g_opt.pageSize, &g_opt.videoFactor, &keep, &g_opt.videoHeight, &g_opt.audioBps);
+    swscanf(text.c_str(), L"%d,%f,%lf,%d,%lf,%d,%u,%u,%lld,%lld", &g_opt.maxSide, &g_opt.jpgQuality, &g_opt.pdfDpi,
+            &g_opt.pageSize, &g_opt.videoFactor, &keep, &g_opt.videoHeight, &g_opt.audioBps, &g_opt.trimStart,
+            &g_opt.trimEnd);
     g_opt.videoKeepSource = keep != 0;
 }
 
@@ -5316,6 +5357,13 @@ int RunPeek(HINSTANCE inst, const std::wstring& path) {
     return 0;
 }
 
+#include "tools/ui.inc"
+#include "tools/locks.inc"
+#include "tools/rename.inc"
+#include "tools/organize.inc"
+#include "tools/dupes.inc"
+#include "tools/trim.inc"
+
 int Main(HINSTANCE inst, std::vector<std::wstring> args, bool dll) {
     // Fora do modo de eficiência (EcoQoS): o Windows desacelera processos sem janela em foco.
     if (!dll) {
@@ -5442,6 +5490,22 @@ int Main(HINSTANCE inst, std::vector<std::wstring> args, bool dll) {
         winrt::uninit_apartment();
         return r;
     }
+    // Ferramentas: um cartão no meio da tela; nada vai para o conversor.
+    if (target == L"locks" || target == L"rename" || target == L"organize" || target == L"dupes") {
+        Log(L"ferramenta: %ls, %zu item(ns)", target.c_str(), files.size());
+        handoff.Release();  // O conversor aquecido pelo menu não é preciso: termina já.
+        const int r = target == L"locks"    ? RunLocks(inst, files)
+                      : target == L"rename" ? RunRename(inst, files)
+                      : target == L"organize" ? RunOrganize(inst, files)
+                                              : RunDupes(inst, files);
+        winrt::uninit_apartment();
+        return r;
+    }
+    // "Cortar vídeo": primeiro o cartão com o trecho; depois o palco e o conversor, como "Mais opções…".
+    if (target == L"trim" && workerWire.empty() && gui && !RunTrim(inst, files)) {
+        winrt::uninit_apartment();
+        return 0;
+    }
     if (options && !RunOptions(inst, files, target)) {
         if (dll) winrt::uninit_apartment();
         return 0;
@@ -5450,6 +5514,7 @@ int Main(HINSTANCE inst, std::vector<std::wstring> args, bool dll) {
         target.c_str(), static_cast<unsigned>(files.size()), g_opt.maxSide, g_opt.jpgQuality, g_opt.pdfDpi,
         g_opt.pageSize, g_opt.videoFactor, g_opt.videoHeight, g_opt.audioBps,
         g_opt.outDir.empty() ? L"(mesma)" : g_opt.outDir.c_str());
+    if (g_opt.trimEnd > g_opt.trimStart) Log(L"trecho: %.2f a %.2f s", g_opt.trimStart / 1e7, g_opt.trimEnd / 1e7);
     if (dll) {
         // Palco no Explorer; a conversão em outro processo.
         const std::wstring wireName = L"lv-convert-wire-" + std::to_wstring(GetCurrentProcessId()) + L"-" +

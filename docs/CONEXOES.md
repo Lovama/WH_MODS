@@ -56,17 +56,26 @@ com `Slot = {LONG pid; LONG seq; double progress; wchar_t title[128]; wchar_t de
 - O **lv-convert** pega uma linha livre (`pid` 0, ou de um processo que já
   saiu) com `InterlockedCompareExchange`, escreve a cada ~50 ms e devolve
   (`pid` = 0) ao terminar. `seq` fica ímpar durante a escrita (seqlock).
+  A ferramenta **Achar duplicados** usa a mesma tabela enquanto compara
+  ("Procurando duplicados", a pasta, a barra).
 - A **Media Island** cria a tabela e a mantém aberta (ler é só ler memória),
   confere a cada 400 ms (100 ms com uma conversão rodando) e, **sem mídia
   tocando**, mostra a conversão como uma faixa: título, arquivo e a barra
   de progresso. Os botões não fazem nada nesse estado.
 
-## Uma animação só — Flip 3D e Window Motion
+## Uma animação só — `LvMotionSkip`
 
-Ao trazer de volta uma janela minimizada, o Flip 3D põe nela a propriedade
-de janela `LvMotionSkip` (`SetProp`) e a tira quando a sessão acaba. O
-**Window Motion** vê a propriedade e não anima essa restauração: a janela
-já aparece no lugar onde o cartão do Flip 3D pousou.
+Uma janela com a propriedade `LvMotionSkip` (`SetProp`, valor 1) já está
+sendo animada por outro mod: o **Window Motion** (1.0-lv.7) não anima a
+abertura, o fechamento, a maximização nem a restauração dela.
+
+- O **Flip 3D** põe a propriedade numa janela minimizada que ele traz de
+  volta e a tira quando a sessão acaba: a janela aparece onde o cartão
+  pousou, sem o "inchar" por cima.
+- O **lv-convert** põe a propriedade nos cartões das ferramentas (classe
+  `LvConvertTool`), que são janelas comuns (barra de tarefas, Alt+Tab) e
+  animam a si mesmos. Ao fechar, esconde a janela com a propriedade ainda
+  posta e só então a tira.
 
 ## Vidro próprio — Translucent Windows
 
@@ -83,6 +92,24 @@ Espaço numa pasta, ele carrega uma cópia nova do `lv-stage.dll` (como o
 palco do conversor) e chama `LvStageRun(L"--peek \"<arquivo>\"")` numa linha
 de execução própria dentro do Explorer. Sem o DLL, abre
 `lv-convert.exe --peek "<arquivo>"`. A janela é da classe `LvPeek`.
+
+## Ferramentas — Context Menu e lv-convert
+
+O submenu **Ferramentas** do Context Menu (1.0-lv.15) usa o mesmo caminho do
+"Converter para": o item tem um id `kConvertBase + i`, o destino (`locks`,
+`rename`, `strip`, `trim`, `organize`, `dupes`) vai em `ss.convertTargets` e
+os caminhos em `ss.toolPaths` (os itens, ou a pasta no menu do fundo).
+`StartConvert` roda `LvStageRun("--at x,y --from janela <destino> @lista")`
+dentro do Explorer.
+
+- `locks`, `rename`, `organize`, `dupes`: só o cartão, dentro do Explorer;
+  nada vai para o processo do conversor (o lv-convert aquecido pelo menu é
+  liberado na hora). Mover e renomear usam `IFileOperation` com
+  `FOF_ALLOWUNDO` (Ctrl+Z na pasta desfaz); duplicados vão para a Lixeira.
+- `trim`: primeiro o cartão (trecho em `g_opt.trimStart/trimEnd`, 100 ns,
+  passado ao worker no fim de `--opts`), depois o palco e o worker, como uma
+  conversão.
+- `strip`: direto para o palco e o worker, como uma conversão.
 
 ## Volume pela ilha
 

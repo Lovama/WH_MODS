@@ -2,7 +2,7 @@
 // @id              window-motion-lv
 // @name            Window Motion (lv)
 // @description     Animações de janela pela GPU, travadas no monitor: abrir, minimizar, maximizar e fechar
-// @version         1.0-lv.6
+// @version         1.0-lv.7
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         *
@@ -51,6 +51,8 @@ Animações de janela desenhadas pela GPU, no ritmo do monitor.
 - **Maximizar e restaurar** suaves.
 - **Fechar**: a janela some a partir do ponto do clique.
 - Movimento devagar, rápido, devagar, sem molas.
+- Uma animação só: janelas que outro mod já anima (o Flip 3D ao restaurar,
+  os cartões das Ferramentas do Context Menu) ficam de fora.
 */
 // ==/WindhawkModReadme==
 
@@ -530,8 +532,10 @@ bool IsCloakedByOthers(HWND hwnd) {
 // Whether a window that's about to be shown at this rect (in its own DPI
 // context) gets the opening animation.
 bool CanAnimateShow(HWND hwnd, const RECT& rect) {
+    // LvMotionSkip (docs/CONEXOES.md): the window animates itself (the
+    // lv-convert tool cards) or another mod is animating it (Flip 3D).
     if (!IsAppWindowStyle(hwnd) || IsExcludedClass(hwnd) || IsIconic(hwnd) ||
-        IsCloakedByOthers(hwnd)) {
+        IsCloakedByOthers(hwnd) || GetPropW(hwnd, L"LvMotionSkip")) {
         return false;
     }
     int width = rect.right - rect.left;

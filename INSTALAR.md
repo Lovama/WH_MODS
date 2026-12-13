@@ -33,9 +33,11 @@ Windhawk. Para desfazer, desative ou remova o mod.
 
 ## Context Menu e Espiar com Espaço: instalar também o conversor
 
-O menu funciona sozinho. Para ter **Converter para**, **Extrair aqui** e
-**Compactar em .zip**, e para o **Espiar com Espaço** funcionar, é preciso
-instalar o lv-convert, que é compilado com o próprio Windhawk:
+O menu funciona sozinho. Para ter **Converter para**, **Extrair aqui**,
+**Compactar em .zip** e o submenu **Ferramentas** (Quem está usando?,
+Renomear em lote, Limpar dados da foto, Cortar vídeo, Organizar pasta, Achar
+duplicados), e para o **Espiar com Espaço** funcionar, é preciso instalar o
+lv-convert, que é compilado com o próprio Windhawk:
 
 1. Instale o **[Git para Windows](https://git-scm.com/download/win)** (ele
    traz o Git Bash).

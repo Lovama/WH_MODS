@@ -14,7 +14,7 @@ instantâneo. Tamanhos de texto e linhas iguais aos do Windows.
 
 | Mod | O que faz | Base |
 |---|---|---|
-| [Context Menu](mods/context-menu/context-menu-lv.wh.cpp) | Menu do botão direito em vidro ao vivo, organizado, com Converter para, Extrair e Compactar | próprio |
+| [Context Menu](mods/context-menu/context-menu-lv.wh.cpp) | Menu do botão direito em vidro ao vivo, organizado, com Converter para, Extrair, Compactar e Ferramentas | próprio |
 | [Explorer GPU](mods/explorer-gpu/explorer-gpu-lv.wh.cpp) | Explorador desenhado pela GPU: listas fluidas, transições de pasta e aba | GPU Accelerated Explorer View (DarkionAvey) + Confirm Closing Multiple Explorer Tabs (Kitsune) |
 | [Flip 3D Alt+Tab](mods/alt-tab-flip-3d/alt-tab-flip-3d-vsync.wh.cpp) | Alt+Tab 3D com janelas ao vivo, no vsync | Alt+Tab Flip 3D (caliberda) |
 | [Media Island](mods/island-media-controls/island-media-controls-lv.wh.cpp) | Ilha de mídia na barra de tarefas com cartão de vidro | Island Media Controls (usho) |
@@ -33,7 +33,11 @@ O [lv-convert](converter/lv-convert.cpp) é o conversor por trás do Context
 Menu. Imagens, PDF e áudio são convertidos no processador; vídeo é
 decodificado na NVDEC e codificado na NVENC. Extrair e compactar usam o
 `tar.exe` do Windows. A animação roda dentro do Explorer (`lv-stage.dll`) e
-pousa no ícone exato. Ele também desenha o cartão do Espiar com Espaço.
+pousa no ícone exato. Ele também desenha o cartão do Espiar com Espaço e as
+**Ferramentas** do menu ([converter/tools](converter/tools)): Quem está
+usando?, Renomear em lote, Limpar dados da foto, Cortar vídeo (sem
+recodificar quando dá), Organizar pasta e Achar duplicados. Nada é apagado
+sem volta: Ctrl+Z na pasta, Lixeira ou uma cópia nova ao lado.
 
 Os mods se conectam por contratos pequenos (tema, posição dos ícones,
 progresso na ilha, uma animação só), descritos em
@@ -43,7 +47,7 @@ progresso na ilha, uma animação só), descritos em
 
 ```
 mods/        um mod por pasta (<mod>/<id>.wh.cpp)
-converter/   lv-convert.cpp (gera lv-convert.exe e lv-stage.dll)
+converter/   lv-convert.cpp (gera lv-convert.exe e lv-stage.dll) e tools/ (as ferramentas do menu)
 upstream/    os originais em que as versões próprias se basearam, para comparar
 tools/       check.sh, install.sh, build-converter.sh, conflicts.py, upstream-check.py
 docs/        TESTES.md (o checklist de cada versão), CONEXOES.md (os contratos entre mods)
