@@ -89,9 +89,21 @@ vidro: as que têm a propriedade `LvOwnGlass` e as classes que começam com
 
 O mod **Espiar com Espaço** (`space-peek-lv`) não desenha nada: ao apertar
 Espaço numa pasta, ele carrega uma cópia nova do `lv-stage.dll` (como o
-palco do conversor) e chama `LvStageRun(L"--peek \"<arquivo>\"")` numa linha
-de execução própria dentro do Explorer. Sem o DLL, abre
-`lv-convert.exe --peek "<arquivo>"`. A janela é da classe `LvPeek`.
+palco do conversor) e chama
+`LvStageRun(L"--peek --index <n> --view <lista> \"@<arquivo da lista>\"")`
+numa linha de execução própria dentro do Explorer. Sem o DLL, abre
+`lv-convert.exe` com a mesma linha. A janela é da classe `LvPeek`.
+
+- A lista (`%TEMP%\lv-peek-*.txt`, UTF-16) tem a pasta na ordem da tela
+  (`IFolderView2::Items` com `SVGIO_FLAG_VIEWORDER`), só itens com caminho,
+  até 1500 para cada lado do selecionado; `--index` diz qual abre. O
+  conversor apaga a lista ao ler.
+- `--view` é a `DirectUIHWND` da pasta (em decimal). Quando ←/→ trocam de
+  arquivo, o cartão manda `PostMessage(lista, RegisterWindowMessage(L"LvPeekSelect"), posição, 0)`.
+  O mod pega essa mensagem no gancho do `TranslateMessage` e chama
+  `IShellView::SelectItem` com o PIDL guardado daquela posição
+  (selecionar, desmarcar os outros, mostrar, focar). Os PIDLs ficam com o
+  mod até a próxima espiada.
 
 ## Em uso — lv-stage.dll e o modo disco do `locks`
 

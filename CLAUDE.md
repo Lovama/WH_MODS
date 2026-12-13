@@ -79,7 +79,8 @@ converter/tools/*.inc    as ferramentas do menu, incluídas pelo lv-convert.cpp:
                          dupes, trim, mark (cartões), work.inc (strip, trim,
                          juntar vídeos e marca no worker)
                          e media.inc (vídeo/som: VideoFeed, ThumbFeed, AudioOut
-                         WASAPI, TrimEdit, GpuCrop; incluído antes do Transcode)
+                         WASAPI, TrimEdit, GpuCrop; incluído antes do Transcode);
+                         peek.inc (o Espiar: vídeo/som tocando, setas, pacotes)
 tools/                   check, install, build-converter, conflicts, upstream-check, seed_settings
 docs/CONEXOES.md         os contratos entre os mods (ler antes de ligar dois mods)
 docs/TESTES.md           checklist de cada versão

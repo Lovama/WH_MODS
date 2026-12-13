@@ -2,7 +2,7 @@
 // @id              space-peek-lv
 // @name            Espiar com Espaço (lv)
 // @description     Espaço numa pasta ou na área de trabalho mostra o arquivo selecionado num cartão de vidro, como o Quick Look
-// @version         1.0
+// @version         1.1
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
@@ -20,14 +20,21 @@ ele aparece num cartão de vidro no meio da tela, sem abrir programa nenhum.
 
 - **Imagens** (JPG, PNG, HEIC, WebP…) no tamanho real, até caber na tela,
   já giradas como a câmera tirou.
+- **Vídeos** tocando, com som: barra de tempo para arrastar, clique no
+  vídeo pausa.
+- **Músicas e áudios** tocando, com a forma de onda (clique nela para pular)
+  e a capa do disco.
+- **Pacotes** (.zip, .7z, .rar, .tar, .gz…): o que tem dentro, em árvore,
+  com os tamanhos.
 - **PDF**: a primeira página.
 - **Textos e código** (TXT, MD, JSON, CPP, PY…): o começo do arquivo.
-- **Vídeos, músicas, pastas e o resto**: a miniatura do Windows, com tipo,
-  tamanho, duração e resolução.
+- **Pastas e o resto**: a miniatura do Windows, com tipo e tamanho.
 
-**Espaço** ou **Esc** fecha, **Enter** abre o arquivo, clicar fora também
-fecha. Digitando um nome para achar um arquivo, o Espaço continua sendo
-espaço.
+**← / →** passam para o arquivo vizinho (na ordem em que a pasta está
+mostrando) sem fechar o cartão, que muda de tamanho devagar; a seleção na
+pasta acompanha. **Espaço** ou **Esc** fecha, **Enter** abre o arquivo,
+clicar fora também fecha. Digitando um nome para achar um arquivo, o Espaço
+continua sendo espaço.
 
 Precisa do Conversor (lv-convert) instalado: o cartão é desenhado por ele,
 dentro do Explorer, a 180 Hz, com o mesmo vidro do menu.
@@ -48,7 +55,10 @@ dentro do Explorer, a 180 Hz, com o mesmo vidro do menu.
 #include <shobjidl.h>
 #include <windhawk_utils.h>
 
+#include <algorithm>
+#include <mutex>
 #include <string>
+#include <vector>
 
 // O Espaço chega ao Explorer pelo laço de mensagens de cada janela, que chama
 // TranslateMessage antes de entregar a tecla. Aqui ela é trocada por WM_NULL
@@ -56,6 +66,20 @@ dentro do Explorer, a 180 Hz, com o mesmo vidro do menu.
 
 bool g_desktop = true;
 thread_local ULONGLONG t_lastTypeAhead = 0;  // Última letra digitada na lista (busca por nome).
+
+// As setas do cartão trocam de arquivo e mandam "LvPeekSelect" (wParam = posição na lista que ele recebeu)
+// para a lista da pasta; aqui ela vira a seleção. Os itens da última espiada ficam guardados.
+UINT g_selectMsg = 0;
+struct PeekItems {
+    std::mutex m;
+    HWND list = nullptr;
+    std::vector<PITEMID_CHILD> items;
+    void Clear() {
+        for (auto* p : items) CoTaskMemFree(p);
+        items.clear();
+        list = nullptr;
+    }
+} g_peek;
 
 std::wstring ClassOf(HWND hwnd) {
     wchar_t name[64] = {};
@@ -98,44 +122,119 @@ IShellBrowser* BrowserFor(HWND list) {
     return nullptr;
 }
 
-// O item a espiar: o focado, se estiver selecionado; senão o primeiro selecionado.
-std::wstring SelectedPath(HWND list) {
+// A pasta inteira na ordem da tela (até 1500 itens para cada lado) e onde está o item a espiar: o focado,
+// se estiver selecionado; senão o primeiro selecionado. Só itens com caminho de verdade (sem "Este Computador",
+// Lixeira e outros virtuais).
+struct PeekList {
+    std::vector<std::wstring> paths;
+    std::vector<PITEMID_CHILD> items;  // Na mesma ordem; de quem recebe.
+    size_t index = 0;
+};
+
+std::wstring PathOf(IShellFolder* folder, PCUITEMID_CHILD child) {
+    SFGAOF attrs = SFGAO_FILESYSTEM;
+    if (FAILED(folder->GetAttributesOf(1, &child, &attrs)) || !(attrs & SFGAO_FILESYSTEM)) return {};
+    STRRET str{};
+    PWSTR name = nullptr;
+    if (FAILED(folder->GetDisplayNameOf(child, SHGDN_FORPARSING, &str)) || FAILED(StrRetToStrW(&str, child, &name)) || !name)
+        return {};
+    std::wstring path = name;
+    CoTaskMemFree(name);
+    return path.size() > 2 && (path[1] == L':' || PathIsUNCW(path.c_str())) ? path : std::wstring();
+}
+
+bool BuildPeekList(HWND list, PeekList& out) {
     IShellBrowser* browser = BrowserFor(list);
-    if (!browser) return {};
+    if (!browser) return false;
     IShellView* view = nullptr;
-    if (FAILED(browser->QueryActiveShellView(&view)) || !view) return {};
-    std::wstring path;
+    if (FAILED(browser->QueryActiveShellView(&view)) || !view) return false;
     IFolderView2* fv = nullptr;
+    IShellFolder* folder = nullptr;
+    IEnumIDList* all = nullptr;
+    PITEMID_CHILD target = nullptr;
     if (SUCCEEDED(view->QueryInterface(IID_PPV_ARGS(&fv)))) {
-        IShellItem* item = nullptr;
-        int focused = -1;
-        DWORD state = 0;
-        PITEMID_CHILD child = nullptr;
-        if (SUCCEEDED(fv->GetFocusedItem(&focused)) && focused >= 0 && SUCCEEDED(fv->Item(focused, &child)) && child) {
-            if (SUCCEEDED(fv->GetSelectionState(child, &state)) && (state & SVSI_SELECT))
-                fv->GetItem(focused, IID_PPV_ARGS(&item));
-            CoTaskMemFree(child);
-        }
-        if (!item) {
-            IShellItemArray* selection = nullptr;
-            DWORD count = 0;
-            if (SUCCEEDED(fv->GetSelection(FALSE, &selection)) && selection) {
-                if (SUCCEEDED(selection->GetCount(&count)) && count) selection->GetItemAt(0, &item);
-                selection->Release();
+        int focused = -1, chosen = -1;
+        if (SUCCEEDED(fv->GetFocusedItem(&focused)) && focused >= 0) {
+            PITEMID_CHILD child = nullptr;
+            DWORD state = 0;
+            if (SUCCEEDED(fv->Item(focused, &child)) && child) {
+                if (SUCCEEDED(fv->GetSelectionState(child, &state)) && (state & SVSI_SELECT)) chosen = focused;
+                CoTaskMemFree(child);
             }
         }
-        if (item) {
-            PWSTR name = nullptr;
-            if (SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &name)) && name) {
-                path = name;
-                CoTaskMemFree(name);
-            }
-            item->Release();
-        }
-        fv->Release();
+        if (chosen < 0 && FAILED(fv->GetSelectedItem(-1, &chosen))) chosen = -1;
+        if (chosen >= 0) fv->Item(chosen, &target);
+        if (target) fv->GetFolder(IID_PPV_ARGS(&folder));
+        if (folder) fv->Items(SVGIO_ALLVIEW | SVGIO_FLAG_VIEWORDER, IID_PPV_ARGS(&all));
     }
+    bool ok = false;
+    if (target && folder) {
+        std::vector<PITEMID_CHILD> items;
+        if (all) {
+            PITEMID_CHILD child = nullptr;
+            ULONG got = 0;
+            while (all->Next(1, &child, &got) == S_OK && child) items.push_back(child);
+        }
+        const UINT size = ILGetSize(target);
+        size_t at = items.size();
+        for (size_t i = 0; i < items.size(); i++)
+            if (ILGetSize(items[i]) == size && !memcmp(items[i], target, size)) {
+                at = i;
+                break;
+            }
+        if (at == items.size()) {  // Não achou na lista: espia só ele.
+            for (auto* p : items) CoTaskMemFree(p);
+            items.assign(1, ILCloneChild(target));
+            at = 0;
+        }
+        const size_t lo = at > 1500 ? at - 1500 : 0, hi = std::min(items.size(), at + 1501);
+        for (size_t i = 0; i < items.size(); i++) {
+            std::wstring path = i >= lo && i < hi ? PathOf(folder, items[i]) : std::wstring();
+            if (path.empty()) {
+                if (i == at) break;  // O próprio item não tem caminho: o Espaço de sempre.
+                CoTaskMemFree(items[i]);
+                items[i] = nullptr;
+                continue;
+            }
+            if (i == at) {
+                out.index = out.paths.size();
+                ok = true;
+            }
+            out.paths.push_back(std::move(path));
+            out.items.push_back(items[i]);
+            items[i] = nullptr;
+        }
+        for (auto* p : items) CoTaskMemFree(p);
+        if (!ok) {
+            for (auto* p : out.items) CoTaskMemFree(p);
+            out = PeekList{};
+        }
+    }
+    if (target) CoTaskMemFree(target);
+    if (all) all->Release();
+    if (folder) folder->Release();
+    if (fv) fv->Release();
     view->Release();
-    return path;
+    return ok;
+}
+
+// A seta do cartão: o item vira a seleção na pasta (e aparece, se estava fora da tela).
+void SelectPeekItem(HWND list, WPARAM index) {
+    PITEMID_CHILD item = nullptr;
+    {
+        std::lock_guard l(g_peek.m);
+        if (list != g_peek.list || index >= g_peek.items.size()) return;
+        item = ILCloneChild(g_peek.items[index]);
+    }
+    if (!item) return;
+    if (IShellBrowser* browser = BrowserFor(list)) {
+        IShellView* view = nullptr;
+        if (SUCCEEDED(browser->QueryActiveShellView(&view)) && view) {
+            view->SelectItem(item, SVSI_SELECT | SVSI_DESELECTOTHERS | SVSI_ENSUREVISIBLE | SVSI_FOCUSED);
+            view->Release();
+        }
+    }
+    CoTaskMemFree(item);
 }
 
 std::wstring Expand(const wchar_t* text) {
@@ -169,12 +268,28 @@ DWORD WINAPI PeekThread(void* param) {
     return 0;
 }
 
-bool StartPeek(const std::wstring& path) {
-    const std::wstring cmd = L"--peek \"" + path + L"\"";
+bool StartPeek(const PeekList& peek, HWND list) {
+    // A lista vai num arquivo (UTF-16); o conversor apaga depois de ler.
+    wchar_t temp[MAX_PATH];
+    GetTempPathW(MAX_PATH, temp);
+    const std::wstring listPath = std::wstring(temp) + L"lv-peek-" + std::to_wstring(GetCurrentProcessId()) + L"-" +
+                                  std::to_wstring(GetTickCount64()) + L".txt";
+    std::wstring text = L"\xFEFF";
+    for (const auto& p : peek.paths) text += p + L"\r\n";
+    HANDLE f = CreateFileW(listPath.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_TEMPORARY, nullptr);
+    if (f == INVALID_HANDLE_VALUE) return false;
+    DWORD wrote = 0;
+    const bool written = WriteFile(f, text.data(), DWORD(text.size() * sizeof(wchar_t)), &wrote, nullptr) &&
+                         wrote == text.size() * sizeof(wchar_t);
+    CloseHandle(f);
+    if (!written) {
+        DeleteFileW(listPath.c_str());
+        return false;
+    }
+    const std::wstring cmd = L"--peek --index " + std::to_wstring(peek.index) + L" --view " +
+                             std::to_wstring(reinterpret_cast<UINT_PTR>(list)) + L" \"@" + listPath + L"\"";
     const std::wstring dll = Expand(L"%LOCALAPPDATA%\\Programs\\lv-convert\\lv-stage.dll");
     if (!dll.empty() && GetFileAttributesW(dll.c_str()) != INVALID_FILE_ATTRIBUTES) {
-        wchar_t temp[MAX_PATH];
-        GetTempPathW(MAX_PATH, temp);
         const std::wstring dir = std::wstring(temp) + L"lv-stage\\";
         CreateDirectoryW(dir.c_str(), nullptr);
         WIN32_FIND_DATAW fd;
@@ -201,12 +316,15 @@ bool StartPeek(const std::wstring& path) {
     }
     // Sem o DLL: o conversor como processo (primeiro plano cedido a ele).
     const std::wstring exe = Expand(L"%LOCALAPPDATA%\\Programs\\lv-convert\\lv-convert.exe");
-    if (exe.empty() || GetFileAttributesW(exe.c_str()) == INVALID_FILE_ATTRIBUTES) return false;
     std::wstring line = L"\"" + exe + L"\" " + cmd;
     STARTUPINFOW si{sizeof(si)};
     PROCESS_INFORMATION pi{};
     AllowSetForegroundWindow(ASFW_ANY);
-    if (!CreateProcessW(exe.c_str(), line.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi)) return false;
+    if (exe.empty() || GetFileAttributesW(exe.c_str()) == INVALID_FILE_ATTRIBUTES ||
+        !CreateProcessW(exe.c_str(), line.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi)) {
+        DeleteFileW(listPath.c_str());
+        return false;
+    }
     CloseHandle(pi.hThread);
     CloseHandle(pi.hProcess);
     return true;
@@ -219,10 +337,18 @@ bool HandleSpace(const MSG* msg) {
     // Busca por nome em andamento: o espaço faz parte do nome.
     if (GetTickCount64() - t_lastTypeAhead < 1000) return false;
     if (msg->lParam & (1 << 30)) return true;  // Segurando o Espaço: uma espiada só.
-    const std::wstring path = SelectedPath(msg->hwnd);
-    if (path.empty()) return false;  // Nada selecionado (ou um item virtual): o Espaço de sempre.
-    Wh_Log(L"espiar: %s", path.c_str());
-    return StartPeek(path);
+    PeekList peek;
+    if (!BuildPeekList(msg->hwnd, peek)) return false;  // Nada selecionado (ou um item virtual): o Espaço de sempre.
+    Wh_Log(L"espiar: %s (%zu de %zu)", peek.paths[peek.index].c_str(), peek.index + 1, peek.paths.size());
+    const bool started = StartPeek(peek, msg->hwnd);
+    std::lock_guard l(g_peek.m);
+    g_peek.Clear();
+    if (started) {
+        g_peek.list = msg->hwnd;
+        g_peek.items.swap(peek.items);
+    }
+    for (auto* p : peek.items) CoTaskMemFree(p);
+    return started;
 }
 
 void NoteKey(const MSG* msg) {
@@ -238,6 +364,11 @@ using TranslateMessage_t = BOOL(WINAPI*)(const MSG*);
 TranslateMessage_t TranslateMessage_Original;
 
 BOOL WINAPI TranslateMessage_Hook(const MSG* msg) {
+    if (msg && g_selectMsg && msg->message == g_selectMsg) {
+        SelectPeekItem(msg->hwnd, msg->wParam);
+        const_cast<MSG*>(msg)->message = WM_NULL;
+        return TRUE;
+    }
     if (msg && msg->message == WM_KEYDOWN) {
         if (msg->wParam == VK_SPACE) {
             if (HandleSpace(msg)) {
@@ -258,11 +389,17 @@ void LoadSettings() {
 
 BOOL Wh_ModInit() {
     LoadSettings();
+    g_selectMsg = RegisterWindowMessageW(L"LvPeekSelect");
     if (!WindhawkUtils::SetFunctionHook(TranslateMessage, TranslateMessage_Hook, &TranslateMessage_Original)) {
         Wh_Log(L"espiar: gancho do TranslateMessage falhou");
         return FALSE;
     }
     return TRUE;
+}
+
+void Wh_ModUninit() {
+    std::lock_guard l(g_peek.m);
+    g_peek.Clear();
 }
 
 void Wh_ModSettingsChanged() {

@@ -354,3 +354,20 @@ junto (180 fps). Falta o que só dá com um pendrive:
 | 5 | O mesmo pelo ícone "Remover hardware com segurança" da bandeja | O mesmo cartão |
 | 6 | Clique direito num disco › Ferramentas › **Quem está usando o disco?** | O mesmo cartão, sem ejetar |
 | 7 | Apagar um arquivo aberto no Word/Bloco de Notas | Ao lado do "Arquivo em Uso" aparece "Quem está usando" com o programa; Fechar nele e "Tentar Novamente" no diálogo: o cartão some junto |
+
+## Espiar 2: vídeo e som tocando, setas, pacotes (2026-12-13): space-peek-lv 1.1, lv-convert 1.7
+
+Já conferido por mim: no Explorer, Espaço abre em 100 ms, → → ← trocam de
+arquivo e a seleção da pasta acompanha (177 fps); vídeo toca, pausa no
+clique, a agulha arrastada continua tocando; mp3 com capa, onda e clique
+na onda; .zip e .tar.gz com acentos. Falta o que só se vê e se ouve:
+
+| # | Ação | Esperado |
+|---|---|---|
+| 1 | Espaço num vídeo com som | O cartão já abre do tamanho do vídeo e toca com som; barra embaixo com ⏸, tempo, linha roxa e duração |
+| 2 | Clicar no vídeo; clicar de novo | Pausa (botão ▶ redondo no meio); volta a tocar de onde parou |
+| 3 | Arrastar a bolinha da barra | O quadro acompanha; ao soltar continua tocando (se tocava) |
+| 4 | Espaço numa música | Capa à esquerda, a forma de onda cresce suavemente; a parte tocada fica roxa; clique na onda pula para lá |
+| 5 | → e ← | Troca para o arquivo vizinho (ordem da pasta), o cartão muda de tamanho devagar-rápido-devagar, o som do anterior para na hora; "3 de 27" no alto; a seleção na pasta acompanha |
+| 6 | Espaço num .zip, .7z ou .rar | Árvore com pastas amarelas e tamanhos à direita; rolagem com a roda; "ZIP · N arquivos, M pastas · 1,5 MB → 4 MB" |
+| 7 | Espaço na área de trabalho e setas | Passa pelos ícones da área de trabalho (sem "Este Computador" e Lixeira) |

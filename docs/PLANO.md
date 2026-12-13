@@ -112,18 +112,28 @@ tamanhos nativos, vidro ao vivo, nada apagado sem volta, pt-BR).
   diálogo. Falta (dono): ejetar um pendrive em uso de verdade (não há
   pendrive aqui).
 
-## Grupo E: Espiar com Espaço (lv-convert.cpp RunPeek, space-peek-lv)
+## Grupo E: Espiar com Espaço (tools/peek.inc, space-peek-lv 1.1) — pronto
 
-- [ ] **14. Vídeo e áudio tocando.** Vídeo toca com som (media.inc), barra
+- [x] **14. Vídeo e áudio tocando.** Vídeo toca com som (media.inc), barra
   de tempo para arrastar, clique pausa. Áudio: forma de onda desenhada
   (picos calculados em segundo plano) e linha de progresso.
-- [ ] **15. Setas trocam de arquivo.** O space-peek passa a lista da pasta
+- [x] **15. Setas trocam de arquivo.** O space-peek passa a lista da pasta
   na ordem da tela (`IFolderView::Items` com `SVGIO_FLAG_VIEWORDER`) e o
   índice; ←/→ trocam o arquivo no mesmo cartão (tamanho animado) e mudam a
   seleção no Explorer (`IFolderView::SelectItem`).
-- [ ] **16. Conteúdo do zip.** .zip: lê o diretório central direto (zip64
+- [x] **16. Conteúdo do zip.** .zip: lê o diretório central direto (zip64
   incluso) e lista nomes, pastas e tamanhos; .7z/.rar/.tar/.gz via
   `tar.exe -tvf` em segundo plano.
+
+Feito: o Espiar saiu do lv-convert.cpp para `converter/tools/peek.inc`
+(`pf` = o arquivo no cartão, `pv` = a sessão). A janela nasce do tamanho do
+maior cartão e o cartão muda dentro dela (`SetCardRect`, 180 ms
+EaseInOut). Conferido no Explorer de verdade: Espaço → cartão em 100 ms,
+→ → ← trocam e a seleção da pasta acompanha, 177 fps; vídeo com som, pausa
+no clique, agulha arrastada; mp3 com capa e onda; .zip e .tar.gz com nomes
+acentuados. De quebra: o `Log` ficava abrindo e fechando o arquivo a cada
+linha (~8 ms cada, o antivírus olhando) — agora fica aberto, e trocar de
+arquivo não perde quadro.
 
 ## Grupo F: Media Island
 
@@ -160,4 +170,5 @@ tamanhos nativos, vidro ao vivo, nada apagado sem volta, pt-BR).
 - Grupo B pronto.
 - Grupo C pronto.
 - Grupo D pronto (falta o dono ejetar um pendrive de verdade).
-- Próximo: Grupo E (Espiar 14–16).
+- Grupo E pronto.
+- Próximo: Grupo F (19 taskbar-progress-lv, 20 capa ampliada na ilha).

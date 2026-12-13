@@ -26,7 +26,7 @@ instantâneo. Tamanhos de texto e linhas iguais aos do Windows.
 | [Taskbar Instant Reveal](mods/taskbar-autohide-instant-show/taskbar-autohide-instant-show-vsync.wh.cpp) | Barra oculta que aparece na hora | Taskbar Auto-Hide Instant Show (Bo0ii) |
 | [Taskbar Smooth Motion](mods/taskbar-smooth-motion/taskbar-smooth-motion-lv.wh.cpp) | Ícones da barra deslizam ao abrir e fechar apps | próprio |
 | [Window Motion](mods/window-motion/window-motion-lv.wh.cpp) | Animações de janela pela GPU | próprio |
-| [Espiar com Espaço](mods/space-peek/space-peek-lv.wh.cpp) | Espaço numa pasta mostra o arquivo num cartão de vidro, como o Quick Look | próprio |
+| [Espiar com Espaço](mods/space-peek/space-peek-lv.wh.cpp) | Espaço numa pasta mostra o arquivo num cartão de vidro, como o Quick Look: vídeo e música tocando, o que tem dentro de um .zip, setas para o vizinho | próprio |
 | [Em uso](mods/in-use/in-use-lv.wh.cpp) | Pendrive que não ejeta ou "Arquivo em Uso": mostra quem está usando e deixa fechar | próprio |
 | [Tema](mods/lv-theme/lv-theme.wh.cpp) | Uma cor de destaque e um vidro para todos os mods | próprio |
 
