@@ -2,7 +2,7 @@
 // @id              explorer-gpu-lv
 // @name            Explorer GPU (lv)
 // @description     Explorador de Arquivos desenhado pela GPU: listas fluidas, transições de pasta e aba, cores sólidas em camadas
-// @version         1.1.1-lv.6
+// @version         1.1.1-lv.7
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
@@ -7721,12 +7721,24 @@ D2D1_COLOR_F Packed(unsigned rgb, float alpha = 1.f) {
     return D2D1::ColorF(rgb & 0xFFFFFF, alpha);
 }
 
+// Tema (lv): HKCU\Software\Lovama\Tema, gravado pelo mod Tema (lv) enquanto ele roda
+// (docs/CONEXOES.md). Sem ele, o valor de sempre. Mudanças chegam como "LvThemeChanged".
+DWORD LvThemeValue(const wchar_t* name, DWORD fallback) {
+    DWORD value = 0, size = sizeof(value);
+    return RegGetValueW(HKEY_CURRENT_USER, L"Software\\Lovama\\Tema", name, RRF_RT_REG_DWORD, nullptr, &value,
+                        &size) == ERROR_SUCCESS
+               ? value
+               : fallback;
+}
+
 void RefreshThemeColor() {
     DWORD dwm = 0; BOOL opaque = FALSE;
     COLORREF accent = GetSysColor(COLOR_HIGHLIGHT);
     if (!ValidRgb(accent)) accent = RGB(0,120,215);
     if (SUCCEEDED(DwmGetColorizationColor(&dwm, &opaque)) && (dwm >> 24))
         accent = RGB((dwm>>16)&255,(dwm>>8)&255,dwm&255);
+    if (const DWORD theme = LvThemeValue(L"Accent", 0xFFFFFFFF); theme != 0xFFFFFFFF)
+        accent = RGB((theme>>16)&255,(theme>>8)&255,theme&255);
     HIGHCONTRASTW contrast{sizeof(contrast)};
     const bool highContrast = SystemParametersInfoW(SPI_GETHIGHCONTRAST,sizeof(contrast),&contrast,0) &&
         (contrast.dwFlags&HCF_HIGHCONTRASTON);
@@ -7976,6 +7988,8 @@ void RefreshViewTogglePalette(ViewState& state) {
 // Classify borrowed WM_SETTINGCHANGE strings while the message is in scope;
 // only the resulting bits cross the asynchronous owner-thread boundary.
 unsigned SystemStyleChangeMask(UINT message, WPARAM action, LPARAM area) {
+    static const UINT themeChanged = RegisterWindowMessageW(L"LvThemeChanged");
+    if (themeChanged && message == themeChanged) return kStyleColors;  // Tema (lv).
     switch (message) {
     case WM_THEMECHANGED: return kStyleColors | kStyleFonts;
     case WM_SYSCOLORCHANGE:
@@ -42841,6 +42855,8 @@ struct LvSheet {
 };
 
 D2D1_COLOR_F LvAccentColor() {
+    if (const DWORD theme = LvThemeValue(L"Accent", 0xFFFFFFFF); theme != 0xFFFFFFFF)
+        return {((theme >> 16) & 255) / 255.f, ((theme >> 8) & 255) / 255.f, (theme & 255) / 255.f, 1.f};
     DWORD value = 0, size = sizeof(value);
     if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Accent",
             L"AccentColorMenu", RRF_RT_REG_DWORD, nullptr, &value, &size) == ERROR_SUCCESS)

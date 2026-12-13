@@ -2,7 +2,7 @@
 // @id              alt-tab-flip-3d-vsync
 // @name            Flip 3D Alt+Tab (lv)
 // @description     Alt+Tab com janelas ao vivo em 3D, travado no vsync do monitor, sem flashes ao trocar de janela
-// @version         1.8.0-vsync.5
+// @version         1.8.0-vsync.6
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         windhawk.exe
@@ -2348,11 +2348,21 @@ struct Tween {
     bool Done(double now) const { return Progress(now) >= 1; }
 };
 
-// The accent color of Windows (opaque).
+// Tema (lv): HKCU\Software\Lovama\Tema, gravado pelo mod Tema (lv) enquanto ele roda
+// (docs/CONEXOES.md). Sem ele, o valor de sempre.
+DWORD LvThemeValue(const wchar_t* name, DWORD fallback) {
+    DWORD value = 0, size = sizeof(value);
+    return RegGetValueW(HKEY_CURRENT_USER, L"Software\\Lovama\\Tema", name, RRF_RT_REG_DWORD, nullptr, &value,
+                        &size) == ERROR_SUCCESS
+               ? value
+               : fallback;
+}
+
+// The accent color of the theme (Tema lv) or of Windows (opaque).
 D2D1_COLOR_F GetAccentColor() {
-    DWORD color = 0;
+    DWORD color = LvThemeValue(L"Accent", 0xFFFFFFFF);
     BOOL opaque = FALSE;
-    if (FAILED(DwmGetColorizationColor(&color, &opaque))) {
+    if (color == 0xFFFFFFFF && FAILED(DwmGetColorizationColor(&color, &opaque))) {
         return D2D1::ColorF(0.30f, 0.76f, 1.0f);
     }
     return D2D1::ColorF(((color >> 16) & 0xff) / 255.0f,
@@ -3042,6 +3052,23 @@ Switcher* g_switcher;
 // never saved; always given back (FinishClose, Shutdown).
 bool g_minAnimateSaved = false;
 int g_minAnimatePrevious = 1;
+
+// lv: Window Motion (lv) animates restores too. The window the switcher
+// brings back carries the LvMotionSkip property meanwhile, and Window Motion
+// leaves it alone (docs/CONEXOES.md).
+HWND g_motionSkipWnd = nullptr;
+
+void MarkMotionSkip(HWND hwnd) {
+    if (g_motionSkipWnd && g_motionSkipWnd != hwnd && IsWindow(g_motionSkipWnd))
+        RemovePropW(g_motionSkipWnd, L"LvMotionSkip");
+    g_motionSkipWnd = hwnd;
+    if (hwnd) SetPropW(hwnd, L"LvMotionSkip", reinterpret_cast<HANDLE>(1));
+}
+
+void ClearMotionSkip() {
+    if (g_motionSkipWnd && IsWindow(g_motionSkipWnd)) RemovePropW(g_motionSkipWnd, L"LvMotionSkip");
+    g_motionSkipWnd = nullptr;
+}
 
 void SuppressMinimizeAnimation() {
     if (g_minAnimateSaved) {
@@ -3895,6 +3922,7 @@ bool Switcher::EnsureSwapChain(UINT width, UINT height) {
 
 void Switcher::Shutdown() {
     RestoreMinimizeAnimation();
+    ClearMotionSkip();
     StopTaskbarButtons();
     g_ready = false;
     UpdateHotkeys();
@@ -5473,6 +5501,7 @@ void Switcher::BeginClose(bool commit) {
         // back without Windows' animation. An always-on-top one comes back
         // only at the end, right where the card stopped (see FinishClose).
         SuppressMinimizeAnimation();
+        MarkMotionSkip(target);
         m_landWnd = target;
     }
     if (target && !hidden && !topmost) {
@@ -5521,6 +5550,7 @@ void Switcher::EndSession() {
     HideOverlay();
     // vsync: Windows' restore animation back (see SuppressMinimizeAnimation).
     RestoreMinimizeAnimation();
+    ClearMotionSkip();
     m_landWnd = nullptr;
     // What changed on the taskbar meanwhile, for the next session.
     RefreshTaskbarButtons();

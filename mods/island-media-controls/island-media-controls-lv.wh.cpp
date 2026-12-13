@@ -2,7 +2,7 @@
 // @id              island-media-controls-lv
 // @name            Media Island (lv)
 // @description     Ilha de mídia na barra de tarefas: capa, título e controles, com cartão de vidro ao vivo
-// @version         1.0.15-lv.12
+// @version         1.0.15-lv.13
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @license         MIT
@@ -28,6 +28,10 @@ O que esta versão (lv) acrescenta:
   que está tocando.
 - Abertura mais rápida e fechamento mais leve, sem molas.
 - Sem mídia tocando, a ilha some e a bandeja volta ao tamanho normal.
+- **Roda do mouse** sobre a ilha muda o volume, com o indicador de volume do
+  próprio Windows.
+- **Conversões**: com nada tocando, a ilha mostra o que o Conversor (lv) está
+  fazendo, com a barra de progresso (veja docs/CONEXOES.md no repositório).
 
 Baseado no Island Media Controls, de usho.
 */
@@ -3972,6 +3976,101 @@ gsm::GlobalSystemMediaTransportControlsSession CurrentSession() {
 
 void PrepareMediaArtwork(MediaState& state);
 
+// lv: the Converter (lv-convert) publishes its progress in a small shared
+// table (docs/CONEXOES.md). With nothing playing, the island shows the
+// conversion: title, file and progress, like a track. The table is created
+// here and kept, so polling it is a memory read.
+constexpr wchar_t kLvConvertAumid[] = L"Lovama.LvConvert";
+
+struct LvProgressSlot {
+    volatile LONG pid;  // 0: free.
+    volatile LONG seq;  // Odd while the converter writes.
+    double progress;    // 0..1.
+    wchar_t title[128];
+    wchar_t detail[192];
+};
+struct LvProgressTable {
+    DWORD size;
+    DWORD version;
+    LvProgressSlot slots[8];
+};
+
+struct LvConvertJob {
+    LONG pid = 0, seq = 0;
+    double progress = 0;
+    std::wstring title, detail;
+};
+
+HANDLE g_lvProgressMap = nullptr;
+LvProgressTable* g_lvProgress = nullptr;
+
+void LvOpenProgressTable() {
+    if (g_lvProgress) return;
+    g_lvProgressMap = CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0,
+                                         sizeof(LvProgressTable), L"Local\\lv-convert-progress");
+    if (!g_lvProgressMap) return;
+    g_lvProgress = static_cast<LvProgressTable*>(
+        MapViewOfFile(g_lvProgressMap, FILE_MAP_READ, 0, 0, sizeof(LvProgressTable)));
+    if (!g_lvProgress) {
+        CloseHandle(g_lvProgressMap);
+        g_lvProgressMap = nullptr;
+    }
+}
+
+void LvCloseProgressTable() {
+    if (g_lvProgress) UnmapViewOfFile(g_lvProgress);
+    if (g_lvProgressMap) CloseHandle(g_lvProgressMap);
+    g_lvProgress = nullptr;
+    g_lvProgressMap = nullptr;
+}
+
+bool LvProcessAlive(DWORD pid) {
+    HANDLE process = OpenProcess(SYNCHRONIZE, FALSE, pid);
+    if (!process) return false;
+    const bool alive = WaitForSingleObject(process, 0) == WAIT_TIMEOUT;
+    CloseHandle(process);
+    return alive;
+}
+
+// The first running conversion, if any.
+bool LvReadConvertJob(LvConvertJob& job) {
+    if (!g_lvProgress) return false;
+    for (auto& slot : g_lvProgress->slots) {
+        const LONG pid = slot.pid;
+        if (!pid || !LvProcessAlive(static_cast<DWORD>(pid))) continue;
+        for (int attempt = 0; attempt < 4; attempt++) {
+            const LONG before = slot.seq;
+            if (before & 1) {
+                Sleep(0);
+                continue;
+            }
+            MemoryBarrier();
+            LvConvertJob read;
+            read.pid = pid;
+            read.seq = before;
+            read.progress = std::clamp(slot.progress, 0.0, 1.0);
+            read.title.assign(slot.title, wcsnlen(slot.title, std::size(slot.title)));
+            read.detail.assign(slot.detail, wcsnlen(slot.detail, std::size(slot.detail)));
+            MemoryBarrier();
+            if (slot.seq != before || slot.pid != pid) continue;
+            job = std::move(read);
+            return true;
+        }
+    }
+    return false;
+}
+
+// Changes when a conversion starts, moves or ends (0: none).
+LONG LvConvertJobStamp() {
+    LvConvertJob job;
+    return LvReadConvertJob(job) ? (job.pid * 31 + job.seq) | 1 : 0;
+}
+
+bool LvShowingConverter() {
+    std::lock_guard lock(g_mediaMutex);
+    return g_media.hasSession && g_media.sourceAppUserModelId == kLvConvertAumid;
+}
+
 bool RefreshMediaState(
     gsm::GlobalSystemMediaTransportControlsSessionManager const& manager = nullptr) {
     MediaState state;
@@ -4069,6 +4168,21 @@ bool RefreshMediaState(
         Wh_Log(L"media properties refresh failed; retaining last snapshot");
         return false;
     }
+    if (LvConvertJob job; (!state.hasSession || !state.isPlaying) && LvReadConvertJob(job)) {
+        // Shown as a track: no artwork, no skipping or seeking, the bar is the progress.
+        constexpr int64_t kSpan = 1000LL * 10000000LL;
+        MediaState conversion;
+        conversion.hasSession = true;
+        conversion.isPlaying = true;
+        conversion.playbackRate = 0.0;
+        conversion.title = job.title.empty() ? std::wstring(L"Convertendo") : job.title;
+        conversion.artist = job.detail;
+        conversion.sourceAppUserModelId = kLvConvertAumid;
+        conversion.durationTicks = kSpan;
+        conversion.positionTicks = static_cast<int64_t>(job.progress * double(kSpan));
+        conversion.positionTimestamp = conversion.positionSampledAt = std::chrono::steady_clock::now();
+        state = std::move(conversion);
+    }
     static std::chrono::steady_clock::time_point missingBrowserSessionSince{};
     if (!state.hasSession) {
         bool previousBrowser = false;
@@ -4112,6 +4226,8 @@ void RunMediaCommand(MediaCommand command) {
     if (!command || !IsModActive() || !g_mediaThreadRunning.load()) {
         return;
     }
+    // The conversion shown in the island has no player to command.
+    if (LvShowingConverter()) return;
 
     {
         std::lock_guard lock(g_mediaCommandMutex);
@@ -4121,6 +4237,7 @@ void RunMediaCommand(MediaCommand command) {
 }
 
 void SeekToMediaPosition(double ratio) {
+    if (LvShowingConverter()) return;
     MediaProgressSnapshot state = SnapshotMediaProgress();
     if (!state.hasSession || state.durationTicks <= 0) {
         return;
@@ -10919,6 +11036,7 @@ bool LvWindowBelongsToAumid(HWND window, std::wstring const& aumid) {
 
 // Brings the app's most recent window to the front, or starts the app.
 void LvActivateApp(std::wstring const& aumid) {
+    if (aumid == kLvConvertAumid) return;  // The converter's card is already on screen.
     struct Search { std::wstring const* aumid; HWND found; } search{&aumid, nullptr};
     EnumWindows([](HWND window, LPARAM param) -> BOOL {
         auto& s = *reinterpret_cast<Search*>(param);
@@ -21334,6 +21452,8 @@ void MediaThreadProc() {
     tryConnectManager(std::chrono::seconds(3));
     auto lastManagerAttempt = std::chrono::steady_clock::now();
     auto lastFallbackPoll = std::chrono::steady_clock::time_point{};
+    LvOpenProgressTable();
+    LONG lvJobStamp = 0;
     auto lastSessionAudit = std::chrono::steady_clock::now();
     bool mediaRefreshFailed = false;
     bool uiRefreshPending = false;
@@ -21380,6 +21500,11 @@ void MediaThreadProc() {
             lastFallbackPoll.time_since_epoch().count() == 0 ||
             now - lastFallbackPoll >= fallbackInterval;
         bool sessionAuditDue = now - lastSessionAudit >= std::chrono::seconds(30);
+        // lv: a conversion started, moved or ended.
+        if (const LONG stamp = LvConvertJobStamp(); stamp != lvJobStamp) {
+            lvJobStamp = stamp;
+            g_mediaRefreshRequested = true;
+        }
         bool shouldRefresh = g_mediaRefreshRequested.exchange(false) ||
                              fallbackPollDue || sessionAuditDue;
 
@@ -21446,6 +21571,9 @@ void MediaThreadProc() {
         };
         auto pollInterval = std::chrono::seconds(30);
         navigationWait = std::min(navigationWait, until(lastFallbackPoll + pollInterval));
+        // lv: the conversion table, every 100 ms while one runs, else every 400 ms.
+        navigationWait = std::min<std::chrono::milliseconds>(
+            navigationWait, std::chrono::milliseconds(lvJobStamp ? 100 : 400));
         navigationWait = std::min(navigationWait, until(lastSessionAudit + std::chrono::seconds(30)));
         if (uiRefreshPending) {
             navigationWait = std::min(navigationWait, until(nextUiRetry));
@@ -21476,6 +21604,7 @@ void MediaThreadProc() {
         Sleep(1);
     }
 
+    LvCloseProgressTable();
     // Release the GSMTC manager before tearing down the WinRT apartment. Keeping
     // the WinRT/COM object alive across winrt::uninit_apartment() can leave its
     // final Release() running after the COM apartment has already been torn down,
@@ -24514,6 +24643,26 @@ bool InjectIslandGrid() {
 
         g_playerGrid = island;
         g_injectionParent = target.grid;
+        // lv: the mouse wheel over the island turns the volume, in Windows'
+        // own steps and with its own volume flyout. Touchpads send small
+        // deltas: they add up to one notch per step.
+        island.PointerWheelChanged([](auto const&, input::PointerRoutedEventArgs const& args) {
+            try {
+                static int pending = 0;
+                pending += args.GetCurrentPoint(nullptr).Properties().MouseWheelDelta();
+                args.Handled(true);
+                while (std::abs(pending) >= WHEEL_DELTA) {
+                    const WORD key = pending > 0 ? VK_VOLUME_UP : VK_VOLUME_DOWN;
+                    pending += pending > 0 ? -WHEEL_DELTA : WHEEL_DELTA;
+                    INPUT input[2]{};
+                    input[0].type = input[1].type = INPUT_KEYBOARD;
+                    input[0].ki.wVk = input[1].ki.wVk = key;
+                    input[1].ki.dwFlags = KEYEVENTF_KEYUP;
+                    SendInput(2, input, sizeof(INPUT));
+                }
+            } catch (...) {
+            }
+        });
         RefreshIslandEnvironmentVisibility();
         StartTaskbarLayoutMonitor(root, target.grid);
         RequestMediaRefresh();

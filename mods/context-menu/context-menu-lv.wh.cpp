@@ -2,7 +2,7 @@
 // @id              context-menu-lv
 // @name            Context Menu (lv)
 // @description     Menu do botão direito em vidro desfocado ao vivo, desenhado pela GPU no Explorer, na área de trabalho e na barra de tarefas: animações suaves, itens organizados
-// @version         1.0-lv.13
+// @version         1.0-lv.14
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
@@ -254,7 +254,35 @@ D2D1_COLOR_F Rgba(UINT32 rgb, float a = 1.0f) {
     return {((rgb >> 16) & 0xFF) / 255.0f, ((rgb >> 8) & 0xFF) / 255.0f, (rgb & 0xFF) / 255.0f, a};
 }
 
-UINT32 AccentRgb() {
+// Tema (lv): HKCU\Software\Lovama\Tema, gravado pelo mod Tema (lv) enquanto ele roda
+// (docs/CONEXOES.md). Sem ele, o valor de sempre.
+DWORD LvThemeValue(const wchar_t* name, DWORD fallback) {
+    DWORD value = 0, size = sizeof(value);
+    return RegGetValueW(HKEY_CURRENT_USER, L"Software\\Lovama\\Tema", name, RRF_RT_REG_DWORD, nullptr, &value,
+                        &size) == ERROR_SUCCESS
+               ? value
+               : fallback;
+}
+
+// The glass of the theme, read when a menu opens.
+struct ThemeGlass {
+    UINT32 tint = 0x161616, accent = 0x680081;
+    float veil = 0.74f, blur = 40.0f;
+} g_glass;
+
+UINT32 ReadAccentRgb();
+
+void RefreshTheme() {
+    g_glass.accent = ReadAccentRgb();
+    g_glass.tint = LvThemeValue(L"GlassTint", 0x161616) & 0xFFFFFF;
+    g_glass.veil = std::min<DWORD>(LvThemeValue(L"GlassVeil", 74), 100) / 100.0f;
+    g_glass.blur = float(std::min<DWORD>(LvThemeValue(L"GlassBlur", 40), 120));
+}
+
+UINT32 AccentRgb() { return g_glass.accent; }
+
+UINT32 ReadAccentRgb() {
+    if (const DWORD theme = LvThemeValue(L"Accent", 0xFFFFFFFF); theme != 0xFFFFFFFF) return theme & 0xFFFFFF;
     DWORD color = 0;
     BOOL opaque = FALSE;
     if (SUCCEEDED(DwmGetColorizationColor(&color, &opaque))) return color & 0xFFFFFF;
@@ -1666,7 +1694,7 @@ void RenderChrome(Popup& p) {
     }
     // lv.3: a smooth, even veil (no grain): strong enough that the card
     // looks the same over a bright or a dark background.
-    brush->SetColor(p.glass ? Rgba(0x161616, 0.74f) : Rgba(0x1C1C1C, 0.97f));
+    brush->SetColor(p.glass ? Rgba(g_glass.tint, g_glass.veil) : Rgba(0x1C1C1C, 0.97f));
     dc->FillRoundedRectangle(shape, brush.Get());
     brush->SetColor(Rgba(0, 0.55f));
     dc->DrawRoundedRectangle({{card.left + 0.5f, card.top + 0.5f, card.right - 0.5f, card.bottom - 0.5f}, radius, radius},
@@ -1697,7 +1725,7 @@ void RenderBack(Popup& p) {
     if (!p.blurTarget) p.blurTarget = TargetBitmap(cw, ch);
     if (!p.blurTarget) return;
     const RECT& mon = g_cap.monRect;
-    const float sigma = 40.0f * s, pad = 3 * sigma;
+    const float sigma = g_glass.blur * s, pad = 3 * sigma;
     float left = float(p.origin.x + p.card.left - mon.left), top = float(p.origin.y + p.card.top - mon.top);
     float monW = float(mon.right - mon.left), monH = float(mon.bottom - mon.top);
     D2D1_RECT_F crop = {std::max(0.0f, left - pad), std::max(0.0f, top - pad), std::min(monW, left + cw + pad),
@@ -2334,16 +2362,83 @@ bool LaunchFlight(const RECT& from, const RECT& to, const std::wstring& path, co
     return true;
 }
 
-// Where the item's icon is on screen, from the view's layout.
-bool ItemIconRect(IShellView* view, PCUITEMID_CHILD child, RECT& out) {
+// Explorer GPU (lv) draws the list itself, so the native layout is not what
+// is on screen: its overlay answers where an item's icon is (registered
+// message "lv-explorer-gpu-item-rect" with a small named mapping; the contract
+// is in docs/CONEXOES.md). Returns 0 without that overlay, -1 when the overlay
+// doesn't know the item yet, 1 with the rect.
+int GpuItemRect(HWND list, const std::wstring& path, RECT& icon) {
+    static const UINT msg = RegisterWindowMessageW(L"lv-explorer-gpu-item-rect");
+    const HWND root = GetAncestor(list, GA_ROOT);
+    if (!msg || !root || path.size() >= 1024) return 0;
+    RECT r;
+    GetWindowRect(list, &r);
+    const POINT mid{(r.left + r.right) / 2, (r.top + r.bottom) / 2};
+    HWND overlay = nullptr;
+    for (HWND w = FindWindowExW(root, nullptr, nullptr, nullptr); w && !overlay; w = FindWindowExW(root, w, nullptr, nullptr)) {
+        wchar_t cls[96] = {};
+        GetClassNameW(w, cls, 96);
+        const size_t n = wcslen(cls);
+        RECT wr;
+        if (n >= 8 && !wcscmp(cls + n - 8, L"-overlay") && wcsstr(cls, L"explorer-gpu") && IsWindowVisible(w) &&
+            GetWindowRect(w, &wr) && PtInRect(&wr, mid))
+            overlay = w;
+    }
+    if (!overlay) return 0;
+    struct Query {
+        DWORD size;
+        RECT icon, cell;
+        wchar_t path[1024];
+    };
+    static UINT serial = 0;
+    const UINT cookie = (GetCurrentProcessId() << 12) ^ (0x800 | (++serial & 0x7FF));
+    wchar_t name[64];
+    swprintf_s(name, L"Local\\lv-explorer-gpu-item-rect-%u", cookie);
+    HANDLE map = CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, sizeof(Query), name);
+    if (!map) return 0;
+    int result = -1;
+    if (auto* q = static_cast<Query*>(MapViewOfFile(map, FILE_MAP_ALL_ACCESS, 0, 0, sizeof(Query)))) {
+        q->size = sizeof(Query);
+        wcscpy_s(q->path, path.c_str());
+        DWORD_PTR found = 0;
+        if (SendMessageTimeoutW(overlay, msg, 0, cookie, SMTO_ABORTIFHUNG, 250, &found) && found &&
+            q->icon.right > q->icon.left && q->icon.bottom > q->icon.top) {
+            icon = q->icon;
+            result = 1;
+        }
+        UnmapViewOfFile(q);
+    }
+    CloseHandle(map);
+    return result;
+}
+
+// Where the item's icon is on screen, from the view's layout. *gpuPending:
+// Explorer GPU draws this view but hasn't listed the new item yet.
+bool ItemIconRect(IShellView* view, PCUITEMID_CHILD child, const std::wstring& full, RECT& out, bool* gpuPending) {
     ComPtr<IFolderView> fv;
     ComPtr<IFolderView2> fv2;
     HWND window = nullptr;
     POINT at{};
+    if (gpuPending) *gpuPending = false;
     if (FAILED(view->QueryInterface(IID_PPV_ARGS(&fv))) || FAILED(view->GetWindow(&window)) || !window) return false;
     HWND list = FindWindowExW(window, nullptr, L"SysListView32", nullptr);
     if (!list) list = FindWindowExW(window, nullptr, L"DirectUIHWND", nullptr);
     if (!list) list = window;
+    RECT gpu;
+    switch (GpuItemRect(list, full, gpu)) {
+        case 1: {
+            // The slot is square; a thumbnail keeps the same box.
+            const int side = std::min(gpu.right - gpu.left, gpu.bottom - gpu.top);
+            const int left = (gpu.left + gpu.right - side) / 2, top = (gpu.top + gpu.bottom - side) / 2;
+            out = {left, top, left + side, top + side};
+            return true;
+        }
+        case -1:
+            if (gpuPending) *gpuPending = true;
+            return false;
+        default:
+            break;
+    }
     const float scale = GetDpiForWindow(list) / 96.0f;
     int iconSize = 48;
     FOLDERVIEWMODE mode = FVM_ICON;
@@ -2378,7 +2473,7 @@ struct PendingRename {
     const wchar_t* ext = nullptr;
     RECT from{};
     bool hasFrom = false, refreshed = false;
-    int tries = 0, stage = 0;  // 0: waiting for the item, 1: flying.
+    int tries = 0, stage = 0, gpuWaits = 0;  // stage 0: waiting for the item, 1: flying.
     ULONGLONG landAt = 0;
     UINT_PTR timer = 0;
 };
@@ -2421,8 +2516,14 @@ void CALLBACK RenameTick(HWND, UINT, UINT_PTR id, DWORD) {
                 return;
             }
             RECT to;
-            bool flying = g_rename.hasFrom && ItemIconRect(g_rename.view.Get(), item, to) &&
-                          LaunchFlight(g_rename.from, to, g_rename.full, g_rename.ext);
+            bool gpuPending = false;
+            const bool located = g_rename.hasFrom && ItemIconRect(g_rename.view.Get(), item, g_rename.full, to, &gpuPending);
+            if (gpuPending && ++g_rename.gpuWaits < 10) {
+                // Explorer GPU lists it a moment after the native view: wait for the exact spot.
+                CoTaskMemFree(child);
+                return;
+            }
+            bool flying = located && LaunchFlight(g_rename.from, to, g_rename.full, g_rename.ext);
             Wh_Log(L"novo: flight=%d from=%ld,%ld to=%ld,%ld,%ld", flying, g_rename.from.left, g_rename.from.top,
                    to.left, to.top, to.right - to.left);
             if (flying) {
@@ -3926,6 +4027,7 @@ BOOL RunMenu(HMENU menu, UINT flags, int x, int y, HWND owner, const TPMPARAMS* 
     }
     Place place = WhereIs(owner);
     if (place == Place::None || !EnsureGfx()) return FALSE;
+    RefreshTheme();
 
     Session ss;
     struct WarmGuard {
@@ -4112,6 +4214,7 @@ void LoadSettings() {
 
 BOOL Wh_ModInit() {
     LoadSettings();
+    RefreshTheme();
     WNDCLASSEXW wc{sizeof(wc)};
     wc.lpfnWndProc = PopupWndProc;
     wc.hInstance = GetModuleHandleW(nullptr);

@@ -31,11 +31,11 @@ Os mods são independentes: instale só os que quiser.
 As opções de cada mod ficam na aba **Configurações** (*Settings*) dele no
 Windhawk. Para desfazer, desative ou remova o mod.
 
-## Context Menu: instalar também o conversor
+## Context Menu e Espiar com Espaço: instalar também o conversor
 
 O menu funciona sozinho. Para ter **Converter para**, **Extrair aqui** e
-**Compactar em .zip**, é preciso instalar o lv-convert, que é compilado com o
-próprio Windhawk:
+**Compactar em .zip**, e para o **Espiar com Espaço** funcionar, é preciso
+instalar o lv-convert, que é compilado com o próprio Windhawk:
 
 1. Instale o **[Git para Windows](https://git-scm.com/download/win)** (ele
    traz o Git Bash).
@@ -51,7 +51,8 @@ próprio Windhawk:
    procura o conversor. Não precisa de administrador nem de reiniciar.
 
 Com o **Explorer GPU** também instalado, os arquivos convertidos pousam
-exatamente no ícone novo.
+exatamente no ícone novo. Com a **Media Island**, a ilha mostra o progresso
+de uma conversão quando nada está tocando.
 
 ## Observações
 
@@ -61,6 +62,10 @@ exatamente no ícone novo.
   desative o mod.
 - **Magic Pointer:** envia o que você selecionar para o Claude ou o Gemini.
   Usa o app instalado ou, se não houver, o site.
+- **Tema:** opcional. Uma cor de destaque e um vidro (tinta, véu, desfoque)
+  para todos os mods de uma vez. Desligado, cada mod usa a cor do Windows.
+- **Espiar com Espaço:** se você usa o QuickLook ou o Peek do PowerToys com
+  a mesma tecla, deixe só um deles ligado.
 - **Taxa de atualização:** as animações seguem o vsync do monitor. Foram
   afinadas num monitor de 180 Hz, mas funcionam em qualquer taxa.
 

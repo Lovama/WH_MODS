@@ -1,4 +1,4 @@
-// lv-convert 1.4: converte, extrai e compacta arquivos a partir do menu do botão direito (Context Menu lv).
+// lv-convert 1.5: converte, extrai e compacta arquivos a partir do menu do botão direito (Context Menu lv).
 //
 //   lv-convert.exe <destino> <arquivo>... | @lista.txt
 //   lv-convert.exe --nogui <destino> <arquivo>...   (sem animação, para testes)
@@ -29,6 +29,7 @@
 #include <wincodec.h>
 #include <shellscalingapi.h>
 #include <shlobj.h>
+#include <shcore.h>
 #include <shlwapi.h>
 #include <shellapi.h>
 #include <exdisp.h>
@@ -59,6 +60,7 @@
 #include <winrt/base.h>
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Storage.h>
+#include <winrt/Windows.Storage.Streams.h>
 #include <winrt/Windows.Data.Pdf.h>
 #include <winrt/Windows.Graphics.h>
 #include <winrt/Windows.Graphics.Capture.h>
@@ -100,6 +102,16 @@ std::wstring Unique(const std::wstring& dir, const std::wstring& stem, const std
     std::wstring p = dir + L"\\" + stem + ext;
     for (int i = 2; Exists(p); i++) p = dir + L"\\" + stem + L" (" + std::to_wstring(i) + L")" + ext;
     return p;
+}
+
+// Tema (lv): HKCU\Software\Lovama\Tema, gravado pelo mod Tema (lv) enquanto ele roda
+// (docs/CONEXOES.md). Sem ele, o valor de sempre.
+DWORD LvThemeValue(const wchar_t* name, DWORD fallback) {
+    DWORD value = 0, size = sizeof(value);
+    return RegGetValueW(HKEY_CURRENT_USER, L"Software\\Lovama\\Tema", name, RRF_RT_REG_DWORD, nullptr, &value,
+                        &size) == ERROR_SUCCESS
+               ? value
+               : fallback;
 }
 
 std::wstring HrText(HRESULT hr) {
@@ -276,6 +288,77 @@ void PushWire() {
     w->failedCount = g.failedCount;
     w->finished = finished;
     w->selected = selected;
+}
+
+// Media Island (lv): o progresso numa tabela pública (docs/CONEXOES.md), para a ilha mostrar a
+// conversão quando nada toca. Uma linha por conversor; a ilha ignora a de um processo que já saiu.
+struct ProgressSlot {
+    volatile LONG pid;  // 0: livre.
+    volatile LONG seq;  // Ímpar enquanto escreve.
+    double progress;
+    wchar_t title[128];
+    wchar_t detail[192];
+};
+struct ProgressTable {
+    DWORD size;
+    DWORD version;
+    ProgressSlot slots[8];
+};
+HANDLE g_progressMap = nullptr;
+ProgressTable* g_progressTable = nullptr;
+ProgressSlot* g_progressSlot = nullptr;
+
+bool PidAlive(DWORD pid) {
+    HANDLE p = OpenProcess(SYNCHRONIZE, FALSE, pid);
+    if (!p) return false;
+    const bool alive = WaitForSingleObject(p, 0) == WAIT_TIMEOUT;
+    CloseHandle(p);
+    return alive;
+}
+
+void ClaimProgressSlot() {
+    g_progressMap = CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, sizeof(ProgressTable),
+                                       L"Local\\lv-convert-progress");
+    if (!g_progressMap) return;
+    g_progressTable = static_cast<ProgressTable*>(MapViewOfFile(g_progressMap, FILE_MAP_ALL_ACCESS, 0, 0, sizeof(ProgressTable)));
+    if (!g_progressTable) return;
+    g_progressTable->size = sizeof(ProgressTable);
+    g_progressTable->version = 1;
+    const LONG self = LONG(GetCurrentProcessId());
+    for (auto& slot : g_progressTable->slots) {
+        LONG owner = slot.pid;
+        // Livre, ou de um conversor que saiu sem devolver.
+        if (owner && PidAlive(DWORD(owner))) continue;
+        if (InterlockedCompareExchange(&slot.pid, self, owner) == owner) {
+            g_progressSlot = &slot;
+            break;
+        }
+    }
+}
+
+void PushProgress() {
+    ProgressSlot* s = g_progressSlot;
+    if (!s) return;
+    std::wstring title, detail;
+    {
+        std::lock_guard l(g.m);
+        title = g.title;
+        detail = g.detail;
+    }
+    InterlockedIncrement(&s->seq);
+    s->progress = g.progress;
+    CopyText(s->title, std::size(s->title), title);
+    CopyText(s->detail, std::size(s->detail), detail);
+    InterlockedIncrement(&s->seq);
+}
+
+void ReleaseProgressSlot() {
+    if (g_progressSlot) InterlockedExchange(&g_progressSlot->pid, 0);
+    g_progressSlot = nullptr;
+    if (g_progressTable) UnmapViewOfFile(g_progressTable);
+    if (g_progressMap) CloseHandle(g_progressMap);
+    g_progressTable = nullptr;
+    g_progressMap = nullptr;
 }
 
 // Palco: lê o estado do conversor e manda o cancelamento.
@@ -2322,6 +2405,8 @@ struct Win {
     D2D1_RECT_F card{};
     POINT origin{};
     UINT32 accent = 0x9B5DE5;
+    UINT32 glassTint = 0x161616;  // Tema (lv): o mesmo vidro do menu.
+    float glassVeil = 0.74f, glassBlur = 40.0f;
     ComPtr<ID3D11Device> d3d;
     ComPtr<ID3D11DeviceContext> ctx;
     ComPtr<ID2D1Factory1> factory;
@@ -2585,6 +2670,10 @@ bool InitWin(HINSTANCE inst, float cardWdip, float maxHdip, float hdip, bool cen
     DWORD color = 0;
     BOOL opaque = FALSE;
     if (SUCCEEDED(DwmGetColorizationColor(&color, &opaque))) t.accent = color & 0xFFFFFF;
+    if (const DWORD theme = LvThemeValue(L"Accent", 0xFFFFFFFF); theme != 0xFFFFFFFF) t.accent = theme & 0xFFFFFF;
+    t.glassTint = LvThemeValue(L"GlassTint", 0x161616) & 0xFFFFFF;
+    t.glassVeil = std::min<DWORD>(LvThemeValue(L"GlassVeil", 74), 100) / 100.0f;
+    t.glassBlur = float(std::min<DWORD>(LvThemeValue(L"GlassBlur", 40), 120));
 
     WNDCLASSEXW wc{sizeof(wc)};
     wc.lpfnWndProc = proc;
@@ -2687,7 +2776,7 @@ bool InitWin(HINSTANCE inst, float cardWdip, float maxHdip, float hdip, bool cen
         t.blur->SetInputEffect(0, t.crop.Get());
         t.blur->SetValue(D2D1_GAUSSIANBLUR_PROP_BORDER_MODE, D2D1_BORDER_MODE_HARD);
         t.blur->SetValue(D2D1_GAUSSIANBLUR_PROP_OPTIMIZATION, static_cast<UINT32>(2) /* quality */);
-        t.blur->SetValue(D2D1_GAUSSIANBLUR_PROP_STANDARD_DEVIATION, 40.0f * s);
+        t.blur->SetValue(D2D1_GAUSSIANBLUR_PROP_STANDARD_DEVIATION, t.glassBlur * s);
         t.saturate->SetInputEffect(0, t.blur.Get());
         t.saturate->SetValue(0u, 1.15f);
     } else {
@@ -2860,8 +2949,8 @@ void DrawCardBody() {
         dc->PopLayer();
         t.crop->SetInput(0, nullptr);
     }
-    // Véu grafite liso: opaco sem vidro, 74% com ele.
-    t.brush->SetColor(Rgba(glass > 0.5f ? 0x161616 : 0x1C1C1C, 0.97f + (0.74f - 0.97f) * glass));
+    // Véu grafite liso: opaco sem vidro, o do tema (74%) com ele.
+    t.brush->SetColor(Rgba(glass > 0.5f ? t.glassTint : 0x1C1C1C, 0.97f + (t.glassVeil - 0.97f) * glass));
     dc->FillRoundedRectangle({t.card, radius, radius}, t.brush.Get());
     t.brush->SetColor(Rgba(0, 0.55f));
     dc->DrawRoundedRectangle({{t.card.left + 0.5f, t.card.top + 0.5f, t.card.right - 0.5f, t.card.bottom - 0.5f},
@@ -2926,6 +3015,20 @@ void RunLoop(F step) {
     using WaitClockFn = DWORD(WINAPI*)(UINT, const HANDLE*, DWORD);
     static const auto waitClock = reinterpret_cast<WaitClockFn>(
         GetProcAddress(GetModuleHandleW(L"dcomp.dll"), "DCompositionWaitForCompositorClock"));
+    // Em alguns processos (um Explorer aberto por um processo elevado, por exemplo) a espera pelo
+    // relógio do compositor volta na hora: o laço giraria a milhares de quadros por segundo. Se isso
+    // se repete, a espera passa a ser o DwmFlush (a próxima composição, o vsync); se nem ele espera,
+    // um timer de alta resolução no ritmo do monitor.
+    int pacing = waitClock ? 0 : 1;  // 0 relógio, 1 DwmFlush, 2 timer.
+    int instant = 0;
+    HANDLE timer = nullptr;
+    double period = 1000.0 / 179.961, due = 0;
+    struct TimerGuard {
+        HANDLE& h;
+        ~TimerGuard() {
+            if (h) CloseHandle(h);
+        }
+    } timerGuard{timer};
     for (;;) {
         // Um quadro por batida do compositor (180 Hz), atendendo as mensagens entre elas.
         MSG msg;
@@ -2933,10 +3036,33 @@ void RunLoop(F step) {
             TranslateMessage(&msg);
             DispatchMessageW(&msg);
         }
-        if (waitClock) waitClock(0, nullptr, 100);
-        else DwmFlush();
+        if (pacing == 0 && waitClock(0, nullptr, 100) == WAIT_FAILED) pacing = 1;
+        if (pacing == 1) DwmFlush();
+        if (pacing == 2) {
+            // Até o próximo quadro no ritmo do monitor, sem acumular atraso.
+            due = std::max(due + period, NowMs());
+            const double wait = due - NowMs();
+            if (timer && wait > 0) {
+                LARGE_INTEGER when;
+                when.QuadPart = -static_cast<LONGLONG>(wait * 10000.0);
+                SetWaitableTimer(timer, &when, 0, nullptr, nullptr, FALSE);
+                WaitForSingleObject(timer, 100);
+            }
+        }
         t.now = NowMs();
         const double raw = t.now - last;
+        if (pacing < 2 && frames > 0 && (raw < 1.5 ? ++instant : (instant = 0)) >= 8) {
+            instant = 0;
+            if (++pacing == 2) {
+                timer = CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
+                DWM_TIMING_INFO ti{sizeof(ti)};
+                if (SUCCEEDED(DwmGetCompositionTimingInfo(nullptr, &ti)) && ti.rateRefresh.uiNumerator &&
+                    ti.rateRefresh.uiDenominator)
+                    period = 1000.0 * ti.rateRefresh.uiDenominator / ti.rateRefresh.uiNumerator;
+                due = t.now;
+            }
+            Log(L"espera do quadro volta na hora aqui: %ls", pacing == 1 ? L"DwmFlush" : L"timer no ritmo do monitor");
+        }
         double dt = std::min(raw, 100.0);
         last = t.now;
         if (frames++ > 0) {
@@ -4654,6 +4780,542 @@ HANDLE StartWorker(Handoff& ho, const std::wstring& wire, const std::wstring& ta
     return pi.hProcess;
 }
 
+////////////////////////////////////////////////////////////////////////////////
+// Espiar (--peek <arquivo>): o mod Espiar com Espaço (lv) abre isto quando se aperta Espaço numa
+// pasta. O arquivo num cartão de vidro no meio da tela: imagem, a primeira página de um PDF, o começo
+// de um texto, ou a miniatura do Windows com os detalhes. Espaço, Esc ou clicar fora fecha; Enter abre.
+// O cartão abre na hora; o conteúdo é lido numa linha de execução à parte e entra com um fade.
+
+constexpr wchar_t kPeekClass[] = L"LvPeek";
+constexpr float kPeekHeadDip = 56, kPeekPadDip = 12, kPeekLineDip = 18;
+
+enum class PeekKind { Image, Pdf, Text, Thumb };
+
+struct PeekLoad {
+    std::mutex m;
+    HANDLE metaReady = CreateEventW(nullptr, TRUE, FALSE, nullptr);  // Tamanho natural conhecido (ou falhou).
+    HANDLE finished = CreateEventW(nullptr, TRUE, FALSE, nullptr);   // A linha de execução acabou.
+    ~PeekLoad() {
+        if (metaReady) CloseHandle(metaReady);
+        if (finished) CloseHandle(finished);
+    }
+    UINT natW = 0, natH = 0;     // Imagem: pixels orientados. PDF: a página em DIPs.
+    UINT pages = 0;
+    std::wstring extra;          // Detalhes lidos depois (duração, dimensões).
+    UINT dispW = 0, dispH = 0;   // Tamanho final em pixels (o principal define antes de ler).
+    ComPtr<IWICBitmap> image;
+    std::atomic<bool> boxSet{false}, done{false}, failed{false};
+};
+
+struct PeekState {
+    std::wstring path, name, info;
+    PeekKind kind = PeekKind::Thumb;
+    bool video = false, folder = false;
+    std::shared_ptr<PeekLoad> load;
+    float maxW = 0, maxH = 0;     // Caixa máxima do conteúdo, em pixels.
+    float boxW = 0, boxH = 0;     // Caixa do conteúdo, em pixels.
+    ComPtr<ID2D1Bitmap1> bmp;
+    double shownT0 = -1;
+    std::wstring text;
+    int textLines = 0;
+    ComPtr<IDWriteTextFormat> fMono;
+    ComPtr<IDWriteTextLayout> layout;
+    bool activated = false;
+};
+PeekState ps;
+
+std::wstring SizeText(ULONGLONG bytes) {
+    const wchar_t* units[] = {L"bytes", L"KB", L"MB", L"GB", L"TB"};
+    double v = double(bytes);
+    int u = 0;
+    while (v >= 1024 && u < 4) {
+        v /= 1024;
+        u++;
+    }
+    wchar_t buf[64];
+    if (u == 0) swprintf_s(buf, L"%llu bytes", bytes);
+    else swprintf_s(buf, v < 10 ? L"%.1f %ls" : L"%.0f %ls", v, units[u]);
+    for (wchar_t* p = buf; *p; p++)
+        if (*p == L'.') *p = L',';
+    return buf;
+}
+
+std::wstring DurationText(ULONGLONG ticks100ns) {
+    const ULONGLONG sec = ticks100ns / 10000000ULL;
+    wchar_t buf[32];
+    if (sec >= 3600) swprintf_s(buf, L"%llu:%02llu:%02llu", sec / 3600, sec / 60 % 60, sec % 60);
+    else swprintf_s(buf, L"%llu:%02llu", sec / 60, sec % 60);
+    return buf;
+}
+
+bool IsTextFile(const std::wstring& path) {
+    static const wchar_t* const exts[] = {
+        L".txt", L".md", L".log", L".json", L".xml", L".csv", L".ini", L".cfg", L".conf", L".yaml", L".yml",
+        L".toml", L".c", L".cc", L".cpp", L".cxx", L".h", L".hpp", L".cs", L".py", L".js", L".mjs", L".ts",
+        L".tsx", L".jsx", L".css", L".scss", L".bat", L".cmd", L".ps1", L".psm1", L".sh", L".reg", L".sql",
+        L".java", L".kt", L".go", L".rs", L".lua", L".rb", L".php", L".gitignore", L".editorconfig", L".srt",
+        L".vtt", L".tex", L".nfo", L".props", L".targets", L".sln", L".vcxproj", L".gradle", L".env"};
+    const std::wstring e = ExtOf(path);
+    for (auto x : exts)
+        if (e == x) return true;
+    if (KindOf(path) != kOther || !e.empty() && e.size() > 6) return false;
+    // Sem extensão conhecida: texto se o começo não tem bytes nulos.
+    HANDLE f = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+                           OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (f == INVALID_HANDLE_VALUE) return false;
+    char buf[4096];
+    DWORD n = 0;
+    ReadFile(f, buf, sizeof(buf), &n, nullptr);
+    CloseHandle(f);
+    if (n == 0) return true;
+    if (n >= 2 && BYTE(buf[0]) == 0xFF && BYTE(buf[1]) == 0xFE) return true;
+    return std::find(buf, buf + n, '\0') == buf + n;
+}
+
+// O começo do arquivo como texto (UTF-16 com BOM, UTF-8 ou a página de código do Windows).
+std::wstring ReadTextStart(const std::wstring& path, int maxLines, int& lines) {
+    std::wstring out;
+    lines = 0;
+    HANDLE f = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+                           OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (f == INVALID_HANDLE_VALUE) return out;
+    std::string raw(64 * 1024, '\0');
+    DWORD n = 0;
+    ReadFile(f, raw.data(), DWORD(raw.size()), &n, nullptr);
+    CloseHandle(f);
+    raw.resize(n);
+    if (raw.size() >= 2 && BYTE(raw[0]) == 0xFF && BYTE(raw[1]) == 0xFE) {
+        out.assign(reinterpret_cast<const wchar_t*>(raw.data() + 2), (raw.size() - 2) / 2);
+    } else {
+        size_t skip = raw.size() >= 3 && BYTE(raw[0]) == 0xEF && BYTE(raw[1]) == 0xBB && BYTE(raw[2]) == 0xBF ? 3 : 0;
+        // Um caractere UTF-8 cortado no fim do bloco não invalida o resto.
+        size_t len = raw.size() - skip;
+        for (int back = 0; back < 3 && len > 0 && (BYTE(raw[skip + len - 1]) & 0xC0) == 0x80; back++) len--;
+        if (len > 0 && BYTE(raw[skip + len - 1]) >= 0xC0) len--;
+        int w = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, raw.data() + skip, int(len), nullptr, 0);
+        UINT cp = w > 0 ? CP_UTF8 : CP_ACP;
+        DWORD flags = w > 0 ? MB_ERR_INVALID_CHARS : 0;
+        if (w <= 0) w = MultiByteToWideChar(cp, 0, raw.data() + skip, int(len), nullptr, 0);
+        out.resize(std::max(0, w));
+        if (w > 0) MultiByteToWideChar(cp, flags, raw.data() + skip, int(len), out.data(), w);
+    }
+    // Linhas, tabs em 4 espaços, sem os \r; no máximo maxLines e 400 colunas.
+    std::wstring clean;
+    int col = 0;
+    for (wchar_t c : out) {
+        if (c == L'\r') continue;
+        if (c == L'\n') {
+            if (++lines >= maxLines) break;
+            clean += L'\n';
+            col = 0;
+            continue;
+        }
+        if (col >= 400) continue;
+        if (c == L'\t') {
+            const int spaces = 4 - col % 4;
+            clean.append(spaces, L' ');
+            col += spaces;
+        } else if (c >= 0x20 || c == 0) {
+            clean += c ? c : L' ';
+            col++;
+        }
+    }
+    if (!clean.empty() && clean.back() != L'\n') lines++;
+    return clean;
+}
+
+// Linha de execução: lê o conteúdo e o deixa pronto no tamanho de exibição.
+void PeekLoader(std::shared_ptr<PeekLoad> load, std::wstring path, PeekKind kind, bool video, float scale, float maxW,
+                float maxH, float boxW, float boxH) {
+    auto meta = [&](UINT w, UINT h) {
+        {
+            std::lock_guard l(load->m);
+            load->natW = w;
+            load->natH = h;
+        }
+        SetEvent(load->metaReady);
+    };
+    auto fit = [&](float w, float h, float scaleCap) {
+        const float k = std::min({scaleCap, maxW / std::max(1.0f, w), maxH / std::max(1.0f, h)});
+        std::lock_guard l(load->m);
+        load->dispW = std::max(1u, UINT(std::lround(w * k)));
+        load->dispH = std::max(1u, UINT(std::lround(h * k)));
+    };
+    CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    ComPtr<IWICImagingFactory> wic;
+    CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&wic));
+    bool ok = false;
+    if (wic && kind == PeekKind::Image) {
+        ComPtr<IWICBitmapDecoder> dec;
+        ComPtr<IWICBitmapFrameDecode> frame;
+        UINT w = 0, h = 0;
+        if (SUCCEEDED(wic->CreateDecoderFromFilename(path.c_str(), nullptr, GENERIC_READ,
+                                                     WICDecodeMetadataCacheOnDemand, &dec)) &&
+            SUCCEEDED(dec->GetFrame(0, &frame)) && SUCCEEDED(frame->GetSize(&w, &h)) && w && h) {
+            const int orient = ReadOrientation(frame.Get());
+            const bool turn = orient >= 5;
+            meta(turn ? h : w, turn ? w : h);
+            fit(float(turn ? h : w), float(turn ? w : h), 1.0f);
+            UINT dw, dh;
+            {
+                std::lock_guard l(load->m);
+                dw = turn ? load->dispH : load->dispW;
+                dh = turn ? load->dispW : load->dispH;
+            }
+            static const WICBitmapTransformOptions transforms[9] = {
+                WICBitmapTransformRotate0, WICBitmapTransformRotate0, WICBitmapTransformFlipHorizontal,
+                WICBitmapTransformRotate180, WICBitmapTransformFlipVertical,
+                WICBitmapTransformOptions(WICBitmapTransformRotate90 | WICBitmapTransformFlipHorizontal),
+                WICBitmapTransformRotate90,
+                WICBitmapTransformOptions(WICBitmapTransformRotate270 | WICBitmapTransformFlipHorizontal),
+                WICBitmapTransformRotate270};
+            ComPtr<IWICFormatConverter> conv;
+            ComPtr<IWICBitmapScaler> scaler;
+            ComPtr<IWICBitmapFlipRotator> rot;
+            ComPtr<IWICBitmap> out;
+            if (SUCCEEDED(wic->CreateFormatConverter(&conv)) &&
+                SUCCEEDED(conv->Initialize(frame.Get(), GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, nullptr,
+                                           0, WICBitmapPaletteTypeCustom)) &&
+                SUCCEEDED(wic->CreateBitmapScaler(&scaler)) &&
+                SUCCEEDED(scaler->Initialize(conv.Get(), dw, dh,
+                                             dw == w && dh == h ? WICBitmapInterpolationModeNearestNeighbor
+                                                                : WICBitmapInterpolationMode(4) /* HighQualityCubic */)) &&
+                SUCCEEDED(wic->CreateBitmapFlipRotator(&rot)) &&
+                SUCCEEDED(rot->Initialize(scaler.Get(), transforms[orient >= 1 && orient <= 8 ? orient : 1])) &&
+                SUCCEEDED(wic->CreateBitmapFromSource(rot.Get(), WICBitmapCacheOnLoad, &out))) {
+                std::lock_guard l(load->m);
+                load->image = out;
+                ok = true;
+            }
+        }
+    } else if (wic && kind == PeekKind::Pdf) {
+        try {
+            winrt::init_apartment(winrt::apartment_type::multi_threaded);
+        } catch (...) {
+        }
+        try {
+            using namespace winrt::Windows::Data::Pdf;
+            using namespace winrt::Windows::Storage;
+            auto doc = PdfDocument::LoadFromFileAsync(StorageFile::GetFileFromPathAsync(winrt::hstring(path)).get()).get();
+            auto page = doc.GetPage(0);
+            const auto size = page.Size();
+            {
+                std::lock_guard l(load->m);
+                load->pages = doc.PageCount();
+            }
+            meta(UINT(std::lround(size.Width)), UINT(std::lround(size.Height)));
+            // A página a 100% (os DIPs dela na escala do monitor), sem passar da caixa.
+            fit(size.Width * scale, size.Height * scale, 1.0f);
+            UINT dw, dh;
+            {
+                std::lock_guard l(load->m);
+                dw = load->dispW;
+                dh = load->dispH;
+            }
+            PdfPageRenderOptions opt;
+            opt.DestinationWidth(dw);
+            opt.DestinationHeight(dh);
+            winrt::Windows::Storage::Streams::InMemoryRandomAccessStream stream;
+            page.RenderToStreamAsync(stream, opt).get();
+            ComPtr<IStream> istream;
+            ComPtr<IWICBitmapDecoder> dec;
+            ComPtr<IWICBitmapFrameDecode> frame;
+            ComPtr<IWICFormatConverter> conv;
+            ComPtr<IWICBitmap> out;
+            if (SUCCEEDED(CreateStreamOverRandomAccessStream(winrt::get_unknown(stream), IID_PPV_ARGS(&istream))) &&
+                SUCCEEDED(wic->CreateDecoderFromStream(istream.Get(), nullptr, WICDecodeMetadataCacheOnDemand, &dec)) &&
+                SUCCEEDED(dec->GetFrame(0, &frame)) && SUCCEEDED(wic->CreateFormatConverter(&conv)) &&
+                SUCCEEDED(conv->Initialize(frame.Get(), GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, nullptr,
+                                           0, WICBitmapPaletteTypeCustom)) &&
+                SUCCEEDED(wic->CreateBitmapFromSource(conv.Get(), WICBitmapCacheOnLoad, &out))) {
+                std::lock_guard l(load->m);
+                load->image = out;
+                ok = true;
+            }
+        } catch (...) {
+        }
+        SetEvent(load->metaReady);
+    } else if (wic && kind == PeekKind::Thumb) {
+        SetEvent(load->metaReady);  // A caixa é fixa.
+        const int size = int(std::lround(std::max(boxW, boxH)));
+        if (auto img = ShellImage(wic.Get(), path, size, SIIGBF_RESIZETOFIT)) {
+            UINT w = 0, h = 0;
+            img->GetSize(&w, &h);
+            const float k = std::min({1.0f, boxW / std::max(1u, w), boxH / std::max(1u, h)});
+            std::lock_guard l(load->m);
+            load->dispW = std::max(1u, UINT(std::lround(w * k)));
+            load->dispH = std::max(1u, UINT(std::lround(h * k)));
+            load->image = img;
+            ok = true;
+        }
+        // Detalhes de mídia.
+        ComPtr<IShellItem2> item;
+        if (SUCCEEDED(SHCreateItemFromParsingName(path.c_str(), nullptr, IID_PPV_ARGS(&item)))) {
+            static const PROPERTYKEY kDuration{{0x64440490, 0x4C8B, 0x11D1, {0x8B, 0x70, 0x08, 0x00, 0x36, 0xB1, 0x1A, 0x03}}, 3};
+            static const PROPERTYKEY kFrameW{{0x64440491, 0x4C8B, 0x11D1, {0x8B, 0x70, 0x08, 0x00, 0x36, 0xB1, 0x1A, 0x03}}, 3};
+            static const PROPERTYKEY kFrameH{{0x64440491, 0x4C8B, 0x11D1, {0x8B, 0x70, 0x08, 0x00, 0x36, 0xB1, 0x1A, 0x03}}, 4};
+            std::wstring extra;
+            ULONGLONG duration = 0;
+            ULONG fw = 0, fh = 0;
+            if (SUCCEEDED(item->GetUInt64(kDuration, &duration)) && duration) extra += L" · " + DurationText(duration);
+            if (video && SUCCEEDED(item->GetUInt32(kFrameW, &fw)) && SUCCEEDED(item->GetUInt32(kFrameH, &fh)) && fw && fh)
+                extra += L" · " + std::to_wstring(fw) + L" × " + std::to_wstring(fh);
+            std::lock_guard l(load->m);
+            load->extra = extra;
+        }
+    }
+    if (!ok) load->failed = true;
+    load->done = true;
+    SetEvent(load->metaReady);
+    wic.Reset();
+    CoUninitialize();
+    SetEvent(load->finished);
+}
+
+LRESULT CALLBACK PeekProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    switch (msg) {
+        case WM_NCHITTEST: {
+            POINT p{GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
+            ScreenToClient(hwnd, &p);
+            if (!InCard(p)) return HTTRANSPARENT;
+            if (p.y < t.card.top + kPeekHeadDip * t.s && !InRect(p, t.CloseRect())) return HTCAPTION;
+            return HTCLIENT;
+        }
+        case WM_MOUSEMOVE: {
+            POINT p{GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
+            t.hoverX = InRect(p, t.CloseRect());
+            if (!t.tracking) {
+                TRACKMOUSEEVENT tme{sizeof(tme), TME_LEAVE, hwnd, 0};
+                t.tracking = TrackMouseEvent(&tme);
+            }
+            return 0;
+        }
+        case WM_MOUSELEAVE:
+            t.hoverX = t.tracking = false;
+            return 0;
+        case WM_LBUTTONUP: {
+            POINT p{GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
+            if (InRect(p, t.CloseRect())) StartClose();
+            return 0;
+        }
+        case WM_KEYDOWN:
+            if (wp == VK_RETURN) {
+                ShellExecuteW(nullptr, nullptr, ps.path.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+                StartClose();
+            } else if (wp == VK_ESCAPE || wp == VK_SPACE) {
+                if (g_fgAtStart && IsWindow(g_fgAtStart)) SetForegroundWindow(g_fgAtStart);
+                StartClose();
+            }
+            return 0;
+        case WM_ACTIVATE:
+            // Clicar em outra janela fecha, como um menu.
+            if (LOWORD(wp) != WA_INACTIVE) ps.activated = true;
+            else if (ps.activated) StartClose();
+            return 0;
+        case WM_SETCURSOR:
+            SetCursor(LoadCursorW(nullptr, IDC_ARROW));
+            return TRUE;
+    }
+    return DefWindowProcW(hwnd, msg, wp, lp);
+}
+
+bool PeekStep(double) {
+    auto& load = *ps.load;
+    if (!ps.bmp && ps.shownT0 < 0 && load.done) {
+        ComPtr<IWICBitmap> image;
+        {
+            std::lock_guard l(load.m);
+            image = load.image;
+            if (!load.extra.empty()) ps.info += load.extra;
+        }
+        if (image) ps.bmp = ToD2D(image.Get());
+        ps.shownT0 = t.now;
+    }
+    BeginCard();
+    const float s = t.s;
+    const D2D1_RECT_F head{t.card.left + 16 * s, t.card.top + 12 * s, t.card.right - 48 * s, t.card.top + 32 * s};
+    Text(ps.name, t.fTitle.Get(), head, Rgba(0xFFFFFF, 0.95f));
+    Text(ps.info, t.fDetail.Get(), {head.left, head.bottom + 2 * s, head.right, head.bottom + 20 * s},
+         Rgba(0xFFFFFF, 0.62f));
+    DrawCloseButton();
+    const D2D1_RECT_F box{t.card.left + kPeekPadDip * s, t.card.top + kPeekHeadDip * s, t.card.right - kPeekPadDip * s,
+                          t.card.bottom - kPeekPadDip * s};
+    const float alpha = ps.shownT0 < 0 ? 0.0f : static_cast<float>(EaseInOut((t.now - ps.shownT0) / kThumbMs));
+    if (ps.kind == PeekKind::Text) {
+        if (!ps.layout && t.dw && ps.fMono)
+            t.dw->CreateTextLayout(ps.text.c_str(), UINT32(ps.text.size()), ps.fMono.Get(), box.right - box.left,
+                                   box.bottom - box.top, &ps.layout);
+        t.dc->PushAxisAlignedClip(box, D2D1_ANTIALIAS_MODE_ALIASED);
+        if (ps.layout) {
+            t.brush->SetColor(Rgba(0xFFFFFF, 0.86f));
+            t.dc->DrawTextLayout({box.left, box.top}, ps.layout.Get(), t.brush.Get());
+        } else if (ps.text.empty()) {
+            Text(L"(arquivo vazio)", t.fBodyCenter.Get(), box, Rgba(0xFFFFFF, 0.5f));
+        }
+        t.dc->PopAxisAlignedClip();
+    } else if (ps.bmp) {
+        UINT w, h;
+        {
+            std::lock_guard l(load.m);
+            w = load.dispW;
+            h = load.dispH;
+        }
+        const D2D1_SIZE_F bs = ps.bmp->GetSize();
+        if (!w || !h) {
+            w = UINT(bs.width);
+            h = UINT(bs.height);
+        }
+        const float k = std::min({1.0f, (box.right - box.left) / float(w), (box.bottom - box.top) / float(h)});
+        const float dw = std::round(w * k), dh = std::round(h * k);
+        const float cx = std::round((box.left + box.right - dw) / 2), cy = std::round((box.top + box.bottom - dh) / 2);
+        const bool exact = std::abs(bs.width - dw) < 0.5f && std::abs(bs.height - dh) < 0.5f;
+        t.dc->DrawBitmap(ps.bmp.Get(), {cx, cy, cx + dw, cy + dh}, alpha,
+                         exact ? D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR : D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC);
+    } else if (ps.shownT0 >= 0) {
+        Text(L"Não deu para mostrar este arquivo", t.fBodyCenter.Get(), box, Rgba(0xFFFFFF, 0.55f * alpha));
+    }
+    EndCard();
+    return true;
+}
+
+int RunPeek(HINSTANCE inst, const std::wstring& path) {
+    const DWORD attrs = GetFileAttributesW(path.c_str());
+    if (attrs == INVALID_FILE_ATTRIBUTES) return 2;
+    ps = PeekState{};
+    ps.path = path;
+    ps.name = NameOf(path);
+    ps.folder = (attrs & FILE_ATTRIBUTE_DIRECTORY) != 0;
+    const Kind kind = ps.folder ? kOther : KindOf(path);
+    ps.video = kind == kVideo;
+    ps.kind = ps.folder ? PeekKind::Thumb
+              : kind == kImage && ExtOf(path) != L".ico" ? PeekKind::Image
+              : kind == kPdf                             ? PeekKind::Pdf
+              : IsTextFile(path)                         ? PeekKind::Text
+                                                         : PeekKind::Thumb;
+
+    // A caixa máxima: boa parte da área de trabalho do monitor do cursor.
+    POINT cursor;
+    GetCursorPos(&cursor);
+    HMONITOR mon = MonitorFromPoint(cursor, MONITOR_DEFAULTTONEAREST);
+    MONITORINFO mi{sizeof(mi)};
+    GetMonitorInfoW(mon, &mi);
+    UINT dpiX = 96, dpiY = 96;
+    GetDpiForMonitor(mon, MDT_EFFECTIVE_DPI, &dpiX, &dpiY);
+    const float s = dpiX / 96.0f;
+    const float workW = float(mi.rcWork.right - mi.rcWork.left), workH = float(mi.rcWork.bottom - mi.rcWork.top);
+    ps.maxW = std::max(240 * s, std::round(workW * 0.66f));
+    ps.maxH = std::max(160 * s, std::round(workH * 0.80f - (kPeekHeadDip + kPeekPadDip + 56) * s));
+
+    // Detalhes: tipo e tamanho; o resto vem com o conteúdo.
+    std::wstring type;
+    SHFILEINFOW sfi{};
+    if (SHGetFileInfoW(path.c_str(), attrs, &sfi, sizeof(sfi), SHGFI_TYPENAME | SHGFI_USEFILEATTRIBUTES)) type = sfi.szTypeName;
+    if (!ps.folder && !ExtOf(path).empty()) {
+        std::wstring ext = ExtOf(path).substr(1);
+        for (auto& c : ext) c = wchar_t(towupper(c));
+        if (ext.size() <= 5) type = ext;
+    }
+    ULONGLONG bytes = 0;
+    WIN32_FILE_ATTRIBUTE_DATA fad{};
+    if (!ps.folder && GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &fad))
+        bytes = (ULONGLONG(fad.nFileSizeHigh) << 32) | fad.nFileSizeLow;
+    if (ps.folder) {
+        int items = 0;
+        WIN32_FIND_DATAW fd;
+        HANDLE f = FindFirstFileExW((path + L"\\*").c_str(), FindExInfoBasic, &fd, FindExSearchNameMatch, nullptr, 0);
+        if (f != INVALID_HANDLE_VALUE) {
+            do {
+                if (wcscmp(fd.cFileName, L".") && wcscmp(fd.cFileName, L"..")) items++;
+            } while (items < 10000 && FindNextFileW(f, &fd));
+            FindClose(f);
+        }
+        ps.info = L"Pasta · " + std::to_wstring(items) + (items == 1 ? L" item" : L" itens");
+    }
+
+    ps.load = std::make_shared<PeekLoad>();
+    float cardW = 0, contentH = 0;  // DIPs.
+    if (ps.kind == PeekKind::Text) {
+        const int maxLines = std::max(4, int(ps.maxH / (kPeekLineDip * s)));
+        ps.text = ReadTextStart(path, maxLines, ps.textLines);
+        cardW = std::min(760.0f, ps.maxW / s);
+        contentH = std::max(1, std::min(ps.textLines, maxLines)) * kPeekLineDip + 4;
+        ps.info = type + L" · " + SizeText(bytes);
+        ps.load->done = true;
+        SetEvent(ps.load->metaReady);
+        SetEvent(ps.load->finished);
+    } else {
+        ps.boxW = ps.kind == PeekKind::Thumb ? (ps.video ? 480 : 256) * s : ps.maxW;
+        ps.boxH = ps.kind == PeekKind::Thumb ? (ps.video ? 270 : 256) * s : ps.maxH;
+        auto load = ps.load;
+        const std::wstring p = path;
+        const PeekKind k = ps.kind;
+        const bool video = ps.video;
+        const float maxW = ps.maxW, maxH = ps.maxH, boxW = ps.boxW, boxH = ps.boxH;
+        Detached([load, p, k, video, s, maxW, maxH, boxW, boxH] { PeekLoader(load, p, k, video, s, maxW, maxH, boxW, boxH); });
+        // Espera o tamanho natural (rápido) para o cartão já nascer do tamanho certo.
+        WaitForSingleObject(ps.load->metaReady, 300);
+        UINT natW, natH, pages;
+        {
+            std::lock_guard l(ps.load->m);
+            natW = ps.load->natW;
+            natH = ps.load->natH;
+            pages = ps.load->pages;
+        }
+        float w = ps.boxW, h = ps.boxH;
+        if (ps.kind != PeekKind::Thumb) {
+            if (natW && natH) {
+                const float nw = ps.kind == PeekKind::Pdf ? natW * s : float(natW);
+                const float nh = ps.kind == PeekKind::Pdf ? natH * s : float(natH);
+                const float k2 = std::min({1.0f, ps.maxW / nw, ps.maxH / nh});
+                w = std::round(nw * k2);
+                h = std::round(nh * k2);
+            } else {
+                w = 480 * s;
+                h = 360 * s;
+            }
+        }
+        cardW = std::max(360.0f, w / s + 2 * kPeekPadDip);
+        contentH = h / s;
+        if (ps.kind == PeekKind::Image && natW)
+            ps.info = type + L" · " + std::to_wstring(natW) + L" × " + std::to_wstring(natH) + L" · " + SizeText(bytes);
+        else if (ps.kind == PeekKind::Pdf && pages)
+            ps.info = type + L" · " + std::to_wstring(pages) + (pages == 1 ? L" página" : L" páginas") + L" · " +
+                      SizeText(bytes);
+        else if (!ps.folder)
+            ps.info = type + L" · " + SizeText(bytes);
+    }
+    const float cardH = kPeekHeadDip + contentH + kPeekPadDip;
+    if (!InitWin(inst, cardW, cardH, cardH, true, PeekProc, kPeekClass)) {
+        ReleaseWin();
+        return 1;
+    }
+    if (ps.kind == PeekKind::Text) {
+        const wchar_t* mono = FamilyExists(L"Cascadia Mono") ? L"Cascadia Mono" : L"Consolas";
+        ps.fMono = MakeFormat(mono, DWRITE_FONT_WEIGHT_NORMAL, 13 * t.s, DWRITE_TEXT_ALIGNMENT_LEADING);
+        if (ps.fMono) {
+            ps.fMono->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR);
+            ps.fMono->SetLineSpacing(DWRITE_LINE_SPACING_METHOD_UNIFORM, kPeekLineDip * t.s, 14 * t.s);
+        }
+        ps.shownT0 = NowMs();
+    }
+    t.now = NowMs();
+    t.openT0 = g_snapT0 = t.now;
+    Log(L"espiar: %ls, cartão %.0f × %.0f DIPs", path.c_str(), cardW, cardH);
+    ShowWindow(t.hwnd, SW_SHOW);
+    SetForegroundWindow(t.hwnd);
+    SetFocus(t.hwnd);
+    RunLoop(PeekStep);
+    ReleaseWin();
+    ps.bmp.Reset();
+    ps.layout.Reset();
+    ps.fMono.Reset();
+    // A janela já sumiu; a miniatura de uma pasta pode ainda estar sendo montada pelo Shell. Sair
+    // no meio dela derruba o processo na descarga das DLLs.
+    WaitForSingleObject(ps.load->finished, 5000);
+    ps.load.reset();
+    return 0;
+}
+
 int Main(HINSTANCE inst, std::vector<std::wstring> args, bool dll) {
     // Fora do modo de eficiência (EcoQoS): o Windows desacelera processos sem janela em foco.
     if (!dll) {
@@ -4707,13 +5369,14 @@ int Main(HINSTANCE inst, std::vector<std::wstring> args, bool dll) {
     const int argc = static_cast<int>(args.size());
     auto& argv = args;
     int a = 1;
-    bool gui = true, options = false;
+    bool gui = true, options = false, peek = false;
     std::wstring workerWire;
     Handoff handoff;
     for (; a < argc; a++) {
         std::wstring flag = argv[a];
         if (flag == L"--nogui") gui = false;
         else if (flag == L"--options") options = true;
+        else if (flag == L"--peek") peek = true;
         else if (flag == L"--out" && a + 1 < argc) g_opt.outDir = argv[++a];
         else if (flag == L"--opts" && a + 1 < argc) ParseOpts(argv[++a]);
         else if (flag == L"--worker" && a + 1 < argc) {
@@ -4736,12 +5399,12 @@ int Main(HINSTANCE inst, std::vector<std::wstring> args, bool dll) {
         }
         else break;
     }
-    if (argc - a < (options ? 1 : 2)) {
+    if (argc - a < (options || peek ? 1 : 2)) {
         if (dll) return 2;
         MessageBoxW(nullptr, L"Uso: lv-convert.exe [--options] <destino> <arquivos…>", L"Conversor", MB_ICONINFORMATION);
         return 2;
     }
-    std::wstring target = options ? L"" : Lower(argv[a++]);
+    std::wstring target = options || peek ? L"" : Lower(argv[a++]);
     std::vector<std::wstring> files;
     for (; a < argc; a++) {
         std::wstring arg = argv[a];
@@ -4773,6 +5436,11 @@ int Main(HINSTANCE inst, std::vector<std::wstring> args, bool dll) {
             Log(L"vidro: captura sem borda %ls", allowed ? L"permitida" : L"negada");
             winrt::uninit_apartment();
         });
+    }
+    if (peek) {
+        const int r = RunPeek(inst, files[0]);
+        winrt::uninit_apartment();
+        return r;
     }
     if (options && !RunOptions(inst, files, target)) {
         if (dll) winrt::uninit_apartment();
@@ -4817,13 +5485,15 @@ int Main(HINSTANCE inst, std::vector<std::wstring> args, bool dll) {
         g_wire = map ? static_cast<Wire*>(MapViewOfFile(map, FILE_MAP_ALL_ACCESS, 0, 0, sizeof(Wire))) : nullptr;
         if (!g_wire) Log(L"conversor: memória do palco ausente");
     }
+    if (g_wire || gui) ClaimProgressSlot();  // Só conversões que a pessoa vê.
     std::thread worker(Work, target, files);
     std::atomic<bool> workDone{false};
     std::thread pusher;
-    if (g_wire)
+    if (g_wire || g_progressSlot)
         pusher = std::thread([&] {
-            while (!workDone) {
+            for (int tick = 0; !workDone; tick++) {
                 PushWire();
+                if (tick % 6 == 0) PushProgress();  // ~50 ms basta para a ilha.
                 Sleep(8);
             }
         });
@@ -4831,6 +5501,7 @@ int Main(HINSTANCE inst, std::vector<std::wstring> args, bool dll) {
     worker.join();
     workDone = true;
     if (pusher.joinable()) pusher.join();
+    ReleaseProgressSlot();
     PushWire();  // O estado final (terminado, selecionado).
     if (g_wire) UnmapViewOfFile(g_wire);
     if (map) CloseHandle(map);

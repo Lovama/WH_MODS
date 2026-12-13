@@ -53,6 +53,15 @@ MSYS_NO_PATHCONV=1 reg add "$key" /v Version /t REG_SZ /d "$version" /f >/dev/nu
 MSYS_NO_PATHCONV=1 reg add "$key" /v Include /t REG_SZ /d "$include" /f >/dev/null
 MSYS_NO_PATHCONV=1 reg add "$key" /v Exclude /t REG_SZ /d "$exclude" /f >/dev/null
 MSYS_NO_PATHCONV=1 reg add "$key" /v Architecture /t REG_SZ /d "$arch" /f >/dev/null
+# Settings the mod has never had get their defaults, like the editor does on
+# install (without this a new mod reads 0 and "" for everything). Values
+# already there (the user's choices) are kept.
+while IFS=$'\t' read -r name type value; do
+    [[ -z "$name" ]] && continue
+    MSYS_NO_PATHCONV=1 reg query "$key\\Settings" /v "$name" >/dev/null 2>&1 && continue
+    MSYS_NO_PATHCONV=1 reg add "$key\\Settings" /v "$name" /t "$type" /d "$value" /f >/dev/null
+    echo "setting $name = $value"
+done < <(python "$(dirname "$0")/seed_settings.py" "$src" | tr -d '\r')
 # Last: the engine reloads the mod when the library changes.
 MSYS_NO_PATHCONV=1 reg add "$key" /v LibraryFileName /t REG_SZ /d "$dll" /f >/dev/null
 echo "installed"

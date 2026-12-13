@@ -214,3 +214,30 @@ A vsync.4 já foi aprovada (troca para minimizada sem piscada). Novos itens:
 | 8 | Num .zip | Só "Extrair aqui" (não oferece compactar o próprio .zip) |
 | 9 | Converter/compactar com o Explorer GPU (lv) ligado | Os arquivos decolam dos ícones desenhados pela GPU e o resultado pousa exatamente no ícone novo (antes ia para "Salvo em <pasta>") |
 | 10 | Fluidez | 180 fps no log (`%TEMP%\lv-convert.log`, linha "quadros:") também ao extrair e compactar |
+
+## Conexões (2026-12-12): Tema, Espiar com Espaço, ilha, "Novo" exato, Flip 3D sem animação dupla
+
+Mods: lv-theme 1.0.3, space-peek-lv 1.0, context-menu-lv 1.0-lv.14,
+explorer-gpu-lv 1.1.1-lv.7, island-media-controls-lv 1.0.15-lv.13,
+alt-tab-flip-3d-vsync 1.8.0-vsync.6, window-motion-lv 1.0-lv.6,
+desktop-marquee-fade-lv 1.0.0-lv.3, translucent-windows-lv 1.8.2-lv.2,
+lv-convert 1.5. Contratos em [CONEXOES.md](CONEXOES.md).
+
+| # | Ação | Esperado |
+|---|---|---|
+| 1 | Pasta › selecionar uma foto › **Espaço** | Cartão de vidro no meio da tela, foto no tamanho real (até caber), nome e "JPG · L × A · tamanho"; abre na hora, 180 fps no log ("quadros:") |
+| 2 | Com o cartão aberto: Espaço / Esc / clicar fora / Enter | Fecha (Espaço, Esc, clique fora) ou abre a foto no app padrão (Enter); o foco volta à pasta |
+| 3 | Espaço num PDF, num .txt/.py, num vídeo, numa pasta | Primeira página / começo do texto em fonte mono / miniatura com duração e resolução / ícone com "Pasta · N itens" |
+| 4 | Digitar "minha f" para achar "minha foto" | O espaço entra na busca por nome (não espia) |
+| 5 | Espaço sem nada selecionado; Ctrl+Espaço | Comportamento normal do Explorer |
+| 6 | Área de trabalho › ícone › Espaço | Espia (desligável em Configurações › Na área de trabalho também) |
+| 7 | Foto de celular tirada em pé | Aparece em pé (orientação da câmera) |
+| 8 | Clique direito › Novo › Pasta (com o Explorer GPU) | O ícone voa e pousa exatamente na pasta nova, que já entra em renomear |
+| 9 | Minimizar uma janela, Alt+Tab até ela, soltar | Só a animação do Flip 3D (sem o "inchar" do Window Motion por cima) |
+| 10 | Nada tocando › converter um vídeo para GIF | A ilha mostra "Convertendo para GIF", o arquivo e a barra de progresso; ao terminar some (ou volta à música pausada) |
+| 11 | Música tocando › converter algo | A ilha continua na música |
+| 12 | Roda do mouse sobre a ilha | Volume sobe/desce com o indicador de volume do Windows |
+| 13 | Tema (lv) › cor de destaque `#9B5DE5` › Salvar | Menu, Alt+Tab, retângulo de seleção, Explorer GPU e conversor usam o roxo; limpar o campo volta à cor do Windows |
+| 14 | Tema › véu 60, desfoque 60 | Menu e cartões do conversor mais transparentes e mais desfocados |
+| 15 | Desligar o Tema | Tudo volta ao padrão (a chave `HKCU\Software\Lovama\Tema` some) |
+| 16 | `python tools/conflicts.py` | "0 sobreposição(ões) nova(s)" |

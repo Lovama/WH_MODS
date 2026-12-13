@@ -2,7 +2,7 @@
 // @id              window-motion-lv
 // @name            Window Motion (lv)
 // @description     Animações de janela pela GPU, travadas no monitor: abrir, minimizar, maximizar e fechar
-// @version         1.0-lv.5
+// @version         1.0-lv.6
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         *
@@ -725,6 +725,12 @@ void OnChanging(HWND hwnd, WinState* s, const WINDOWPOS* wp) {
     }
 
     if (currentMinimized && !newMinimized) {
+        // Flip 3D (lv) brings this window back behind its overlay and marks
+        // it (LvMotionSkip, docs/CONEXOES.md): one animation, not two.
+        if (GetPropW(hwnd, L"LvMotionSkip")) {
+            SetTransitionsOff(hwnd, s, false);
+            return;
+        }
         if (g_settings.minimize && FindCentral()) {
             SetTransitionsOff(hwnd, s, true);
             if (Cloak(hwnd, s)) {

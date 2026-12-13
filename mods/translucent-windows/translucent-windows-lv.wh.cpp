@@ -2,7 +2,7 @@
 // @id              translucent-windows-lv
 // @name            Translucent Windows (lv)
 // @description     Efeitos translúcidos nativos do Windows 11, com diálogos clássicos limpos e um modo de fundo sólido
-// @version         1.8.2-lv.1
+// @version         1.8.2-lv.2
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         *
@@ -541,8 +541,29 @@ BOOL isWindowFlyout(HWND hWnd)
            || IsWindowClass(hWnd, MENUPOPUP_CLASS) || IsWindowClass(hWnd, L"MicrosoftWindowsTooltip") ||IsWindowClass(hWnd, L"BaseBar"); // Support m417z Folder Hover Menu mod
 }
 
+// lv: windows that the other (lv) mods draw themselves (their own glass,
+// shadow and corners). Effects applied here would replace theirs, so they are
+// never eligible. Checked by class (valid from creation on) and by the
+// LvOwnGlass property, which any mod can set on a window of its own.
+BOOL IsLvOwnedWindow(HWND hWnd)
+{
+    if (GetPropW(hWnd, L"LvOwnGlass"))
+        return TRUE;
+    static const wchar_t* const kPrefixes[] = {
+        L"ContextMenuLv", L"LvConvert", L"ExplorerGpuLv", L"local@explorer-gpu-lv", L"WindhawkIslandMedia",
+        L"MagicPointer", L"ModernRunLv", L"WindhawkModernRunFluentMenu", L"WindowMotionLv", L"WindhawkFlip3D", L"LvPeek"};
+    const std::wstring cls = GetWindowClass(hWnd);
+    for (const wchar_t* prefix : kPrefixes)
+        if (cls.rfind(prefix, 0) == 0)
+            return TRUE;
+    return FALSE;
+}
+
 BOOL IsWindowEligible(HWND hWnd)
 {
+    if (IsLvOwnedWindow(hWnd))
+        return FALSE;
+
     if (g_settings.DialogsOnly && !TwWindowInScope(hWnd))
         return FALSE;
 

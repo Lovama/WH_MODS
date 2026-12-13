@@ -2,7 +2,7 @@
 // @id              desktop-marquee-fade-lv
 // @name            Desktop Marquee (lv)
 // @description     Retângulo de seleção da área de trabalho na sua cor de destaque, com fade suave ao soltar
-// @version         1.0.0-lv.2
+// @version         1.0.0-lv.3
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
@@ -129,7 +129,19 @@ std::atomic<bool> g_accentOn{false};
 std::atomic<COLORREF> g_accent{RGB(0, 120, 215)};
 std::atomic<HBRUSH> g_accentBrush{nullptr};
 
+// Tema (lv): HKCU\Software\Lovama\Tema, gravado pelo mod Tema (lv) enquanto ele roda
+// (docs/CONEXOES.md). Sem ele, o valor de sempre.
+DWORD LvThemeValue(const wchar_t* name, DWORD fallback) {
+    DWORD value = 0, size = sizeof(value);
+    return RegGetValueW(HKEY_CURRENT_USER, L"Software\\Lovama\\Tema", name, RRF_RT_REG_DWORD, nullptr, &value,
+                        &size) == ERROR_SUCCESS
+               ? value
+               : fallback;
+}
+
 COLORREF ReadAccentColor() {
+    if (const DWORD theme = LvThemeValue(L"Accent", 0xFFFFFFFF); theme != 0xFFFFFFFF)
+        return RGB((theme >> 16) & 0xFF, (theme >> 8) & 0xFF, theme & 0xFF);
     DWORD color = 0;
     BOOL opaque = FALSE;
     if (SUCCEEDED(DwmGetColorizationColor(&color, &opaque)) && (color >> 24)) {

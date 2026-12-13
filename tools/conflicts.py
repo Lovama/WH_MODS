@@ -1,0 +1,111 @@
+"""Lists where two or more mods act on the same thing inside the same process.
+
+Usage: python tools/conflicts.py [--all]
+
+For each mod it reads the processes (@include/@exclude) and what it intercepts:
+API hooks (SetFunctionHook), symbol hooks (HookSymbols), Windows hooks
+(SetWindowsHookEx), WinEvents and the window attributes it sets with
+DwmSetWindowAttribute. It prints every item shared by mods that can run in the
+same process, with the known arrangement that keeps them apart (KNOWN below).
+An overlap without an arrangement is a NEW one: check it before installing.
+Exit code 1 when there is a NEW overlap.
+"""
+import pathlib
+import re
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+
+# Overlaps already checked, and why they don't fight. Key: (kind, item).
+KNOWN = {
+    ("api", "GetSysColor"): "Desktop Marquee só muda a cor para o comctl32 e reconhece o Translucent Windows por cima dele",
+    ("api", "GetSysColorBrush"): "idem GetSysColor",
+    ("api", "ShowWindow"): "Explorer GPU só trata as janelas nativas da lista que ele substitui; o Run Dialog só a caixa Executar",
+    ("api", "CreateWindowExW"): "Explorer GPU olha as janelas do Explorador; o Taskbar Styler, as da barra de tarefas",
+    ("api", "LoadLibraryExW"): "os dois só observam o carregamento de DLLs da barra e repassam a chamada",
+    ("api", "SetWindowPos"): "Explorer GPU só reposiciona as janelas nativas da lista",
+    ("symbol", "taskbar.dll"): "Media Island e Taskbar Smooth Motion só se conectam em TrayUI::StartTaskbar, chamando o original antes; os outros símbolos são endereços lidos",
+    ("hook", "WH_MOUSE_LL"): "cada um só observa o mouse e repassa (CallNextHookEx)",
+    ("hook", "WH_GETMESSAGE"): "cada um só observa as mensagens das suas janelas",
+    ("hook", "WH_CALLWNDPROC"): "cada um só observa as mensagens das suas janelas",
+    ("event", "EVENT_SYSTEM_FOREGROUND"): "só leitura",
+    ("event", "EVENT_OBJECT_CREATE"): "só leitura",
+    ("event", "EVENT_OBJECT_SHOW"): "só leitura",
+    ("event", "EVENT_OBJECT_DESTROY"): "só leitura",
+    ("event", "EVENT_OBJECT_LOCATIONCHANGE"): "só leitura",
+    ("event", "EVENT_SYSTEM_MINIMIZESTART"): "só leitura",
+    ("event", "EVENT_SYSTEM_MINIMIZEEND"): "só leitura",
+    ("dwm", "DwmSetWindowAttribute"): "cada mod ajusta as próprias janelas; o Translucent Windows ignora as janelas dos mods lv (IsLvOwnedWindow)",
+}
+
+
+def processes(src):
+    inc = re.findall(r"^// @include\s+(\S+)", src, re.M)
+    exc = re.findall(r"^// @exclude\s+(\S+)", src, re.M)
+    return [p.lower() for p in inc], [p.lower() for p in exc]
+
+
+def shares_process(a, b):
+    """Whether two mods can be loaded in the same process (windhawk.exe tool processes excluded)."""
+    (ia, ea), (ib, eb) = a, b
+    names = (set(ia) | set(ib)) - {"*", "windhawk.exe"}
+    for name in names:
+        in_a = ("*" in ia or name in ia) and name not in ea
+        in_b = ("*" in ib or name in ib) and name not in eb
+        if in_a and in_b:
+            return True
+    return "*" in ia and "*" in ib
+
+
+def items(src):
+    found = set()
+    for m in re.finditer(r"SetFunctionHook\(\s*(?:reinterpret_cast<[^>]*>\(\s*|\(void\s*\*\)\s*)?&?(\w+)", src):
+        name = re.sub(r"^p(KernelBase)?", "", m.group(1)) if m.group(1).startswith("pKernelBase") else m.group(1)
+        if name not in ("entryPoint", "ptr", "invoke", "structureEvent"):
+            found.add(("api", name))
+    for m in re.finditer(r"HookSymbols\(\s*(\w+)", src):
+        module = m.group(1).lower()
+        if "taskbar" in module:
+            found.add(("symbol", "taskbar.dll"))
+        elif "twinui" in module:
+            found.add(("symbol", "twinui.pcshell.dll"))
+        else:
+            found.add(("symbol", module))
+    for m in re.finditer(r"SetWindowsHookExW?\(\s*(WH_\w+)", src):
+        found.add(("hook", m.group(1)))
+    for m in re.finditer(r"SetWinEventHook\(\s*(EVENT_\w+)", src):
+        found.add(("event", m.group(1)))
+    if "DwmSetWindowAttribute" in src:
+        found.add(("dwm", "DwmSetWindowAttribute"))
+    return found
+
+
+def main():
+    show_all = "--all" in sys.argv
+    mods = {}
+    for f in sorted((ROOT / "mods").glob("*/*.wh.cpp")):
+        src = f.read_text(encoding="utf-8", errors="replace")
+        mod_id = re.search(r"^// @id\s+(\S+)", src, re.M).group(1)
+        mods[mod_id] = (processes(src), items(src))
+    by_item = {}
+    for mod_id, (_, its) in mods.items():
+        for it in its:
+            by_item.setdefault(it, []).append(mod_id)
+    new = 0
+    for it, owners in sorted(by_item.items()):
+        pairs = [(a, b) for i, a in enumerate(owners) for b in owners[i + 1:] if shares_process(mods[a][0], mods[b][0])]
+        if not pairs:
+            continue
+        users = sorted({m for p in pairs for m in p})
+        note = KNOWN.get(it)
+        if note is None:
+            new += 1
+            print(f"NOVO  {it[0]:6} {it[1]:32} {', '.join(users)}")
+        elif show_all:
+            print(f"ok    {it[0]:6} {it[1]:32} {', '.join(users)}\n      -> {note}")
+    print(f"\n{len(mods)} mods, {new} sobreposição(ões) nova(s)" + ("" if show_all else " (--all mostra as conhecidas)"))
+    return 1 if new else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

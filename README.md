@@ -26,12 +26,18 @@ instantâneo. Tamanhos de texto e linhas iguais aos do Windows.
 | [Taskbar Instant Reveal](mods/taskbar-autohide-instant-show/taskbar-autohide-instant-show-vsync.wh.cpp) | Barra oculta que aparece na hora | Taskbar Auto-Hide Instant Show (Bo0ii) |
 | [Taskbar Smooth Motion](mods/taskbar-smooth-motion/taskbar-smooth-motion-lv.wh.cpp) | Ícones da barra deslizam ao abrir e fechar apps | próprio |
 | [Window Motion](mods/window-motion/window-motion-lv.wh.cpp) | Animações de janela pela GPU | próprio |
+| [Espiar com Espaço](mods/space-peek/space-peek-lv.wh.cpp) | Espaço numa pasta mostra o arquivo num cartão de vidro, como o Quick Look | próprio |
+| [Tema](mods/lv-theme/lv-theme.wh.cpp) | Uma cor de destaque e um vidro para todos os mods | próprio |
 
 O [lv-convert](converter/lv-convert.cpp) é o conversor por trás do Context
 Menu. Imagens, PDF e áudio são convertidos no processador; vídeo é
 decodificado na NVDEC e codificado na NVENC. Extrair e compactar usam o
 `tar.exe` do Windows. A animação roda dentro do Explorer (`lv-stage.dll`) e
-pousa no ícone exato.
+pousa no ícone exato. Ele também desenha o cartão do Espiar com Espaço.
+
+Os mods se conectam por contratos pequenos (tema, posição dos ícones,
+progresso na ilha, uma animação só), descritos em
+[docs/CONEXOES.md](docs/CONEXOES.md).
 
 ## Estrutura
 
@@ -39,8 +45,8 @@ pousa no ícone exato.
 mods/        um mod por pasta (<mod>/<id>.wh.cpp)
 converter/   lv-convert.cpp (gera lv-convert.exe e lv-stage.dll)
 upstream/    os originais em que as versões próprias se basearam, para comparar
-tools/       check.sh, install.sh, build-converter.sh
-docs/        TESTES.md, o checklist de cada versão
+tools/       check.sh, install.sh, build-converter.sh, conflicts.py, upstream-check.py
+docs/        TESTES.md (o checklist de cada versão), CONEXOES.md (os contratos entre mods)
 INSTALAR.md  como instalar em outro PC
 ```
 
@@ -55,7 +61,13 @@ tools/install.sh mods/context-menu/context-menu-lv.wh.cpp  # compila e instala n
 tools/build-converter.sh                                   # lv-convert.exe + lv-stage.dll
 ```
 
-O `install.sh` faz o mesmo que o editor do Windhawk e o mod recarrega sozinho.
+O `install.sh` faz o mesmo que o editor do Windhawk (inclusive gravar os
+valores padrão das configurações de um mod novo) e o mod recarrega sozinho.
+
+```bash
+python tools/conflicts.py        # dois mods interceptando a mesma função?
+python tools/upstream-check.py   # os originais têm versão nova?
+```
 Antes de instalar, exporte a chave do mod para `backups/` (pasta local, fora
 do Git): `reg export "HKLM\SOFTWARE\Windhawk\Engine\Mods\local@<id>" backups/<id>-<data>.reg`.
 Para voltar atrás, desative o mod no Windhawk (e reative o original, se houver).
