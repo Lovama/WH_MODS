@@ -2,7 +2,7 @@
 // @id              context-menu-lv
 // @name            Context Menu (lv)
 // @description     Menu do botão direito em vidro desfocado ao vivo, desenhado pela GPU no Explorer, na área de trabalho e na barra de tarefas: animações suaves, itens organizados
-// @version         1.0-lv.15
+// @version         1.0-lv.16
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
@@ -35,7 +35,8 @@ desenhado pela GPU, no ritmo do monitor.
     reduzir para 1920 ou 1280 px.
   - PDF: PNG/JPG por página, Word, TXT, compactar.
   - Word, Excel, PowerPoint e HTML: PDF.
-  - Vídeo: MP4 (H.264 na GPU), GIF, MP3, M4A.
+  - Vídeo: MP4 (H.264 na GPU), caber em 25 ou 10 MB, GIF (de um vídeo:
+    escolher o trecho), MP3, M4A; vários: juntar vídeos.
   - Áudio: MP3, M4A, WAV.
 - **Extrair aqui** (.zip, .7z, .rar, .tar, .gz, .cab, .iso) e **Compactar em
   .zip**.
@@ -45,7 +46,10 @@ desenhado pela GPU, no ritmo do monitor.
   - **Renomear em lote…**: numerar, substituir ou pela data da foto
     (Ctrl+Z na pasta desfaz).
   - **Limpar dados da foto**: uma cópia sem GPS, câmera e datas.
-  - **Cortar vídeo…**: início e fim com prévia; sem recodificar quando dá.
+  - **Marca d'água…**: texto (9 lugares, tamanho, opacidade) e borda, com
+    prévia.
+  - **Cortar vídeo…**: trechos com prévia e som, girar, recortar, tirar o
+    som, salvar um quadro; sem recodificar quando dá.
   - **Organizar pasta**: Imagens, Vídeos, Documentos… (Ctrl+Z desfaz).
   - **Achar duplicados**: pelo conteúdo; as cópias vão para a Lixeira.
   - No fundo da pasta: **Organizar esta pasta** e **Achar duplicados aqui**.
@@ -85,7 +89,7 @@ Requer o lv-convert em `%LOCALAPPDATA%\Programs\lv-convert`
   $description: Em arquivos, converte para outros formatos (imagem, PDF, Word, áudio, vídeo) com o lv-convert, mostrando o progresso num cartão de vidro
 - tools: true
   $name: Ferramentas
-  $description: Submenu com Quem está usando?, Renomear em lote, Limpar dados da foto, Cortar vídeo, Organizar pasta e Achar duplicados (com o lv-convert)
+  $description: Submenu com Quem está usando?, Renomear em lote, Limpar dados da foto, Marca d'água, Cortar vídeo, Organizar pasta e Achar duplicados (com o lv-convert)
 */
 // ==/WindhawkModSettings==
 
@@ -2883,7 +2887,7 @@ std::vector<std::wstring> ConvTargets(const std::wstring& ext) {
         case ConvExcel:
         case ConvSlides:
         case ConvWeb: all = {L"pdf"}; break;
-        case ConvVideo: all = {L"mp4", L"gif", L"mp3", L"m4a"}; break;
+        case ConvVideo: all = {L"mp4", L"mp4size25", L"mp4size10", L"gif", L"mp3", L"m4a"}; break;
         case ConvAudio: all = {L"mp3", L"m4a", L"wav"}; break;
         default: break;
     }
@@ -2906,10 +2910,11 @@ Entry MakeConvertGroup(const Selection& sel, std::vector<std::wstring>& targets)
     Entry group;
     targets.clear();
     if (!g_settings.convert || sel.files.empty() || ConverterExe().empty()) return group;
-    bool allImages = true;
+    bool allImages = true, allVideos = true;
     for (size_t i = 0; i < sel.files.size(); i++) {
         std::wstring ext = Lower(PathFindExtensionW(sel.files[i].c_str()));
         allImages = allImages && ConvKindOf(ext) == ConvImage;
+        allVideos = allVideos && ConvKindOf(ext) == ConvVideo;
         std::vector<std::wstring> mine = ConvTargets(ext);
         if (i == 0) {
             targets = mine;
@@ -2922,6 +2927,7 @@ Entry MakeConvertGroup(const Selection& sel, std::vector<std::wstring>& targets)
     }
     const size_t n = sel.files.size();
     if (allImages && n > 1) targets.push_back(L"pdfmerge");
+    if (allVideos && n > 1) targets.push_back(L"vidmerge");
     if (targets.empty()) return group;
     const bool pt = IsPortuguese();
     const ConvKind first = ConvKindOf(Lower(PathFindExtensionW(sel.files[0].c_str())));
@@ -2932,7 +2938,9 @@ Entry MakeConvertGroup(const Selection& sel, std::vector<std::wstring>& targets)
     for (size_t i = 0; i < targets.size(); i++) {
         const std::wstring& t = targets[i];
         Entry e;
-        if (t == L"pdfmerge" || t == L"pdfsmall" || (t == L"fit1920" && i > 0 && targets[i - 1] != L"fit1920")) {
+        if (t == L"pdfmerge" || t == L"pdfsmall" || t == L"vidmerge" ||
+            (t == L"mp4size25" && i > 0) || (t == L"gif" && i > 0 && targets[i - 1] == L"mp4size10") ||
+            (t == L"fit1920" && i > 0 && targets[i - 1] != L"fit1920")) {
             Entry sep;
             sep.kind = Entry::Separator;
             group.children.push_back(std::move(sep));
@@ -2956,7 +2964,14 @@ Entry MakeConvertGroup(const Selection& sel, std::vector<std::wstring>& targets)
             e.shortcut = pt ? L"páginas como imagem" : L"pages as images";
         } else if (t == L"gif") {
             e.text = L"GIF";
-            e.shortcut = pt ? L"até 10 s" : L"up to 10 s";
+            e.shortcut = n == 1 ? (pt ? L"escolher o trecho" : L"pick the part") : (pt ? L"até 10 s" : L"up to 10 s");
+        } else if (t == L"mp4size25" || t == L"mp4size10") {
+            e.text = (pt ? L"Caber em " : L"Fit in ") + t.substr(7) + L" MB";
+            e.shortcut = t == L"mp4size25" ? (pt ? L"para e-mail" : L"for email") : (pt ? L"para o Discord" : L"for Discord");
+        } else if (t == L"vidmerge") {
+            e.text = pt ? L"Juntar vídeos" : L"Join videos";
+            e.shortcut = std::to_wstring(n) + (pt ? L" vídeos" : L" videos");
+
         } else if (t == L"bmp") {
             e.text = L"BMP";
         } else if (t == L"tiff") {
@@ -2988,7 +3003,7 @@ Entry MakeConvertGroup(const Selection& sel, std::vector<std::wstring>& targets)
             e.text = L"WAV";
             e.shortcut = pt ? L"sem perdas" : L"lossless";
         }
-        e.glyph = (t == L"mp4") ? 0xE714
+        e.glyph = (t == L"mp4" || t.starts_with(L"mp4size") || t == L"vidmerge") ? 0xE714
                   : (t == L"mp3" || t == L"m4a" || t == L"wav") ? 0xE8D6
                   : (t == L"pdf" || t == L"pdfmerge" || t == L"pdfsmall" || t == L"docx" || t == L"txt") ? 0xE8A5
                   : (t == L"fit1920" || t == L"fit1280") ? 0xE740
@@ -3048,7 +3063,7 @@ std::vector<Entry> MakeArchiveEntries(const Selection& sel, std::vector<std::wst
 // item shows only where it makes sense. Their targets go after the convert and
 // archive ones (same id range) and they all take ss.toolPaths.
 bool IsToolTarget(const std::wstring& t) {
-    return InList(t, {L"locks", L"rename", L"strip", L"trim", L"organize", L"dupes"});
+    return InList(t, {L"locks", L"rename", L"strip", L"trim", L"organize", L"dupes", L"mark"});
 }
 
 bool IsStripImage(const std::wstring& path) {
@@ -3086,8 +3101,11 @@ Entry MakeToolsGroup(const Selection& sel, std::vector<std::wstring>& targets) {
     const bool pt = IsPortuguese();
     const size_t n = sel.paths.size();
     const bool allFiles = sel.files.size() == n;
-    bool allPhotos = allFiles;
-    for (const auto& f : sel.files) allPhotos = allPhotos && IsStripImage(f);
+    bool allPhotos = allFiles, allImages = allFiles;
+    for (const auto& f : sel.files) {
+        allPhotos = allPhotos && IsStripImage(f);
+        allImages = allImages && ConvKindOf(Lower(PathFindExtensionW(f.c_str()))) == ConvImage;
+    }
     const bool oneVideo =
         allFiles && n == 1 && ConvKindOf(Lower(PathFindExtensionW(sel.files[0].c_str()))) == ConvVideo;
     const bool oneFolder = n == 1 && sel.firstIsFolder && sel.files.empty() && !PathIsRootW(sel.paths[0].c_str());
@@ -3098,6 +3116,9 @@ Entry MakeToolsGroup(const Selection& sel, std::vector<std::wstring>& targets) {
     if (allPhotos)
         c.push_back(ToolEntry(targets, L"strip", pt ? L"Limpar dados da foto" : L"Remove photo data",
                               pt ? L"cópia sem GPS" : L"copy without GPS", 0xEA18));
+    if (allImages)
+        c.push_back(ToolEntry(targets, L"mark", pt ? L"Marca d'água…" : L"Watermark…",
+                              pt ? L"texto e borda" : L"text and border", 0xE70F));
     if (oneVideo) c.push_back(ToolEntry(targets, L"trim", pt ? L"Cortar vídeo…" : L"Trim video…", nullptr, 0xE8C6));
     if (oneFolder) c.push_back(ToolEntry(targets, L"organize", pt ? L"Organizar pasta" : L"Organize folder", nullptr, 0xE8B7));
     if (anyFolder || n >= 2)

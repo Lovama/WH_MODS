@@ -46,22 +46,29 @@ tamanhos nativos, vidro ao vivo, nada apagado sem volta, pt-BR).
   recorte na GPU e na CPU (`LVCONVERT_SOFT=1`), GIF com trecho/recorte/giro
   conferido com o ffmpeg, fluxo completo pelo Enter (palco 180 fps).
 
-## Grupo B: Conversor (lv-convert.cpp, context-menu-lv)
+## Grupo B: Conversor (lv-convert.cpp, context-menu-lv 1.0-lv.16) — pronto
 
-- [ ] **7. Comprimir para um tamanho.** Em vídeos: "Caber em 25 MB" e
-  "Caber em 10 MB" (destinos `mp4size25`, `mp4size10`). Taxa = (tamanho×8×0,96
-  / duração) − áudio; abaixo de ~0,06 bit/pixel reduz para 720p/480p.
-  Controle de taxa CBR/VBR com pico na NVENC; se passar do alvo, refaz com
-  85% (uma vez).
-- [ ] **9. Juntar vídeos.** Com 2+ vídeos: "Juntar vídeos" (`vidmerge`),
-  em ordem de nome (StrCmpLogicalW). Sem recodificar se codec, tamanho e
-  cabeçalho (MF_MT_MPEG_SEQUENCE_HEADER) e áudio batem; senão recodifica
-  todos para H.264 no tamanho do primeiro (um gravador, vários leitores
-  com o processador de vídeo no mesmo tamanho). Sai "<primeiro> (juntos).mp4".
-- [ ] **10. Marca d'água e borda.** Em imagens: "Marca d'água…" abre um
-  cartão (texto, posição, tamanho, opacidade; borda: largura e cor branco/
-  preto/destaque) com prévia na primeira imagem; o worker desenha com D2D +
-  DirectWrite e grava "nome (marca).ext" no mesmo formato.
+- [x] **7. Comprimir para um tamanho.** Converter para › "Caber em 25 MB"
+  (para e-mail) e "Caber em 10 MB" (para o Discord): `mp4size25`/`mp4size10`.
+  Taxa = (tamanho×8×0,96 × aperto / duração) − áudio (96/128 kbps); abaixo de
+  0,06 bit/pixel cai para 1080/720/480/360p; NVENC com VBR com pico (1,5×).
+  Passou do alvo: refaz com 85% (uma vez). Sai "nome (25 MB).mp4".
+- [x] **9. Juntar vídeos.** Com 2+ vídeos: "Juntar vídeos" (`vidmerge`), ordem
+  de nome (StrCmpLogicalW), "<primeiro> (juntos).mp4". Sem recodificar quando
+  codec/tamanho/giro/SPS-PPS/áudio batem (`MergeRemux`); senão recodifica
+  (`MergeEncode`) no tamanho do primeiro, com faixas, um leitor por vez,
+  silêncio onde não há som (sem isso o MP4 segura os quadros e a GPU trava).
+- [x] **10. Marca d'água e borda.** Ferramentas › "Marca d'água…" (`mark`,
+  com imagens): cartão com prévia na primeira imagem (`tools/mark.inc`);
+  texto em 9 lugares, Pequeno/Médio/Grande, 40/70/100%, branco/preto; borda
+  Sem/Fina/Grossa em branca/preta/destaque. `MarkTextList` + `DrawMarked`
+  (work.inc) desenham prévia e arquivo iguais. "nome (marca).ext" (ou
+  "(borda)") no mesmo formato (WebP/GIF/ICO viram PNG). Ajustes em
+  HKCU\Software\Lovama\lv-convert\Marca.
+- Testes (2026-12-13): jogo.mp4 (116 MB, 99 s) → 23,7 MB 720p e 9,4 MB 360p;
+  juntar 3 partes HEVC sem recodificar (0 avisos), 5 vídeos mistos (girado,
+  MKV, WebM, sem som, 4:3) em 0,7 s na GPU com faixas e silêncio certo;
+  marca em JPG e PNG transparente conferida; cartão 174–177 fps.
 
 ## Grupo C: Ferramentas (converter/tools)
 
@@ -133,4 +140,5 @@ tamanhos nativos, vidro ao vivo, nada apagado sem volta, pt-BR).
 ## Estado
 
 - Grupo A pronto (commit "Trim card: playhead, sound, segments…").
-- Próximo: Grupo B (7, 9, 10).
+- Grupo B pronto.
+- Próximo: Grupo C (12, 13).

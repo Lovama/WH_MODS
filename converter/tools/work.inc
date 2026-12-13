@@ -399,3 +399,565 @@ bool TrimVideo(const std::wstring& in, const std::wstring& out, const TrimEdit& 
     }
     return r == Media::Ok;
 }
+
+////////////////////////////////////////////////////////////////////////////////
+// "Juntar vídeos" (destino `vidmerge`, 2+ vídeos): um após o outro, em ordem de nome (como o Explorer
+// ordena), num "<primeiro> (juntos).mp4". Sem recodificar quando todos são MP4/MOV com o mesmo codec,
+// tamanho, cabeçalho (SPS/PPS) e áudio; senão recodifica tudo em H.264 (GPU) no tamanho do primeiro (os
+// outros cabem com faixas, sem esticar) e o áudio em AAC 48 kHz estéreo.
+
+GUID MajorOf(IMFMediaType* t) {
+    GUID g{};
+    if (t) t->GetGUID(MF_MT_MAJOR_TYPE, &g);
+    return g;
+}
+
+struct MergeInput {
+    std::wstring path;
+    MediaInfo mi;
+    ComPtr<IMFMediaType> vt, at;  // Tipos nativos.
+};
+
+bool SameBlob(IMFMediaType* a, IMFMediaType* b, const GUID& key) {
+    UINT32 na = 0, nb = 0;
+    const bool ha = SUCCEEDED(a->GetBlobSize(key, &na)), hb = SUCCEEDED(b->GetBlobSize(key, &nb));
+    if (ha != hb || na != nb) return false;
+    if (!ha) return true;
+    std::vector<UINT8> x(na), y(nb);
+    a->GetBlob(key, x.data(), na, nullptr);
+    b->GetBlob(key, y.data(), nb, nullptr);
+    return x == y;
+}
+
+bool ProbeMerge(const std::wstring& path, MergeInput& m) {
+    m.path = path;
+    if (!ProbeMedia(path, m.mi) || !m.mi.video) return false;
+    ComPtr<IMFSourceReader> r;
+    if (FAILED(MFCreateSourceReaderFromURL(path.c_str(), nullptr, &r))) return false;
+    r->GetNativeMediaType(DWORD(MF_SOURCE_READER_FIRST_VIDEO_STREAM), 0, &m.vt);
+    r->GetNativeMediaType(DWORD(MF_SOURCE_READER_FIRST_AUDIO_STREAM), 0, &m.at);
+    return m.vt != nullptr;
+}
+
+bool CanRemuxAll(const std::vector<MergeInput>& in) {
+    const MergeInput& a = in[0];
+    if (a.mi.vsub != MFVideoFormat_H264 && a.mi.vsub != MFVideoFormat_HEVC) return false;
+    for (const auto& b : in) {
+        const std::wstring ext = ExtOf(b.path);
+        if (ext != L".mp4" && ext != L".m4v" && ext != L".mov") return false;
+        if (b.mi.vsub != a.mi.vsub || b.mi.w != a.mi.w || b.mi.h != a.mi.h || b.mi.rotation != a.mi.rotation) return false;
+        if (!SameBlob(a.vt.Get(), b.vt.Get(), MF_MT_MPEG_SEQUENCE_HEADER)) return false;
+        if ((a.at != nullptr) != (b.at != nullptr)) return false;
+        if (a.at) {
+            if (b.mi.asub != MFAudioFormat_AAC || a.mi.asub != MFAudioFormat_AAC || b.mi.aRate != a.mi.aRate ||
+                b.mi.aChannels != a.mi.aChannels || !SameBlob(a.at.Get(), b.at.Get(), MF_MT_USER_DATA))
+                return false;
+        }
+    }
+    return true;
+}
+
+// Sem recodificar: as amostras de cada arquivo, deslocadas para depois do anterior.
+bool MergeRemux(const std::vector<MergeInput>& in, const std::wstring& out, LONGLONG totalDur, std::wstring& err) {
+    HRESULT hr;
+    ComPtr<IMFAttributes> wa;
+    MFCreateAttributes(&wa, 2);
+    wa->SetGUID(MF_TRANSCODE_CONTAINERTYPE, MFTranscodeContainerType_MPEG4);
+    wa->SetUINT32(MF_SINK_WRITER_DISABLE_THROTTLING, TRUE);
+    ComPtr<IMFSinkWriter> writer;
+    if (FAILED(hr = MFCreateSinkWriterFromURL(out.c_str(), nullptr, wa.Get(), &writer))) {
+        err = HrText(hr);
+        return false;
+    }
+    auto fail = [&](HRESULT why) {
+        writer.Reset();
+        DeleteFileW(out.c_str());
+        if (err.empty()) err = HrText(why);
+        return false;
+    };
+    constexpr DWORD kNone = 0xFFFFFFFF;
+    DWORD wv = kNone, wa2 = kNone;
+    if (FAILED(hr = writer->AddStream(in[0].vt.Get(), &wv)) || FAILED(hr = writer->SetInputMediaType(wv, in[0].vt.Get(), nullptr)))
+        return fail(hr);
+    if (in[0].at && (FAILED(hr = writer->AddStream(in[0].at.Get(), &wa2)) ||
+                     FAILED(hr = writer->SetInputMediaType(wa2, in[0].at.Get(), nullptr))))
+        return fail(hr);
+    if (FAILED(hr = writer->BeginWriting())) return fail(hr);
+    LONGLONG offset = 0, reach = 0, done = 0;
+    for (const auto& f : in) {
+        ComPtr<IMFSourceReader> r;
+        if (FAILED(hr = MFCreateSourceReaderFromURL(f.path.c_str(), nullptr, &r))) return fail(hr);
+        const DWORD vs = DWORD(MF_SOURCE_READER_FIRST_VIDEO_STREAM), as = DWORD(MF_SOURCE_READER_FIRST_AUDIO_STREAM);
+        r->SetStreamSelection(DWORD(MF_SOURCE_READER_ALL_STREAMS), FALSE);
+        r->SetStreamSelection(vs, TRUE);
+        r->SetCurrentMediaType(vs, nullptr, f.vt.Get());
+        if (wa2 != kNone) {
+            r->SetStreamSelection(as, TRUE);
+            r->SetCurrentMediaType(as, nullptr, f.at.Get());
+        }
+        // A ordem de decodificação começa antes do zero quando há quadros B: o arquivo anda esse tanto a mais
+        // para frente, senão a decodificação voltaria no tempo na emenda.
+        LONGLONG lead = -1;
+        std::vector<std::pair<ComPtr<IMFSample>, LONGLONG>> waiting;
+        auto write = [&](DWORD stream, IMFSample* s, LONGLONG ts) {
+            const LONGLONG t2 = ts + offset + lead;
+            s->SetSampleTime(t2);
+            LONGLONG dur = 0;
+            s->GetSampleDuration(&dur);
+            reach = std::max(reach, t2 + dur);
+            UINT64 dts = 0;
+            if (SUCCEEDED(s->GetUINT64(MFSampleExtension_DecodeTimestamp, &dts)))
+                s->SetUINT64(MFSampleExtension_DecodeTimestamp, UINT64(std::max<LONGLONG>(0, LONGLONG(dts) + offset + lead)));
+            return writer->WriteSample(stream, s);
+        };
+        bool vEnd = false, aEnd = wa2 == kNone;
+        while (!(vEnd && aEnd)) {
+            if (g.cancel) return fail(E_ABORT);
+            DWORD si = 0, flags = 0;
+            LONGLONG ts = 0;
+            ComPtr<IMFSample> s;
+            if (FAILED(hr = r->ReadSample(DWORD(MF_SOURCE_READER_ANY_STREAM), 0, &si, &flags, &ts, &s))) return fail(hr);
+            if (flags & MF_SOURCE_READERF_ERROR) return fail(E_FAIL);
+            ComPtr<IMFMediaType> nt;
+            const bool isVideo = SUCCEEDED(r->GetCurrentMediaType(si, &nt)) && MajorOf(nt.Get()) == MFMediaType_Video;
+            if (flags & MF_SOURCE_READERF_ENDOFSTREAM) {
+                (isVideo ? vEnd : aEnd) = true;
+                continue;
+            }
+            if (!s) continue;
+            if (isVideo) {
+                if (lead < 0) {
+                    UINT64 dts = 0;
+                    lead = SUCCEEDED(s->GetUINT64(MFSampleExtension_DecodeTimestamp, &dts)) && LONGLONG(dts) < 0 ? -LONGLONG(dts) : 0;
+                    for (auto& [w, t0] : waiting)
+                        if (FAILED(hr = write(wa2, w.Get(), t0))) return fail(hr);
+                    waiting.clear();
+                }
+                if (FAILED(hr = write(wv, s.Get(), ts))) return fail(hr);
+            } else if (lead < 0) {
+                waiting.push_back({s, ts});
+            } else if (FAILED(hr = write(wa2, s.Get(), ts))) {
+                return fail(hr);
+            }
+            g.progress = std::clamp(double(done + ts) / double(std::max<LONGLONG>(1, totalDur)), 0.0, 1.0);
+        }
+        offset = reach;
+        done += f.mi.duration;
+        Log(L"juntar: %ls até %.2f s (sem recodificar)", NameOf(f.path).c_str(), reach / 1e7);
+    }
+    if (FAILED(hr = writer->Finalize())) return fail(hr);
+    return true;
+}
+
+// Recodificando: um gravador e um leitor por arquivo, todos entregando NV12 no mesmo tamanho (o processador
+// do leitor encaixa com faixas) e PCM 48 kHz estéreo.
+Media MergeEncode(const std::vector<MergeInput>& in, const std::wstring& out, bool hardware, LONGLONG totalDur,
+                  std::wstring& err) {
+    const Media soft = hardware ? Media::Retry : Media::Fail;
+    HRESULT hr;
+    ComPtr<IMFDXGIDeviceManager> manager = hardware ? MakeVideoManager() : nullptr;
+    if (hardware && !manager) {
+        err = L"Sem dispositivo de vídeo da GPU";
+        return Media::Retry;
+    }
+    const MergeInput& first = in[0];
+    const UINT32 W = std::max<UINT32>(2, first.mi.DispW() & ~1u), H = std::max<UINT32>(2, first.mi.DispH() & ~1u);
+    const double fps = first.mi.fps > 0 ? first.mi.fps : 30;
+    bool anyAudio = false;
+    for (const auto& f : in) anyAudio = anyAudio || f.mi.audio;
+    ComPtr<IMFAttributes> wa;
+    MFCreateAttributes(&wa, 4);
+    wa->SetUINT32(MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS, hardware);
+    wa->SetUINT32(MF_SINK_WRITER_DISABLE_THROTTLING, TRUE);
+    wa->SetGUID(MF_TRANSCODE_CONTAINERTYPE, MFTranscodeContainerType_MPEG4);
+    if (manager) wa->SetUnknown(MF_SINK_WRITER_D3D_MANAGER, manager.Get());
+    ComPtr<IMFSinkWriter> writer;
+    if (FAILED(hr = MFCreateSinkWriterFromURL(out.c_str(), nullptr, wa.Get(), &writer))) {
+        err = HrText(hr);
+        return Media::Fail;
+    }
+    auto fail = [&](Media m, HRESULT why) {
+        writer.Reset();
+        DeleteFileW(out.c_str());
+        if (err.empty()) err = HrText(why);
+        if (m == Media::Retry) Log(L"juntar: a GPU falhou (%ls); de novo sem ela", err.c_str());
+        return m;
+    };
+    constexpr DWORD kNone = 0xFFFFFFFF;
+    DWORD wv = kNone, wau = kNone;
+    ComPtr<IMFMediaType> vIn, aIn;
+    // Um leitor por vez (vários abertos juntos esgotam as superfícies da GPU), todos entregando o mesmo NV12.
+    auto openReader = [&](const MergeInput& f, ComPtr<IMFSourceReader>& r, bool& a) -> HRESULT {
+        ComPtr<IMFAttributes> ra;
+        MFCreateAttributes(&ra, 3);
+        ra->SetUINT32(MF_SOURCE_READER_ENABLE_ADVANCED_VIDEO_PROCESSING, TRUE);
+        ra->SetUINT32(MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS, hardware);
+        if (manager) ra->SetUnknown(MF_SOURCE_READER_D3D_MANAGER, manager.Get());
+        HRESULT h2;
+        if (FAILED(h2 = MFCreateSourceReaderFromURL(f.path.c_str(), ra.Get(), &r))) {
+            err = NameOf(f.path) + L": " + HrText(h2);
+            return h2;
+        }
+        const DWORD vs = DWORD(MF_SOURCE_READER_FIRST_VIDEO_STREAM), as = DWORD(MF_SOURCE_READER_FIRST_AUDIO_STREAM);
+        r->SetStreamSelection(DWORD(MF_SOURCE_READER_ALL_STREAMS), FALSE);
+        r->SetStreamSelection(vs, TRUE);
+        ComPtr<IMFMediaType> extra, cur;
+        MFCreateMediaType(&extra);
+        MFSetAttributeRatio(extra.Get(), MF_MT_PIXEL_ASPECT_RATIO, 1, 1);
+        extra->SetUINT32(MF_MT_INTERLACE_MODE, MFVideoInterlace_Progressive);
+        UINT32 ow = 0, oh = 0, left = 0;
+        if (!AskUpright(r.Get(), vs, MFVideoFormat_NV12, W, H, f.mi.rotation, extra.Get(), ow, oh, left, &cur) || ow != W ||
+            oh != H || left) {
+            err = NameOf(f.path) + L": o processador de vídeo não entregou " + std::to_wstring(W) + L"x" + std::to_wstring(H);
+            return E_FAIL;
+        }
+        if (!vIn) vIn = cur;
+        a = false;
+        if (anyAudio && f.mi.audio) {
+            r->SetStreamSelection(as, TRUE);
+            ComPtr<IMFMediaType> pcm = PcmType(48000, 2);
+            a = SUCCEEDED(r->SetCurrentMediaType(as, nullptr, pcm.Get()));
+            if (!a) {
+                r->SetStreamSelection(as, FALSE);
+                Log(L"juntar: %ls sem som (o leitor não converte para 48 kHz estéreo)", NameOf(f.path).c_str());
+            }
+        }
+        return S_OK;
+    };
+    ComPtr<IMFSourceReader> reader;
+    bool readerAudio = false;
+    if (FAILED(hr = openReader(first, reader, readerAudio))) return fail(hr == E_FAIL ? soft : Media::Fail, hr);
+    {
+        UINT32 src = 0;
+        if (first.vt) src = MFGetAttributeUINT32(first.vt.Get(), MF_MT_AVG_BITRATE, 0);
+        double rate = double(W) * H * fps * g_opt.videoFactor;
+        if (src) rate = std::max(rate, double(src));
+        rate = std::clamp(rate, 2e6, 120e6);
+        ComPtr<IMFMediaType> ot;
+        MFCreateMediaType(&ot);
+        ot->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video);
+        ot->SetGUID(MF_MT_SUBTYPE, MFVideoFormat_H264);
+        MFSetAttributeSize(ot.Get(), MF_MT_FRAME_SIZE, W, H);
+        UINT32 fn = 30, fd = 1;
+        if (first.vt) MFGetAttributeRatio(first.vt.Get(), MF_MT_FRAME_RATE, &fn, &fd);
+        if (!fn || !fd) fn = 30, fd = 1;
+        MFSetAttributeRatio(ot.Get(), MF_MT_FRAME_RATE, fn, fd);
+        MFSetAttributeRatio(ot.Get(), MF_MT_PIXEL_ASPECT_RATIO, 1, 1);
+        ot->SetUINT32(MF_MT_AVG_BITRATE, UINT32(rate));
+        ot->SetUINT32(MF_MT_INTERLACE_MODE, MFVideoInterlace_Progressive);
+        ot->SetUINT32(MF_MT_MPEG2_PROFILE, eAVEncH264VProfile_High);
+        ot->SetUINT32(MF_MT_VIDEO_PRIMARIES, MFVideoPrimaries_BT709);
+        ot->SetUINT32(MF_MT_TRANSFER_FUNCTION, MFVideoTransFunc_709);
+        ot->SetUINT32(MF_MT_YUV_MATRIX, MFVideoTransferMatrix_BT709);
+        ot->SetUINT32(MF_MT_VIDEO_NOMINAL_RANGE, MFNominalRange_16_235);
+        if (FAILED(hr = writer->AddStream(ot.Get(), &wv)) || FAILED(hr = writer->SetInputMediaType(wv, vIn.Get(), nullptr)))
+            return fail(soft, hr);
+        Log(L"juntar: recodificando em %ux%u %.2f fps, %u bps, gpu=%d", W, H, fps, UINT32(rate), hardware);
+    }
+    if (anyAudio) {
+        ComPtr<IMFMediaType> ot;
+        if (!PickAudio(MFAudioFormat_AAC, 48000, 2, ot)) {
+            err = L"Codificador de áudio indisponível";
+            return fail(Media::Fail, E_FAIL);
+        }
+        aIn = PcmType(48000, 2);
+        if (FAILED(hr = writer->AddStream(ot.Get(), &wau)) || FAILED(hr = writer->SetInputMediaType(wau, aIn.Get(), nullptr)))
+            return fail(Media::Fail, hr);
+    }
+    if (FAILED(hr = writer->BeginWriting())) return fail(soft, hr);
+    // Silêncio onde um arquivo não tem som (ou o som acaba antes da imagem), para o som dos outros não andar.
+    LONGLONG aReach = 0;
+    auto silence = [&](LONGLONG until) -> HRESULT {
+        while (wau != kNone && until - aReach > 10000) {  // Mais de 1 ms.
+            const LONGLONG span = std::min<LONGLONG>(until - aReach, 1000000);  // Até 100 ms por amostra.
+            const DWORD frames = DWORD(span * 48000 / 10000000);
+            if (!frames) break;
+            ComPtr<IMFMediaBuffer> buf;
+            ComPtr<IMFSample> z;
+            BYTE* p = nullptr;
+            HRESULT h2;
+            if (FAILED(h2 = MFCreateMemoryBuffer(frames * 4, &buf)) || FAILED(h2 = buf->Lock(&p, nullptr, nullptr))) return h2;
+            memset(p, 0, frames * 4);
+            buf->Unlock();
+            buf->SetCurrentLength(frames * 4);
+            if (FAILED(h2 = MFCreateSample(&z)) || FAILED(h2 = z->AddBuffer(buf.Get()))) return h2;
+            const LONGLONG d = LONGLONG(frames) * 10000000 / 48000;
+            z->SetSampleTime(aReach);
+            z->SetSampleDuration(d);
+            if (FAILED(h2 = writer->WriteSample(wau, z.Get()))) return h2;
+            aReach += d;
+        }
+        return S_OK;
+    };
+    LONGLONG offset = 0, reach = 0, done = 0;
+    for (size_t i = 0; i < in.size(); i++) {
+        if (i && FAILED(hr = openReader(in[i], reader, readerAudio))) return fail(hr == E_FAIL ? soft : Media::Fail, hr);
+        IMFSourceReader* r = reader.Get();
+        bool vEnd = false, aEnd = !readerAudio;
+        int emptyWaits = 0;
+        while (!(vEnd && aEnd)) {
+            if (g.cancel) return fail(Media::Fail, E_ABORT);
+            DWORD si = 0, flags = 0;
+            LONGLONG ts = 0;
+            ComPtr<IMFSample> s;
+            hr = r->ReadSample(DWORD(MF_SOURCE_READER_ANY_STREAM), 0, &si, &flags, &ts, &s);
+            if (hr == MF_E_SAMPLEALLOCATOR_EMPTY && emptyWaits < 2000) {
+                // O codificador ainda segura as superfícies do leitor: espera ele soltar.
+                emptyWaits++;
+                Sleep(1);
+                continue;
+            }
+            if (FAILED(hr)) return fail(soft, hr);
+            emptyWaits = 0;
+            if (flags & MF_SOURCE_READERF_ERROR) return fail(soft, E_FAIL);
+            ComPtr<IMFMediaType> nt;
+            const bool isVideo = SUCCEEDED(r->GetCurrentMediaType(si, &nt)) && MajorOf(nt.Get()) == MFMediaType_Video;
+            if (flags & MF_SOURCE_READERF_ENDOFSTREAM) {
+                (isVideo ? vEnd : aEnd) = true;
+                continue;
+            }
+            if (!s) continue;
+            const LONGLONG t2 = std::max<LONGLONG>(0, ts) + offset;
+            s->SetSampleTime(t2);
+            LONGLONG dur = 0;
+            s->GetSampleDuration(&dur);
+            if (isVideo) {
+                reach = std::max(reach, t2 + dur);
+            } else {
+                if (t2 > aReach && FAILED(hr = silence(t2))) return fail(Media::Fail, hr);
+                aReach = std::max(aReach, t2 + dur);
+            }
+            if (FAILED(hr = writer->WriteSample(isVideo ? wv : wau, s.Get()))) {
+                err = (isVideo ? L"gravar vídeo: " : L"gravar áudio: ") + HrText(hr);
+                return fail(soft, hr);
+            }
+            // Arquivo sem som: o silêncio vai junto com cada quadro. O MP4 intercala som e imagem; sem som
+            // chegando, o gravador segura os quadros (as superfícies da GPU) e o leitor para.
+            if (isVideo && !readerAudio && FAILED(hr = silence(reach))) return fail(Media::Fail, hr);
+            g.progress = std::clamp(double(done + ts) / double(std::max<LONGLONG>(1, totalDur)), 0.0, 1.0);
+        }
+        reader.Reset();
+        if (FAILED(hr = silence(reach))) return fail(Media::Fail, hr);
+        offset = std::max(reach, aReach);
+        done += in[i].mi.duration;
+        Log(L"juntar: %ls até %.2f s (som até %.2f s)", NameOf(in[i].path).c_str(), reach / 1e7, aReach / 1e7);
+    }
+    if (FAILED(hr = writer->Finalize())) return fail(soft, hr);
+    return Media::Ok;
+}
+
+bool MergeVideos(std::vector<std::wstring> files, std::wstring& out, std::wstring& err) {
+    std::sort(files.begin(), files.end(),
+              [](const std::wstring& a, const std::wstring& b) { return StrCmpLogicalW(NameOf(a).c_str(), NameOf(b).c_str()) < 0; });
+    std::vector<MergeInput> in(files.size());
+    LONGLONG total = 0;
+    for (size_t i = 0; i < files.size(); i++) {
+        if (!ProbeMerge(files[i], in[i])) {
+            err = NameOf(files[i]) + L": o Windows não lê este vídeo";
+            return false;
+        }
+        total += in[i].mi.duration;
+    }
+    if (in.size() < 2) {
+        err = L"Escolha dois vídeos ou mais";
+        return false;
+    }
+    g.creep = false;
+    out = Unique(OutDir(files[0]), StemOf(files[0]) + L" (juntos)", L".mp4");
+    if (CanRemuxAll(in)) {
+        if (MergeRemux(in, out, total, err)) return true;
+        if (g.cancel) return false;
+        Log(L"juntar: sem recodificar falhou (%ls); recodificando", err.c_str());
+        err.clear();
+    }
+    Media r = MergeEncode(in, out, true, total, err);
+    if (r == Media::Retry && !g.cancel) {
+        err.clear();
+        r = MergeEncode(in, out, false, total, err);
+    }
+    return r == Media::Ok;
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// "Marca d'água…" (destino `mark`): texto com sombra suave num dos 9 lugares e/ou uma borda em volta.
+// RenderMarked desenha tudo; o cartão usa a mesma função na prévia, então a prévia é o resultado.
+
+IDWriteFactory* MarkWrite() {
+    static ComPtr<IDWriteFactory> f = [] {
+        ComPtr<IDWriteFactory> w;
+        DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory), reinterpret_cast<IUnknown**>(w.GetAddressOf()));
+        return w;
+    }();
+    return f.Get();
+}
+
+// A borda (em px) de uma imagem w×h.
+UINT32 MarkBorderPx(UINT32 w, UINT32 h, const MarkEdit& m) {
+    return m.border ? std::max<UINT32>(1, UINT32(std::lround(std::min(w, h) * m.BorderK()))) : 0;
+}
+
+// O texto da marca numa lista de comandos (em coordenadas do alvo, sem transformação), para a sombra.
+// `img` é o retângulo da imagem (sem a borda). Chamar fora de BeginDraw.
+HRESULT MarkTextList(ID2D1DeviceContext* dc, D2D1_RECT_F img, const MarkEdit& m, ComPtr<ID2D1CommandList>& out,
+                     float& fontSize) {
+    out.Reset();
+    fontSize = 0;
+    const float iw = img.right - img.left, ih = img.bottom - img.top, unit = std::min(iw, ih);
+    if (m.text.empty() || unit <= 4) return S_OK;
+    IDWriteFactory* dw = MarkWrite();
+    const float k = m.size == 0 ? 0.035f : m.size == 1 ? 0.05f : 0.075f;
+    fontSize = std::max(4.0f, unit * k);
+    const float margin = unit * 0.03f, maxW = std::max(8.0f, iw - 2 * margin);
+    ComPtr<IDWriteTextFormat> fmt;
+    ComPtr<IDWriteTextLayout> layout;
+    DWRITE_TEXT_METRICS tm{};
+    HRESULT hr = E_FAIL;
+    for (int pass = 0; pass < 2; pass++) {
+        fmt.Reset();
+        layout.Reset();
+        if (!dw || FAILED(hr = dw->CreateTextFormat(L"Segoe UI Variable Display", nullptr, DWRITE_FONT_WEIGHT_SEMI_BOLD,
+                                                    DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, fontSize, L"",
+                                                    &fmt)))
+            return dw ? hr : E_FAIL;
+        fmt->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+        if (FAILED(hr = dw->CreateTextLayout(m.text.c_str(), UINT32(m.text.size()), fmt.Get(), 1e6f, 1e6f, &layout))) return hr;
+        layout->GetMetrics(&tm);
+        if (tm.widthIncludingTrailingWhitespace <= maxW) break;
+        fontSize *= maxW / tm.widthIncludingTrailingWhitespace;  // Não cabe: menor, numa linha só.
+    }
+    const float tw = tm.widthIncludingTrailingWhitespace, th = tm.height;
+    const int col = m.pos % 3, row = m.pos / 3;
+    const float x = col == 0 ? img.left + margin : col == 1 ? (img.left + img.right - tw) / 2 : img.right - margin - tw;
+    const float y = row == 0 ? img.top + margin : row == 1 ? (img.top + img.bottom - th) / 2 : img.bottom - margin - th;
+    ComPtr<ID2D1SolidColorBrush> ink;
+    ComPtr<ID2D1CommandList> cl;
+    if (FAILED(hr = dc->CreateCommandList(&cl)) ||
+        FAILED(hr = dc->CreateSolidColorBrush(m.ink ? D2D1::ColorF(0, 0, 0, 1) : D2D1::ColorF(1, 1, 1, 1), &ink)))
+        return hr;
+    ComPtr<ID2D1Image> old;
+    dc->GetTarget(&old);
+    D2D1::Matrix3x2F keep;
+    dc->GetTransform(&keep);
+    dc->SetTarget(cl.Get());
+    dc->BeginDraw();
+    dc->SetTransform(D2D1::Matrix3x2F::Identity());
+    dc->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
+    dc->DrawTextLayout({x, y}, layout.Get(), ink.Get(), D2D1_DRAW_TEXT_OPTIONS_NONE);
+    hr = dc->EndDraw();
+    dc->SetTransform(keep);
+    dc->SetTarget(old.Get());
+    if (FAILED(hr) || FAILED(hr = cl->Close())) return hr;
+    out = cl;
+    return S_OK;
+}
+
+// Desenha (dentro de BeginDraw, na transformação atual) a borda em volta de `img` até `all`, a imagem
+// (`image`; nula: nada) e o texto com sombra suave. `shadow` guarda o efeito entre chamadas.
+void DrawMarked(ID2D1DeviceContext* dc, ID2D1Bitmap* image, D2D1_RECT_F img, D2D1_RECT_F all, const MarkEdit& m,
+                ID2D1CommandList* text, float fontSize, ComPtr<ID2D1Effect>& shadow, float imageAlpha = 1) {
+    if (m.border) {
+        // Um anel (o todo menos a imagem), uma primitiva só: sem emendas nos cantos, e o miolo não fica com a
+        // cor da borda por baixo de uma imagem transparente.
+        ComPtr<ID2D1Factory> f;
+        dc->GetFactory(&f);
+        ComPtr<ID2D1RectangleGeometry> outer, inner;
+        ComPtr<ID2D1GeometryGroup> ring;
+        ID2D1Geometry* parts[2] = {nullptr, nullptr};
+        ComPtr<ID2D1SolidColorBrush> brush;
+        const UINT32 bc = m.BorderRgb();
+        if (SUCCEEDED(f->CreateRectangleGeometry(all, &outer)) && SUCCEEDED(f->CreateRectangleGeometry(img, &inner))) {
+            parts[0] = outer.Get();
+            parts[1] = inner.Get();
+            if (SUCCEEDED(f->CreateGeometryGroup(D2D1_FILL_MODE_ALTERNATE, parts, 2, &ring)) &&
+                SUCCEEDED(dc->CreateSolidColorBrush(
+                    D2D1::ColorF(((bc >> 16) & 255) / 255.0f, ((bc >> 8) & 255) / 255.0f, (bc & 255) / 255.0f, 1), &brush)))
+                dc->FillGeometry(ring.Get(), brush.Get());
+        }
+    }
+    if (image) dc->DrawBitmap(image, img, imageAlpha, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, nullptr, nullptr);
+    if (!text) return;
+    dc->PushLayer(D2D1::LayerParameters1(D2D1::InfiniteRect(), nullptr, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
+                                         D2D1::IdentityMatrix(), m.opacity / 100.0f * imageAlpha, nullptr,
+                                         D2D1_LAYER_OPTIONS1_NONE),
+                  nullptr);
+    if (!shadow && SUCCEEDED(dc->CreateEffect(CLSID_D2D1Shadow, &shadow)))
+        shadow->SetValue(D2D1_SHADOW_PROP_OPTIMIZATION, static_cast<UINT32>(2) /* quality */);
+    if (shadow) {
+        // Texto branco: sombra preta suave embaixo; preto: um halo branco leve. Lê em qualquer fundo.
+        shadow->SetInput(0, text);
+        shadow->SetValue(D2D1_SHADOW_PROP_BLUR_STANDARD_DEVIATION, std::max(0.6f, fontSize * 0.06f));
+        shadow->SetValue(D2D1_SHADOW_PROP_COLOR, m.ink ? D2D1::Vector4F(1, 1, 1, 0.45f) : D2D1::Vector4F(0, 0, 0, 0.55f));
+        dc->DrawImage(shadow.Get(), D2D1::Point2F(0, m.ink ? 0 : std::max(0.5f, fontSize * 0.035f)));
+        shadow->SetInput(0, nullptr);
+    }
+    dc->DrawImage(text);
+    dc->PopLayer();
+}
+
+// O formato de saída: o mesmo, quando o Windows grava nele (WebP, GIF e ICO viram PNG; o resto, JPG).
+std::wstring MarkExt(const std::wstring& in, GUID* container = nullptr) {
+    const std::wstring e = ExtOf(in);
+    GUID c = GUID_ContainerFormatJpeg;
+    std::wstring ext = L".jpg";
+    if (e == L".png" || e == L".gif" || e == L".ico" || e == L".webp") c = GUID_ContainerFormatPng, ext = L".png";
+    else if (e == L".bmp" || e == L".dib") c = GUID_ContainerFormatBmp, ext = L".bmp";
+    else if (e == L".tif" || e == L".tiff") c = GUID_ContainerFormatTiff, ext = L".tiff";
+    else if (e == L".heic" || e == L".heif") c = GUID_ContainerFormatHeif, ext = L".heic";
+    if (container) *container = c;
+    return ext;
+}
+
+bool MarkImage(Gpu& gpu, const std::wstring& in, const MarkEdit& m, std::vector<std::wstring>& select, std::wstring& err) {
+    if (!gpu.Init()) {
+        err = L"Não deu para usar a placa de vídeo";
+        return false;
+    }
+    Source s;
+    if (!LoadImageFile(gpu, in, s, err)) return false;
+    GUID c{};
+    const std::wstring ext = MarkExt(in, &c);
+    const bool alpha = c == GUID_ContainerFormatPng || c == GUID_ContainerFormatTiff;
+    const UINT w = s.ow(), h = s.oh(), b = MarkBorderPx(w, h, m), ow = w + 2 * b, oh = h + 2 * b;
+    if (std::max(ow, oh) > gpu.dc->GetMaximumBitmapSize()) {
+        err = L"Imagem grande demais para a placa de vídeo (" + std::to_wstring(ow) + L"×" + std::to_wstring(oh) + L")";
+        return false;
+    }
+    Pixels px;
+    if (!RenderSource(gpu, s, w, h, D2D1::RectF(0, 0, float(w), float(h)), !alpha, px, err)) return false;
+    auto pf = D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED);
+    ComPtr<ID2D1Bitmap1> image, out;
+    HRESULT hr;
+    const D2D1_RECT_F img = D2D1::RectF(float(b), float(b), float(b + w), float(b + h));
+    ComPtr<ID2D1CommandList> text;
+    ComPtr<ID2D1Effect> shadow;
+    float fontSize = 0;
+    if (FAILED(hr = gpu.dc->CreateBitmap(D2D1::SizeU(w, h), px.data.data(), w * 4, D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_NONE, pf), &image)) ||
+        FAILED(hr = gpu.dc->CreateBitmap(D2D1::SizeU(ow, oh), nullptr, 0, D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_TARGET, pf), &out)) ||
+        FAILED(hr = MarkTextList(gpu.dc.Get(), img, m, text, fontSize))) {
+        err = HrText(hr);
+        return false;
+    }
+    gpu.dc->SetTarget(out.Get());
+    gpu.dc->BeginDraw();
+    gpu.dc->SetTransform(D2D1::Matrix3x2F::Identity());
+    gpu.dc->Clear(D2D1::ColorF(0, 0, 0, 0));
+    DrawMarked(gpu.dc.Get(), image.Get(), img, D2D1::RectF(0, 0, float(ow), float(oh)), m, text.Get(), fontSize, shadow);
+    hr = gpu.dc->EndDraw();
+    gpu.dc->SetTarget(nullptr);
+    if (FAILED(hr)) {
+        err = HrText(hr);
+        return false;
+    }
+    Pixels done;
+    if (!ReadBack(gpu, out.Get(), done)) {
+        err = L"Não deu para ler a imagem da placa de vídeo";
+        return false;
+    }
+    done.dpiX = px.dpiX;
+    done.dpiY = px.dpiY;
+    const std::wstring outPath = Unique(OutDir(in), StemOf(in) + (m.text.empty() ? L" (borda)" : L" (marca)"), ext);
+    if (!EncodeToFile(gpu, done, c, outPath, alpha && done.HasAlpha(), err)) return false;
+    Log(L"marca: %ls %ux%u, borda %u px", NameOf(outPath).c_str(), ow, oh, b);
+    select.push_back(outPath);
+    return true;
+}

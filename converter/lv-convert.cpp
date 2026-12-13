@@ -45,6 +45,7 @@
 #include <mfreadwrite.h>
 #include <d3d10.h>
 #include <mferror.h>
+#include <strmif.h>
 #include <codecapi.h>
 #include <mmdeviceapi.h>
 #include <audioclient.h>
@@ -220,6 +221,10 @@ std::wstring TargetLabel(const std::wstring& t) {
     if (t == L"docx") return L"Word";
     if (t == L"fit1920") return L"1920 px";
     if (t == L"fit1280") return L"1280 px";
+    if (t == L"mp4size25") return L"25 MB";
+    if (t == L"mp4size10") return L"10 MB";
+    if (t == L"vidmerge") return L"MP4";
+    if (t == L"mark") return L"marca d'água";
     std::wstring u = t;
     for (auto& c : u) c = static_cast<wchar_t>(towupper(c));
     return u;
@@ -416,6 +421,63 @@ void PullWire() {
 #include "tools/media.inc"
 
 // "Mais opções…". Os padrões são os do menu.
+// "Marca d'água…" (destino `mark`): o que o cartão pediu. Vai ao conversor no fim do --opts, com o texto
+// em hexadecimal (UTF-16), para nada nele se confundir com os separadores.
+struct MarkEdit {
+    std::wstring text;
+    int pos = 8;         // 0..8: da esquerda para a direita, de cima para baixo (8 = canto de baixo à direita).
+    int size = 1;        // Pequeno, médio, grande.
+    int opacity = 70;    // %.
+    int ink = 0;         // 0 branco, 1 preto.
+    int border = 0;      // 0 sem, 1 fina, 2 grossa.
+    int borderInk = 0;   // 0 branca, 1 preta, 2 cor de destaque.
+    UINT32 accent = 0x9B5DE5;
+    bool Any() const { return !text.empty() || border; }
+    float BorderK() const { return border == 1 ? 0.015f : border == 2 ? 0.04f : 0.0f; }  // Do lado menor.
+    UINT32 BorderRgb() const { return borderInk == 0 ? 0xFFFFFF : borderInk == 1 ? 0x000000 : accent; }
+};
+
+std::wstring MarkText(const MarkEdit& m) {
+    if (!m.Any()) return L"";
+    std::wstring hex;
+    wchar_t b[8];
+    for (wchar_t c : m.text) {
+        swprintf(b, 8, L"%04X", unsigned(c));
+        hex += b;
+    }
+    wchar_t tail[128];
+    swprintf(tail, 128, L";p=%d;z=%d;o=%d;k=%d;b=%d;bc=%d;ac=%06X", m.pos, m.size, m.opacity, m.ink, m.border,
+             m.borderInk, m.accent & 0xFFFFFF);
+    return L"t=" + hex + tail;
+}
+
+void ParseMark(const std::wstring& s, MarkEdit& m) {
+    size_t at = 0;
+    while (at < s.size()) {
+        size_t end = s.find(L';', at);
+        if (end == std::wstring::npos) end = s.size();
+        const std::wstring part = s.substr(at, end - at);
+        at = end + 1;
+        const size_t eq = part.find(L'=');
+        if (eq == std::wstring::npos) continue;
+        const std::wstring k = part.substr(0, eq), v = part.substr(eq + 1);
+        if (k == L"t") {
+            m.text.clear();
+            for (size_t i = 0; i + 4 <= v.size(); i += 4) m.text += wchar_t(wcstoul(v.substr(i, 4).c_str(), nullptr, 16));
+        } else if (k == L"ac") {
+            m.accent = wcstoul(v.c_str(), nullptr, 16) & 0xFFFFFF;
+        } else {
+            const int n = _wtoi(v.c_str());
+            if (k == L"p") m.pos = std::clamp(n, 0, 8);
+            else if (k == L"z") m.size = std::clamp(n, 0, 2);
+            else if (k == L"o") m.opacity = std::clamp(n, 10, 100);
+            else if (k == L"k") m.ink = std::clamp(n, 0, 1);
+            else if (k == L"b") m.border = std::clamp(n, 0, 2);
+            else if (k == L"bc") m.borderInk = std::clamp(n, 0, 2);
+        }
+    }
+}
+
 struct Options {
     int maxSide = 0;            // Imagens: lado maior, 0 = original.
     float jpgQuality = 0.95f;
@@ -427,6 +489,7 @@ struct Options {
     UINT32 audioBps = 0;        // Bytes/s; 0 = o máximo do codificador.
     std::wstring outDir;        // Vazio = a pasta do arquivo.
     TrimEdit edit;              // "Cortar vídeo" e o GIF de um vídeo só: o que o cartão pediu.
+    MarkEdit mark;              // "Marca d'água…".
 };
 Options g_opt;
 
@@ -1309,7 +1372,7 @@ bool HtmlToPdf(const std::wstring& in, const std::wstring& out, std::wstring& er
 
 // Melhor tipo de saída do codificador (AAC ou MP3) para a taxa e os canais
 // da fonte.
-bool PickAudio(const GUID& subtype, UINT32 rate, UINT32 channels, ComPtr<IMFMediaType>& out) {
+bool PickAudio(const GUID& subtype, UINT32 rate, UINT32 channels, ComPtr<IMFMediaType>& out, UINT32 maxBps = g_opt.audioBps) {
     ComPtr<IMFCollection> types;
     if (FAILED(MFTranscodeGetAudioOutputAvailableTypes(subtype, MFT_ENUM_FLAG_ALL & ~MFT_ENUM_FLAG_FIELDOFUSE, nullptr,
                                                        &types)))
@@ -1326,7 +1389,7 @@ bool PickAudio(const GUID& subtype, UINT32 rate, UINT32 channels, ComPtr<IMFMedi
         UINT32 r = MFGetAttributeUINT32(t.Get(), MF_MT_AUDIO_SAMPLES_PER_SECOND, 0);
         UINT32 c = MFGetAttributeUINT32(t.Get(), MF_MT_AUDIO_NUM_CHANNELS, 0);
         UINT32 bps = MFGetAttributeUINT32(t.Get(), MF_MT_AUDIO_AVG_BYTES_PER_SECOND, 0);
-        double fit = !g_opt.audioBps ? double(bps) : bps <= g_opt.audioBps ? double(bps) : -double(bps);
+        double fit = !maxBps ? double(bps) : bps <= maxBps ? double(bps) : -double(bps);
         double score = (r == rate ? 4 : r == 48000 ? 2 : r == 44100 ? 1 : 0) * 1e9 + (c == wantCh ? 1e8 : 0) + fit;
         if (score > bestScore) {
             bestScore = score;
@@ -1358,8 +1421,16 @@ enum class Media { Ok, Fail, Retry };
 // o codificador H.264 da placa (NVENC), sem passar pela CPU. Com `edit` (o
 // "Cortar vídeo"): só os trechos, um após o outro; sem som; o giro a mais vai
 // na marca do arquivo; o recorte é feito na GPU (GpuCrop) antes do codificador.
+// Com `goal` ("Caber em 25 MB"): a taxa sai do tamanho e da duração, a resolução
+// cai (720p, 480p, 360p) se a taxa não der para a imagem, e a NVENC usa VBR com
+// pico (média = alvo).
+struct SizeGoal {
+    UINT64 bytes = 0;
+    double squeeze = 1.0;  // A segunda tentativa, se passou do alvo: 85%.
+};
 Media Transcode(const std::wstring& in, const std::wstring& target, const std::wstring& out, bool hardware,
-                size_t index, size_t total, std::wstring& err, const TrimEdit* edit = nullptr) {
+                size_t index, size_t total, std::wstring& err, const TrimEdit* edit = nullptr,
+                const SizeGoal* goal = nullptr) {
     const bool wantVideo = target == L"mp4";
     const Media soft = hardware ? Media::Retry : Media::Fail;
     HRESULT hr;
@@ -1496,6 +1567,24 @@ Media Transcode(const std::wstring& in, const std::wstring& target, const std::w
             w = static_cast<UINT32>(std::lround(double(w) * g_opt.videoHeight / h));
             h = g_opt.videoHeight;
         }
+        // Caber num tamanho: a taxa do vídeo é o que sobra do áudio; com pouca taxa para a imagem (menos de
+        // 0,06 bit por pixel por quadro), a resolução cai até 360p.
+        double goalRate = 0;
+        if (goal && goal->bytes && duration > 0) {
+            const double sec = double(duration) / 1e7, fpsG = fd ? double(fn) / fd : 30.0;
+            const double audioBits = aIdx != kNone ? (goal->bytes <= 12000000 ? 96000.0 : 128000.0) : 0.0;
+            goalRate = std::max(150000.0, double(goal->bytes) * 8 * 0.96 * goal->squeeze / sec - audioBits);
+            const UINT32 baseW = w, baseH = h, baseShort = std::min(w, h);
+            for (const UINT32 side : {1080u, 720u, 480u, 360u}) {
+                if (goalRate / (double(w) * h * fpsG) >= 0.06 || std::min(w, h) <= 360) break;
+                if (baseShort <= side) continue;
+                const double k = double(side) / baseShort;
+                w = std::max<UINT32>(2, UINT32(std::lround(baseW * k / 2)) * 2);
+                h = std::max<UINT32>(2, UINT32(std::lround(baseH * k / 2)) * 2);
+            }
+            Log(L"tamanho: alvo %.1f MB em %.1f s: vídeo %.0f kbps, %ux%u (aperto %.2f)", goal->bytes / 1e6, sec,
+                goalRate / 1000, w, h, goal->squeeze);
+        }
         w &= ~1u;
         h &= ~1u;
         ComPtr<IMFMediaType> rt, cur, ot;
@@ -1566,6 +1655,8 @@ Media Transcode(const std::wstring& in, const std::wstring& target, const std::w
         double rate = double(ew) * eh * fps * g_opt.videoFactor;
         if (src) rate = g_opt.videoKeepSource ? std::max(rate, double(src)) : std::min(rate, double(src));
         rate = std::clamp(rate, g_opt.videoKeepSource ? 2e6 : 5e5, 120e6);
+        // Num tamanho: a taxa calculada, sem passar de uma qualidade já muito alta (vídeos curtos).
+        if (goalRate > 0) rate = std::min(goalRate, std::max(double(ew) * eh * fps * 0.2, 1e6));
         MFCreateMediaType(&ot);
         ot->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video);
         ot->SetGUID(MF_MT_SUBTYPE, MFVideoFormat_H264);
@@ -1585,6 +1676,23 @@ Media Transcode(const std::wstring& in, const std::wstring& target, const std::w
         if (FAILED(hr = writer->AddStream(ot.Get(), &wv)) ||
             FAILED(hr = writer->SetInputMediaType(wv, cur.Get(), nullptr)))
             return fail(soft, hr);
+        if (goalRate > 0) {
+            // VBR com pico: a média fica no alvo (o tamanho), os picos até 1,5x (cenas difíceis).
+            ComPtr<ICodecAPI> api;
+            static const GUID kCodecApi = {0x901db4c7, 0x31ce, 0x41a2, {0x85, 0xdc, 0x8f, 0xa0, 0xbf, 0x41, 0xb8, 0xda}};
+            if (SUCCEEDED(writer->GetServiceForStream(wv, GUID_NULL, kCodecApi, reinterpret_cast<void**>(api.GetAddressOf())))) {
+                VARIANT v;
+                VariantInit(&v);
+                v.vt = VT_UI4;
+                v.ulVal = eAVEncCommonRateControlMode_PeakConstrainedVBR;
+                const HRESULT h1 = api->SetValue(&CODECAPI_AVEncCommonRateControlMode, &v);
+                v.ulVal = static_cast<ULONG>(rate);
+                api->SetValue(&CODECAPI_AVEncCommonMeanBitRate, &v);
+                v.ulVal = static_cast<ULONG>(rate * 1.5);
+                api->SetValue(&CODECAPI_AVEncCommonMaxBitRate, &v);
+                Log(L"tamanho: VBR com pico %ls", SUCCEEDED(h1) ? L"ligado" : L"recusado (fica o padrão)");
+            }
+        }
         Log(L"vídeo %ux%u %.3f fps, %u bps (fonte %u), giro %u (fonte %u), gpu=%d%ls", ew, eh, fps,
             static_cast<UINT32>(rate), src, outRot, rotation, hardware, tenBit ? L", HEVC 10 bits decodificado na GPU" : L"");
     }
@@ -1595,7 +1703,8 @@ Media Transcode(const std::wstring& in, const std::wstring& target, const std::w
         ComPtr<IMFMediaType> ot;
         if (target == L"wav") {
             ot = PcmType(rate, ch);
-        } else if (!PickAudio(target == L"mp3" ? MFAudioFormat_MP3 : MFAudioFormat_AAC, rate, ch, ot)) {
+        } else if (!PickAudio(target == L"mp3" ? MFAudioFormat_MP3 : MFAudioFormat_AAC, rate, ch, ot,
+                              goal && goal->bytes ? (goal->bytes <= 12000000 ? 12000u : 16000u) : g_opt.audioBps)) {
             err = L"Codificador de áudio indisponível";
             return fail(Media::Fail, E_FAIL);
         }
@@ -2221,7 +2330,7 @@ const wchar_t* ExtFor(const std::wstring& t) {
     if (t == L"pdf" || t == L"pdfmerge") return L".pdf";
     if (t == L"docx") return L".docx";
     if (t == L"txt") return L".txt";
-    if (t == L"mp4") return L".mp4";
+    if (t == L"mp4" || t == L"mp4size25" || t == L"mp4size10" || t == L"vidmerge") return L".mp4";
     if (t == L"mp3") return L".mp3";
     if (t == L"m4a") return L".m4a";
     if (t == L"wav") return L".wav";
@@ -2235,6 +2344,7 @@ bool ConvertOne(Gpu& gpu, const std::wstring& in, const std::wstring& target, si
     if (kind == kImage && target.starts_with(L"fit")) return FitImage(gpu, in, target == L"fit1280" ? 1280 : 1920,
                                                                       select, err);
     if (kind == kImage && target == L"strip") return StripImage(gpu, in, select, err);
+    if (kind == kImage && target == L"mark") return MarkImage(gpu, in, g_opt.mark, select, err);
     if (kind == kVideo && target == L"trim") {
         g.creep = false;
         TrimEdit e = g_opt.edit;
@@ -2349,6 +2459,31 @@ bool ConvertOne(Gpu& gpu, const std::wstring& in, const std::wstring& target, si
         select.push_back(out);
         return true;
     }
+    if (kind == kVideo && (target == L"mp4size25" || target == L"mp4size10")) {
+        // Caber em 25/10 MB: se passar do alvo, de novo com 85% da taxa (uma vez).
+        g.creep = false;
+        SizeGoal goal;
+        goal.bytes = target == L"mp4size25" ? 25000000ull : 10000000ull;
+        const std::wstring out = Unique(dir, stem + (target == L"mp4size25" ? L" (25 MB)" : L" (10 MB)"), L".mp4");
+        for (int pass = 0; pass < 2; pass++) {
+            err.clear();
+            Media r = Transcode(in, L"mp4", out, true, index, total, err, nullptr, &goal);
+            if (r == Media::Retry && !g.cancel) {
+                err.clear();
+                r = Transcode(in, L"mp4", out, false, index, total, err, nullptr, &goal);
+            }
+            if (r != Media::Ok) return false;
+            WIN32_FILE_ATTRIBUTE_DATA fa{};
+            const UINT64 size = GetFileAttributesExW(out.c_str(), GetFileExInfoStandard, &fa)
+                                    ? (UINT64(fa.nFileSizeHigh) << 32 | fa.nFileSizeLow) : 0;
+            Log(L"tamanho: %.2f MB (alvo %.0f MB)", size / 1e6, goal.bytes / 1e6);
+            if (size <= goal.bytes || pass == 1) break;
+            goal.squeeze = 0.85;
+            DeleteFileW(out.c_str());
+        }
+        select.push_back(out);
+        return true;
+    }
     if ((kind == kVideo || kind == kAudio) &&
         (target == L"mp4" || target == L"mp3" || target == L"m4a" || target == L"wav")) {
         g.creep = false;
@@ -2375,9 +2510,12 @@ void Work(std::wstring target, std::vector<std::wstring> files) {
     const size_t n = files.size();
     const std::wstring label = TargetLabel(target);
     const bool unzip = target == L"unzip", zip = target == L"zip", fit = target.starts_with(L"fit");
-    const bool strip = target == L"strip", trim = target == L"trim";
+    const bool strip = target == L"strip", trim = target == L"trim", merge = target == L"vidmerge";
+    const bool squeeze = target.starts_with(L"mp4size"), mark = target == L"mark";
     SetText(unzip ? L"Extraindo" : zip ? L"Compactando" : fit ? L"Reduzindo para " + label
-            : strip ? L"Limpando os dados" : trim ? L"Cortando" : L"Convertendo para " + label,
+            : strip ? L"Limpando os dados" : trim ? L"Cortando" : merge ? L"Juntando os vídeos"
+            : mark ? (g_opt.mark.text.empty() ? L"Pondo a borda" : L"Pondo a marca d'água")
+            : squeeze ? L"Comprimindo para " + label : L"Convertendo para " + label,
             n ? NameOf(files[0]) : L"");
     std::vector<std::wstring> select;
     size_t okCount = 0, failed = 0;
@@ -2387,6 +2525,15 @@ void Work(std::wstring target, std::vector<std::wstring> files) {
         g.creep = true;
         if (ZipFiles(files, select, err)) okCount = 1;
         else if (!g.cancel) {
+            failed = 1;
+            firstErr = err;
+        }
+    } else if (merge) {
+        std::wstring err, out;
+        if (MergeVideos(files, out, err)) {
+            okCount = 1;
+            select.push_back(out);
+        } else if (!g.cancel) {
             failed = 1;
             firstErr = err;
         }
@@ -2450,6 +2597,8 @@ void Work(std::wstring target, std::vector<std::wstring> files) {
         } else if (!failed) {
             g.state = State::Done;
             g.title = unzip ? L"Extraído" : zip ? L"Compactado" : strip ? L"Dados removidos" : trim ? L"Cortado"
+                      : merge ? L"Vídeos juntados" : squeeze ? L"Comprimido para " + label
+                      : mark ? (g_opt.mark.text.empty() ? L"Borda posta" : L"Marca d'água posta")
                       : fit ? L"Reduzido para " + label
                                                                       : L"Convertido para " + label;
             g.detail = (select.size() == 1 ? NameOf(select[0]) : std::to_wstring(select.size()) + L" arquivos") +
@@ -4873,7 +5022,8 @@ std::wstring OptsText() {
     wchar_t b[256];
     swprintf(b, 256, L"%d,%.4f,%.2f,%d,%.4f,%d,%u,%u", g_opt.maxSide, g_opt.jpgQuality, g_opt.pdfDpi, g_opt.pageSize,
              g_opt.videoFactor, g_opt.videoKeepSource ? 1 : 0, g_opt.videoHeight, g_opt.audioBps);
-    const std::wstring edit = EditText(g_opt.edit);
+    const std::wstring edit = EditText(g_opt.edit), mark = MarkText(g_opt.mark);
+    if (!mark.empty()) return std::wstring(b) + L"|" + edit + L"|" + mark;
     return edit.empty() ? std::wstring(b) : std::wstring(b) + L"|" + edit;
 }
 
@@ -4882,7 +5032,11 @@ void ParseOpts(const std::wstring& text) {
     swscanf(text.c_str(), L"%d,%f,%lf,%d,%lf,%d,%u,%u", &g_opt.maxSide, &g_opt.jpgQuality, &g_opt.pdfDpi, &g_opt.pageSize,
             &g_opt.videoFactor, &keep, &g_opt.videoHeight, &g_opt.audioBps);
     g_opt.videoKeepSource = keep != 0;
-    if (const size_t bar = text.find(L'|'); bar != std::wstring::npos) ParseEdit(text.substr(bar + 1), g_opt.edit);
+    if (const size_t bar = text.find(L'|'); bar != std::wstring::npos) {
+        const size_t bar2 = text.find(L'|', bar + 1);
+        ParseEdit(text.substr(bar + 1, bar2 == std::wstring::npos ? std::wstring::npos : bar2 - bar - 1), g_opt.edit);
+        if (bar2 != std::wstring::npos) ParseMark(text.substr(bar2 + 1), g_opt.mark);
+    }
 }
 
 // Palco: o conversor em espera (aberto pelo mod quando o submenu apareceu) recebe a ordem; sem ele,
@@ -5477,6 +5631,7 @@ int RunPeek(HINSTANCE inst, const std::wstring& path) {
 #include "tools/organize.inc"
 #include "tools/dupes.inc"
 #include "tools/trim.inc"
+#include "tools/mark.inc"
 
 int Main(HINSTANCE inst, std::vector<std::wstring> args, bool dll) {
     // Fora do modo de eficiência (EcoQoS): o Windows desacelera processos sem janela em foco.
@@ -5622,6 +5777,10 @@ int Main(HINSTANCE inst, std::vector<std::wstring> args, bool dll) {
         winrt::uninit_apartment();
         return 0;
     }
+    if (target == L"mark" && workerWire.empty() && gui && !RunMark(inst, files)) {
+        winrt::uninit_apartment();
+        return 0;
+    }
     if (options && !RunOptions(inst, files, target)) {
         if (dll) winrt::uninit_apartment();
         return 0;
@@ -5631,6 +5790,7 @@ int Main(HINSTANCE inst, std::vector<std::wstring> args, bool dll) {
         g_opt.pageSize, g_opt.videoFactor, g_opt.videoHeight, g_opt.audioBps,
         g_opt.outDir.empty() ? L"(mesma)" : g_opt.outDir.c_str());
     if (g_opt.edit.Any()) Log(L"edição: %ls", EditText(g_opt.edit).c_str());
+    if (g_opt.mark.Any()) Log(L"marca: %ls", MarkText(g_opt.mark).c_str());
     if (dll) {
         // Palco no Explorer; a conversão em outro processo.
         const std::wstring wireName = L"lv-convert-wire-" + std::to_wstring(GetCurrentProcessId()) + L"-" +

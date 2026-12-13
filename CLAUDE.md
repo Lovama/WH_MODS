@@ -76,7 +76,8 @@ converter/lv-convert.cpp conversor + ferramentas + Espiar (um arquivo, duas saí
 converter/tools/*.inc    as ferramentas do menu, incluídas pelo lv-convert.cpp:
                          ui.inc (base: ToolUi, botões, caixas de texto, rolagem,
                          RunToolWindow, RunFileOp), locks, rename, organize,
-                         dupes, trim (cartões), work.inc (strip/trim no worker)
+                         dupes, trim, mark (cartões), work.inc (strip, trim,
+                         juntar vídeos e marca no worker)
                          e media.inc (vídeo/som: VideoFeed, ThumbFeed, AudioOut
                          WASAPI, TrimEdit, GpuCrop; incluído antes do Transcode)
 tools/                   check, install, build-converter, conflicts, upstream-check, seed_settings
@@ -108,12 +109,13 @@ docs/TESTES.md           checklist de cada versão
 | `rename` | Renomear em lote… | cartão no Explorer, `IFileOperation` (Ctrl+Z desfaz) | pronto |
 | `strip` | Limpar dados da foto | worker; cópia "(sem dados)" ao lado | pronto |
 | `trim` | Cortar vídeo… | cartão no Explorer + worker: agulha, som, trechos, girar, recortar, quadro em PNG; GIF de um vídeo só usa o mesmo cartão | pronto (1.7) |
+| `mark` | Marca d'água… | cartão no Explorer (prévia = resultado) + worker; "(marca)" ao lado | pronto (1.7) |
 | `organize` | Organizar pasta | cartão no Explorer, `IFileOperation` (Ctrl+Z desfaz) | pronto |
 | `dupes` | Achar duplicados | cartão no Explorer; vai para a Lixeira | pronto |
 
-Onde aparecem (context-menu-lv 1.0-lv.15, `MakeToolsGroup`): Quem está
+Onde aparecem (context-menu-lv 1.0-lv.16, `MakeToolsGroup`): Quem está
 usando? sempre; Renomear com 2+ itens; Limpar só com fotos (jpg, png, webp,
-heic, tif); Cortar com 1 vídeo; Organizar com 1 pasta (não a raiz de um
+heic, tif); Marca d'água com imagens; Cortar com 1 vídeo; Organizar com 1 pasta (não a raiz de um
 disco); Duplicados com uma pasta ou 2+ arquivos. No fundo de uma pasta
 (`AddFolderTools`): Organizar esta pasta e Achar duplicados aqui. Todos usam
 `ss.toolPaths`. Desligável em Configurações › Ferramentas (`tools`).

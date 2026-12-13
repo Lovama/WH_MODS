@@ -302,3 +302,22 @@ só se vê/ouve:
 | 12 | Salvar quadro (S) | "Salvando o quadro…" e depois "Quadro salvo: nome (quadro 0m12,3s).png" sumindo devagar; o PNG aparece selecionado na pasta aberta |
 | 13 | Converter para › GIF com **um** vídeo | Cartão "Criar GIF" (até 30 s, girar/recortar); com vários vídeos, os 10 s de sempre sem cartão |
 | 14 | Vídeo de celular em pé › Converter para › MP4 | Sai em pé, sem faixas pretas |
+
+## Conversor: caber em um tamanho, juntar vídeos, marca d'água (2026-12-13): context-menu-lv 1.0-lv.16 + lv-convert 1.7
+
+Já conferido por mim (log, ffprobe, quadros): 25 MB → 23,7 MB e 10 MB →
+9,4 MB num vídeo de 99 s; juntar sem recodificar (HEVC) e recodificando
+5 vídeos diferentes na GPU (em pé com faixas, silêncio no lugar certo);
+marca em JPG e PNG transparente; cartão da marca a 174–177 fps e o fluxo
+completo até o arquivo. Falta o que só se vê:
+
+| # | Ação | Esperado |
+|---|---|---|
+| 1 | Clique direito num .mkv › Converter para | MP4, depois (separados) **Caber em 25 MB** "para e-mail" e **Caber em 10 MB** "para o Discord", depois GIF "escolher o trecho", MP3, M4A |
+| 2 | Caber em 10 MB num vídeo de vários minutos | Palco a 180 fps; "nome (10 MB).mp4" com menos de 10 MB, imagem aceitável (resolução menor se preciso) |
+| 3 | Selecionar 3 vídeos do celular › Converter para › **Juntar vídeos** | "<primeiro> (juntos).mp4" na ordem dos nomes; vídeos do mesmo celular juntam em segundos (sem recodificar) |
+| 4 | Juntar um vídeo em pé com um deitado | Sai no tamanho do primeiro; o outro entra inteiro com faixas pretas, sem esticar |
+| 5 | Fotos › Ferramentas › **Marca d'água…** | Cartão com a primeira foto; digitar mostra o texto na prévia na hora; clicar nos 9 quadradinhos muda o lugar |
+| 6 | Mudar tamanho, opacidade, branco/preto, borda e cor da borda | A prévia muda no mesmo quadro; "Destaque" usa a cor do Tema |
+| 7 | Aplicar com 5 fotos | Palco; "foto (marca).jpg" ao lado de cada uma; a marca igual à prévia; reabrir o cartão lembra o último texto e os ajustes |
+| 8 | Só a borda (texto vazio) | "foto (borda).jpg"; sem texto, botão Aplicar só ativo com texto ou borda |
