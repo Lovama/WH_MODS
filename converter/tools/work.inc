@@ -3,7 +3,7 @@
 //   strip  "Limpar dados da foto": tira localização (GPS), câmera, datas e comentários. JPG, PNG e WebP
 //          sem tocar na imagem (só os blocos de dados saem; a orientação fica); HEIC e TIFF são gravados
 //          de novo sem os dados. Sai uma cópia ao lado: "foto (sem dados).jpg".
-//   trim   "Cortar vídeo": o trecho escolhido no cartão (g_opt.trimStart/End). MP4/MOV com H.264/HEVC e
+//   trim   "Cortar vídeo": os trechos, o giro, o recorte e o som escolhidos no cartão (g_opt.edit). MP4/MOV com H.264/HEVC e
 //          AAC passam sem recodificar; o resto recodifica pela GPU (Transcode com o trecho).
 // Incluído pelo lv-convert.cpp antes do ConvertOne.
 
@@ -202,11 +202,12 @@ bool StripImage(Gpu& gpu, const std::wstring& in, std::vector<std::wstring>& sel
     return true;
 }
 
-// Corta sem recodificar: as amostras comprimidas passam do leitor para o gravador. O começo vai para o
-// quadro-chave anterior ao início; no fim, entram as amostras até a última que aparece antes do fim (e as
-// que ela usa de referência).
-bool RemuxRange(const std::wstring& in, const std::wstring& out, LONGLONG start, LONGLONG end, size_t index, size_t total,
-                std::wstring& err) {
+// Corta sem recodificar: as amostras comprimidas passam do leitor para o gravador, trecho após trecho no
+// mesmo arquivo. Cada trecho começa no quadro-chave anterior ao início e termina na última amostra que
+// aparece antes do fim (e nas que ela usa de referência). Girar só muda a marca de giro do arquivo; sem som
+// é não pôr a faixa de áudio.
+bool RemuxRanges(const std::wstring& in, const std::wstring& out, const TrimEdit& e, size_t index, size_t total,
+                 std::wstring& err) {
     HRESULT hr;
     ComPtr<IMFSourceReader> reader;
     if (FAILED(hr = MFCreateSourceReaderFromURL(in.c_str(), nullptr, &reader))) {
@@ -231,6 +232,11 @@ bool RemuxRange(const std::wstring& in, const std::wstring& out, LONGLONG start,
         err = L"O arquivo não tem vídeo";
         return false;
     }
+    if (e.mute) aIdx = kNone;
+    if (e.ranges.empty()) {
+        err = L"Trecho vazio";
+        return false;
+    }
     ComPtr<IMFAttributes> wa;
     MFCreateAttributes(&wa, 2);
     wa->SetGUID(MF_TRANSCODE_CONTAINERTYPE, MFTranscodeContainerType_MPEG4);
@@ -248,131 +254,148 @@ bool RemuxRange(const std::wstring& in, const std::wstring& out, LONGLONG start,
         return false;
     };
     DWORD wv = kNone, wa2 = kNone;
-    reader->SetStreamSelection(vIdx, TRUE);
-    if (FAILED(hr = reader->SetCurrentMediaType(vIdx, nullptr, vt.Get())) || FAILED(hr = writer->AddStream(vt.Get(), &wv)) ||
-        FAILED(hr = writer->SetInputMediaType(wv, vt.Get(), nullptr)))
+    if (FAILED(hr = reader->SetCurrentMediaType(vIdx, nullptr, vt.Get()))) return fail(hr);
+    ComPtr<IMFMediaType> wt;  // O tipo gravado: o mesmo, com o giro novo.
+    MFCreateMediaType(&wt);
+    vt->CopyAllItems(wt.Get());
+    UINT32 rotation = 0;
+    vt->GetUINT32(MF_MT_VIDEO_ROTATION, &rotation);
+    const UINT32 newRot = (rotation + e.rotate) % 360;
+    if (newRot) wt->SetUINT32(MF_MT_VIDEO_ROTATION, newRot);
+    else wt->DeleteItem(MF_MT_VIDEO_ROTATION);
+    if (FAILED(hr = writer->AddStream(wt.Get(), &wv)) || FAILED(hr = writer->SetInputMediaType(wv, wt.Get(), nullptr)))
         return fail(hr);
     if (aIdx != kNone) {
-        reader->SetStreamSelection(aIdx, TRUE);
         if (FAILED(hr = reader->SetCurrentMediaType(aIdx, nullptr, at.Get())) || FAILED(hr = writer->AddStream(at.Get(), &wa2)) ||
             FAILED(hr = writer->SetInputMediaType(wa2, at.Get(), nullptr)))
             return fail(hr);
     }
     if (FAILED(hr = writer->BeginWriting())) return fail(hr);
-    {
-        PROPVARIANT v;
-        PropVariantInit(&v);
-        v.vt = VT_I8;
-        v.hVal.QuadPart = start;
-        reader->SetCurrentPosition(GUID_NULL, v);
-    }
-    // `base`: quando o quadro-chave aparece; `shift`: quando ele é decodificado (antes, se há quadros B). Tudo
-    // anda `shift` para trás: a ordem de decodificação continua crescente (sem dois quadros no instante 0) e o
-    // áudio segue junto; o vídeo começa uns milissegundos depois do zero, como nos arquivos de câmera.
-    LONGLONG base = -1, shift = 0;
-    bool vEnd = false, aEnd = aIdx == kNone, tailMode = false;
-    std::vector<std::pair<ComPtr<IMFSample>, LONGLONG>> waitingAudio, tail;
-    auto write = [&](DWORD stream, IMFSample* s, LONGLONG ts) {
-        s->SetSampleTime(ts - shift);
-        UINT64 dts = 0;
-        if (SUCCEEDED(s->GetUINT64(MFSampleExtension_DecodeTimestamp, &dts)))
-            s->SetUINT64(MFSampleExtension_DecodeTimestamp, UINT64(std::max<LONGLONG>(0, LONGLONG(dts) - shift)));
-        return writer->WriteSample(stream, s);
-    };
-    auto flushTail = [&]() -> HRESULT {
-        // Até a última amostra (na ordem de decodificação) que aparece antes do fim.
-        size_t last = 0;
-        for (size_t i = 0; i < tail.size(); i++)
-            if (tail[i].second < end) last = i + 1;
-        for (size_t i = 0; i < last; i++)
-            if (HRESULT h = write(wv, tail[i].first.Get(), tail[i].second); FAILED(h)) return h;
-        tail.clear();
-        return S_OK;
-    };
+    const LONGLONG span = std::max<LONGLONG>(1, e.Span());
+    LONGLONG offset = 0, done = 0;  // Onde o trecho começa no arquivo novo; quanto dos trechos já foi.
     int frames = 0;
-    while (!(vEnd && aEnd)) {
-        if (g.cancel) return fail(E_ABORT);
-        DWORD si = 0, flags = 0;
-        LONGLONG ts = 0;
-        ComPtr<IMFSample> sample;
-        if (FAILED(hr = reader->ReadSample(DWORD(MF_SOURCE_READER_ANY_STREAM), 0, &si, &flags, &ts, &sample))) return fail(hr);
-        if (flags & MF_SOURCE_READERF_ERROR) return fail(E_FAIL);
-        const bool isVideo = si == vIdx;
-        if (flags & MF_SOURCE_READERF_ENDOFSTREAM) {
-            if (isVideo && !vEnd) {
-                if (FAILED(hr = flushTail())) return fail(hr);
-                vEnd = true;
-            } else if (!isVideo) {
-                aEnd = true;
-            }
-            continue;
-        }
-        if (!sample) continue;
-        if (isVideo) {
-            if (vEnd) continue;
-            if (base < 0) {
-                base = ts;  // O quadro-chave em que o corte começa de fato.
-                UINT64 dts = 0;
-                shift = SUCCEEDED(sample->GetUINT64(MFSampleExtension_DecodeTimestamp, &dts))
-                            ? std::min(base, LONGLONG(dts)) : base;
-                for (auto& [s, t0] : waitingAudio)
-                    if (t0 >= base && t0 < end && FAILED(hr = write(wa2, s.Get(), t0))) return fail(hr);
-                waitingAudio.clear();
-            }
-            if (ts < base) continue;
-            if (!tailMode && ts >= end) tailMode = true;
-            if (tailMode) {
-                tail.push_back({sample, ts});
-                const bool key = MFGetAttributeUINT32(sample.Get(), MFSampleExtension_CleanPoint, 0) != 0;
-                if (key || tail.size() > 240) {
+    for (size_t ri = 0; ri < e.ranges.size(); ri++) {
+        const LONGLONG start = e.ranges[ri].first, end = e.ranges[ri].second;
+        reader->SetStreamSelection(vIdx, TRUE);
+        if (aIdx != kNone) reader->SetStreamSelection(aIdx, TRUE);
+        Seek(reader.Get(), start);
+        // `base`: quando o quadro-chave aparece; `shift`: quando ele é decodificado (antes, se há quadros B).
+        // Tudo anda `shift` para trás: a ordem de decodificação continua crescente (sem dois quadros no
+        // mesmo instante) e o áudio segue junto. Depois do primeiro trecho, `offset` põe este logo após o
+        // anterior.
+        LONGLONG base = -1, shift = 0, reach = offset;
+        bool vEnd = false, aEnd = aIdx == kNone, tailMode = false;
+        std::vector<std::pair<ComPtr<IMFSample>, LONGLONG>> waitingAudio, tail;
+        auto write = [&](DWORD stream, IMFSample* s, LONGLONG ts) {
+            const LONGLONG t2 = ts - shift + offset;
+            s->SetSampleTime(t2);
+            LONGLONG dur = 0;
+            s->GetSampleDuration(&dur);
+            reach = std::max(reach, t2 + dur);
+            UINT64 dts = 0;
+            if (SUCCEEDED(s->GetUINT64(MFSampleExtension_DecodeTimestamp, &dts)))
+                s->SetUINT64(MFSampleExtension_DecodeTimestamp, UINT64(std::max<LONGLONG>(0, LONGLONG(dts) - shift + offset)));
+            return writer->WriteSample(stream, s);
+        };
+        auto flushTail = [&]() -> HRESULT {
+            size_t last = 0;
+            for (size_t i = 0; i < tail.size(); i++)
+                if (tail[i].second < end) last = i + 1;
+            for (size_t i = 0; i < last; i++)
+                if (HRESULT h = write(wv, tail[i].first.Get(), tail[i].second); FAILED(h)) return h;
+            tail.clear();
+            return S_OK;
+        };
+        while (!(vEnd && aEnd)) {
+            if (g.cancel) return fail(E_ABORT);
+            DWORD si = 0, flags = 0;
+            LONGLONG ts = 0;
+            ComPtr<IMFSample> sample;
+            if (FAILED(hr = reader->ReadSample(DWORD(MF_SOURCE_READER_ANY_STREAM), 0, &si, &flags, &ts, &sample))) return fail(hr);
+            if (flags & MF_SOURCE_READERF_ERROR) return fail(E_FAIL);
+            const bool isVideo = si == vIdx;
+            if (flags & MF_SOURCE_READERF_ENDOFSTREAM) {
+                if (isVideo && !vEnd) {
                     if (FAILED(hr = flushTail())) return fail(hr);
                     vEnd = true;
-                    reader->SetStreamSelection(vIdx, FALSE);
+                } else if (!isVideo) {
+                    aEnd = true;
                 }
                 continue;
             }
-            if (FAILED(hr = write(wv, sample.Get(), ts))) return fail(hr);
-            frames++;
-        } else {
-            if (aEnd) continue;
-            if (base < 0) {
-                waitingAudio.push_back({sample, ts});
-                continue;
+            if (!sample) continue;
+            if (isVideo) {
+                if (vEnd) continue;
+                if (base < 0) {
+                    base = ts;  // O quadro-chave em que o trecho começa de fato.
+                    UINT64 dts = 0;
+                    shift = SUCCEEDED(sample->GetUINT64(MFSampleExtension_DecodeTimestamp, &dts)) ? std::min(base, LONGLONG(dts))
+                                                                                                   : base;
+                    for (auto& [s, t0] : waitingAudio)
+                        if (t0 >= base && t0 < end && FAILED(hr = write(wa2, s.Get(), t0))) return fail(hr);
+                    waitingAudio.clear();
+                }
+                if (ts < base) continue;
+                if (!tailMode && ts >= end) tailMode = true;
+                if (tailMode) {
+                    tail.push_back({sample, ts});
+                    const bool key = MFGetAttributeUINT32(sample.Get(), MFSampleExtension_CleanPoint, 0) != 0;
+                    if (key || tail.size() > 240) {
+                        if (FAILED(hr = flushTail())) return fail(hr);
+                        vEnd = true;
+                        reader->SetStreamSelection(vIdx, FALSE);
+                    }
+                    continue;
+                }
+                if (FAILED(hr = write(wv, sample.Get(), ts))) return fail(hr);
+                frames++;
+            } else {
+                if (aEnd) continue;
+                if (base < 0) {
+                    waitingAudio.push_back({sample, ts});
+                    continue;
+                }
+                if (ts < base) continue;
+                if (ts >= end) {
+                    aEnd = true;
+                    reader->SetStreamSelection(aIdx, FALSE);
+                    continue;
+                }
+                if (FAILED(hr = write(wa2, sample.Get(), ts))) return fail(hr);
             }
-            if (ts < base) continue;
-            if (ts >= end) {
-                aEnd = true;
-                reader->SetStreamSelection(aIdx, FALSE);
-                continue;
-            }
-            if (FAILED(hr = write(wa2, sample.Get(), ts))) return fail(hr);
+            g.progress = (double(index) + std::clamp(double(done + ts - start) / double(span), 0.0, 1.0)) / double(total);
         }
-        if (end > start)
-            g.progress = (double(index) + std::clamp(double(ts - start) / double(end - start), 0.0, 1.0)) / double(total);
+        Log(L"cortar: trecho %zu começa em %.2f s (pedido %.2f s), vai até %.2f s no arquivo novo", ri + 1, base / 1e7,
+            start / 1e7, reach / 1e7);
+        offset = reach;
+        done += end - start;
     }
     if (!frames) return fail(E_FAIL);
     if (FAILED(hr = writer->Finalize())) return fail(hr);
-    Log(L"cortar: %d quadros sem recodificar, começa em %.2f s (pedido %.2f s)", frames, base / 1e7, start / 1e7);
+    Log(L"cortar: %d quadros sem recodificar, %zu trecho(s), giro %u, som %d", frames, e.ranges.size(), newRot, aIdx != kNone);
     return true;
 }
 
-bool TrimVideo(const std::wstring& in, const std::wstring& out, size_t index, size_t total, std::wstring& err) {
-    if (g_opt.trimEnd <= g_opt.trimStart) {
+bool TrimVideo(const std::wstring& in, const std::wstring& out, const TrimEdit& e, size_t index, size_t total,
+               std::wstring& err) {
+    if (e.ranges.empty()) {
         err = L"Trecho vazio";
         return false;
     }
     const std::wstring ext = ExtOf(in);
-    if ((ext == L".mp4" || ext == L".m4v" || ext == L".mov") &&
-        RemuxRange(in, out, g_opt.trimStart, g_opt.trimEnd, index, total, err))
+    // Recortar a imagem obriga a recodificar; o resto passa sem recodificar quando o formato deixa.
+    if ((ext == L".mp4" || ext == L".m4v" || ext == L".mov") && e.crop.Full() && RemuxRanges(in, out, e, index, total, err))
         return true;
     if (g.cancel) return false;
-    Log(L"cortar: recodificando (%ls)", err.empty() ? L"formato" : err.c_str());
+    Log(L"cortar: recodificando (%ls)", err.empty() ? L"formato ou recorte" : err.c_str());
     err.clear();
     DeleteFileW(out.c_str());
-    Media r = Transcode(in, L"mp4", out, true, index, total, err);
+    // LVCONVERT_SOFT=1 (testes): sem a GPU, como num PC sem decodificador de vídeo.
+    const bool soft = GetEnvironmentVariableW(L"LVCONVERT_SOFT", nullptr, 0) > 0;
+    Media r = soft ? Media::Retry : Transcode(in, L"mp4", out, true, index, total, err, &e);
     if (r == Media::Retry && !g.cancel) {
         err.clear();
-        r = Transcode(in, L"mp4", out, false, index, total, err);
+        r = Transcode(in, L"mp4", out, false, index, total, err, &e);
     }
     return r == Media::Ok;
 }

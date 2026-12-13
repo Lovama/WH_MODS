@@ -1,5 +1,8 @@
 # WH_MODS: a rede (lv)
 
+> **Trabalho em andamento: leia `docs/PLANO.md` primeiro** (itens pedidos,
+> como fazer cada um e o estado).
+
 Mods do Windhawk e o conversor `lv-convert`, feitos para funcionarem juntos
 como uma rede. Autor: Lovama (github.com/Lovama/WH_MODS, público). O dono
 fala português do Brasil: toda a interface e as respostas em pt-BR.
@@ -73,7 +76,9 @@ converter/lv-convert.cpp conversor + ferramentas + Espiar (um arquivo, duas saí
 converter/tools/*.inc    as ferramentas do menu, incluídas pelo lv-convert.cpp:
                          ui.inc (base: ToolUi, botões, caixas de texto, rolagem,
                          RunToolWindow, RunFileOp), locks, rename, organize,
-                         dupes, trim (cartões) e work.inc (strip/trim no worker)
+                         dupes, trim (cartões), work.inc (strip/trim no worker)
+                         e media.inc (vídeo/som: VideoFeed, ThumbFeed, AudioOut
+                         WASAPI, TrimEdit, GpuCrop; incluído antes do Transcode)
 tools/                   check, install, build-converter, conflicts, upstream-check, seed_settings
 docs/CONEXOES.md         os contratos entre os mods (ler antes de ligar dois mods)
 docs/TESTES.md           checklist de cada versão
@@ -102,7 +107,7 @@ docs/TESTES.md           checklist de cada versão
 | `locks` | Quem está usando? | cartão no Explorer (Restart Manager) | pronto (lv-convert 1.6) |
 | `rename` | Renomear em lote… | cartão no Explorer, `IFileOperation` (Ctrl+Z desfaz) | pronto |
 | `strip` | Limpar dados da foto | worker; cópia "(sem dados)" ao lado | pronto |
-| `trim` | Cortar vídeo… | cartão no Explorer + worker (sem recodificar quando dá) | pronto |
+| `trim` | Cortar vídeo… | cartão no Explorer + worker: agulha, som, trechos, girar, recortar, quadro em PNG; GIF de um vídeo só usa o mesmo cartão | pronto (1.7) |
 | `organize` | Organizar pasta | cartão no Explorer, `IFileOperation` (Ctrl+Z desfaz) | pronto |
 | `dupes` | Achar duplicados | cartão no Explorer; vai para a Lixeira | pronto |
 

@@ -1,0 +1,136 @@
+# Plano em andamento (2026-12-13)
+
+Leia este arquivo primeiro numa sessão nova ou depois de uma compactação.
+Cada item tem: o que o dono pediu, como fazer, onde fica o código e o
+estado. Marque `[x]` só depois de compilar, instalar e testar (fps no log,
+quadros salvos, sem derrubar o processo). Ao terminar um grupo: atualizar
+este arquivo, `docs/TESTES.md`, `docs/CONEXOES.md` (se ligar dois mods),
+commit (Lovama + Co-Authored-By) e push.
+
+Pedido do dono (2026-12-13): implementar 1–16, 19, 20, 21 (como fork),
+22 e 28 da lista. Ficaram para depois: 23–27 e 29. Recusados: 17
+(favoritos no menu) e 18 (Terminal aqui / copiar conteúdo).
+
+Regras de sempre: CLAUDE.md (180 Hz, GPU, sem mola, hover instantâneo,
+tamanhos nativos, vidro ao vivo, nada apagado sem volta, pt-BR).
+
+## Grupo A: Cortar vídeo (converter/tools/trim.inc, media.inc, work.inc) — pronto
+
+- [x] **1. Agulha separada das alças.** Clicar/arrastar na tira move a agulha;
+  a barrinha acima do trecho move o trecho; passar o mouse mostra a
+  miniatura flutuante com o tempo (`ThumbFeed`, leitor de baixa latência).
+- [x] **2. Quadro a quadro.** `,` e `.` andam um quadro (para frente sem
+  voltar ao quadro-chave); `I` e `O` põem início/fim na agulha.
+- [x] **3. Som ao tocar.** `AudioOut` (WASAPI compartilhado, AUTOCONVERTPCM)
+  em `media.inc`; o vídeo segue `IAudioClock`. Clique no vídeo também toca/pausa.
+- [x] **4. Vários trechos.** `A` adiciona (ou divide o atual na agulha),
+  Delete/"Tirar trecho" remove; rodapé "Juntar em um arquivo | Um arquivo
+  por trecho". Vai ao conversor como texto no fim de `--opts`
+  (`|s=a-b/c-d;m=;a=;g=;r=;c=x:y:w:h`, `TrimEdit` em `g_opt.edit`).
+  `RemuxRanges` junta trechos sem recodificar; `Transcode(…, edit)` recodifica.
+- [x] **5. Salvar quadro.** `S` ou o botão: PNG no tamanho original, com giro
+  e recorte, "nome (quadro 0m12,3s).png", selecionado nas janelas abertas.
+- [x] **6. Girar, recortar, sem som.** Girar = marca do arquivo (sem
+  recodificar). Sem som = sem a faixa. Recortar (C): alças, terços,
+  proporções Livre/16:9/9:16/1:1/4:3; recodifica, recorte na GPU
+  (`GpuCrop`, processador de vídeo do D3D11) ou na CPU (`CpuCropNv12`).
+- [x] **8. GIF do trecho.** GIF com um vídeo só abre o cartão em modo GIF
+  ("Criar GIF", até 30 s, girar/recortar). Vários vídeos: 10 s como antes.
+- Achado no caminho: converter para MP4/GIF um vídeo de celular girado saía
+  deitado com faixas pretas (o processador girava e a marca girava de novo).
+  Corrigido (`AskUpright`); o giro do Media Foundation é no sentido horário
+  (270 = o "90" do ffprobe).
+- Testes (2026-12-13): cartão 174–178 fps no hospedeiro da DLL; jogo.mp4
+  HEVC 10 bits: 2 trechos juntos sem recodificar (6,6 s, 0 avisos do
+  ffmpeg), separados (2 arquivos), sem som, girado (-90 no ffprobe),
+  recorte na GPU e na CPU (`LVCONVERT_SOFT=1`), GIF com trecho/recorte/giro
+  conferido com o ffmpeg, fluxo completo pelo Enter (palco 180 fps).
+
+## Grupo B: Conversor (lv-convert.cpp, context-menu-lv)
+
+- [ ] **7. Comprimir para um tamanho.** Em vídeos: "Caber em 25 MB" e
+  "Caber em 10 MB" (destinos `mp4size25`, `mp4size10`). Taxa = (tamanho×8×0,96
+  / duração) − áudio; abaixo de ~0,06 bit/pixel reduz para 720p/480p.
+  Controle de taxa CBR/VBR com pico na NVENC; se passar do alvo, refaz com
+  85% (uma vez).
+- [ ] **9. Juntar vídeos.** Com 2+ vídeos: "Juntar vídeos" (`vidmerge`),
+  em ordem de nome (StrCmpLogicalW). Sem recodificar se codec, tamanho e
+  cabeçalho (MF_MT_MPEG_SEQUENCE_HEADER) e áudio batem; senão recodifica
+  todos para H.264 no tamanho do primeiro (um gravador, vários leitores
+  com o processador de vídeo no mesmo tamanho). Sai "<primeiro> (juntos).mp4".
+- [ ] **10. Marca d'água e borda.** Em imagens: "Marca d'água…" abre um
+  cartão (texto, posição, tamanho, opacidade; borda: largura e cor branco/
+  preto/destaque) com prévia na primeira imagem; o worker desenha com D2D +
+  DirectWrite e grava "nome (marca).ext" no mesmo formato.
+
+## Grupo C: Ferramentas (converter/tools)
+
+- [ ] **12. Renomear: Ajustar.** Aba nova: Letras (Manter / minúsculas /
+  MAIÚSCULAS / Primeira Maiúscula) e Espaços (Manter / traço / sublinhado /
+  traço→espaço). Depois de renomear, o cartão fica com o resultado e um
+  botão **Desfazer** (renomeia de volta).
+- [ ] **13. Fotos parecidas.** No Achar duplicados: "Idênticos | Parecidas".
+  Parecidas = hash de diferença (dHash 64 bits) das miniaturas (WIC com
+  decodificação reduzida), distância de Hamming ≤ 6, grupos por união;
+  fica desmarcada a de maior resolução.
+
+## Grupo D: Em uso (mod novo `in-use-lv`, explorer.exe) — itens 11 e 28
+
+- [ ] **11. Pendrive em uso.** Hook em `CM_Request_Device_EjectW` /
+  `CM_Query_And_Remove_SubTreeW` (cfgmgr32) no Explorer: se o Windows
+  recusar (veto), descobre a letra do disco (QueryDosDevice) e abre o
+  cartão "Quem está usando?" daquele disco. O cartão ganha o modo disco:
+  varre as alças abertas do sistema (NtQuerySystemInformation
+  SystemExtendedHandleInformation, DuplicateHandle,
+  GetFinalPathNameByHandle com tempo-limite) e os programas rodando de lá.
+- [ ] **28. Ao apagar um arquivo preso.** Quando aparece no Explorer o
+  diálogo "Arquivo em uso"/"Pasta em uso"/"File In Use", abre ao lado o
+  cartão "Quem está usando?" com os itens selecionados da janela dona.
+  Abre pelo `lv-stage.dll` (como o Espiar).
+
+## Grupo E: Espiar com Espaço (lv-convert.cpp RunPeek, space-peek-lv)
+
+- [ ] **14. Vídeo e áudio tocando.** Vídeo toca com som (media.inc), barra
+  de tempo para arrastar, clique pausa. Áudio: forma de onda desenhada
+  (picos calculados em segundo plano) e linha de progresso.
+- [ ] **15. Setas trocam de arquivo.** O space-peek passa a lista da pasta
+  na ordem da tela (`IFolderView::Items` com `SVGIO_FLAG_VIEWORDER`) e o
+  índice; ←/→ trocam o arquivo no mesmo cartão (tamanho animado) e mudam a
+  seleção no Explorer (`IFolderView::SelectItem`).
+- [ ] **16. Conteúdo do zip.** .zip: lê o diretório central direto (zip64
+  incluso) e lista nomes, pastas e tamanhos; .7z/.rar/.tar/.gz via
+  `tar.exe -tvf` em segundo plano.
+
+## Grupo F: Media Island
+
+- [ ] **19. Cópias e downloads.** Mod novo `taskbar-progress-lv` (Explorer
+  e navegadores): pega a classe do `ITaskbarList3` (ExplorerFrame,
+  DllGetClassObject) e intercepta `SetProgressValue`/`SetProgressState`;
+  publica na tabela `Local\lv-convert-progress` (o contrato que a ilha já
+  lê) com título "Copiando arquivos" (OperationStatusWindow) ou
+  "Baixando · <navegador>".
+- [ ] **20. Capa ampliada.** Clicar na capa pequena do cartão da ilha
+  amplia a capa (cartão cresce com EaseInOut); clicar de novo volta.
+
+## Grupo G: Miniaturas da barra em vidro (fork) — item 21
+
+- [ ] Fork de `instant-taskbar-thumbnail-previews` 1.2.1 (Alchemy) como
+  `instant-taskbar-thumbnail-previews-lv`: mantém o atraso zero; troca as
+  transições do `HoverFlyoutGrid` por EaseInOut sem mola com fade; vidro
+  (fundo do cartão de miniaturas com o tom do Tema). Original em
+  `upstream/`. Desligar o original ao instalar o fork.
+
+## Grupo H: Área de transferência em vidro — item 22
+
+- [ ] Mod novo `clipboard-lv` (explorer.exe): `AddClipboardFormatListener`
+  guarda texto, imagens e arquivos (até 50 + fixados) em
+  `%LOCALAPPDATA%\lv-clipboard` (os não fixados somem ao reiniciar o
+  Explorer); respeita `ExcludeClipboardContentFromMonitorProcessing` e
+  `CanIncludeInClipboardHistory`=0 (senhas). Win+V (gancho de teclado
+  baixo nível) abre o cartão `clip` do lv-stage perto do cursor: busca,
+  miniaturas, fixar, Delete; Enter cola na janela que estava em foco.
+
+## Estado
+
+- Grupo A pronto (commit "Trim card: playhead, sound, segments…").
+- Próximo: Grupo B (7, 9, 10).

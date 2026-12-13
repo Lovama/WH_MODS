@@ -275,3 +275,30 @@ na tela:
 | 18 | Alt+Tab com um cartão de ferramenta aberto | O cartão aparece como janela; dá para voltar à pasta e depois ao cartão |
 | 19 | Configurações do Context Menu › Ferramentas desligado | O submenu some |
 | 20 | `python tools/conflicts.py` | "0 sobreposição(ões) nova(s)" |
+
+## Cortar vídeo 2 + GIF do trecho (2026-12-13): lv-convert 1.7
+
+Já conferido por mim (hospedeiro da DLL, log, quadros salvos e ffprobe):
+cartão a 174–178 fps; som tocando pelo WASAPI; quadro a quadro; miniatura
+do mouse; dividir trecho; girar; recorte com 1:1 e alça; Enter leva ao palco
+e ao conversor; trechos juntos/separados, sem som, girado, recorte na GPU e
+na CPU, GIF com trecho/recorte/giro, quadro em PNG 1920×1080. Também
+corrigido: MP4 e GIF de vídeo de celular em pé saíam deitados. Falta o que
+só se vê/ouve:
+
+| # | Ação | Esperado |
+|---|---|---|
+| 1 | Cortar vídeo… num vídeo com som › **Espaço** | Toca com som, sem atraso entre imagem e som; a agulha branca anda junto; Espaço ou clique no vídeo pausa |
+| 2 | Passar o mouse sobre a tira | Uma miniatura com o tempo aparece na hora em cima do ponteiro e some na hora ao sair |
+| 3 | Clicar/arrastar na tira (fora das alças) | Só a agulha anda (o trecho não muda) e o quadro grande acompanha |
+| 4 | Arrastar a barrinha roxa acima do trecho | O trecho inteiro anda |
+| 5 | **,** e **.** | Um quadro para trás / para frente (o tempo no canto do vídeo muda 0,03 s) |
+| 6 | **I** e **O** | Início e fim vão para a agulha |
+| 7 | **A** com a agulha no meio do trecho, depois arrastar as alças | O trecho se divide; "Trecho 2 de 2"; aparece "Juntar em um arquivo · Um arquivo por trecho" |
+| 8 | Cortar com 2 trechos, "Juntar" | Um "(corte).mp4" com os dois trechos em seguida; "Um arquivo por trecho" dá "(corte 1)", "(corte 2)" |
+| 9 | Girar (R) | O cartão muda de altura devagar-rápido-devagar; prévia e tira giradas; o arquivo sai girado sem recodificar |
+| 10 | Sem som (M) | Prévia muda; o arquivo sai sem a faixa de áudio |
+| 11 | Recortar (C): arrastar cantos, lados e o meio; proporções | Escurece fora, linhas dos terços, alças brancas (roxas sob o mouse); 16:9/9:16/1:1/4:3 travam a proporção; o arquivo sai recortado (recodifica) |
+| 12 | Salvar quadro (S) | "Salvando o quadro…" e depois "Quadro salvo: nome (quadro 0m12,3s).png" sumindo devagar; o PNG aparece selecionado na pasta aberta |
+| 13 | Converter para › GIF com **um** vídeo | Cartão "Criar GIF" (até 30 s, girar/recortar); com vários vídeos, os 10 s de sempre sem cartão |
+| 14 | Vídeo de celular em pé › Converter para › MP4 | Sai em pé, sem faixas pretas |

@@ -1,4 +1,4 @@
-// lv-convert 1.6: converte, extrai e compacta arquivos a partir do menu do botão direito (Context Menu lv),
+// lv-convert 1.7: converte, extrai e compacta arquivos a partir do menu do botão direito (Context Menu lv),
 // e as ferramentas do submenu "Ferramentas".
 //
 //   lv-convert.exe <destino> <arquivo>... | @lista.txt
@@ -6,7 +6,8 @@
 //
 // Destinos: png jpg heic bmp tiff ico pdf pdfmerge pdfsmall fit1920 fit1280 docx txt mp4 gif mp3 m4a wav
 //           unzip zip strip trim.
-// Ferramentas (cartão de vidro, converter/tools/): locks rename organize dupes; trim abre o cartão antes.
+// Ferramentas (cartão de vidro, converter/tools/): locks rename organize dupes; trim (e gif de um vídeo só)
+// abrem o cartão de corte antes (trechos, girar, recortar, sem som; media.inc toca o vídeo com som).
 //
 // Cada coisa onde rende mais: imagens e áudio na CPU (WIC e Media Foundation), páginas de PDF pelo
 // renderizador nativo do Windows num contexto Direct2D, vídeo na GPU (NVDEC decodifica, inclusive HEVC 10
@@ -45,6 +46,8 @@
 #include <d3d10.h>
 #include <mferror.h>
 #include <codecapi.h>
+#include <mmdeviceapi.h>
+#include <audioclient.h>
 #include <restartmanager.h>
 #include <bcrypt.h>
 #include <wrl/client.h>
@@ -54,6 +57,7 @@
 #include <atomic>
 #include <cmath>
 #include <cstdio>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -409,6 +413,8 @@ void PullWire() {
     g.selected = selected;
 }
 
+#include "tools/media.inc"
+
 // "Mais opções…". Os padrões são os do menu.
 struct Options {
     int maxSide = 0;            // Imagens: lado maior, 0 = original.
@@ -420,7 +426,7 @@ struct Options {
     UINT32 videoHeight = 0;     // 0 = original.
     UINT32 audioBps = 0;        // Bytes/s; 0 = o máximo do codificador.
     std::wstring outDir;        // Vazio = a pasta do arquivo.
-    LONGLONG trimStart = 0, trimEnd = 0;  // "Cortar vídeo": o trecho (100 ns); fim 0 = o vídeo todo.
+    TrimEdit edit;              // "Cortar vídeo" e o GIF de um vídeo só: o que o cartão pediu.
 };
 Options g_opt;
 
@@ -1349,9 +1355,11 @@ enum class Media { Ok, Fail, Retry };
 
 // Leitor -> gravador. Com `hardware`, os dois compartilham um dispositivo
 // D3D11: o vídeo é decodificado na GPU, fica em textura NV12 e vai direto para
-// o codificador H.264 da placa (NVENC), sem passar pela CPU.
+// o codificador H.264 da placa (NVENC), sem passar pela CPU. Com `edit` (o
+// "Cortar vídeo"): só os trechos, um após o outro; sem som; o giro a mais vai
+// na marca do arquivo; o recorte é feito na GPU (GpuCrop) antes do codificador.
 Media Transcode(const std::wstring& in, const std::wstring& target, const std::wstring& out, bool hardware,
-                size_t index, size_t total, std::wstring& err) {
+                size_t index, size_t total, std::wstring& err, const TrimEdit* edit = nullptr) {
     const bool wantVideo = target == L"mp4";
     const Media soft = hardware ? Media::Retry : Media::Fail;
     HRESULT hr;
@@ -1424,6 +1432,7 @@ Media Transcode(const std::wstring& in, const std::wstring& target, const std::w
         err = L"O arquivo não tem áudio";
         return Media::Fail;
     }
+    if (edit && edit->mute && wantVideo) aIdx = kNone;
     LONGLONG duration = 0;
     {
         PROPVARIANT v;
@@ -1453,13 +1462,22 @@ Media Transcode(const std::wstring& in, const std::wstring& target, const std::w
         reader.Reset();
         DeleteFileW(out.c_str());
         if (err.empty()) err = HrText(why);
+        if (m == Media::Retry) Log(L"recodificar: a GPU falhou (%ls); de novo sem ela", err.c_str());
         return m;
     };
     DWORD wv = kNone, wau = kNone;
+    // O recorte: na GPU (texturas do decodificador) ou, sem ela, na CPU.
+    std::unique_ptr<GpuCrop> gpuCrop;
+    RECT crop{};
+    bool cropping = false;
+    UINT32 frameH = 0;
     if (vIdx != kNone) {
         reader->SetStreamSelection(vIdx, TRUE);
         UINT32 w = 0, h = 0, fn = 30, fd = 1, pn = 1, pdn = 1;
         MFGetAttributeSize(vNative.Get(), MF_MT_FRAME_SIZE, &w, &h);
+        UINT32 rotation = 0;
+        vNative->GetUINT32(MF_MT_VIDEO_ROTATION, &rotation);
+        const bool turned = rotation == 90 || rotation == 270;
         // 1088 linhas codificadas, 1080 visíveis: sai só a parte visível.
         MFVideoArea area{};
         UINT32 got = 0;
@@ -1473,6 +1491,7 @@ Media Transcode(const std::wstring& in, const std::wstring& target, const std::w
         MFGetAttributeRatio(vNative.Get(), MF_MT_FRAME_RATE, &fn, &fd);
         if (FAILED(MFGetAttributeRatio(vNative.Get(), MF_MT_PIXEL_ASPECT_RATIO, &pn, &pdn)) || !pn || !pdn) pn = pdn = 1;
         if (!fn || !fd) fn = 30, fd = 1;
+        const UINT32 visW = w, visH = h;
         if (g_opt.videoHeight && h > g_opt.videoHeight) {
             w = static_cast<UINT32>(std::lround(double(w) * g_opt.videoHeight / h));
             h = g_opt.videoHeight;
@@ -1483,6 +1502,7 @@ Media Transcode(const std::wstring& in, const std::wstring& target, const std::w
         MFCreateMediaType(&rt);
         rt->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video);
         rt->SetGUID(MF_MT_SUBTYPE, tenBit ? MFVideoFormat_P010 : MFVideoFormat_NV12);
+        UINT32 fw = w, fh = h, leftRot = rotation;  // O quadro que sai do leitor; o giro que ainda falta.
         if (tenBit) {
             UINT32 cw = 0, ch = 0;
             MFGetAttributeSize(vNative.Get(), MF_MT_FRAME_SIZE, &cw, &ch);
@@ -1499,18 +1519,57 @@ Media Transcode(const std::wstring& in, const std::wstring& target, const std::w
         MFSetAttributeRatio(rt.Get(), MF_MT_FRAME_RATE, fn, fd);
         MFSetAttributeRatio(rt.Get(), MF_MT_PIXEL_ASPECT_RATIO, pn, pdn);
         rt->SetUINT32(MF_MT_INTERLACE_MODE, MFVideoInterlace_Progressive);
-        if (FAILED(hr = reader->SetCurrentMediaType(vIdx, nullptr, rt.Get())) ||
-            FAILED(hr = reader->GetCurrentMediaType(vIdx, &cur)))
-            return fail(soft, hr);
+        if (tenBit) {
+            if (FAILED(hr = reader->SetCurrentMediaType(vIdx, nullptr, rt.Get())) ||
+                FAILED(hr = reader->GetCurrentMediaType(vIdx, &cur)))
+                return fail(soft, hr);
+            MFGetAttributeSize(cur.Get(), MF_MT_FRAME_SIZE, &fw, &fh);
+        } else {
+            // Vídeo de celular (giro na marca do arquivo): o processador do leitor entrega o quadro já em pé
+            // quando o tamanho pedido é o em pé; pedir o deitado dava faixas pretas e o giro duas vezes.
+            if (!AskUpright(reader.Get(), vIdx, MFVideoFormat_NV12, turned ? h : w, turned ? w : h, rotation, rt.Get(), fw,
+                            fh, leftRot, &cur))
+                return fail(soft, MF_E_INVALIDMEDIATYPE);
+        }
+        frameH = fh;
+        // O tamanho gravado: o do quadro (em pé, ou deitado se o giro ficou na marca), ou o do recorte.
+        UINT32 ew = tenBit ? w : fw, eh = tenBit ? h : fh;
+        if (edit && !edit->crop.Full()) {
+            cropping = true;
+            // O recorte vem na imagem em pé; se o quadro ainda está deitado, volta para o deitado.
+            const NRect c = leftRot ? UnturnRect(edit->crop, leftRot) : edit->crop;
+            if (tenBit) {
+                crop = CropPixels(c, visW, visH);
+                ew = std::max<UINT32>(2, UINT32(std::lround(double(crop.right - crop.left) * w / visW)) & ~1u);
+                eh = std::max<UINT32>(2, UINT32(std::lround(double(crop.bottom - crop.top) * h / visH)) & ~1u);
+            } else {
+                crop = CropPixels(c, fw, fh);
+                ew = UINT32(crop.right - crop.left);
+                eh = UINT32(crop.bottom - crop.top);
+            }
+            ComPtr<IMFMediaType> cropped = CroppedType(cur.Get(), UINT32(crop.right - crop.left), UINT32(crop.bottom - crop.top));
+            if (manager) {
+                gpuCrop = std::make_unique<GpuCrop>();
+                if (!gpuCrop->Init(manager.Get(), fw, fh, crop, cropped.Get())) {
+                    err = L"Não deu para recortar na placa de vídeo";
+                    return fail(soft, E_FAIL);
+                }
+            } else if (tenBit) {
+                return fail(Media::Fail, E_FAIL);
+            }
+            cur = cropped;
+            Log(L"recorte: %ld,%ld %ldx%ld de %ux%u, %ls", crop.left, crop.top, crop.right - crop.left,
+                crop.bottom - crop.top, fw, fh, gpuCrop ? L"na GPU" : L"na CPU");
+        }
         const double fps = double(fn) / fd;
         const UINT32 src = MFGetAttributeUINT32(vNative.Get(), MF_MT_AVG_BITRATE, 0);
-        double rate = double(w) * h * fps * g_opt.videoFactor;
+        double rate = double(ew) * eh * fps * g_opt.videoFactor;
         if (src) rate = g_opt.videoKeepSource ? std::max(rate, double(src)) : std::min(rate, double(src));
         rate = std::clamp(rate, g_opt.videoKeepSource ? 2e6 : 5e5, 120e6);
         MFCreateMediaType(&ot);
         ot->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video);
         ot->SetGUID(MF_MT_SUBTYPE, MFVideoFormat_H264);
-        MFSetAttributeSize(ot.Get(), MF_MT_FRAME_SIZE, w, h);
+        MFSetAttributeSize(ot.Get(), MF_MT_FRAME_SIZE, ew, eh);
         MFSetAttributeRatio(ot.Get(), MF_MT_FRAME_RATE, fn, fd);
         MFSetAttributeRatio(ot.Get(), MF_MT_PIXEL_ASPECT_RATIO, pn, pdn);
         ot->SetUINT32(MF_MT_AVG_BITRATE, static_cast<UINT32>(rate));
@@ -1520,14 +1579,14 @@ Media Transcode(const std::wstring& in, const std::wstring& target, const std::w
         ot->SetUINT32(MF_MT_TRANSFER_FUNCTION, MFVideoTransFunc_709);
         ot->SetUINT32(MF_MT_YUV_MATRIX, MFVideoTransferMatrix_BT709);
         ot->SetUINT32(MF_MT_VIDEO_NOMINAL_RANGE, MFNominalRange_16_235);
-        UINT32 rotation = 0;
-        if (SUCCEEDED(vNative->GetUINT32(MF_MT_VIDEO_ROTATION, &rotation)) && rotation)
-            ot->SetUINT32(MF_MT_VIDEO_ROTATION, rotation);
+        // O giro que o leitor não aplicou, mais o pedido no "Cortar vídeo", fica na marca do arquivo.
+        const UINT32 outRot = (leftRot + (edit ? edit->rotate : 0)) % 360;
+        if (outRot) ot->SetUINT32(MF_MT_VIDEO_ROTATION, outRot);
         if (FAILED(hr = writer->AddStream(ot.Get(), &wv)) ||
             FAILED(hr = writer->SetInputMediaType(wv, cur.Get(), nullptr)))
             return fail(soft, hr);
-        Log(L"vídeo %ux%u %.3f fps, %u bps (fonte %u), gpu=%d%ls", w, h, fps, static_cast<UINT32>(rate), src, hardware,
-            tenBit ? L", HEVC 10 bits decodificado na GPU" : L"");
+        Log(L"vídeo %ux%u %.3f fps, %u bps (fonte %u), giro %u (fonte %u), gpu=%d%ls", ew, eh, fps,
+            static_cast<UINT32>(rate), src, outRot, rotation, hardware, tenBit ? L", HEVC 10 bits decodificado na GPU" : L"");
     }
     if (aIdx != kNone) {
         reader->SetStreamSelection(aIdx, TRUE);
@@ -1550,19 +1609,34 @@ Media Transcode(const std::wstring& in, const std::wstring& target, const std::w
         Log(L"áudio %u Hz %u ch -> %u Hz %u ch, %u B/s", rate, ch, orate, och,
             MFGetAttributeUINT32(ot.Get(), MF_MT_AUDIO_AVG_BYTES_PER_SECOND, 0));
     }
-    if (FAILED(hr = writer->BeginWriting())) return fail(soft, hr);
-    // "Cortar vídeo" recodificando: só o trecho, com o começo exato.
-    const bool trimming = g_opt.trimEnd > g_opt.trimStart;
+    if (FAILED(hr = writer->BeginWriting())) {
+        err = L"começar a gravar: " + HrText(hr);
+        return fail(soft, hr);
+    }
+    // "Cortar vídeo" recodificando: só os trechos, com o começo exato, um logo após o outro.
+    const bool trimming = edit && !edit->ranges.empty();
+    size_t ri = 0;
+    LONGLONG offset = 0;
+    auto startRange = [&] {
+        if (vIdx != kNone) reader->SetStreamSelection(vIdx, TRUE);
+        if (aIdx != kNone) reader->SetStreamSelection(aIdx, TRUE);
+        Seek(reader.Get(), edit->ranges[ri].first);
+    };
     if (trimming) {
-        PROPVARIANT v;
-        PropVariantInit(&v);
-        v.vt = VT_I8;
-        v.hVal.QuadPart = g_opt.trimStart;
-        reader->SetCurrentPosition(GUID_NULL, v);
-        duration = g_opt.trimEnd - g_opt.trimStart;
+        duration = edit->Span();
+        startRange();
     }
     bool vEnd = wv == kNone, aEnd = wau == kNone;
-    while (!(vEnd && aEnd)) {
+    for (;;) {
+        if (vEnd && aEnd) {
+            if (!trimming || ri + 1 >= edit->ranges.size()) break;
+            offset += edit->ranges[ri].second - edit->ranges[ri].first;
+            ri++;
+            vEnd = wv == kNone;
+            aEnd = wau == kNone;
+            startRange();
+            continue;
+        }
         if (g.cancel) return fail(Media::Fail, E_ABORT);
         DWORD si = 0, flags = 0;
         LONGLONG ts = 0;
@@ -1577,17 +1651,31 @@ Media Transcode(const std::wstring& in, const std::wstring& target, const std::w
             continue;
         }
         if (trimming) {
-            if (ts >= g_opt.trimEnd) {
+            const auto [a, b] = edit->ranges[ri];
+            if (ts >= b) {
                 (isVideo ? vEnd : aEnd) = true;
                 reader->SetStreamSelection(si, FALSE);
                 continue;
             }
-            if (ts < g_opt.trimStart) continue;
-            ts -= g_opt.trimStart;
+            if (ts < a) continue;
+            ts = ts - a + offset;
             if (sample) sample->SetSampleTime(ts);
         }
         if (flags & MF_SOURCE_READERF_STREAMTICK) writer->SendStreamTick(ws, ts);
-        if (sample && FAILED(hr = writer->WriteSample(ws, sample.Get()))) return fail(soft, hr);
+        if (sample && isVideo && cropping) {
+            ComPtr<IMFSample> cut;
+            if (!gpuCrop || !gpuCrop->Run(sample.Get(), cut, hr)) hr = CpuCropNv12(sample.Get(), crop, frameH, cut);
+            if (FAILED(hr) || !cut) {
+                err = std::wstring(L"recorte: ") + HrText(FAILED(hr) ? hr : E_FAIL);
+                return fail(soft, FAILED(hr) ? hr : E_FAIL);
+            }
+            if (MFGetAttributeUINT32(sample.Get(), MFSampleExtension_CleanPoint, 0)) cut->SetUINT32(MFSampleExtension_CleanPoint, 1);
+            sample = cut;
+        }
+        if (sample && FAILED(hr = writer->WriteSample(ws, sample.Get()))) {
+            if (err.empty()) err = (isVideo ? L"gravar vídeo: " : L"gravar áudio: ") + HrText(hr);
+            return fail(soft, hr);
+        }
         if (duration > 0)
             g.progress = (double(index) + std::clamp(double(ts) / double(duration), 0.0, 1.0)) / double(total);
     }
@@ -1825,50 +1913,55 @@ bool PdfCompress(Gpu& gpu, const std::wstring& in, size_t index, size_t total, s
     return true;
 }
 
-// GIF animado: até 10 s, 12 quadros por segundo, até 640 px de largura, paleta própria de cada quadro.
+// GIF: 12 quadros por segundo, até 640 px no lado maior, paleta própria por quadro. Sem `edit`, os
+// primeiros 10 s; com ele (o cartão de corte em modo GIF), o trecho escolhido (até 30 s), recortado e girado.
 bool VideoToGif(Gpu& gpu, const std::wstring& in, const std::wstring& out, size_t index, size_t total,
-                std::wstring& err) {
+                std::wstring& err, const TrimEdit* edit = nullptr) {
     if (!gpu.InitWic()) {
         err = L"WIC indisponível";
         return false;
     }
-    ComPtr<IMFAttributes> ra;
-    MFCreateAttributes(&ra, 1);
-    ra->SetUINT32(MF_SOURCE_READER_ENABLE_ADVANCED_VIDEO_PROCESSING, TRUE);
-    ComPtr<IMFSourceReader> reader;
-    HRESULT hr;
-    if (FAILED(hr = MFCreateSourceReaderFromURL(in.c_str(), ra.Get(), &reader))) {
+    MediaInfo mi;
+    if (!ProbeMedia(in, mi) || !mi.video) {
         err = L"O Windows não lê este vídeo";
         return false;
     }
-    const DWORD vs = static_cast<DWORD>(MF_SOURCE_READER_FIRST_VIDEO_STREAM);
-    reader->SetStreamSelection(static_cast<DWORD>(MF_SOURCE_READER_ALL_STREAMS), FALSE);
-    reader->SetStreamSelection(vs, TRUE);
-    ComPtr<IMFMediaType> native, rt;
-    if (FAILED(hr = reader->GetNativeMediaType(vs, 0, &native))) {
-        err = L"O arquivo não tem vídeo";
-        return false;
-    }
-    UINT32 w = 0, h = 0;
-    MFGetAttributeSize(native.Get(), MF_MT_FRAME_SIZE, &w, &h);
-    MFVideoArea area{};
-    UINT32 got = 0;
-    if (SUCCEEDED(native->GetBlob(MF_MT_MINIMUM_DISPLAY_APERTURE, reinterpret_cast<UINT8*>(&area), sizeof(area), &got)) &&
-        got == sizeof(area) && area.Area.cx > 0 && area.Area.cy > 0)
-        w = UINT32(area.Area.cx), h = UINT32(area.Area.cy);
-    if (!w || !h) {
+    if (!mi.w || !mi.h) {
         err = L"Tamanho de vídeo desconhecido";
         return false;
     }
-    const UINT32 ow = std::min<UINT32>(w, 640) & ~1u, oh = std::max<UINT32>(2, UINT32(std::lround(double(h) * ow / w)) & ~1u);
-    MFCreateMediaType(&rt);
-    rt->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video);
-    rt->SetGUID(MF_MT_SUBTYPE, MFVideoFormat_RGB32);
-    MFSetAttributeSize(rt.Get(), MF_MT_FRAME_SIZE, ow, oh);
-    if (FAILED(hr = reader->SetCurrentMediaType(vs, nullptr, rt.Get()))) {
-        err = HrText(hr);
+    const NRect crop = edit ? edit->crop : NRect{};
+    const UINT32 userRot = edit ? edit->rotate : 0;
+    // O tamanho final (em pé, recortado, girado) cabe em 640 px; o quadro é pedido nessa escala.
+    const double bw = mi.DispW(), bh = mi.DispH();
+    double cw = crop.w * bw, ch = crop.h * bh;
+    if (userRot == 90 || userRot == 270) std::swap(cw, ch);
+    const double k = std::min({1.0, 640.0 / cw, 640.0 / ch});
+    UINT32 fw = 0, fh = 0, rot = 0;
+    ComPtr<IMFSourceReader> reader =
+        OpenFrameReader(in, std::max<UINT32>(2, UINT32(bw * k) & ~1u), std::max<UINT32>(2, UINT32(bh * k) & ~1u), mi.rotation,
+                        nullptr, fw, fh, rot);
+    if (!reader) {
+        err = L"O Windows não lê este vídeo";
         return false;
     }
+    // O quadro ainda deitado (o processador não girou): o recorte volta para o deitado e o giro todo é aqui.
+    const RECT cr = CropPixels(rot ? UnturnRect(crop, rot) : crop, fw, fh);
+    const WICRect wr{cr.left, cr.top, cr.right - cr.left, cr.bottom - cr.top};
+    const UINT32 turnDeg = (rot + userRot) % 360;
+    const WICBitmapTransformOptions turnOpt = turnDeg == 90    ? WICBitmapTransformRotate90
+                                              : turnDeg == 180 ? WICBitmapTransformRotate180
+                                              : turnDeg == 270 ? WICBitmapTransformRotate270
+                                                               : WICBitmapTransformRotate0;
+    const UINT32 ow = turnDeg % 180 ? UINT32(wr.Height) : UINT32(wr.Width), oh = turnDeg % 180 ? UINT32(wr.Width) : UINT32(wr.Height);
+    LONGLONG from = 0, until = 10LL * 10000000;
+    if (edit && !edit->ranges.empty()) {
+        from = edit->ranges[0].first;
+        until = std::min(edit->ranges[0].second, from + 30LL * 10000000);
+    }
+    if (from > 0) Seek(reader.Get(), from);
+    const DWORD vs = static_cast<DWORD>(MF_SOURCE_READER_FIRST_VIDEO_STREAM);
+    HRESULT hr;
     ComPtr<IWICStream> stream;
     ComPtr<IWICBitmapEncoder> enc;
     if (FAILED(hr = gpu.wic->CreateStream(&stream)) || FAILED(hr = stream->InitializeFromFilename(out.c_str(), GENERIC_WRITE)) ||
@@ -1894,10 +1987,10 @@ bool VideoToGif(Gpu& gpu, const std::wstring& in, const std::wstring& out, size_
             meta->SetMetadataByName(L"/appext/Data", &v);
         }
     }
-    constexpr LONGLONG kStep = 10000000 / 12, kMax = 10LL * 10000000;
-    LONGLONG next = 0;
+    constexpr LONGLONG kStep = 10000000 / 12;
+    LONGLONG next = from;
     int frames = 0;
-    std::vector<BYTE> pix(size_t(ow) * oh * 4);
+    std::vector<BYTE> pix;
     auto fail = [&](HRESULT why) {
         enc.Reset();
         stream.Reset();
@@ -1911,28 +2004,24 @@ bool VideoToGif(Gpu& gpu, const std::wstring& in, const std::wstring& out, size_
         LONGLONG ts = 0;
         ComPtr<IMFSample> sample;
         if (FAILED(hr = reader->ReadSample(vs, 0, &si, &flags, &ts, &sample))) return fail(hr);
-        if ((flags & MF_SOURCE_READERF_ENDOFSTREAM) || ts > kMax) break;
+        if ((flags & MF_SOURCE_READERF_ENDOFSTREAM) || ts > until) break;
         if (!sample || ts < next) continue;
         next += kStep;
-        ComPtr<IMFMediaBuffer> buf;
-        BYTE* data = nullptr;
-        DWORD len = 0;
-        if (FAILED(sample->ConvertToContiguousBuffer(&buf)) || FAILED(buf->Lock(&data, nullptr, &len))) continue;
-        // RGB32 do Media Foundation vem de baixo para cima quando o passo é positivo.
-        const size_t row = size_t(ow) * 4;
-        if (len >= row * oh)
-            for (UINT32 y = 0; y < oh; y++) memcpy(&pix[y * row], data + y * row, row);
-        buf->Unlock();
+        if (!CopyFrame(sample.Get(), fw, fh, pix)) continue;
         ComPtr<IWICBitmap> bmp;
+        ComPtr<IWICBitmapClipper> clip;
+        ComPtr<IWICBitmapFlipRotator> turn;
         ComPtr<IWICPalette> pal;
         ComPtr<IWICFormatConverter> conv;
         ComPtr<IWICBitmapFrameEncode> frame;
         WICPixelFormatGUID pf = GUID_WICPixelFormat8bppIndexed;
-        if (FAILED(hr = gpu.wic->CreateBitmapFromMemory(ow, oh, GUID_WICPixelFormat32bppBGR, UINT(row), UINT(pix.size()),
+        if (FAILED(hr = gpu.wic->CreateBitmapFromMemory(fw, fh, GUID_WICPixelFormat32bppBGR, fw * 4, UINT(pix.size()),
                                                         pix.data(), &bmp)) ||
-            FAILED(hr = gpu.wic->CreatePalette(&pal)) || FAILED(hr = pal->InitializeFromBitmap(bmp.Get(), 256, FALSE)) ||
+            FAILED(hr = gpu.wic->CreateBitmapClipper(&clip)) || FAILED(hr = clip->Initialize(bmp.Get(), &wr)) ||
+            FAILED(hr = gpu.wic->CreateBitmapFlipRotator(&turn)) || FAILED(hr = turn->Initialize(clip.Get(), turnOpt)) ||
+            FAILED(hr = gpu.wic->CreatePalette(&pal)) || FAILED(hr = pal->InitializeFromBitmap(turn.Get(), 256, FALSE)) ||
             FAILED(hr = gpu.wic->CreateFormatConverter(&conv)) ||
-            FAILED(hr = conv->Initialize(bmp.Get(), pf, WICBitmapDitherTypeErrorDiffusion, pal.Get(), 0,
+            FAILED(hr = conv->Initialize(turn.Get(), pf, WICBitmapDitherTypeErrorDiffusion, pal.Get(), 0,
                                          WICBitmapPaletteTypeCustom)) ||
             FAILED(hr = enc->CreateNewFrame(&frame, nullptr)) || FAILED(hr = frame->Initialize(nullptr)) ||
             FAILED(hr = frame->SetSize(ow, oh)) || FAILED(hr = frame->SetPixelFormat(&pf)) ||
@@ -1948,14 +2037,15 @@ bool VideoToGif(Gpu& gpu, const std::wstring& in, const std::wstring& out, size_
         }
         if (FAILED(hr = frame->WriteSource(conv.Get(), nullptr)) || FAILED(hr = frame->Commit())) return fail(hr);
         frames++;
-        g.progress = (double(index) + std::min(1.0, double(ts) / double(kMax))) / double(total);
+        g.progress = (double(index) + std::clamp(double(ts - from) / double(until - from), 0.0, 1.0)) / double(total);
     }
     if (!frames) {
         err = L"Nenhum quadro lido";
         return fail(E_FAIL);
     }
     if (FAILED(hr = enc->Commit())) return fail(hr);
-    Log(L"gif: %d quadros %ux%u", frames, ow, oh);
+    Log(L"gif: %d quadros %ux%u (giro %u, recorte %d), %.1f a %.1f s", frames, ow, oh, turnDeg, !crop.Full(), from / 1e7,
+        until / 1e7);
     return true;
 }
 
@@ -2147,8 +2237,32 @@ bool ConvertOne(Gpu& gpu, const std::wstring& in, const std::wstring& target, si
     if (kind == kImage && target == L"strip") return StripImage(gpu, in, select, err);
     if (kind == kVideo && target == L"trim") {
         g.creep = false;
-        const std::wstring out = Unique(OutDir(in), StemOf(in) + L" (corte)", L".mp4");
-        if (!TrimVideo(in, out, index, total, err)) return false;
+        TrimEdit e = g_opt.edit;
+        MediaInfo mi;
+        ProbeMedia(in, mi);
+        if (e.ranges.empty()) {
+            if (mi.duration <= 0) {
+                err = L"O Windows não lê este vídeo";
+                return false;
+            }
+            e.ranges.push_back({0, mi.duration});
+        }
+        if (e.separate && e.ranges.size() > 1) {
+            // Um arquivo por trecho: "nome (corte 1).mp4", "nome (corte 2).mp4"…
+            const size_t n = e.ranges.size();
+            for (size_t i = 0; i < n; i++) {
+                TrimEdit one = e;
+                one.ranges = {e.ranges[i]};
+                const std::wstring out = Unique(OutDir(in), StemOf(in) + L" (corte " + std::to_wstring(i + 1) + L")", L".mp4");
+                if (!TrimVideo(in, out, one, index * n + i, total * n, err)) return false;
+                select.push_back(out);
+            }
+            return true;
+        }
+        // Só girar ou tirar o som (o vídeo todo): "(editado)"; com trechos, "(corte)".
+        const bool whole = e.ranges.size() == 1 && e.ranges[0].first <= 0 && e.ranges[0].second >= mi.duration - 1000000;
+        const std::wstring out = Unique(OutDir(in), StemOf(in) + (whole ? L" (editado)" : L" (corte)"), L".mp4");
+        if (!TrimVideo(in, out, e, index, total, err)) return false;
         select.push_back(out);
         return true;
     }
@@ -2209,7 +2323,7 @@ bool ConvertOne(Gpu& gpu, const std::wstring& in, const std::wstring& target, si
     if (kind == kVideo && target == L"gif") {
         g.creep = false;
         std::wstring out = Unique(dir, stem, ext);
-        if (!VideoToGif(gpu, in, out, index, total, err)) return false;
+        if (!VideoToGif(gpu, in, out, index, total, err, g_opt.edit.gif ? &g_opt.edit : nullptr)) return false;
         select.push_back(out);
         return true;
     }
@@ -4757,18 +4871,18 @@ bool WriteLines(const std::wstring& path, const std::vector<std::wstring>& lines
 // Os ajustes de "Mais opções…" passados ao conversor.
 std::wstring OptsText() {
     wchar_t b[256];
-    swprintf(b, 256, L"%d,%.4f,%.2f,%d,%.4f,%d,%u,%u,%lld,%lld", g_opt.maxSide, g_opt.jpgQuality, g_opt.pdfDpi,
-             g_opt.pageSize, g_opt.videoFactor, g_opt.videoKeepSource ? 1 : 0, g_opt.videoHeight, g_opt.audioBps,
-             g_opt.trimStart, g_opt.trimEnd);
-    return b;
+    swprintf(b, 256, L"%d,%.4f,%.2f,%d,%.4f,%d,%u,%u", g_opt.maxSide, g_opt.jpgQuality, g_opt.pdfDpi, g_opt.pageSize,
+             g_opt.videoFactor, g_opt.videoKeepSource ? 1 : 0, g_opt.videoHeight, g_opt.audioBps);
+    const std::wstring edit = EditText(g_opt.edit);
+    return edit.empty() ? std::wstring(b) : std::wstring(b) + L"|" + edit;
 }
 
 void ParseOpts(const std::wstring& text) {
     int keep = 1;
-    swscanf(text.c_str(), L"%d,%f,%lf,%d,%lf,%d,%u,%u,%lld,%lld", &g_opt.maxSide, &g_opt.jpgQuality, &g_opt.pdfDpi,
-            &g_opt.pageSize, &g_opt.videoFactor, &keep, &g_opt.videoHeight, &g_opt.audioBps, &g_opt.trimStart,
-            &g_opt.trimEnd);
+    swscanf(text.c_str(), L"%d,%f,%lf,%d,%lf,%d,%u,%u", &g_opt.maxSide, &g_opt.jpgQuality, &g_opt.pdfDpi, &g_opt.pageSize,
+            &g_opt.videoFactor, &keep, &g_opt.videoHeight, &g_opt.audioBps);
     g_opt.videoKeepSource = keep != 0;
+    if (const size_t bar = text.find(L'|'); bar != std::wstring::npos) ParseEdit(text.substr(bar + 1), g_opt.edit);
 }
 
 // Palco: o conversor em espera (aberto pelo mod quando o submenu apareceu) recebe a ordem; sem ele,
@@ -5501,8 +5615,10 @@ int Main(HINSTANCE inst, std::vector<std::wstring> args, bool dll) {
         winrt::uninit_apartment();
         return r;
     }
-    // "Cortar vídeo": primeiro o cartão com o trecho; depois o palco e o conversor, como "Mais opções…".
-    if (target == L"trim" && workerWire.empty() && gui && !RunTrim(inst, files)) {
+    // "Cortar vídeo" (e o GIF de um vídeo só): primeiro o cartão com o trecho; depois o palco e o conversor,
+    // como "Mais opções…".
+    const bool gifCard = target == L"gif" && files.size() == 1 && KindOf(files[0]) == kVideo && !options;
+    if ((target == L"trim" || gifCard) && workerWire.empty() && gui && !RunTrim(inst, files, gifCard)) {
         winrt::uninit_apartment();
         return 0;
     }
@@ -5514,7 +5630,7 @@ int Main(HINSTANCE inst, std::vector<std::wstring> args, bool dll) {
         target.c_str(), static_cast<unsigned>(files.size()), g_opt.maxSide, g_opt.jpgQuality, g_opt.pdfDpi,
         g_opt.pageSize, g_opt.videoFactor, g_opt.videoHeight, g_opt.audioBps,
         g_opt.outDir.empty() ? L"(mesma)" : g_opt.outDir.c_str());
-    if (g_opt.trimEnd > g_opt.trimStart) Log(L"trecho: %.2f a %.2f s", g_opt.trimStart / 1e7, g_opt.trimEnd / 1e7);
+    if (g_opt.edit.Any()) Log(L"edição: %ls", EditText(g_opt.edit).c_str());
     if (dll) {
         // Palco no Explorer; a conversão em outro processo.
         const std::wstring wireName = L"lv-convert-wire-" + std::to_wstring(GetCurrentProcessId()) + L"-" +
