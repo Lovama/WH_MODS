@@ -4,17 +4,21 @@
 // ainda empatam, pelo arquivo inteiro (SHA-256). Em cada grupo fica marcada para ficar a cópia mais
 // antiga; as outras vão para a Lixeira (dá para desfazer). Nunca deixa marcar todas as cópias de um grupo.
 // O progresso aparece também na Media Island.
+// "Parecidas": só imagens; cada foto vira um hash de diferença (dHash, 64 bits) da foto reduzida a 9×9 em
+// cinza, já em pé; distância de Hamming até 6 = parecidas (a mesma foto em outro tamanho, recomprimida,
+// ou fotos em sequência). Em cada grupo fica a de maior resolução.
 
 struct DupFile {
     std::wstring path;
     ULONGLONG size = 0;
     FILETIME modified{};
+    UINT w = 0, h = 0;  // Parecidas: a resolução.
 };
 
 struct DupScan {
     std::mutex m;
     std::atomic<bool> stop{false}, done{false};
-    std::atomic<int> phase{0};  // 0 listando, 1 primeiros 64 KB, 2 arquivo inteiro.
+    std::atomic<int> phase{0};  // 0 listando, 1 primeiros 64 KB, 2 arquivo inteiro, 3 olhando as fotos.
     std::atomic<size_t> listed{0}, suspects{0};
     std::atomic<ULONGLONG> total{0}, read{0};
     std::vector<DupFile> files;               // Só os que estão em algum grupo (depois de pronto).
@@ -46,8 +50,16 @@ bool HashFile(BCRYPT_ALG_HANDLE alg, const std::wstring& path, ULONGLONG limit, 
     return ok;
 }
 
-void DupWorker(std::shared_ptr<DupScan> sc, std::vector<std::wstring> inputs) {
-    std::vector<DupFile> all;
+bool IsSimilarImage(const std::wstring& path) {
+    const std::wstring e = ExtOf(path);
+    for (auto x : {L".jpg", L".jpeg", L".jpe", L".jfif", L".png", L".heic", L".heif", L".webp", L".bmp", L".tif", L".tiff",
+                   L".gif", L".avif"})
+        if (e == x) return true;
+    return false;
+}
+
+// Lista os arquivos das pastas escolhidas (com subpastas), sem repetir caminhos. Devolve se parou no limite.
+bool ListDupFiles(DupScan* sc, const std::vector<std::wstring>& inputs, std::vector<DupFile>& all, bool imagesOnly) {
     std::vector<std::wstring> seen;  // Caminhos já vistos (pasta e arquivo dentro dela, ambos escolhidos).
     constexpr size_t kCap = 300000;
     bool truncated = false;
@@ -61,7 +73,7 @@ void DupWorker(std::shared_ptr<DupScan> sc, std::vector<std::wstring> inputs) {
                                    FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS))
             return;
         const ULONGLONG size = (ULONGLONG(fd.nFileSizeHigh) << 32) | fd.nFileSizeLow;
-        if (!size) return;
+        if (!size || (imagesOnly && !IsSimilarImage(path))) return;
         all.push_back({path, size, fd.ftLastWriteTime});
         sc->listed = all.size();
     };
@@ -105,6 +117,12 @@ void DupWorker(std::shared_ptr<DupScan> sc, std::vector<std::wstring> inputs) {
     all.erase(std::unique(all.begin(), all.end(),
                           [](const DupFile& a, const DupFile& b) { return !_wcsicmp(a.path.c_str(), b.path.c_str()); }),
               all.end());
+    return truncated;
+}
+
+void DupWorker(std::shared_ptr<DupScan> sc, std::vector<std::wstring> inputs) {
+    std::vector<DupFile> all;
+    const bool truncated = ListDupFiles(sc.get(), inputs, all, false);
     // Grupos por tamanho.
     std::vector<std::vector<size_t>> bySize;
     for (size_t i = 0; i < all.size();) {
@@ -199,6 +217,199 @@ void DupWorker(std::shared_ptr<DupScan> sc, std::vector<std::wstring> inputs) {
     sc->done = true;
 }
 
+// IWICBitmapSourceTransform (wincodec.h do Windows; falta no do compilador): o decodificador entrega a
+// imagem já reduzida (JPEG: 1/2, 1/4, 1/8).
+struct WicSourceTransform : IUnknown {
+    virtual HRESULT STDMETHODCALLTYPE CopyPixels(const WICRect* rc, UINT w, UINT h, WICPixelFormatGUID* format,
+                                                 WICBitmapTransformOptions transform, UINT stride, UINT size, BYTE* out) = 0;
+    virtual HRESULT STDMETHODCALLTYPE GetClosestSize(UINT* w, UINT* h) = 0;
+    virtual HRESULT STDMETHODCALLTYPE GetClosestPixelFormat(WICPixelFormatGUID* format) = 0;
+    virtual HRESULT STDMETHODCALLTYPE DoesSupportTransform(WICBitmapTransformOptions transform, BOOL* supported) = 0;
+};
+constexpr GUID kIidWicSourceTransform = {0x3B16811B, 0x6A43, 0x4EC9, {0xB7, 0x13, 0x3D, 0x5A, 0x0C, 0x13, 0xB9, 0x40}};
+
+// dHash de uma foto: reduzida a 9×9 em cinza e posta em pé (orientação EXIF); em cada uma das 8 primeiras
+// linhas, 8 comparações de vizinhos. JPEG decodifica já em 1/8 (IWICBitmapSourceTransform), bem mais rápido.
+// Falso se não lê, ou se a foto é lisa demais (uma tela preta seria "parecida" com todas).
+bool PhotoHash(IWICImagingFactory* wic, const std::wstring& path, UINT64& hash, UINT& w, UINT& h) {
+    ComPtr<IWICBitmapDecoder> dec;
+    ComPtr<IWICBitmapFrameDecode> frame;
+    if (FAILED(wic->CreateDecoderFromFilename(path.c_str(), nullptr, GENERIC_READ, WICDecodeMetadataCacheOnDemand, &dec)) ||
+        FAILED(dec->GetFrame(0, &frame)) || FAILED(frame->GetSize(&w, &h)) || !w || !h)
+        return false;
+    const int orient = ReadOrientation(frame.Get());
+    ComPtr<IWICBitmapSource> src = frame;
+    ComPtr<WicSourceTransform> tr;
+    std::vector<BYTE> reduced;
+    ComPtr<IWICBitmap> reducedBmp;
+    if (w >= 512 && h >= 512 &&
+        SUCCEEDED(frame->QueryInterface(kIidWicSourceTransform, reinterpret_cast<void**>(tr.GetAddressOf())))) {
+        UINT sw = std::max(1u, w / 8), sh = std::max(1u, h / 8);
+        WICPixelFormatGUID pf = GUID_WICPixelFormat24bppBGR;
+        if (SUCCEEDED(tr->GetClosestSize(&sw, &sh)) && SUCCEEDED(tr->GetClosestPixelFormat(&pf)) && sw && sh && sw < w) {
+            UINT bpp = 0;
+            ComPtr<IWICComponentInfo> ci;
+            ComPtr<IWICPixelFormatInfo> pi;
+            if (SUCCEEDED(wic->CreateComponentInfo(pf, &ci)) && SUCCEEDED(ci.As(&pi))) pi->GetBitsPerPixel(&bpp);
+            const UINT stride = (sw * bpp + 7) / 8;
+            reduced.resize(size_t(stride) * sh);
+            if (bpp && SUCCEEDED(tr->CopyPixels(nullptr, sw, sh, &pf, WICBitmapTransformRotate0, stride, UINT(reduced.size()),
+                                                reduced.data())) &&
+                SUCCEEDED(wic->CreateBitmapFromMemory(sw, sh, pf, stride, UINT(reduced.size()), reduced.data(), &reducedBmp)))
+                src = reducedBmp;
+        }
+    }
+    ComPtr<IWICBitmapScaler> scaler;
+    ComPtr<IWICFormatConverter> gray;
+    BYTE g[81];
+    if (FAILED(wic->CreateBitmapScaler(&scaler)) || FAILED(scaler->Initialize(src.Get(), 9, 9, WICBitmapInterpolationModeFant)) ||
+        FAILED(wic->CreateFormatConverter(&gray)) ||
+        FAILED(gray->Initialize(scaler.Get(), GUID_WICPixelFormat8bppGray, WICBitmapDitherTypeNone, nullptr, 0,
+                                WICBitmapPaletteTypeCustom)) ||
+        FAILED(gray->CopyPixels(nullptr, 9, 81, g)))
+        return false;
+    // Em pé: o mesmo mapa do RenderSource, numa grade quadrada (W = H = 8).
+    BYTE d[81];
+    for (UINT y = 0; y < 9; y++)
+        for (UINT x = 0; x < 9; x++) {
+            UINT X = x, Y = y;
+            switch (orient) {
+                case 2: X = 8 - x; break;
+                case 3: X = 8 - x; Y = 8 - y; break;
+                case 4: Y = 8 - y; break;
+                case 5: X = y; Y = x; break;
+                case 6: X = 8 - y; Y = x; break;
+                case 7: X = 8 - y; Y = 8 - x; break;
+                case 8: X = y; Y = 8 - x; break;
+            }
+            d[Y * 9 + X] = g[y * 9 + x];
+        }
+    const auto mm = std::minmax_element(d, d + 81);
+    if (*mm.second - *mm.first < 10) return false;
+    hash = 0;
+    for (UINT r = 0; r < 8; r++)
+        for (UINT c = 0; c < 8; c++) hash = (hash << 1) | (d[r * 9 + c] < d[r * 9 + c + 1] ? 1u : 0u);
+    if (orient >= 5) std::swap(w, h);
+    return true;
+}
+
+void SimilarWorker(std::shared_ptr<DupScan> sc, std::vector<std::wstring> inputs) {
+    std::vector<DupFile> all;
+    const bool truncated = ListDupFiles(sc.get(), inputs, all, true);
+    const size_t n = all.size();
+    sc->suspects = n;
+    sc->total = n;
+    sc->read = 0;
+    sc->phase = 3;
+    std::vector<UINT64> hashes(n);
+    std::vector<char> ok(n, 0);
+    std::atomic<size_t> next{0};
+    const double t0 = NowMs();
+    // Várias linhas de execução em prioridade baixa (rodamos dentro do Explorer: o cartão continua a 180 Hz).
+    auto work = [&] {
+        SetThreadPriority(GetCurrentThread(), THREAD_MODE_BACKGROUND_BEGIN);
+        CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+        {
+            ComPtr<IWICImagingFactory> wic;
+            if (SUCCEEDED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&wic)))) {
+                for (;;) {
+                    const size_t i = next++;
+                    if (i >= n || sc->stop) break;
+                    ok[i] = PhotoHash(wic.Get(), all[i].path, hashes[i], all[i].w, all[i].h);
+                    sc->read += 1;
+                }
+            }
+        }
+        CoUninitialize();
+        SetThreadPriority(GetCurrentThread(), THREAD_MODE_BACKGROUND_END);
+    };
+    const unsigned threads = std::clamp(std::thread::hardware_concurrency(), 2u, 8u) - 1;
+    std::vector<std::thread> pool;
+    for (unsigned k = 0; k < threads; k++) pool.emplace_back(work);
+    for (auto& th : pool) th.join();
+    // Grupos com um líder: da maior resolução para a menor, cada foto entra no primeiro grupo cuja primeira
+    // foto está a até 6 bits; senão abre um grupo. Sem encadear (A~B~C não junta A e C se A e C diferem).
+    std::vector<size_t> order;
+    for (size_t i = 0; i < n; i++)
+        if (ok[i]) order.push_back(i);
+    std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) {
+        const ULONGLONG pa = ULONGLONG(all[a].w) * all[a].h, pb = ULONGLONG(all[b].w) * all[b].h;
+        return pa != pb ? pa > pb : all[a].size > all[b].size;
+    });
+    std::vector<std::vector<size_t>> groups;
+    {
+        std::vector<std::vector<size_t>> found;
+        for (size_t i : order) {
+            if (sc->stop) break;
+            bool placed = false;
+            for (auto& g : found)
+                if (__builtin_popcountll(hashes[g[0]] ^ hashes[i]) <= 6) {
+                    g.push_back(i);
+                    placed = true;
+                    break;
+                }
+            if (!placed) found.push_back({i});
+        }
+        for (auto& g : found)
+            if (g.size() >= 2) groups.push_back(std::move(g));
+    }
+    // Em cada grupo, a de maior resolução primeiro (fica); empate: a maior, depois a mais antiga.
+    for (auto& g : groups)
+        std::sort(g.begin(), g.end(), [&](size_t a, size_t b) {
+            const ULONGLONG pa = ULONGLONG(all[a].w) * all[a].h, pb = ULONGLONG(all[b].w) * all[b].h;
+            if (pa != pb) return pa > pb;
+            if (all[a].size != all[b].size) return all[a].size > all[b].size;
+            return CompareFileTime(&all[a].modified, &all[b].modified) < 0;
+        });
+    auto freed = [&](const std::vector<size_t>& g) {
+        ULONGLONG b = 0;
+        for (size_t k = 1; k < g.size(); k++) b += all[g[k]].size;
+        return b;
+    };
+    std::sort(groups.begin(), groups.end(), [&](auto& a, auto& b) { return freed(a) > freed(b); });
+    std::vector<DupFile> files;
+    std::vector<std::vector<size_t>> out;
+    for (auto& g : groups) {
+        out.emplace_back();
+        for (size_t i : g) {
+            out.back().push_back(files.size());
+            files.push_back(all[i]);
+        }
+    }
+    size_t read = 0;
+    for (char c : ok) read += c != 0;
+    Log(L"parecidas: %zu fotos (%zu lidas) em %.0f ms, %u linhas, %zu grupos", n, read, NowMs() - t0, threads, out.size());
+    {
+        std::lock_guard l(sc->m);
+        sc->files = std::move(files);
+        sc->groups = std::move(out);
+        sc->truncated = truncated;
+    }
+    sc->done = true;
+}
+
+// Linhas da lista: cabeçalho de grupo (file = -1) ou arquivo.
+struct DupLine {
+    int group;
+    int file;
+    float top;  // DIPs, no conteúdo.
+};
+
+// O estado de um modo (Idênticos ou Parecidas): cada um com a sua busca e a sua lista.
+struct DupView {
+    std::shared_ptr<DupScan> scan = std::make_shared<DupScan>();
+    bool ready = false, started = false;
+    std::vector<DupFile> files;
+    std::vector<std::vector<size_t>> groups;
+    std::vector<char> marked;
+    std::shared_ptr<ThumbBatch> thumbs;
+    std::vector<ComPtr<ID2D1Bitmap1>> bitmaps;
+    std::vector<char> converted;
+    std::vector<DupLine> lines;
+    float content = 0;
+    Scroller sc;
+};
+
 struct DupesUi : ToolUi {
     // A pasta do arquivo, a partir da pasta escolhida ("Fotos\\2024"); fora dela, o caminho inteiro.
     std::vector<std::wstring> roots;  // As pastas escolhidas (lidas uma vez, em RunDupes).
@@ -222,13 +433,11 @@ struct DupesUi : ToolUi {
     std::shared_ptr<ThumbBatch> thumbs;
     std::vector<ComPtr<ID2D1Bitmap1>> bitmaps;
     std::vector<char> converted;
-    // Linhas da lista: cabeçalho de grupo (file = -1) ou arquivo.
-    struct Line {
-        int group;
-        int file;
-        float top;  // DIPs, no conteúdo.
-    };
+    using Line = DupLine;
     std::vector<Line> lines;
+    bool started = false, similar = false;
+    DupView other;  // O outro modo (trocado inteiro em SwapView).
+    Segmented kind;
     float content = 0;
     Scroller sc;
     Button cancel, trash;
@@ -250,19 +459,50 @@ struct DupesUi : ToolUi {
     void Layout() override {
         cancel.text = L"Cancelar";
         trash.style = 2;
+        kind.items = {L"Idênticos", L"Parecidas"};
+        kind.Layout(0, t.card.top + 16 * t.s, 32 * t.s, t.fBodyCenter.Get());
+        const float w = kind.r.right - kind.r.left;
+        kind.Layout(t.card.right - 56 * t.s - w, t.card.top + 16 * t.s, 32 * t.s, t.fBodyCenter.Get());
     }
 
-    void Opened() override {
+    void StartScan() {
+        started = true;
         auto s = scan;
         auto list = inputs;
-        Detached([s, list] { DupWorker(s, list); });
+        if (similar) Detached([s, list] { SimilarWorker(s, list); });
+        else Detached([s, list] { DupWorker(s, list); });
         // Também na ilha (Media Island), enquanto procura.
-        ClaimProgressSlot();
-        islandOn = g_progressSlot != nullptr;
+        if (!islandOn) {
+            ClaimProgressSlot();
+            islandOn = g_progressSlot != nullptr;
+        }
+    }
+
+    void Opened() override { StartScan(); }
+
+    // Troca de modo: a lista e a busca do outro voltam como estavam (a busca continua por trás).
+    void SwapView() {
+        std::swap(scan, other.scan);
+        std::swap(ready, other.ready);
+        std::swap(started, other.started);
+        files.swap(other.files);
+        groups.swap(other.groups);
+        marked.swap(other.marked);
+        std::swap(thumbs, other.thumbs);
+        bitmaps.swap(other.bitmaps);
+        converted.swap(other.converted);
+        lines.swap(other.lines);
+        std::swap(content, other.content);
+        std::swap(sc, other.sc);
+        similar = !similar;
+        hotLine = refuseGroup = -1;
+        if (!started) StartScan();
+        Log(L"duplicados: modo %ls", similar ? L"parecidas" : L"idênticos");
     }
 
     void Closing() override {
         scan->stop = true;
+        other.scan->stop = true;
         if (islandOn) ReleaseProgressSlot();
         islandOn = false;
     }
@@ -290,6 +530,7 @@ struct DupesUi : ToolUi {
         std::vector<std::wstring> paths;
         for (size_t i = 0; i < files.size() && i < 1500; i++) paths.push_back(files[i].path);
         thumbs = FetchAsync(paths, int(std::lround(32 * t.s)));
+        lines.shrink_to_fit();
         bitmaps.resize(paths.size());
         converted.assign(paths.size(), 0);
         cancel.text = groups.empty() ? L"Fechar" : L"Cancelar";
@@ -297,14 +538,14 @@ struct DupesUi : ToolUi {
         islandOn = false;
         size_t checked = 0;
         for (char m : marked) checked += m != 0;
-        Log(L"duplicados: %zu grupos, %zu cópias marcadas", groups.size(), checked);
+        Log(L"duplicados: %zu grupos, %zu cópias marcadas (%ls)", groups.size(), checked, similar ? L"parecidas" : L"idênticos");
     }
 
     void Island(const std::wstring& detail, double progress) {
         if (!islandOn) return;
         {
             std::lock_guard l(g.m);
-            g.title = L"Procurando duplicados";
+            g.title = similar ? L"Procurando fotos parecidas" : L"Procurando duplicados";
             g.detail = detail;
         }
         g.progress = progress;
@@ -342,9 +583,11 @@ struct DupesUi : ToolUi {
         if (!ready) {
             const int ph = scan->phase;
             const double k = scan->total ? std::min(1.0, double(scan->read) / double(scan->total)) : 0;
-            std::wstring line = ph == 0 ? L"Listando arquivos… " + Thousands(scan->listed)
+            std::wstring line = ph == 0 ? (similar ? L"Listando fotos… " : L"Listando arquivos… ") + Thousands(scan->listed)
                                 : ph == 1 ? L"Comparando " + Thousands(scan->suspects) + L" suspeitos pelo começo…"
-                                          : L"Conferindo o conteúdo inteiro…";
+                                : ph == 2 ? L"Conferindo o conteúdo inteiro…"
+                                          : L"Olhando " + Count(scan->suspects, L"foto", L"fotos") + L"… " +
+                                                Thousands(scan->read) + L" de " + Thousands(scan->suspects);
             Text(L"Lendo " + Count(scan->listed, L"arquivo", L"arquivos"), t.fDetail.Get(), sum, Rgba(0xFFFFFF, 0.62f));
             const D2D1_POINT_2F c{t.card.left + 40 * s, sc.view.top + 34 * s};
             DrawSpinner(c, 12 * s);
@@ -354,11 +597,11 @@ struct DupesUi : ToolUi {
                 const D2D1_RECT_F bar{t.card.left + 68 * s, sc.view.top + 60 * s, t.card.right - 24 * s, sc.view.top + 64 * s};
                 t.brush->SetColor(Rgba(0xFFFFFF, 0.1f));
                 dc->FillRoundedRectangle({bar, 2 * s, 2 * s}, t.brush.Get());
-                const float x = bar.left + float(ph == 1 ? k * 0.3 : 0.3 + k * 0.7) * (bar.right - bar.left);
+                const float x = bar.left + float(ph == 3 ? k : ph == 1 ? k * 0.3 : 0.3 + k * 0.7) * (bar.right - bar.left);
                 t.brush->SetColor(Rgba(t.accent));
                 dc->FillRoundedRectangle({{bar.left, bar.top, x, bar.bottom}, 2 * s, 2 * s}, t.brush.Get());
             }
-            Island(subtitle, ph == 0 ? 0.02 : ph == 1 ? k * 0.3 : 0.3 + k * 0.7);
+            Island(subtitle, ph == 0 ? 0.02 : ph == 3 ? k : ph == 1 ? k * 0.3 : 0.3 + k * 0.7);
         } else if (groups.empty()) {
             Text(L"Conferidos " + Count(scan->listed, L"arquivo", L"arquivos"), t.fDetail.Get(), sum, Rgba(0xFFFFFF, 0.62f));
             const D2D1_POINT_2F c{t.card.left + 42 * s, sc.view.top + 34 * s};
@@ -366,18 +609,21 @@ struct DupesUi : ToolUi {
             dc->FillEllipse({c, 20 * s, 20 * s}, t.brush.Get());
             Text(std::wstring(1, wchar_t(0xE73E)), t.fGlyph.Get(), {c.x - 20 * s, c.y - 20 * s, c.x + 20 * s, c.y + 20 * s},
                  Rgba(0x6CCB5F));
-            Text(L"Nenhum arquivo repetido", t.fTitle.Get(), {t.card.left + 76 * s, c.y - 20 * s, t.card.right - 20 * s, c.y},
-                 Rgba(0xFFFFFF, 0.95f));
-            Text(L"Cada arquivo aqui é único.", t.fDetail.Get(), {t.card.left + 76 * s, c.y + 2 * s, t.card.right - 20 * s, c.y + 20 * s},
-                 Rgba(0xFFFFFF, 0.62f));
+            Text(similar ? L"Nenhuma foto parecida" : L"Nenhum arquivo repetido", t.fTitle.Get(),
+                 {t.card.left + 76 * s, c.y - 20 * s, t.card.right - 20 * s, c.y}, Rgba(0xFFFFFF, 0.95f));
+            Text(similar ? L"Nenhuma foto aqui se parece com outra." : L"Cada arquivo aqui é único.", t.fDetail.Get(),
+                 {t.card.left + 76 * s, c.y + 2 * s, t.card.right - 20 * s, c.y + 20 * s}, Rgba(0xFFFFFF, 0.62f));
         } else {
             ULONGLONG free = 0;
-            for (auto& gr : groups) free += files[gr[0]].size * (gr.size() - 1);
-            Text(Count(groups.size(), L"grupo", L"grupos") + L" de cópias · até " + SizeText(free) + L" para liberar" +
+            for (auto& gr : groups)
+                for (size_t k = 1; k < gr.size(); k++) free += files[gr[k]].size;
+            Text(Count(groups.size(), L"grupo", L"grupos") + (similar ? L" de fotos parecidas" : L" de cópias") + L" · até " +
+                     SizeText(free) + L" para liberar" +
                      (scan->truncated ? L" · só os primeiros 300.000 arquivos" : L""),
                  t.fDetail.Get(), sum, Rgba(0xFFFFFF, 0.62f));
             DrawList(dt);
         }
+        kind.Draw();
         // Rodapé.
         size_t count = 0;
         const ULONGLONG bytes = ready ? MarkedBytes(&count) : 0;
@@ -424,7 +670,9 @@ struct DupesUi : ToolUi {
             const auto& gr = groups[size_t(l.group)];
             if (l.file < 0) {
                 const bool flash = l.group == refuseGroup && t.now - refuseT0 < 1600;
-                Text(Count(gr.size(), L"cópia", L"cópias") + L" · " + SizeText(files[gr[0]].size) + L" cada", t.fDetail.Get(),
+                Text(similar ? Count(gr.size(), L"foto parecida", L"fotos parecidas") + L" · fica a maior"
+                             : Count(gr.size(), L"cópia", L"cópias") + L" · " + SizeText(files[gr[0]].size) + L" cada",
+                     t.fDetail.Get(),
                      {r.left + 12 * s, r.top + 8 * s, r.right, r.bottom}, flash ? Rgba(0xFF6B5E) : Rgba(0xFFFFFF, 0.5f));
                 continue;
             }
@@ -450,12 +698,15 @@ struct DupesUi : ToolUi {
             } else {
                 Text(std::wstring(1, wchar_t(0xE7C3)), t.fGlyph.Get(), th, Rgba(0xFFFFFF, 0.45f));
             }
-            const float textR = r.right - 150 * s;
+            const float textR = r.right - (similar ? 196 : 150) * s;
             Text(NameOf(f.path), t.fBody.Get(), {r.left + 84 * s, r.top + 5 * s, textR, cy + 2 * s},
                  Rgba(0xFFFFFF, on ? 0.7f : 0.95f));
             Text(WhereText(f.path), t.fDetail.Get(), {r.left + 84 * s, cy + 1 * s, textR, r.bottom - 5 * s}, Rgba(0xFFFFFF, 0.5f));
             const D2D1_RECT_F fb = FolderButton(r);
-            Text(on ? L"Lixeira" : DateText(f.modified, false), t.fHint.Get(), {textR, r.top, fb.left - 8 * s, r.bottom},
+            const std::wstring side = on ? L"Lixeira"
+                                      : similar ? std::to_wstring(f.w) + L" × " + std::to_wstring(f.h) + L" · " + SizeText(f.size)
+                                                : DateText(f.modified, false);
+            Text(side, t.fHint.Get(), {textR, r.top, fb.left - 8 * s, r.bottom},
                  on ? Rgba(0xFF6B5E, 0.9f) : Rgba(0xFFFFFF, 0.5f));
             if (hot) {
                 if (hotFolder) {
@@ -476,8 +727,11 @@ struct DupesUi : ToolUi {
         return -1;
     }
 
+    bool Interactive(POINT p) override { return kind.HitTest(p) >= 0; }
+
     void Move(POINT p) override {
         hotBtn = cancel.Hit(p) ? 1 : trash.Hit(p) ? 2 : 0;
+        kind.hot = kind.HitTest(p);
         sc.hot = sc.OnBar(p);
         if (sc.dragging) {
             sc.Drag(p);
@@ -491,8 +745,16 @@ struct DupesUi : ToolUi {
         hotBtn = 0;
         hotFolder = false;
         sc.hot = false;
+        kind.hot = -1;
     }
     void Down(POINT p) override {
+        if (const int k = kind.HitTest(p); k >= 0 && !job) {
+            if (k != kind.sel) {
+                kind.Select(k);
+                SwapView();
+            }
+            return;
+        }
         if (ready) sc.Down(p);
     }
 

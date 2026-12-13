@@ -321,3 +321,19 @@ completo até o arquivo. Falta o que só se vê:
 | 6 | Mudar tamanho, opacidade, branco/preto, borda e cor da borda | A prévia muda no mesmo quadro; "Destaque" usa a cor do Tema |
 | 7 | Aplicar com 5 fotos | Palco; "foto (marca).jpg" ao lado de cada uma; a marca igual à prévia; reabrir o cartão lembra o último texto e os ajustes |
 | 8 | Só a borda (texto vazio) | "foto (borda).jpg"; sem texto, botão Aplicar só ativo com texto ou borda |
+
+## Renomear › Ajustar e Fotos parecidas (2026-12-13): lv-convert 1.7
+
+Já conferido por mim (hospedeiro da DLL): Ajustar com abc + a-b, Renomear,
+"2 renomeados", Desfazer devolve os nomes; Parecidas acha a mesma foto em
+outro tamanho e em PNG, deixa de fora telas lisas; 99 fotos em 41 ms;
+cartões a 177 fps. Falta o que só se vê:
+
+| # | Ação | Esperado |
+|---|---|---|
+| 1 | Renomear em lote › **Ajustar** | Letras (Manter, abc, ABC, Abc) e Separador (Manter, a-b, a_b, a b); a lista "antes → depois" muda na hora |
+| 2 | Renomear | O cartão fica aberto com "N renomeados · Desfazer volta os nomes", botões **Desfazer** e **Fechar** |
+| 3 | Desfazer | Os arquivos voltam aos nomes de antes; "Nomes de volta" no rodapé |
+| 4 | Achar duplicados numa pasta de fotos › **Parecidas** (no alto, à direita) | "Olhando N fotos…" com barra; grupos "N fotos parecidas · fica a maior", com resolução e tamanho à direita |
+| 5 | Voltar para Idênticos e de novo Parecidas | Cada lista volta como estava, sem procurar de novo |
+| 6 | Uma rajada de fotos do celular | As da mesma cena juntas; fotos diferentes não entram no grupo |

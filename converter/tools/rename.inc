@@ -3,6 +3,8 @@
 //   Numerar     "Viagem 01.jpg, Viagem 02.jpg…", na ordem do nome ou da data.
 //   Substituir  troca um trecho do nome (sem diferenciar maiúsculas; a extensão fica).
 //   Data        "2026-12-13 14.05.32.jpg": a data da foto ou do vídeo, ou a de modificação.
+//   Ajustar     letras (abc, ABC, Abc) e separador (espaço vira - ou _, ou - e _ viram espaço).
+// Depois de renomear, o cartão fica com o resultado e um botão Desfazer (renomeia de volta).
 // Renomeia pelo IFileOperation do Explorer: Ctrl+Z na pasta desfaz. Nomes que já existem, repetidos ou
 // vazios ficam em vermelho e travam o botão. Trocas entre os próprios itens (A→B, B→A) passam por um nome
 // provisório.
@@ -16,7 +18,39 @@ struct RenameItem {
     FILETIME modified{};
     std::wstring newName;
     int problem = 0;  // 1 já existe, 2 repetido, 3 vazio, 4 caminho longo.
+    std::wstring before;  // O nome antes do último renomear (para Desfazer).
 };
+
+// "Primeira Maiúscula": a primeira letra de cada palavra.
+std::wstring CaseText(std::wstring s, int how) {
+    if (how == 1) CharLowerBuffW(s.data(), DWORD(s.size()));
+    else if (how == 2) CharUpperBuffW(s.data(), DWORD(s.size()));
+    else if (how == 3) {
+        CharLowerBuffW(s.data(), DWORD(s.size()));
+        bool start = true;
+        for (auto& c : s) {
+            if (start && IsCharAlphaW(c)) CharUpperBuffW(&c, 1);
+            start = !IsCharAlphaNumericW(c) && c != L'\'';
+        }
+    }
+    return s;
+}
+
+// Separador: 1 e 2 trocam o espaço por - ou _; 3 troca - e _ por espaço. Separadores seguidos viram um
+// só ("a - b" → "a-b").
+std::wstring SeparatorText(const std::wstring& s, int how) {
+    if (!how) return s;
+    const wchar_t to = how == 1 ? L'-' : how == 2 ? L'_' : L' ';
+    auto isSep = [&](wchar_t c) { return how == 3 ? c == L' ' : (c == L'-' || c == L'_'); };
+    std::wstring out;
+    for (wchar_t c : s) {
+        const bool swap = how == 3 ? (c == L'-' || c == L'_') : c == L' ';
+        const wchar_t w = swap ? to : c;
+        if (isSep(w) && !out.empty() && isSep(out.back())) continue;
+        out += w;
+    }
+    return out;
+}
 
 struct DateLoad {
     std::mutex m;
@@ -57,15 +91,22 @@ std::wstring StampText(const FILETIME& utc) {
     return b;
 }
 
+struct RenameStep {
+    std::wstring from, to;
+};
+
 struct RenameUi : ToolUi {
     std::vector<RenameItem> items;  // Na ordem natural dos nomes.
     std::vector<size_t> order;      // Ordem de numeração.
     std::shared_ptr<DateLoad> dates = std::make_shared<DateLoad>();
-    Segmented mode, sortBy;
+    Segmented mode, sortBy, letters, separator;
     TextBox name, start, find, repl, suffix;
     Scroller sc;
     Button cancel, apply;
-    int hotBtn = 0, hotTab = -1, hotSort = -1;
+    int hotBtn = 0, hotTab = -1, hotSort = -1, hotLetters = -1, hotSep = -1;
+    bool renamed = false, undoing = false;  // Renomeado: o cartão mostra o resultado e Desfazer.
+    double noticeT0 = -1e9;
+    std::wstring notice;
     TextBox* hotBox = nullptr;
     size_t changed = 0, problems = 0;
     bool datesSeen = false;
@@ -75,7 +116,8 @@ struct RenameUi : ToolUi {
     std::vector<TextBox*> Boxes() {
         if (mode.sel == 0) return {&name, &start};
         if (mode.sel == 1) return {&find, &repl};
-        return {&suffix};
+        if (mode.sel == 2) return {&suffix};
+        return {};
     }
 
     float ListH() const { return std::min<float>(float(items.size()), kMaxRows) * kRowH; }
@@ -83,7 +125,7 @@ struct RenameUi : ToolUi {
 
     void Layout() override {
         const float s = t.s, top = t.card.top + 66 * s;
-        mode.items = {L"Numerar", L"Substituir", L"Data"};
+        mode.items = {L"Numerar", L"Substituir", L"Data", L"Ajustar"};
         mode.Layout(t.card.left + 20 * s, top, 32 * s, t.fBodyCenter.Get());
         const float boxTop = t.card.top + 128 * s, boxBottom = boxTop + 32 * s;
         const float L = t.card.left + 20 * s, R = t.card.right - 20 * s;
@@ -95,6 +137,10 @@ struct RenameUi : ToolUi {
         find.r = {L, boxTop, mid - 6 * s, boxBottom};
         repl.r = {mid + 6 * s, boxTop, R, boxBottom};
         suffix.r = {L, boxTop, L + 330 * s, boxBottom};
+        letters.items = {L"Manter", L"abc", L"ABC", L"Abc"};
+        letters.Layout(L, boxTop, 32 * s, t.fBodyCenter.Get());
+        separator.items = {L"Manter", L"a-b", L"a_b", L"a b"};
+        separator.Layout(letters.r.right + 24 * s, boxTop, 32 * s, t.fBodyCenter.Get());
         cancel.text = L"Cancelar";
         apply.text = L"Renomear";
         apply.style = 1;
@@ -158,6 +204,10 @@ struct RenameUi : ToolUi {
             }
         } else if (mode.sel == 1) {
             for (auto& it : items) it.newName = TrimName(ReplaceNoCase(it.stem, find.text, repl.text)) + it.ext;
+        } else if (mode.sel == 3) {
+            for (auto& it : items)
+                it.newName = TrimName(CaseText(SeparatorText(it.stem, separator.sel), letters.sel)) +
+                             (letters.sel == 1 ? CaseText(it.ext, 1) : it.ext);  // "abc": a extensão também.
         } else {
             const std::wstring tail = TrimName(suffix.text);
             std::vector<std::pair<std::wstring, int>> used;
@@ -216,8 +266,38 @@ struct RenameUi : ToolUi {
             }
         if (any) Recompute();
         if (job && job->done) {
-            ToolClose();
+            const bool ok = job->ok;
             job.reset();
+            if (!ok) {
+                ToolClose();
+            } else if (!undoing) {
+                // Fica aberto com o resultado e Desfazer.
+                for (auto& it : items) {
+                    if (it.newName == it.name) {
+                        it.before.clear();
+                        continue;
+                    }
+                    it.before = it.name;
+                    it.name = it.newName;
+                    it.path = it.dir + L"\\" + it.name;
+                    it.ext = it.folder ? L"" : PathFindExtensionW(it.name.c_str());
+                    it.stem = it.name.substr(0, it.name.size() - it.ext.size());
+                }
+                renamed = true;
+            } else {
+                for (auto& it : items) {
+                    if (it.before.empty()) continue;
+                    it.name = it.before;
+                    it.path = it.dir + L"\\" + it.name;
+                    it.ext = it.folder ? L"" : PathFindExtensionW(it.name.c_str());
+                    it.stem = it.name.substr(0, it.name.size() - it.ext.size());
+                    it.before.clear();
+                }
+                renamed = undoing = false;
+                notice = L"Nomes de volta";
+                noticeT0 = t.now;
+                Recompute();
+            }
         }
         mode.hot = hotTab;
         mode.Draw();
@@ -238,6 +318,14 @@ struct RenameUi : ToolUi {
             label(L"Trocar por", repl.r);
             DrawTextBox(find, hotBox == &find);
             DrawTextBox(repl, hotBox == &repl);
+        } else if (mode.sel == 3) {
+            label(L"Letras", letters.r);
+            Text(L"Separador entre palavras", t.fDetail.Get(), {separator.r.left, labelTop, separator.r.right + 200 * s, labelBottom},
+                 Rgba(0xFFFFFF, 0.62f));
+            letters.hot = hotLetters;
+            separator.hot = hotSep;
+            letters.Draw();
+            separator.Draw();
         } else {
             label(L"Texto depois da data (opcional)", suffix.r);
             DrawTextBox(suffix, hotBox == &suffix);
@@ -264,6 +352,15 @@ struct RenameUi : ToolUi {
             const RenameItem& it = items[rowsOrder[k]];
             const float top = sc.view.top + k * kRowH * s - sc.pos, bottom = top + kRowH * s;
             if (bottom < sc.view.top || top > sc.view.bottom) continue;
+            if (renamed) {
+                // O que foi feito: antes → agora.
+                const bool same = it.before.empty();
+                Text(same ? it.name : it.before, t.fDetail.Get(), {L, top, mid - 14 * s, bottom}, Rgba(0xFFFFFF, same ? 0.45f : 0.6f));
+                Text(std::wstring(1, wchar_t(0xE72A)), t.fChevron.Get(), {mid - 12 * s, top, mid + 12 * s, bottom},
+                     Rgba(0xFFFFFF, same ? 0.25f : 0.55f));
+                Text(it.name, t.fDetail.Get(), {mid + 14 * s, top, R, bottom}, Rgba(0xFFFFFF, same ? 0.45f : 0.95f));
+                continue;
+            }
             const bool same = it.newName == it.name;
             Text(it.name, t.fDetail.Get(), {L, top, mid - 14 * s, bottom}, Rgba(0xFFFFFF, same ? 0.45f : 0.6f));
             Text(std::wstring(1, wchar_t(0xE72A)), t.fChevron.Get(), {mid - 12 * s, top, mid + 12 * s, bottom},
@@ -279,8 +376,10 @@ struct RenameUi : ToolUi {
         dc->PopAxisAlignedClip();
         sc.Draw();
         // Rodapé.
+        cancel.text = renamed ? L"Desfazer" : L"Cancelar";
+        apply.text = renamed ? L"Fechar" : L"Renomear";
         LayoutFooter({&cancel, &apply});
-        apply.enabled = changed > 0 && problems == 0 && (mode.sel != 2 || dates->done) && !job;
+        apply.enabled = renamed ? !job : changed > 0 && problems == 0 && (mode.sel != 2 || dates->done) && !job;
         cancel.enabled = !job;
         DrawButton(cancel, hotBtn == 1);
         DrawButton(apply, hotBtn == 2);
@@ -289,7 +388,13 @@ struct RenameUi : ToolUi {
         float alpha = 0.6f;
         if (job) {
             DrawSpinner({t.card.left + 28 * s, (apply.r.top + apply.r.bottom) / 2}, 7 * s);
-            summary = L"      Renomeando…";
+            summary = undoing ? L"      Voltando os nomes…" : L"      Renomeando…";
+        } else if (renamed) {
+            size_t n = 0;
+            for (auto& it : items) n += !it.before.empty();
+            summary = Count(n, L"renomeado", L"renomeados") + L" · Desfazer volta os nomes";
+        } else if (t.now - noticeT0 < 2600) {
+            summary = notice;
         } else if (problems) {
             summary = Count(problems, L"nome com problema", L"nomes com problema");
             color = 0xFF6B5E;
@@ -313,6 +418,8 @@ struct RenameUi : ToolUi {
         hotBtn = 0;
         hotTab = mode.HitTest(p);
         hotSort = mode.sel == 0 ? sortBy.HitTest(p) : -1;
+        hotLetters = mode.sel == 3 ? letters.HitTest(p) : -1;
+        hotSep = mode.sel == 3 ? separator.HitTest(p) : -1;
         hotBox = BoxAt(p);
         sc.hot = sc.OnBar(p);
         if (sc.dragging) sc.Drag(p);
@@ -322,7 +429,7 @@ struct RenameUi : ToolUi {
     }
     void Leave() override {
         hotBtn = 0;
-        hotTab = hotSort = -1;
+        hotTab = hotSort = hotLetters = hotSep = -1;
         hotBox = nullptr;
         sc.hot = false;
     }
@@ -330,13 +437,14 @@ struct RenameUi : ToolUi {
     void SetMode(int m) {
         if (m == mode.sel) return;
         mode.Select(m);
-        g_focus = Boxes()[0];
-        g_focus->SelectAll();
+        auto boxes = Boxes();
+        g_focus = boxes.empty() ? nullptr : boxes[0];
+        if (g_focus) g_focus->SelectAll();
         Recompute();
     }
 
     void Down(POINT p) override {
-        if (job) return;
+        if (job || renamed) return;
         if (sc.Down(p)) return;
         if (int m = mode.HitTest(p); m >= 0) {
             SetMode(m);
@@ -345,6 +453,18 @@ struct RenameUi : ToolUi {
         if (mode.sel == 0) {
             if (int o = sortBy.HitTest(p); o >= 0) {
                 sortBy.Select(o);
+                Recompute();
+                return;
+            }
+        }
+        if (mode.sel == 3) {
+            if (int o = letters.HitTest(p); o >= 0) {
+                letters.Select(o);
+                Recompute();
+                return;
+            }
+            if (int o = separator.HitTest(p); o >= 0) {
+                separator.Select(o);
                 Recompute();
                 return;
             }
@@ -358,6 +478,11 @@ struct RenameUi : ToolUi {
             sc.dragging = false;
             return;
         }
+        if (renamed) {
+            if (cancel.Hit(p)) Undo();
+            else if (apply.Hit(p)) ToolClose();
+            return;
+        }
         if (cancel.Hit(p)) ToolClose();
         else if (apply.Hit(p)) Apply();
     }
@@ -368,12 +493,16 @@ struct RenameUi : ToolUi {
 
     bool Key(WPARAM vk) override {
         if (job) return vk == VK_ESCAPE;
+        if (renamed) {
+            if (vk == VK_RETURN) ToolClose();
+            return vk == VK_RETURN;
+        }
         const bool ctrl = GetKeyState(VK_CONTROL) < 0, shift = GetKeyState(VK_SHIFT) < 0;
         if (vk == VK_TAB && ctrl) {
-            SetMode((mode.sel + (shift ? 2 : 1)) % 3);
+            SetMode((mode.sel + (shift ? 3 : 1)) % 4);
             return true;
         }
-        if (vk == VK_TAB) {
+        if (vk == VK_TAB && !Boxes().empty()) {
             auto boxes = Boxes();
             auto it = std::find(boxes.begin(), boxes.end(), g_focus);
             size_t i = it == boxes.end() ? 0 : size_t(it - boxes.begin());
@@ -392,7 +521,7 @@ struct RenameUi : ToolUi {
     }
 
     void Char(wchar_t c) override {
-        if (!job && g_focus && c >= 32) BoxInsert(*g_focus, std::wstring(1, c));
+        if (!job && !renamed && g_focus && c >= 32) BoxInsert(*g_focus, std::wstring(1, c));
     }
 
     HCURSOR Cursor(POINT p) override {
@@ -404,10 +533,7 @@ struct RenameUi : ToolUi {
         if (!apply.enabled || job) return;
         Recompute();
         if (problems || !changed) return;
-        struct Step {
-            std::wstring from, to;
-        };
-        std::vector<Step> steps;
+        std::vector<RenameStep> steps;
         bool twoPhase = false;
         for (auto& it : items) {
             if (it.newName == it.name) continue;
@@ -419,6 +545,29 @@ struct RenameUi : ToolUi {
         std::vector<std::wstring> results;
         for (auto& it : items) results.push_back(it.dir + L"\\" + it.newName);
         Log(L"renomear: %zu itens, duas fases %d", steps.size(), twoPhase);
+        RunSteps(steps, twoPhase, results);
+    }
+
+    // Desfazer: cada um volta ao nome de antes (provisório no meio se um nome de antes é o de outro agora).
+    void Undo() {
+        if (job || !renamed) return;
+        std::vector<RenameStep> steps;
+        bool twoPhase = false;
+        std::vector<std::wstring> results;
+        for (auto& it : items) {
+            results.push_back(it.dir + L"\\" + (it.before.empty() ? it.name : it.before));
+            if (it.before.empty()) continue;
+            steps.push_back({it.path, it.before});
+            for (auto& other : items)
+                if (&other != &it && other.dir == it.dir && !other.before.empty() && SameText(other.name, it.before)) twoPhase = true;
+        }
+        Log(L"renomear: desfazendo %zu itens, duas fases %d", steps.size(), twoPhase);
+        undoing = true;
+        RunSteps(steps, twoPhase, results);
+    }
+
+    void RunSteps(const std::vector<RenameStep>& steps, bool twoPhase, const std::vector<std::wstring>& results) {
+        using Step = RenameStep;
         job = std::make_shared<FileOpJob>();
         auto j = job;
         const HWND owner = t.hwnd;

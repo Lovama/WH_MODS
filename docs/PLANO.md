@@ -70,16 +70,22 @@ tamanhos nativos, vidro ao vivo, nada apagado sem volta, pt-BR).
   MKV, WebM, sem som, 4:3) em 0,7 s na GPU com faixas e silêncio certo;
   marca em JPG e PNG transparente conferida; cartão 174–177 fps.
 
-## Grupo C: Ferramentas (converter/tools)
+## Grupo C: Ferramentas (converter/tools) — pronto
 
-- [ ] **12. Renomear: Ajustar.** Aba nova: Letras (Manter / minúsculas /
-  MAIÚSCULAS / Primeira Maiúscula) e Espaços (Manter / traço / sublinhado /
-  traço→espaço). Depois de renomear, o cartão fica com o resultado e um
-  botão **Desfazer** (renomeia de volta).
-- [ ] **13. Fotos parecidas.** No Achar duplicados: "Idênticos | Parecidas".
-  Parecidas = hash de diferença (dHash 64 bits) das miniaturas (WIC com
-  decodificação reduzida), distância de Hamming ≤ 6, grupos por união;
-  fica desmarcada a de maior resolução.
+- [x] **12. Renomear: Ajustar.** Aba nova "Ajustar": Letras (Manter / abc /
+  ABC / Abc; "abc" também na extensão) e Separador entre palavras (Manter /
+  a-b / a_b / a b; separadores seguidos viram um). Depois de renomear o
+  cartão fica com "antes → agora", **Desfazer** (renomeia de volta, com nome
+  provisório se preciso) e Fechar.
+- [x] **13. Fotos parecidas.** Achar duplicados ganhou "Idênticos |
+  Parecidas" no cabeçalho (cada modo com a sua busca; trocar não perde a
+  outra). Parecidas: dHash 64 bits da foto reduzida a 9×9 em cinza, em pé;
+  JPEG decodificado em 1/8 (IWICBitmapSourceTransform); linhas em segundo
+  plano; fotos lisas ficam de fora; grupos com um líder (sem encadear),
+  distância ≤ 6; fica a de maior resolução (empate: a maior).
+- Testes (2026-12-13): Ajustar + Renomear + Desfazer pelo hospedeiro (os
+  arquivos voltam); 99 fotos 1080p em 41 ms; a mesma foto menor e em PNG
+  agrupam, telas pretas não; cartões a 177 fps.
 
 ## Grupo D: Em uso (mod novo `in-use-lv`, explorer.exe) — itens 11 e 28
 
@@ -141,4 +147,5 @@ tamanhos nativos, vidro ao vivo, nada apagado sem volta, pt-BR).
 
 - Grupo A pronto (commit "Trim card: playhead, sound, segments…").
 - Grupo B pronto.
-- Próximo: Grupo C (12, 13).
+- Grupo C pronto.
+- Próximo: Grupo D (11, 28: mod novo in-use-lv).

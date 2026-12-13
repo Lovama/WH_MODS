@@ -106,12 +106,12 @@ docs/TESTES.md           checklist de cada versão
 | Destino | Item | Onde roda | Estado |
 |---|---|---|---|
 | `locks` | Quem está usando? | cartão no Explorer (Restart Manager) | pronto (lv-convert 1.6) |
-| `rename` | Renomear em lote… | cartão no Explorer, `IFileOperation` (Ctrl+Z desfaz) | pronto |
+| `rename` | Renomear em lote… | cartão no Explorer, `IFileOperation`: Numerar, Substituir, Data, Ajustar; Desfazer no cartão (e Ctrl+Z) | pronto |
 | `strip` | Limpar dados da foto | worker; cópia "(sem dados)" ao lado | pronto |
 | `trim` | Cortar vídeo… | cartão no Explorer + worker: agulha, som, trechos, girar, recortar, quadro em PNG; GIF de um vídeo só usa o mesmo cartão | pronto (1.7) |
 | `mark` | Marca d'água… | cartão no Explorer (prévia = resultado) + worker; "(marca)" ao lado | pronto (1.7) |
 | `organize` | Organizar pasta | cartão no Explorer, `IFileOperation` (Ctrl+Z desfaz) | pronto |
-| `dupes` | Achar duplicados | cartão no Explorer; vai para a Lixeira | pronto |
+| `dupes` | Achar duplicados | cartão no Explorer: Idênticos (SHA-256) ou Parecidas (dHash); vai para a Lixeira | pronto |
 
 Onde aparecem (context-menu-lv 1.0-lv.16, `MakeToolsGroup`): Quem está
 usando? sempre; Renomear com 2+ itens; Limpar só com fotos (jpg, png, webp,
