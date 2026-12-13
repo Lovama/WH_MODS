@@ -87,19 +87,30 @@ tamanhos nativos, vidro ao vivo, nada apagado sem volta, pt-BR).
   arquivos voltam); 99 fotos 1080p em 41 ms; a mesma foto menor e em PNG
   agrupam, telas pretas não; cartões a 177 fps.
 
-## Grupo D: Em uso (mod novo `in-use-lv`, explorer.exe) — itens 11 e 28
+## Grupo D: Em uso (mod novo `in-use-lv`, explorer.exe) — itens 11 e 28 — pronto
 
-- [ ] **11. Pendrive em uso.** Hook em `CM_Request_Device_EjectW` /
-  `CM_Query_And_Remove_SubTreeW` (cfgmgr32) no Explorer: se o Windows
-  recusar (veto), descobre a letra do disco (QueryDosDevice) e abre o
-  cartão "Quem está usando?" daquele disco. O cartão ganha o modo disco:
-  varre as alças abertas do sistema (NtQuerySystemInformation
-  SystemExtendedHandleInformation, DuplicateHandle,
-  GetFinalPathNameByHandle com tempo-limite) e os programas rodando de lá.
-- [ ] **28. Ao apagar um arquivo preso.** Quando aparece no Explorer o
-  diálogo "Arquivo em uso"/"Pasta em uso"/"File In Use", abre ao lado o
-  cartão "Quem está usando?" com os itens selecionados da janela dona.
-  Abre pelo `lv-stage.dll` (como o Espiar).
+- [x] **11. Pendrive em uso.** Gancho em `CM_Request_Device_Eject(_Ex)W` e
+  `CM_Query_And_Remove_SubTree(_Ex)W`: se o aparelho tem uma letra de disco
+  embaixo (SetupDi + IOCTL_STORAGE_GET_DEVICE_NUMBER + CM_Get_Parent), o
+  pedido vai com um lugar para o motivo (sem o aviso do Windows) e, se
+  recusado, abre "Quem está usando o disco" (`locks` com `E:\`). O modo
+  disco do cartão: quem recusou (evento 225 do Kernel-PnP), programas que
+  rodam do disco, e as alças abertas por um processo ajudante
+  (`lv-convert.exe --handles E`, porque perguntar o nome de um pipe síncrono
+  trava). Explorer: "Fechar janelas" fecha as pastas no disco. O Context Menu
+  (lv.17) chama o item de "Quem está usando o disco?" na raiz de um disco.
+- [x] **28. Ao apagar um arquivo preso.** WinEvent na `OperationStatusWindow`
+  com título "Arquivo em Uso"/"Pasta em Uso"/"File In Use": o cartão abre ao
+  lado (`--beside`), com os itens selecionados da pasta de onde a operação
+  saiu, e fecha junto com o diálogo.
+- Testes (2026-12-13): disco E: com um arquivo segurado por um processo meu
+  → aparece "Windows PowerShell 5.1 · lv-teste-usa.txt aberto", Fechar →
+  Forçar → some; 179 fps; o ajudante sai junto. Mapa aparelho → letra sem
+  ejetar (programa de teste: o nó do disco dá a letra; a controladora dá as
+  letras dos discos nela). "Arquivo em Uso" de verdade no Explorer (Delete
+  num arquivo preso): o cartão abriu ao lado, 180 fps, e fechou com o
+  diálogo. Falta (dono): ejetar um pendrive em uso de verdade (não há
+  pendrive aqui).
 
 ## Grupo E: Espiar com Espaço (lv-convert.cpp RunPeek, space-peek-lv)
 
@@ -148,4 +159,5 @@ tamanhos nativos, vidro ao vivo, nada apagado sem volta, pt-BR).
 - Grupo A pronto (commit "Trim card: playhead, sound, segments…").
 - Grupo B pronto.
 - Grupo C pronto.
-- Próximo: Grupo D (11, 28: mod novo in-use-lv).
+- Grupo D pronto (falta o dono ejetar um pendrive de verdade).
+- Próximo: Grupo E (Espiar 14–16).

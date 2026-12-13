@@ -51,6 +51,9 @@
 #include <audioclient.h>
 #include <restartmanager.h>
 #include <bcrypt.h>
+#include <tlhelp32.h>
+#include <winevt.h>
+#include <map>
 #include <wrl/client.h>
 
 #include <algorithm>
@@ -492,6 +495,7 @@ struct Options {
     MarkEdit mark;              // "Marca d'água…".
 };
 Options g_opt;
+HWND g_beside = nullptr;  // --beside: o cartão abre ao lado desta janela (o diálogo "Arquivo em Uso").
 
 std::wstring OutDir(const std::wstring& in) { return g_opt.outDir.empty() ? DirOf(in) : g_opt.outDir; }
 
@@ -2931,7 +2935,11 @@ bool InitWin(HINSTANCE inst, float cardWdip, float maxHdip, float hdip, bool cen
              const wchar_t* cls, bool stage = false) {
     POINT cursor;
     GetCursorPos(&cursor);
-    t.monitor = MonitorFromPoint(cursor, MONITOR_DEFAULTTONEAREST);
+    RECT beside{};
+    const bool hasBeside = center && !stage && g_beside && IsWindow(g_beside) &&
+                           (SUCCEEDED(DwmGetWindowAttribute(g_beside, DWMWA_EXTENDED_FRAME_BOUNDS, &beside, sizeof(beside))) ||
+                            GetWindowRect(g_beside, &beside));
+    t.monitor = hasBeside ? MonitorFromRect(&beside, MONITOR_DEFAULTTONEAREST) : MonitorFromPoint(cursor, MONITOR_DEFAULTTONEAREST);
     MONITORINFO mi{sizeof(mi)};
     GetMonitorInfoW(t.monitor, &mi);
     t.monRect = mi.rcMonitor;
@@ -2945,7 +2953,15 @@ bool InitWin(HINSTANCE inst, float cardWdip, float maxHdip, float hdip, bool cen
     t.winW = cardW + 2 * margin;
     t.winH = maxH + 2 * margin;
     t.card = {float(margin), float(margin), float(margin + cardW), float(margin + cardH)};
-    if (center) {
+    if (center && hasBeside) {
+        // Ao lado da janela (à direita; sem espaço, à esquerda; sem nenhum, no meio), com o topo alinhado.
+        const int gap = static_cast<int>(16 * s);
+        int x = beside.right + gap - margin;
+        if (x + margin + cardW > mi.rcWork.right) x = beside.left - gap - cardW - margin;
+        if (x + margin < mi.rcWork.left) x = (mi.rcWork.left + mi.rcWork.right) / 2 - t.winW / 2;
+        const int y = std::clamp<int>(beside.top - margin, mi.rcWork.top - margin, mi.rcWork.bottom - cardH - margin);
+        t.origin = {x, y};
+    } else if (center) {
         t.origin = {(mi.rcWork.left + mi.rcWork.right) / 2 - t.winW / 2,
                     (mi.rcWork.top + mi.rcWork.bottom) / 2 - (cardH + 2 * margin) / 2};
     } else {
@@ -5642,6 +5658,7 @@ int Main(HINSTANCE inst, std::vector<std::wstring> args, bool dll) {
                                           0};
         SetProcessInformation(GetCurrentProcess(), ProcessPowerThrottling, &pt, sizeof(pt));
     }
+    if (!dll && args.size() >= 3 && args[1] == L"--handles") return HandleHelper(args[2][0]);  // Quem usa um disco.
     g_fgAtStart = GetForegroundWindow();  // A janela onde o menu foi aberto.
     if (dll) SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     else SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
@@ -5710,6 +5727,9 @@ int Main(HINSTANCE inst, std::vector<std::wstring> args, bool dll) {
             const wchar_t* comma = wcschr(argv[a].c_str(), L',');
             g_at.y = comma ? wcstol(comma + 1, nullptr, 10) : 0;
             g_hasAt = comma != nullptr;
+        } else if (flag == L"--beside" && a + 1 < argc) {
+            HWND w = reinterpret_cast<HWND>(static_cast<UINT_PTR>(_wcstoui64(argv[++a].c_str(), nullptr, 10)));
+            if (IsWindow(w)) g_beside = w;
         } else if (flag == L"--from" && a + 1 < argc) {
             HWND from = reinterpret_cast<HWND>(static_cast<UINT_PTR>(_wcstoui64(argv[++a].c_str(), nullptr, 10)));
             if (IsWindow(from)) g_fgAtStart = from;

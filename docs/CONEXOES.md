@@ -93,6 +93,39 @@ palco do conversor) e chama `LvStageRun(L"--peek \"<arquivo>\"")` numa linha
 de execução própria dentro do Explorer. Sem o DLL, abre
 `lv-convert.exe --peek "<arquivo>"`. A janela é da classe `LvPeek`.
 
+## Em uso — lv-stage.dll e o modo disco do `locks`
+
+O mod **Em uso** (`in-use-lv`) também não desenha nada. Ele carrega uma cópia
+do `lv-stage.dll` (`%TEMP%\lv-stage\lv-inuse-*.dll`) e chama
+`LvStageRun("[--beside <janela>] locks \"@lista\"")`, como o Espiar.
+
+- **Ejetar**: gancho em `CM_Request_Device_Eject(_Ex)W` e
+  `CM_Query_And_Remove_SubTree(_Ex)W` (cfgmgr32). Só quando o aparelho tem
+  uma letra de disco embaixo (o nó do disco ou um ancestral dele): o pedido
+  segue com um lugar para o motivo (o Windows não mostra o próprio aviso) e,
+  se vier `CR_REMOVE_VETOED`, a lista é a raiz do disco (`E:\`).
+- **Arquivo em Uso**: um WinEvent (SHOW…NAMECHANGE, só deste processo) vê a
+  `OperationStatusWindow` mudar o título para "Arquivo em Uso"/"Pasta em
+  Uso"/"File In Use"; os itens são os selecionados na pasta mais acima na
+  tela (`IShellWindows`, ou a área de trabalho). `--beside <hwnd>` põe o
+  cartão ao lado do diálogo (borda visível a 16 px, topos alinhados), e o
+  cartão fecha quando o diálogo fecha ou troca de título.
+
+O `locks` com uma raiz de disco (`E:\`, também pelo menu "Quem está usando o
+disco?" do Context Menu 1.0-lv.17) entra no modo disco:
+
+- Quem recusou a ejeção vem do evento 225 do Kernel-PnP (até 2 min atrás).
+- Os programas que rodam do disco vêm do Toolhelp.
+- As alças abertas vêm de um processo ajudante, `lv-convert.exe --handles E`
+  (abaixo do normal, sem janela), que lê a tabela de alças do sistema e
+  escreve no stdout (pipe herdado só por ele) um bloco
+  `pid\tquantos\tum caminho` por volta. Pergunta sobre pipes síncronos trava
+  até no modo do arquivo, por isso nunca dentro do Explorer: no ajudante, cada
+  pergunta tem 50 ms numa linha auxiliar, que morre com ele. O cartão encerra
+  o ajudante ao fechar; se o Explorer cair, a escrita no pipe falha e ele sai.
+- O Explorer ganha "Fechar janelas" (as pastas abertas no disco, por
+  `IShellWindows`).
+
 ## Ferramentas — Context Menu e lv-convert
 
 O submenu **Ferramentas** do Context Menu (1.0-lv.15) usa o mesmo caminho do

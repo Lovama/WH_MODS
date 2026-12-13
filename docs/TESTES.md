@@ -337,3 +337,20 @@ cartões a 177 fps. Falta o que só se vê:
 | 4 | Achar duplicados numa pasta de fotos › **Parecidas** (no alto, à direita) | "Olhando N fotos…" com barra; grupos "N fotos parecidas · fica a maior", com resolução e tamanho à direita |
 | 5 | Voltar para Idênticos e de novo Parecidas | Cada lista volta como estava, sem procurar de novo |
 | 6 | Uma rajada de fotos do celular | As da mesma cena juntas; fotos diferentes não entram no grupo |
+
+## Em uso (lv) 1.0 e "Quem está usando o disco" (2026-12-13): lv-convert 1.7, Context Menu 1.0-lv.17
+
+Já conferido por mim: o cartão do disco acha um processo com arquivo aberto
+no E: (alças por um processo ajudante), Fechar → Forçar, 179 fps; o diálogo
+"Arquivo em Uso" de verdade no Explorer abre o cartão ao lado e ele fecha
+junto (180 fps). Falta o que só dá com um pendrive:
+
+| # | Ação | Esperado |
+|---|---|---|
+| 1 | Pendrive com um arquivo aberto (ex.: um .txt no Bloco de Notas) › Ejetar (menu do disco) | No lugar do aviso do Windows, "Quem está usando o disco · Pendrive (F:)" com o Bloco de Notas em cima ("Recusou a ejeção · arquivo.txt aberto") |
+| 2 | Fechar no Bloco de Notas | Ele pergunta se quer salvar; ao fechar, a linha some; "Já dá para ejetar." |
+| 3 | Uma pasta do pendrive aberta | Linha "Explorador de Arquivos" com **Fechar janelas**: fecha só as pastas do pendrive |
+| 4 | Ejetar de novo | Sai o "Pode remover o hardware com segurança" normal |
+| 5 | O mesmo pelo ícone "Remover hardware com segurança" da bandeja | O mesmo cartão |
+| 6 | Clique direito num disco › Ferramentas › **Quem está usando o disco?** | O mesmo cartão, sem ejetar |
+| 7 | Apagar um arquivo aberto no Word/Bloco de Notas | Ao lado do "Arquivo em Uso" aparece "Quem está usando" com o programa; Fechar nele e "Tentar Novamente" no diálogo: o cartão some junto |

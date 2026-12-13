@@ -105,7 +105,7 @@ docs/TESTES.md           checklist de cada versão
 
 | Destino | Item | Onde roda | Estado |
 |---|---|---|---|
-| `locks` | Quem está usando? | cartão no Explorer (Restart Manager) | pronto (lv-convert 1.6) |
+| `locks` | Quem está usando? | cartão no Explorer (Restart Manager); raiz de um disco: modo disco (alças por `lv-convert --handles`, evento 225); o mod Em uso abre ao ejetar e no "Arquivo em Uso" | pronto (1.7) |
 | `rename` | Renomear em lote… | cartão no Explorer, `IFileOperation`: Numerar, Substituir, Data, Ajustar; Desfazer no cartão (e Ctrl+Z) | pronto |
 | `strip` | Limpar dados da foto | worker; cópia "(sem dados)" ao lado | pronto |
 | `trim` | Cortar vídeo… | cartão no Explorer + worker: agulha, som, trechos, girar, recortar, quadro em PNG; GIF de um vídeo só usa o mesmo cartão | pronto (1.7) |
@@ -113,8 +113,8 @@ docs/TESTES.md           checklist de cada versão
 | `organize` | Organizar pasta | cartão no Explorer, `IFileOperation` (Ctrl+Z desfaz) | pronto |
 | `dupes` | Achar duplicados | cartão no Explorer: Idênticos (SHA-256) ou Parecidas (dHash); vai para a Lixeira | pronto |
 
-Onde aparecem (context-menu-lv 1.0-lv.16, `MakeToolsGroup`): Quem está
-usando? sempre; Renomear com 2+ itens; Limpar só com fotos (jpg, png, webp,
+Onde aparecem (context-menu-lv 1.0-lv.17, `MakeToolsGroup`): Quem está
+usando? sempre ("…o disco?" na raiz de um disco); Renomear com 2+ itens; Limpar só com fotos (jpg, png, webp,
 heic, tif); Marca d'água com imagens; Cortar com 1 vídeo; Organizar com 1 pasta (não a raiz de um
 disco); Duplicados com uma pasta ou 2+ arquivos. No fundo de uma pasta
 (`AddFolderTools`): Organizar esta pasta e Achar duplicados aqui. Todos usam

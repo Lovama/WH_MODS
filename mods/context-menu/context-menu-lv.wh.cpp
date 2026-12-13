@@ -2,7 +2,7 @@
 // @id              context-menu-lv
 // @name            Context Menu (lv)
 // @description     Menu do botão direito em vidro desfocado ao vivo, desenhado pela GPU no Explorer, na área de trabalho e na barra de tarefas: animações suaves, itens organizados
-// @version         1.0-lv.16
+// @version         1.0-lv.17
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
@@ -3111,7 +3111,11 @@ Entry MakeToolsGroup(const Selection& sel, std::vector<std::wstring>& targets) {
     const bool oneFolder = n == 1 && sel.firstIsFolder && sel.files.empty() && !PathIsRootW(sel.paths[0].c_str());
     const bool anyFolder = sel.files.size() < n;
     std::vector<Entry> c;
-    c.push_back(ToolEntry(targets, L"locks", pt ? L"Quem está usando?" : L"Who is using it?", nullptr, 0xE72E));
+    const bool oneDrive = n == 1 && PathIsRootW(sel.paths[0].c_str());  // Lista as alças abertas no disco.
+    c.push_back(ToolEntry(targets, L"locks",
+                          oneDrive ? (pt ? L"Quem está usando o disco?" : L"Who is using the drive?")
+                                   : (pt ? L"Quem está usando?" : L"Who is using it?"),
+                          nullptr, 0xE72E));
     if (n >= 2) c.push_back(ToolEntry(targets, L"rename", pt ? L"Renomear em lote…" : L"Batch rename…", nullptr, 0xE8AC));
     if (allPhotos)
         c.push_back(ToolEntry(targets, L"strip", pt ? L"Limpar dados da foto" : L"Remove photo data",
