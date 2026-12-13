@@ -54,6 +54,9 @@
 #include <tlhelp32.h>
 #include <winevt.h>
 #include <map>
+#include <condition_variable>
+#include <deque>
+#include <set>
 #include <wrl/client.h>
 
 #include <algorithm>
@@ -535,6 +538,9 @@ struct Options {
 };
 Options g_opt;
 HWND g_beside = nullptr;  // --beside: o cartão abre ao lado desta janela (o diálogo "Arquivo em Uso").
+POINT g_near{};           // --near x,y,topo: o cartão abre logo abaixo deste ponto (o cursor de texto, no Win+V).
+LONG g_nearTop = 0;
+bool g_hasNear = false;
 size_t g_peekIndex = 0;   // --index: no Espiar, qual da lista aparece primeiro.
 HWND g_peekView = nullptr;  // --view: a lista do Explorer, que segue as setas do Espiar.
 
@@ -2982,7 +2988,9 @@ bool InitWin(HINSTANCE inst, float cardWdip, float maxHdip, float hdip, bool cen
     const bool hasBeside = center && !stage && g_beside && IsWindow(g_beside) &&
                            (SUCCEEDED(DwmGetWindowAttribute(g_beside, DWMWA_EXTENDED_FRAME_BOUNDS, &beside, sizeof(beside))) ||
                             GetWindowRect(g_beside, &beside));
-    t.monitor = hasBeside ? MonitorFromRect(&beside, MONITOR_DEFAULTTONEAREST) : MonitorFromPoint(cursor, MONITOR_DEFAULTTONEAREST);
+    const bool hasNear = center && !stage && !hasBeside && g_hasNear;
+    t.monitor = hasBeside ? MonitorFromRect(&beside, MONITOR_DEFAULTTONEAREST)
+                          : MonitorFromPoint(hasNear ? g_near : cursor, MONITOR_DEFAULTTONEAREST);
     MONITORINFO mi{sizeof(mi)};
     GetMonitorInfoW(t.monitor, &mi);
     t.monRect = mi.rcMonitor;
@@ -3003,6 +3011,15 @@ bool InitWin(HINSTANCE inst, float cardWdip, float maxHdip, float hdip, bool cen
         if (x + margin + cardW > mi.rcWork.right) x = beside.left - gap - cardW - margin;
         if (x + margin < mi.rcWork.left) x = (mi.rcWork.left + mi.rcWork.right) / 2 - t.winW / 2;
         const int y = std::clamp<int>(beside.top - margin, mi.rcWork.top - margin, mi.rcWork.bottom - cardH - margin);
+        t.origin = {x, y};
+    } else if (hasNear) {
+        // Logo abaixo do cursor de texto, alinhado à esquerda dele; sem espaço embaixo, em cima (pela altura
+        // máxima, para o cartão crescer sem passar por cima do texto).
+        const int gap = static_cast<int>(8 * s), edge = static_cast<int>(8 * s);
+        const int x = std::clamp<int>(g_near.x - margin, mi.rcWork.left + edge - margin, mi.rcWork.right - edge - cardW - margin);
+        int y = g_near.y + gap - margin;
+        if (y + margin + maxH > mi.rcWork.bottom - edge) y = g_nearTop - gap - maxH - margin;
+        y = std::clamp<int>(y, mi.rcWork.top + edge - margin, mi.rcWork.bottom - edge - maxH - margin);
         t.origin = {x, y};
     } else if (center) {
         t.origin = {(mi.rcWork.left + mi.rcWork.right) / 2 - t.winW / 2,
@@ -5259,6 +5276,7 @@ std::wstring ReadTextStart(const std::wstring& path, int maxLines, int& lines) {
 #include "tools/trim.inc"
 #include "tools/mark.inc"
 #include "tools/peek.inc"
+#include "tools/clip.inc"
 
 int Main(HINSTANCE inst, std::vector<std::wstring> args, bool dll) {
     // Fora do modo de eficiência (EcoQoS): o Windows desacelera processos sem janela em foco.
@@ -5343,6 +5361,15 @@ int Main(HINSTANCE inst, std::vector<std::wstring> args, bool dll) {
         } else if (flag == L"--view" && a + 1 < argc) {
             HWND w = reinterpret_cast<HWND>(static_cast<UINT_PTR>(_wcstoui64(argv[++a].c_str(), nullptr, 10)));
             if (IsWindow(w)) g_peekView = w;
+        } else if (flag == L"--near" && a + 1 < argc) {
+            const std::wstring v = argv[++a];
+            const wchar_t* c1 = wcschr(v.c_str(), L',');
+            const wchar_t* c2 = c1 ? wcschr(c1 + 1, L',') : nullptr;
+            if (c1) {
+                g_near = {wcstol(v.c_str(), nullptr, 10), wcstol(c1 + 1, nullptr, 10)};
+                g_nearTop = c2 ? wcstol(c2 + 1, nullptr, 10) : g_near.y;
+                g_hasNear = true;
+            }
         } else if (flag == L"--beside" && a + 1 < argc) {
             HWND w = reinterpret_cast<HWND>(static_cast<UINT_PTR>(_wcstoui64(argv[++a].c_str(), nullptr, 10)));
             if (IsWindow(w)) g_beside = w;
@@ -5396,12 +5423,13 @@ int Main(HINSTANCE inst, std::vector<std::wstring> args, bool dll) {
         return r;
     }
     // Ferramentas: um cartão no meio da tela; nada vai para o conversor.
-    if (target == L"locks" || target == L"rename" || target == L"organize" || target == L"dupes") {
+    if (target == L"locks" || target == L"rename" || target == L"organize" || target == L"dupes" || target == L"clip") {
         Log(L"ferramenta: %ls, %zu item(ns)", target.c_str(), files.size());
         handoff.Release();  // O conversor aquecido pelo menu não é preciso: termina já.
-        const int r = target == L"locks"    ? RunLocks(inst, files)
-                      : target == L"rename" ? RunRename(inst, files)
+        const int r = target == L"locks"      ? RunLocks(inst, files)
+                      : target == L"rename"   ? RunRename(inst, files)
                       : target == L"organize" ? RunOrganize(inst, files)
+                      : target == L"clip"     ? RunClip(inst, files)
                                               : RunDupes(inst, files);
         winrt::uninit_apartment();
         return r;

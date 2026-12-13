@@ -27,6 +27,7 @@ KNOWN = {
     ("symbol", "taskbar.dll"): "Media Island e Taskbar Smooth Motion só se conectam em TrayUI::StartTaskbar, chamando o original antes; os outros símbolos são endereços lidos",
     ("symbol", "module"): "Taskbar Instant Reveal só intercepta TrayUI::SlideWindow; as Miniaturas (lv), CTaskBand/TaskbarHost e o Taskbar.View: nenhum símbolo em comum",
     ("hook", "WH_MOUSE_LL"): "cada um só observa o mouse e repassa (CallNextHookEx)",
+    ("hook", "WH_KEYBOARD_LL"): "o Flip 3D só engole teclas com o alternador aberto (Alt+Tab); a Área de transferência só o V com o Win apertado, sem Alt, Ctrl nem Shift",
     ("hook", "WH_GETMESSAGE"): "cada um só observa as mensagens das suas janelas",
     ("hook", "WH_CALLWNDPROC"): "cada um só observa as mensagens das suas janelas",
     ("event", "EVENT_SYSTEM_FOREGROUND"): "só leitura",

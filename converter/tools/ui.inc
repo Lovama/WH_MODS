@@ -494,6 +494,7 @@ struct Scroller {
 struct ToolUi {
     std::wstring title, subtitle;
     float width = 460, maxHeight = 600;  // DIPs.
+    bool popup = false;  // Painel passageiro (Win+V): sem botão na barra, por cima das janelas.
     virtual ~ToolUi() = default;
     virtual float WantHeight() = 0;      // DIPs.
     virtual void Layout() {}             // Depois que a escala do monitor é conhecida.
@@ -628,6 +629,25 @@ bool ToolStep(double dt) {
     return true;
 }
 
+// Um cartão aberto por um atalho (Win+V) não tem direito ao primeiro plano: a última tecla foi para outra
+// janela. Uma entrada vazia deste processo resolve quase sempre (o mesmo que o PowerToys faz); senão, a fila
+// de entrada da janela da frente empresta o direito por um instante.
+void GrabForeground(HWND h) {
+    INPUT none{};
+    none.type = INPUT_MOUSE;
+    SendInput(1, &none, sizeof(none));
+    SetForegroundWindow(h);
+    if (GetForegroundWindow() == h) return;
+    const HWND fg = GetForegroundWindow();
+    const DWORD fgThread = fg ? GetWindowThreadProcessId(fg, nullptr) : 0, me = GetCurrentThreadId();
+    if (fgThread && fgThread != me && AttachThreadInput(me, fgThread, TRUE)) {
+        SetForegroundWindow(h);
+        BringWindowToTop(h);
+        AttachThreadInput(me, fgThread, FALSE);
+    }
+    Log(L"cartão: primeiro plano %ls", GetForegroundWindow() == h ? L"ok" : L"recusado");
+}
+
 int RunToolWindow(HINSTANCE inst, ToolUi& ui) {
     tw = ToolWin{};
     tw.ui = &ui;
@@ -642,9 +662,11 @@ int RunToolWindow(HINSTANCE inst, ToolUi& ui) {
     tw.cardH = tw.toH = t.card.bottom - t.card.top;
     // Uma janela comum: na barra de tarefas e no Alt+Tab, sem ficar por cima de tudo (dá para olhar a
     // pasta enquanto ela está aberta).
-    LONG_PTR ex = GetWindowLongPtrW(t.hwnd, GWL_EXSTYLE);
-    SetWindowLongPtrW(t.hwnd, GWL_EXSTYLE, (ex & ~LONG_PTR(WS_EX_TOOLWINDOW | WS_EX_TOPMOST)) | WS_EX_APPWINDOW);
-    SetWindowPos(t.hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+    if (!ui.popup) {
+        LONG_PTR ex = GetWindowLongPtrW(t.hwnd, GWL_EXSTYLE);
+        SetWindowLongPtrW(t.hwnd, GWL_EXSTYLE, (ex & ~LONG_PTR(WS_EX_TOOLWINDOW | WS_EX_TOPMOST)) | WS_EX_APPWINDOW);
+        SetWindowPos(t.hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+    }
     SetWindowTextW(t.hwnd, ui.title.c_str());
     // O cartão já anima a abertura e o fechamento: o Window Motion não anima de novo (docs/CONEXOES.md).
     SetPropW(t.hwnd, L"LvMotionSkip", reinterpret_cast<HANDLE>(1));
@@ -652,7 +674,8 @@ int RunToolWindow(HINSTANCE inst, ToolUi& ui) {
     t.now = NowMs();
     t.openT0 = g_snapT0 = t.now;
     ShowWindow(t.hwnd, SW_SHOW);
-    SetForegroundWindow(t.hwnd);
+    if (ui.popup) GrabForeground(t.hwnd);
+    else SetForegroundWindow(t.hwnd);
     SetFocus(t.hwnd);
     ui.Opened();
     RunLoop(ToolStep);

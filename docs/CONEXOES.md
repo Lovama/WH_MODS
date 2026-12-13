@@ -170,6 +170,37 @@ dentro do Explorer.
   conversão.
 - `strip`: direto para o palco e o worker, como uma conversão.
 
+## Área de transferência — o mod guarda, o cartão `clip` mostra
+
+O mod **Área de transferência** (`clipboard-lv`, explorer.exe) não desenha
+nada. Ele guarda o histórico numa pasta que o cartão `clip` do lv-stage lê e
+muda. Quem mexer num dos dois mantém este formato:
+
+- Pasta `%LOCALAPPDATA%\lv-clipboard\`. `index.txt` em UTF-8: a primeira
+  linha é `lv-clipboard\t2\t<quando o Windows ligou, ms desde 1970>`; depois
+  um item por linha, o mais novo primeiro: `id \t tipo (t, i, f) \t fixado
+  (0/1) \t ms desde 1970 \t hash \t extra \t prévia`. `extra` é `LxA` numa
+  imagem e a contagem nos arquivos; a prévia não tem tabulação nem quebra.
+  O conteúdo fica em `<id>.txt` (UTF-8), `<id>.png` ou `<id>.lst` (caminhos,
+  um por linha).
+- Quem lê ou grava o índice segura o mutex `Local\lv-clipboard`; a gravação
+  vai para `.tmp` e troca (`MoveFileEx`).
+- Só um `explorer.exe` escuta (`Local\lv-clipboard-listener`): o mod
+  carrega em todo Explorer (pastas em processo separado, um aberto como
+  administrador), e dois apagariam e brigariam pelo Win+V.
+- Win+V: o mod engole o V e roda
+  `LvStageRun("--near x,y,topo --from <janela> clip \"<pasta>\"")` numa
+  cópia `lv-clip-*.dll`. `--near` (lv-convert) põe o cartão abaixo do ponto
+  (acima, com `topo`, se não couber). O cartão é `popup` no `ToolUi` (sem
+  botão na barra, por cima) e pega o primeiro plano com `GrabForeground`.
+  Win+V com o cartão aberto manda `WM_CLOSE` a ele (classe `LvConvertTool`,
+  título "Área de transferência").
+- Colar: o cartão põe o item na área de transferência com o formato
+  `LvClipboardOwn` (o id); o mod vê o formato e só sobe o item. Depois o
+  cartão fecha e manda Ctrl+V à janela do `--from`.
+- Apagar no cartão renomeia o conteúdo para `<id>.del.<ext>` (Ctrl+Z volta);
+  o cartão apaga os `.del` ao fechar, e o mod os que sobrarem ao começar.
+
 ## Volume pela ilha
 
 Girar a roda do mouse sobre a Media Island envia `VK_VOLUME_UP`/`DOWN`: o

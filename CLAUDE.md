@@ -80,7 +80,8 @@ converter/tools/*.inc    as ferramentas do menu, incluídas pelo lv-convert.cpp:
                          juntar vídeos e marca no worker)
                          e media.inc (vídeo/som: VideoFeed, ThumbFeed, AudioOut
                          WASAPI, TrimEdit, GpuCrop; incluído antes do Transcode);
-                         peek.inc (o Espiar: vídeo/som tocando, setas, pacotes)
+                         peek.inc (o Espiar: vídeo/som tocando, setas, pacotes);
+                         clip.inc (o cartão do Win+V do mod Área de transferência)
 tools/                   check, install, build-converter, conflicts, upstream-check, seed_settings
 docs/CONEXOES.md         os contratos entre os mods (ler antes de ligar dois mods)
 docs/TESTES.md           checklist de cada versão
@@ -100,7 +101,8 @@ docs/TESTES.md           checklist de cada versão
   - `--options`, `--peek`, e as ferramentas interativas → um cartão de vidro
     no meio da tela, desenhado dentro do Explorer.
 - **Tema (lv)**, item-rect do Explorer GPU, `LvMotionSkip`, progresso na
-  Media Island, `LvOwnGlass`: ver `docs/CONEXOES.md`.
+  Media Island, `LvOwnGlass`, o histórico da Área de transferência
+  (`%LOCALAPPDATA%\lv-clipboard`, cartão `clip`): ver `docs/CONEXOES.md`.
 
 ## Ferramentas do menu (submenu "Ferramentas")
 
@@ -124,6 +126,10 @@ disco); Duplicados com uma pasta ou 2+ arquivos. No fundo de uma pasta
 A janela das ferramentas (`LvConvertTool`) é uma janela comum (barra de
 tarefas, Alt+Tab), com a propriedade `LvMotionSkip` para o Window Motion não
 animar de novo o que o cartão já anima.
+
+Fora do menu: o cartão `clip` (histórico da área de transferência) é aberto
+pelo Win+V do mod `clipboard-lv`, com `--near` (abaixo do cursor de texto) e
+`popup` no `ToolUi` (sem botão na barra, por cima, `GrabForeground`).
 
 Ideias que o dono recusou (não fazer sem ele pedir): copiar texto da imagem
 (o Magic Pointer já faz), PDF (extrair/dividir), mapa de espaço (ele usa o

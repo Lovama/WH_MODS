@@ -183,20 +183,46 @@ EaseInOut 240 ms; o fade de 83 ms do `BackgroundBorder` das miniaturas sai
 (destaque instantâneo); o `BackgroundFill` vira `AcrylicBrush` HostBackdrop
 com `GlassTint`/`GlassVeil` do Tema. A saída fica a do Windows (~70 ms):
 pulá-la deixa a janela invisível uns 0,7 s ainda pegando o mouse.
-Lição (derrubou o Explorer duas vezes nos testes): nada de tratador de
-evento XAML (`SizeChanged`) num mod que é recarregado — ao descarregar, o
-tratador fica preso apontando para código que sumiu. Só ganchos e objetos
-de composição.
+Lição (derrubou o Explorer nos testes, 18:48 de 13/12, violação de acesso
+no XAML): nada de tratador de evento XAML (`SizeChanged`) num mod que é
+recarregado — ao descarregar, o tratador fica preso apontando para código
+que sumiu. Só ganchos e objetos de composição. (A queda das 18:50 era
+outra: a 0xc000027b do XAML que acontece desde 10/12, ver Estado.)
 
-## Grupo H: Área de transferência em vidro — item 22
+## Grupo H: Área de transferência em vidro — item 22 — pronto
 
-- [ ] Mod novo `clipboard-lv` (explorer.exe): `AddClipboardFormatListener`
+- [x] Mod novo `clipboard-lv` (explorer.exe): `AddClipboardFormatListener`
   guarda texto, imagens e arquivos (até 50 + fixados) em
   `%LOCALAPPDATA%\lv-clipboard` (os não fixados somem ao reiniciar o
   Explorer); respeita `ExcludeClipboardContentFromMonitorProcessing` e
   `CanIncludeInClipboardHistory`=0 (senhas). Win+V (gancho de teclado
   baixo nível) abre o cartão `clip` do lv-stage perto do cursor: busca,
   miniaturas, fixar, Delete; Enter cola na janela que estava em foco.
+
+Feito: `clipboard-lv` 1.0 + cartão `clip` (`converter/tools/clip.inc`).
+- Mudança do plano: os não fixados somem quando o **Windows** reinicia (o
+  índice guarda quando o Windows ligou), não a cada reinício do Explorer:
+  uma queda do Explorer não apaga o histórico, como no Win+V do Windows.
+- Só um Explorer escuta: o mutex `Local\lv-clipboard-listener` (há vários
+  `explorer.exe` com "pastas em processo separado", ou um aberto pelo shell
+  elevado: nos testes um desses esvaziou o histórico e brigou pelo Win+V).
+  O primeiro pega; os outros esperam e assumem se ele sair (testado).
+- Win+V: o gancho engole o V (descida, repetição e subida) e manda uma tecla
+  vazia (0xE8) com o Win apertado, para o Iniciar não abrir ao soltar.
+- O cartão é `popup` (sem botão na barra, por cima) e pega o primeiro plano
+  com `GrabForeground` (entrada vazia, como o PowerToys; senão
+  `AttachThreadInput`): sem isso o Windows recusava (a última tecla foi para
+  outra janela). Fechando sem colar, o foco volta à janela de antes.
+- `--near x,y,topo`: o cartão abre 8 px abaixo do cursor de texto
+  (`GetGUIThreadInfo`), ou acima se não couber; sem cursor de texto, o
+  ponteiro.
+- Colar: o cartão põe o item (texto; PNG + DIB 32 bits; `CF_HDROP` +
+  "Preferred DropEffect") com o formato `LvClipboardOwn` (o mod só sobe o
+  item, sem duplicar), fecha e manda Ctrl+V à janela de antes. Num app
+  aberto como administrador o Windows bloqueia as teclas do Explorer: o
+  item fica na área de transferência (o log diz).
+- Del apaga (o arquivo vira `.del`, Ctrl+Z desfaz, some ao fechar); Ctrl+P
+  ou o alfinete fixa; os fixados ficam no topo.
 
 ## Estado
 
@@ -207,4 +233,11 @@ de composição.
 - Grupo E pronto.
 - Grupo F pronto (falta o dono ver a capa ampliada e um download de verdade).
 - Grupo G pronto (falta o dono ver as miniaturas, TESTES.md).
-- Próximo: Grupo H (22, área de transferência em vidro).
+- Grupo H pronto (falta o dono usar o Win+V no dia a dia, TESTES.md).
+- Tudo do pedido (1–16, 19–22, 28) feito. Depois: 23–29 (menos 28), 17 e 18
+  só se o dono pedir.
+- Aberto: o Explorer cai com 0xc000027b em `Windows.UI.Xaml.dll+0x90d4d3`
+  (erro não tratado num callback do XAML) desde 10/12, 25 vezes até 13/12
+  (19:19 a última, sem nenhum mod na pilha). Os dumps em
+  `%LOCALAPPDATA%\CrashDumps` não guardam a pilha do erro; precisa dos
+  símbolos da Microsoft para achar a origem.

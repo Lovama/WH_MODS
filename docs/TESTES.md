@@ -405,3 +405,27 @@ original (Instant Taskbar Thumbnail Previews) ficou desligado.
 | 5 | App com várias janelas (ex.: 3 do Explorador) | As miniaturas lado a lado, o cartão cresce sem pulo |
 | 6 | Desligar "Movimento sem mola" nas configurações | Volta a animação do Windows; "Vidro do Tema" desligado volta o acrílico claro |
 | 7 | Mudar o tom no Tema (lv) | A próxima vez que as miniaturas abrem, o fundo já está no tom novo |
+
+## Área de transferência (lv) 1.0 + cartão `clip` (2026-12-13): lv-convert 1.7
+
+Já conferido por mim, no Explorer de verdade: copiar texto, imagem e arquivos
+entra no histórico (o repetido só sobe); Win+V abre o cartão 8 px abaixo do
+cursor de texto, com o primeiro plano, e o Iniciar não abre; ↓ + Enter colou
+o texto numa caixa de texto; a imagem volta como PNG e DIB com as cores
+certas; Ctrl+P fixa, Del apaga, Ctrl+Z desfaz; Esc e Win+V de novo fecham e
+o foco volta para a janela de antes; com dois `explorer.exe`, só um escuta e
+o outro assume quando ele sai, sem apagar nada. 177–178 fps.
+
+| # | Ação | Esperado |
+|---|---|---|
+| 1 | Copiar um texto num app e apertar Win+V | O cartão de vidro abre logo abaixo do cursor de texto, com o texto no topo e a busca com o cursor piscando; o painel do Windows não aparece |
+| 2 | Escolher outro item com ↓ e Enter (ou clicar nele) | O cartão fecha e o item é colado onde você estava |
+| 3 | Digitar com o cartão aberto | A lista filtra na hora; Esc limpa a busca, outro Esc fecha |
+| 4 | Win+PrtScn ou Win+Shift+S e depois Win+V | A captura aparece como miniatura com o tamanho; colar num app de imagem funciona |
+| 5 | Copiar arquivos no Explorador, Win+V numa pasta, escolher o item | Os arquivos são colados (copiados) na pasta |
+| 6 | Copiar uma senha do gerenciador de senhas | Não entra no histórico |
+| 7 | Alfinete ou Ctrl+P num item; reiniciar o Explorer | O fixado continua no topo; os outros também continuam (só somem quando o Windows reinicia) |
+| 8 | Del num item, Ctrl+Z | O item some e volta no mesmo lugar |
+| 9 | Clicar fora do cartão | Fecha, sem colar |
+| 10 | Win+V num app aberto como administrador | O item vai para a área de transferência, mas o Windows não deixa colar sozinho: Ctrl+V cola |
+| 11 | Desligar "Win+V abre o histórico" | O Win+V volta a ser o do Windows; o histórico continua sendo guardado |
