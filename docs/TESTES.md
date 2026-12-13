@@ -371,3 +371,20 @@ na onda; .zip e .tar.gz com acentos. Falta o que só se vê e se ouve:
 | 5 | → e ← | Troca para o arquivo vizinho (ordem da pasta), o cartão muda de tamanho devagar-rápido-devagar, o som do anterior para na hora; "3 de 27" no alto; a seleção na pasta acompanha |
 | 6 | Espaço num .zip, .7z ou .rar | Árvore com pastas amarelas e tamanhos à direita; rolagem com a roda; "ZIP · N arquivos, M pastas · 1,5 MB → 4 MB" |
 | 7 | Espaço na área de trabalho e setas | Passa pelos ícones da área de trabalho (sem "Este Computador" e Lixeira) |
+
+## Progresso na ilha 1.0 e capa ampliada (2026-12-13): taskbar-progress-lv 1.0, Media Island 1.0.15-lv.14
+
+Já conferido por mim: cópia de 6 GB no Explorer aparece na tabela
+("Copiando arquivos", porcentagem, tempo) e some no fim; um navegador de
+teste mostra "Baixando · Chrome · 22% · faltam 10 s" na ilha; a capa
+ampliada, fora do Explorer, anda a 180 fps. Falta o que só se vê:
+
+| # | Ação | Esperado |
+|---|---|---|
+| 1 | Sem música tocando, copiar uma pasta grande no Explorer | A ilha mostra "Copiando arquivos" com a barra e "45% · faltam 1 min"; no fim volta ao normal |
+| 2 | Baixar um arquivo grande no Opera (ou Chrome/Edge/Firefox) | "Baixando · Opera" com a barra; pausar o download mostra "Pausado · N%" |
+| 3 | Com música tocando | A ilha continua na música (cópias e downloads só aparecem sem mídia tocando) |
+| 4 | Abrir o cartão da ilha e clicar na capa | A capa sai do lugar e cresce até o meio da tela (devagar-rápido-devagar), com sombra; o cartão fica aberto embaixo |
+| 5 | Clicar em qualquer lugar (ou Esc) | A capa volta para o lugar dela no cartão e some |
+| 6 | Com a capa grande aberta, clicar na barra de tarefas | Fecham as duas (a capa some na hora) |
+| 7 | Clicar no título/artista no cartão | Abre o app que está tocando (o que a capa fazia antes) |

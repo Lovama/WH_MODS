@@ -135,16 +135,33 @@ acentuados. De quebra: o `Log` ficava abrindo e fechando o arquivo a cada
 linha (~8 ms cada, o antivírus olhando) — agora fica aberto, e trocar de
 arquivo não perde quadro.
 
-## Grupo F: Media Island
+## Grupo F: Media Island — pronto
 
-- [ ] **19. Cópias e downloads.** Mod novo `taskbar-progress-lv` (Explorer
+- [x] **19. Cópias e downloads.** Mod novo `taskbar-progress-lv` (Explorer
   e navegadores): pega a classe do `ITaskbarList3` (ExplorerFrame,
   DllGetClassObject) e intercepta `SetProgressValue`/`SetProgressState`;
   publica na tabela `Local\lv-convert-progress` (o contrato que a ilha já
   lê) com título "Copiando arquivos" (OperationStatusWindow) ou
   "Baixando · <navegador>".
-- [ ] **20. Capa ampliada.** Clicar na capa pequena do cartão da ilha
+- [x] **20. Capa ampliada.** Clicar na capa pequena do cartão da ilha
   amplia a capa (cartão cresce com EaseInOut); clicar de novo volta.
+
+Feito: 19 = mod novo `taskbar-progress-lv` 1.0 (explorer, chrome, msedge,
+firefox, brave, opera, vivaldi; os processos filhos dos navegadores ficam
+de fora). Os métodos vêm de um TaskbarList criado pelo `DllGetClassObject`
+do ExplorerFrame (tabela de métodos, posições 9 e 10). Conferido: cópia de
+6 GB no Explorer → "Copiando arquivos · 17% … faltam 15 s" e a linha volta
+a 0 no fim; um "chrome.exe" de teste (64 bits!) → "Baixando · Chrome",
+Pausado, 100% e some; a ilha mostrou "Baixando · Chrome · 22% · faltam 10 s".
+20 = Media Island 1.0.15-lv.14: o dono usa o modo fullsize, em que a capa
+já é grande no alto do cartão; o clique nela (que abria o app) agora abre a
+**capa ampliada**: uma janela própria (DComp + D2D, linha de execução
+própria) com a imagem decodificada no tamanho dela (≥ 1,6× a capa, até 86%
+da tela), saindo da capa com EaseInOut 280 ms, sombra borrada uma vez;
+qualquer clique ou Esc volta (240 ms); fechar o cartão a apaga (120 ms).
+Abrir o app continua no clique no título/artista. Testada fora do Explorer
+(180 fps em primeiro plano, 30 fps sem: a armadilha conhecida). Falta o
+dono ver no cartão de verdade (TESTES.md).
 
 ## Grupo G: Miniaturas da barra em vidro (fork) — item 21
 
@@ -171,4 +188,5 @@ arquivo não perde quadro.
 - Grupo C pronto.
 - Grupo D pronto (falta o dono ejetar um pendrive de verdade).
 - Grupo E pronto.
-- Próximo: Grupo F (19 taskbar-progress-lv, 20 capa ampliada na ilha).
+- Grupo F pronto (falta o dono ver a capa ampliada e um download de verdade).
+- Próximo: Grupo G (21, fork das miniaturas da barra).

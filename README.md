@@ -17,7 +17,7 @@ instantâneo. Tamanhos de texto e linhas iguais aos do Windows.
 | [Context Menu](mods/context-menu/context-menu-lv.wh.cpp) | Menu do botão direito em vidro ao vivo, organizado, com Converter para, Extrair, Compactar e Ferramentas | próprio |
 | [Explorer GPU](mods/explorer-gpu/explorer-gpu-lv.wh.cpp) | Explorador desenhado pela GPU: listas fluidas, transições de pasta e aba | GPU Accelerated Explorer View (DarkionAvey) + Confirm Closing Multiple Explorer Tabs (Kitsune) |
 | [Flip 3D Alt+Tab](mods/alt-tab-flip-3d/alt-tab-flip-3d-vsync.wh.cpp) | Alt+Tab 3D com janelas ao vivo, no vsync | Alt+Tab Flip 3D (caliberda) |
-| [Media Island](mods/island-media-controls/island-media-controls-lv.wh.cpp) | Ilha de mídia na barra de tarefas com cartão de vidro | Island Media Controls (usho) |
+| [Media Island](mods/island-media-controls/island-media-controls-lv.wh.cpp) | Ilha de mídia na barra de tarefas com cartão de vidro; clicar na capa amplia | Island Media Controls (usho) |
 | [Run Dialog](mods/modern-run-dialog-ui/modern-run-dialog-ui-lv.wh.cpp) | Executar (Win+R) moderno, pela GPU | Modern Run Dialog UI (caotu2005) |
 | [Magic Pointer](mods/magic-pointer/magic-pointer-lv.wh.cpp) | Selecione algo na tela e mande para o Claude ou o Gemini | Magic Pointer (Rono) |
 | [Desktop Marquee](mods/desktop-marquee-fade/desktop-marquee-fade-lv.wh.cpp) | Retângulo de seleção na cor de destaque, com fade | Desktop Marquee Fade (angel_lov) |
@@ -28,6 +28,7 @@ instantâneo. Tamanhos de texto e linhas iguais aos do Windows.
 | [Window Motion](mods/window-motion/window-motion-lv.wh.cpp) | Animações de janela pela GPU | próprio |
 | [Espiar com Espaço](mods/space-peek/space-peek-lv.wh.cpp) | Espaço numa pasta mostra o arquivo num cartão de vidro, como o Quick Look: vídeo e música tocando, o que tem dentro de um .zip, setas para o vizinho | próprio |
 | [Em uso](mods/in-use/in-use-lv.wh.cpp) | Pendrive que não ejeta ou "Arquivo em Uso": mostra quem está usando e deixa fechar | próprio |
+| [Progresso na ilha](mods/taskbar-progress/taskbar-progress-lv.wh.cpp) | Cópias do Explorer e downloads do navegador aparecem na Media Island, com a barra e o tempo que falta | próprio |
 | [Tema](mods/lv-theme/lv-theme.wh.cpp) | Uma cor de destaque e um vidro para todos os mods | próprio |
 
 O [lv-convert](converter/lv-convert.cpp) é o conversor por trás do Context

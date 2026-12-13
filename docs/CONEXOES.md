@@ -105,6 +105,18 @@ numa linha de execução própria dentro do Explorer. Sem o DLL, abre
   (selecionar, desmarcar os outros, mostrar, focar). Os PIDLs ficam com o
   mod até a próxima espiada.
 
+## Progresso na ilha — a mesma tabela do conversor
+
+O mod **Progresso na ilha** (`taskbar-progress-lv`) escreve na tabela
+`Local\lv-convert-progress` (acima) do jeito do lv-convert: uma linha com o
+`pid` do processo (Explorer ou o navegador), seqlock em `seq`, `progress`
+0..1, `title` ("Copiando arquivos" ou "Baixando · Chrome") e `detail`
+("45% · faltam 2 min", "Pausado · 45%", "Erro · 45%", "Calculando…"). Pega a
+linha quando o botão da barra ganha progresso
+(`ITaskbarList3::SetProgressValue/State`) e devolve (`pid` = 0) quando volta
+a `TBPF_NOPROGRESS` ou a janela some (conferido a cada 1 s). Como o Explorer
+nunca sai, devolver a linha é obrigação deste mod; a ilha não precisou mudar.
+
 ## Em uso — lv-stage.dll e o modo disco do `locks`
 
 O mod **Em uso** (`in-use-lv`) também não desenha nada. Ele carrega uma cópia

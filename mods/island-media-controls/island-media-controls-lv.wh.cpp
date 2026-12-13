@@ -2,7 +2,7 @@
 // @id              island-media-controls-lv
 // @name            Media Island (lv)
 // @description     Ilha de mídia na barra de tarefas: capa, título e controles, com cartão de vidro ao vivo
-// @version         1.0.15-lv.13
+// @version         1.0.15-lv.14
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @license         MIT
@@ -270,6 +270,7 @@ Baseado no Island Media Controls, de usho.
 #include <inspectable.h>
 #include <d3d11.h>
 #include <dxgi1_2.h>
+#include <dxgi1_3.h>
 #include <d2d1_1.h>
 #include <d2d1_1helper.h>
 #include <d2d1effects.h>
@@ -11224,11 +11225,348 @@ void LvUpdateSessionSelector(RECT const& anchor, RECT const& popupScreen, double
     }
 }
 
-// lv: clicking the cover or the title/artist in the card brings the playing
-// app to the front (or starts it) and closes the card. Two invisible click
-// targets sit over them, below the selector pill.
+// lv: capa ampliada. Clicar na capa do cartão abre a capa grande por cima: a imagem decodificada no tamanho
+// dela, saindo do lugar da capa devagar-rápido-devagar (EaseInOut cúbico, sem mola), com a sombra entrando num
+// fade; um clique em qualquer lugar ou Esc devolve à capa. Janela própria (DirectComposition + Direct2D, presa
+// ao vsync pelo objeto de espera da cadeia de troca) numa linha de execução própria: o desenho do cartão não
+// muda. Fechar o cartão fecha a capa grande também.
+EXTERN_C IMAGE_DOS_HEADER __ImageBase;
+double PopupDpiScale(HWND hwnd);
 
-Border LvCreateOpenAppTarget(controls::Canvas const& parent, wchar_t const* name) {
+struct LvArtZoom {
+    HANDLE thread = nullptr;
+    std::atomic<bool> running{false}, close{false}, quick{false};
+    RECT window{};  // A área de trabalho que a janela cobre (px).
+};
+LvArtZoom g_lvZoom;
+RECT g_lvArtScreen{};  // A capa no cartão, de LvUpdateOpenAppTargets (px).
+
+struct LvZoomJob {
+    std::vector<uint8_t> bytes;
+    RECT from{};          // A capa no cartão (px).
+    RECT work{};          // A área de trabalho do monitor (px).
+    double radius = 0;    // Raio dos cantos da capa (px).
+    double scale = 1;     // Pixels por DIP.
+};
+
+bool LvArtZoomOpen() {
+    return g_lvZoom.running.load();
+}
+
+void LvCloseArtZoom(bool quick) {
+    if (!g_lvZoom.running) return;
+    if (quick) g_lvZoom.quick = true;
+    g_lvZoom.close = true;
+}
+
+double LvZoomEase(double t) {
+    t = Clamp(t, 0.0, 1.0);
+    return t < 0.5 ? 4 * t * t * t : 1 - std::pow(-2 * t + 2, 3) / 2;
+}
+
+// A capa no tamanho original (até 2048 px), BGRA pré-multiplicado.
+bool LvDecodeCover(std::vector<uint8_t> const& bytes, UINT& w, UINT& h, std::vector<uint8_t>& px) {
+    winrt::com_ptr<IWICImagingFactory> wic;
+    winrt::com_ptr<IWICStream> stream;
+    winrt::com_ptr<IWICBitmapDecoder> decoder;
+    winrt::com_ptr<IWICBitmapFrameDecode> frame;
+    winrt::com_ptr<IWICFormatConverter> converter;
+    if (bytes.empty() || bytes.size() > MAXDWORD ||
+        FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(wic.put()))) ||
+        FAILED(wic->CreateStream(stream.put())) ||
+        FAILED(stream->InitializeFromMemory(const_cast<BYTE*>(bytes.data()), static_cast<DWORD>(bytes.size()))) ||
+        FAILED(wic->CreateDecoderFromStream(stream.get(), nullptr, WICDecodeMetadataCacheOnDemand, decoder.put())) ||
+        FAILED(decoder->GetFrame(0, frame.put())) || FAILED(frame->GetSize(&w, &h)) || !w || !h)
+        return false;
+    winrt::com_ptr<IWICBitmapSource> source = frame;
+    constexpr UINT kCap = 2048;
+    if (w > kCap || h > kCap) {
+        const double k = static_cast<double>(kCap) / std::max(w, h);
+        UINT sw = std::max(1u, static_cast<UINT>(std::lround(w * k))), sh = std::max(1u, static_cast<UINT>(std::lround(h * k)));
+        winrt::com_ptr<IWICBitmapScaler> scaler;
+        if (FAILED(wic->CreateBitmapScaler(scaler.put())) ||
+            FAILED(scaler->Initialize(frame.get(), sw, sh, WICBitmapInterpolationMode(4) /* HighQualityCubic */)))
+            return false;
+        source = scaler;
+        w = sw;
+        h = sh;
+    }
+    if (FAILED(wic->CreateFormatConverter(converter.put())) ||
+        FAILED(converter->Initialize(source.get(), GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, nullptr, 0,
+                                     WICBitmapPaletteTypeCustom)))
+        return false;
+    px.resize(static_cast<size_t>(w) * h * 4);
+    return SUCCEEDED(converter->CopyPixels(nullptr, w * 4, static_cast<UINT>(px.size()), px.data()));
+}
+
+LRESULT CALLBACK LvArtZoomProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    switch (msg) {
+        case WM_MOUSEACTIVATE:
+            return MA_NOACTIVATE;
+        case WM_LBUTTONDOWN:
+        case WM_RBUTTONDOWN:
+        case WM_MBUTTONDOWN:
+            g_lvZoom.close = true;
+            return 0;
+        case WM_SETCURSOR:
+            SetCursor(LoadCursorW(nullptr, IDC_ARROW));
+            return TRUE;
+    }
+    return DefWindowProcW(hwnd, msg, wp, lp);
+}
+
+void LvRunArtZoom(LvZoomJob const& job) {
+    UINT iw = 0, ih = 0;
+    std::vector<uint8_t> pixels;
+    if (!LvDecodeCover(job.bytes, iw, ih, pixels)) return;
+    const RECT work = job.work;
+    const double workW = work.right - work.left, workH = work.bottom - work.top;
+    const double srcW = std::max<LONG>(1, job.from.right - job.from.left), srcH = std::max<LONG>(1, job.from.bottom - job.from.top);
+    // Do tamanho dela, e pelo menos 1,6 vez a capa do cartão; sem passar de 86% da tela.
+    const double want = std::max<double>({static_cast<double>(std::max(iw, ih)), std::max(srcW, srcH) * 1.6});
+    double k = std::min({want / std::max(iw, ih), workW * 0.86 / iw, workH * 0.86 / ih});
+    const double dstW = std::round(iw * k), dstH = std::round(ih * k);
+    const double dstL = std::round(work.left + (workW - dstW) / 2), dstT = std::round(work.top + (workH - dstH) / 2);
+    const double srcRadius = job.radius, dstRadius = job.radius * dstW / srcW;
+
+    static const ATOM cls = [] {
+        WNDCLASSEXW wc{sizeof(wc)};
+        wc.lpfnWndProc = LvArtZoomProc;
+        wc.hInstance = reinterpret_cast<HINSTANCE>(&__ImageBase);
+        wc.lpszClassName = L"LvIslandArtZoom";
+        return RegisterClassExW(&wc);
+    }();
+    if (!cls) return;
+    const int winW = static_cast<int>(workW), winH = static_cast<int>(workH);
+    HWND hwnd = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOREDIRECTIONBITMAP | WS_EX_NOACTIVATE,
+                                L"LvIslandArtZoom", L"", WS_POPUP, work.left, work.top, winW, winH, nullptr, nullptr,
+                                reinterpret_cast<HINSTANCE>(&__ImageBase), nullptr);
+    if (!hwnd) return;
+    SetPropW(hwnd, L"LvMotionSkip", reinterpret_cast<HANDLE>(1));  // O Window Motion não anima de novo.
+
+    winrt::com_ptr<ID3D11Device> d3d;
+    winrt::com_ptr<IDXGIDevice> dxgiDevice;
+    winrt::com_ptr<IDXGIAdapter> adapter;
+    winrt::com_ptr<IDXGIFactory2> factory;
+    winrt::com_ptr<IDXGISwapChain1> swap;
+    winrt::com_ptr<IDXGISwapChain2> swap2;
+    winrt::com_ptr<IDCompositionDevice> dcomp;
+    winrt::com_ptr<IDCompositionTarget> target;
+    winrt::com_ptr<IDCompositionVisual> visual;
+    winrt::com_ptr<ID2D1Factory1> d2f;
+    winrt::com_ptr<ID2D1Device> d2dev;
+    winrt::com_ptr<ID2D1DeviceContext> dc;
+    winrt::com_ptr<ID2D1Bitmap1> image, shadow;
+    winrt::com_ptr<ID2D1BitmapBrush1> brush;
+    HANDLE waitable = nullptr;
+    bool ok = false;
+    [&] {
+        if (FAILED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT, nullptr, 0,
+                                     D3D11_SDK_VERSION, d3d.put(), nullptr, nullptr)))
+            return;
+        dxgiDevice = d3d.as<IDXGIDevice>();
+        if (FAILED(dxgiDevice->GetAdapter(adapter.put())) || FAILED(adapter->GetParent(IID_PPV_ARGS(factory.put())))) return;
+        DXGI_SWAP_CHAIN_DESC1 desc{};
+        desc.Width = static_cast<UINT>(winW);
+        desc.Height = static_cast<UINT>(winH);
+        desc.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+        desc.SampleDesc.Count = 1;
+        desc.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
+        desc.BufferCount = 2;
+        desc.SwapEffect = DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL;
+        desc.AlphaMode = DXGI_ALPHA_MODE_PREMULTIPLIED;
+        desc.Flags = DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT;
+        if (FAILED(factory->CreateSwapChainForComposition(d3d.get(), &desc, nullptr, swap.put()))) return;
+        swap2 = swap.try_as<IDXGISwapChain2>();
+        if (swap2) {
+            swap2->SetMaximumFrameLatency(1);
+            waitable = swap2->GetFrameLatencyWaitableObject();
+        }
+        if (FAILED(DCompositionCreateDevice(dxgiDevice.get(), IID_PPV_ARGS(dcomp.put()))) ||
+            FAILED(dcomp->CreateTargetForHwnd(hwnd, TRUE, target.put())) || FAILED(dcomp->CreateVisual(visual.put())) ||
+            FAILED(visual->SetContent(swap.get())) || FAILED(target->SetRoot(visual.get())) || FAILED(dcomp->Commit()))
+            return;
+        D2D1_FACTORY_OPTIONS fo{};
+        if (FAILED(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, __uuidof(ID2D1Factory1), &fo, d2f.put_void())) ||
+            FAILED(d2f->CreateDevice(dxgiDevice.get(), d2dev.put())) ||
+            FAILED(d2dev->CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE, dc.put())))
+            return;
+        const auto pf = D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED);
+        if (FAILED(dc->CreateBitmap(D2D1::SizeU(iw, ih), pixels.data(), iw * 4,
+                                    D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_NONE, pf), image.put())))
+            return;
+        D2D1_BITMAP_BRUSH_PROPERTIES1 bp{D2D1_EXTEND_MODE_CLAMP, D2D1_EXTEND_MODE_CLAMP,
+                                         D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC};
+        if (FAILED(dc->CreateBitmapBrush(image.get(), &bp, nullptr, brush.put()))) return;
+        // A sombra: o contorno final borrado uma vez; cada quadro só a escala.
+        const float pad = static_cast<float>(std::round(48 * job.scale));
+        const D2D1_SIZE_U shadowSize = D2D1::SizeU(static_cast<UINT32>(dstW + 2 * pad), static_cast<UINT32>(dstH + 2 * pad));
+        winrt::com_ptr<ID2D1Bitmap1> shape;
+        winrt::com_ptr<ID2D1SolidColorBrush> black;
+        winrt::com_ptr<ID2D1Effect> blur;
+        const auto targetProps = D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_TARGET, pf);
+        if (SUCCEEDED(dc->CreateBitmap(shadowSize, nullptr, 0, targetProps, shape.put())) &&
+            SUCCEEDED(dc->CreateBitmap(shadowSize, nullptr, 0, targetProps, shadow.put())) &&
+            SUCCEEDED(dc->CreateSolidColorBrush(D2D1::ColorF(0, 0, 0, 1), black.put())) &&
+            SUCCEEDED(dc->CreateEffect(CLSID_D2D1GaussianBlur, blur.put()))) {
+            dc->SetTarget(shape.get());
+            dc->BeginDraw();
+            dc->Clear(D2D1::ColorF(0, 0, 0, 0));
+            dc->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(pad, pad, pad + static_cast<float>(dstW), pad + static_cast<float>(dstH)),
+                                                       static_cast<float>(dstRadius), static_cast<float>(dstRadius)),
+                                     black.get());
+            dc->EndDraw();
+            blur->SetInput(0, shape.get());
+            blur->SetValue(D2D1_GAUSSIANBLUR_PROP_STANDARD_DEVIATION, static_cast<float>(16 * job.scale));
+            blur->SetValue(D2D1_GAUSSIANBLUR_PROP_OPTIMIZATION, static_cast<UINT32>(2));  // QUALITY
+            dc->SetTarget(shadow.get());
+            dc->BeginDraw();
+            dc->Clear(D2D1::ColorF(0, 0, 0, 0));
+            dc->DrawImage(blur.get());
+            dc->EndDraw();
+            dc->SetTarget(nullptr);
+        } else {
+            shadow = nullptr;
+        }
+        ok = true;
+    }();
+
+    if (ok) {
+        constexpr double kOpenMs = 280, kCloseMs = 240, kQuickMs = 120;
+        const float pad = static_cast<float>(std::round(48 * job.scale));
+        LARGE_INTEGER freq, tick;
+        QueryPerformanceFrequency(&freq);
+        auto nowMs = [&] {
+            QueryPerformanceCounter(&tick);
+            return tick.QuadPart * 1000.0 / freq.QuadPart;
+        };
+        double pos = 0, last = nowMs(), fade = 1;  // pos: 0 = na capa, 1 = grande.
+        const double start = last;
+        int frames = 0, slow = 0;
+        bool shown = false;
+        for (;;) {
+            MSG msg;
+            while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) DispatchMessageW(&msg);
+            if (GetAsyncKeyState(VK_ESCAPE) & 0x8000) g_lvZoom.close = true;
+            if (!g_expanded) g_lvZoom.close = g_lvZoom.quick = true;
+            const double t = nowMs(), dt = std::min(50.0, t - last);
+            if (frames && t - last > 1.5 * 1000.0 / 180) slow++;
+            last = t;
+            frames++;
+            if (g_lvZoom.quick) {
+                fade -= dt / kQuickMs;  // O cartão fechou: some ali mesmo.
+                if (fade <= 0) break;
+            } else if (g_lvZoom.close) {
+                pos -= dt / kCloseMs;
+                if (pos <= 0) break;
+            } else {
+                pos = std::min(1.0, pos + dt / kOpenMs);
+            }
+            const double p = LvZoomEase(pos);
+            const double l = job.from.left + (dstL - job.from.left) * p, tp = job.from.top + (dstT - job.from.top) * p;
+            const double w = srcW + (dstW - srcW) * p, h = srcH + (dstH - srcH) * p;
+            const double r = srcRadius + (dstRadius - srcRadius) * p;
+            const float x = static_cast<float>(l - work.left), y = static_cast<float>(tp - work.top);
+            winrt::com_ptr<IDXGISurface> surface;
+            winrt::com_ptr<ID2D1Bitmap1> back;
+            if (FAILED(swap->GetBuffer(0, IID_PPV_ARGS(surface.put()))) ||
+                FAILED(dc->CreateBitmapFromDxgiSurface(surface.get(),
+                                                       D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_TARGET | D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
+                                                                               D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED)),
+                                                       back.put())))
+                break;
+            dc->SetTarget(back.get());
+            dc->BeginDraw();
+            dc->Clear(D2D1::ColorF(0, 0, 0, 0));
+            const float ks = static_cast<float>(w / dstW);
+            if (shadow) {
+                const float sp = pad * ks, drop = static_cast<float>(10 * job.scale) * ks;
+                dc->DrawBitmap(shadow.get(), D2D1::RectF(x - sp, y - sp + drop, x + static_cast<float>(w) + sp, y + static_cast<float>(h) + sp + drop),
+                               static_cast<float>(0.55 * p * fade), D2D1_INTERPOLATION_MODE_LINEAR);
+            }
+            brush->SetTransform(D2D1::Matrix3x2F::Scale(static_cast<float>(w / iw), static_cast<float>(h / ih)) *
+                                D2D1::Matrix3x2F::Translation(x, y));
+            brush->SetOpacity(static_cast<float>((0.85 + 0.15 * p) * fade));
+            dc->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x, y, x + static_cast<float>(w), y + static_cast<float>(h)),
+                                                       static_cast<float>(r), static_cast<float>(r)),
+                                     brush.get());
+            const HRESULT hr = dc->EndDraw();
+            dc->SetTarget(nullptr);
+            if (FAILED(hr) || FAILED(swap->Present(1, 0))) break;
+            if (!shown) {
+                shown = true;
+                ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+            }
+            if (waitable) WaitForSingleObjectEx(waitable, 100, TRUE);
+            else DwmFlush();
+        }
+        const double ms = nowMs() - start;
+        Wh_Log(L"capa ampliada: %d quadros em %.0f ms (%.0f fps), %d lentos; %ux%u -> %.0fx%.0f", frames, ms,
+               frames * 1000.0 / std::max(1.0, ms), slow, iw, ih, dstW, dstH);
+    }
+    if (waitable) CloseHandle(waitable);
+    DestroyWindow(hwnd);
+}
+
+DWORD WINAPI LvArtZoomThread(void* param) {
+    std::unique_ptr<LvZoomJob> job(static_cast<LvZoomJob*>(param));
+    CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    try {
+        LvRunArtZoom(*job);
+    } catch (...) {
+        Wh_Log(L"art zoom failed");
+    }
+    CoUninitialize();
+    g_lvZoom.running = false;
+    return 0;
+}
+
+void LvOpenArtZoom() {
+    if (g_lvZoom.running || !g_taskbarWnd) return;
+    if (g_lvZoom.thread) {
+        WaitForSingleObject(g_lvZoom.thread, 0);
+        CloseHandle(g_lvZoom.thread);
+        g_lvZoom.thread = nullptr;
+    }
+    std::shared_ptr<PreparedArtwork const> art;
+    {
+        std::lock_guard lock(g_mediaMutex);
+        art = g_media.preparedArtwork;
+    }
+    if (!art) return;
+    auto job = std::make_unique<LvZoomJob>();
+    job->bytes = !art->displayBytes.empty() ? art->displayBytes : art->visualBytes;
+    job->from = g_lvArtScreen;
+    if (job->bytes.empty() || job->from.right - job->from.left < 8) return;
+    job->scale = PopupDpiScale(g_taskbarWnd);
+    job->radius = PopupG2CornerRadius((job->from.right - job->from.left) / job->scale,
+                                      (job->from.bottom - job->from.top) / job->scale) * job->scale;
+    MONITORINFO mi{sizeof(mi)};
+    if (!GetMonitorInfoW(MonitorFromRect(&job->from, MONITOR_DEFAULTTONEAREST), &mi)) return;
+    job->work = mi.rcWork;
+    g_lvZoom.window = mi.rcWork;
+    g_lvZoom.close = false;
+    g_lvZoom.quick = false;
+    g_lvZoom.running = true;
+    g_lvZoom.thread = CreateThread(nullptr, 0, LvArtZoomThread, job.get(), 0, nullptr);
+    if (g_lvZoom.thread) job.release();
+    else g_lvZoom.running = false;
+}
+
+void LvStopArtZoom() {
+    LvCloseArtZoom(true);
+    if (g_lvZoom.thread) {
+        WaitForSingleObject(g_lvZoom.thread, 3000);
+        CloseHandle(g_lvZoom.thread);
+        g_lvZoom.thread = nullptr;
+    }
+}
+
+// lv: clicking the title/artist in the card brings the playing app to the front
+// (or starts it) and closes the card; clicking the cover enlarges it (above).
+// Two invisible click targets sit over them, below the selector pill.
+
+Border LvCreateOpenAppTarget(controls::Canvas const& parent, wchar_t const* name, bool zoom) {
     Border target;
     target.Name(name);
     target.Background(mediax::SolidColorBrush(Color(0x01, 0, 0, 0)));
@@ -11239,13 +11577,17 @@ Border LvCreateOpenAppTarget(controls::Canvas const& parent, wchar_t const* name
         e.Handled(true);
         b.CapturePointer(e.Pointer());
     });
-    target.PointerReleased([](auto const& sender, input::PointerRoutedEventArgs const& e) {
+    target.PointerReleased([zoom](auto const& sender, input::PointerRoutedEventArgs const& e) {
         auto b = sender.template try_as<Border>();
         if (!b) return;
         e.Handled(true);
         b.ReleasePointerCapture(e.Pointer());
         auto p = e.GetCurrentPoint(b).Position();
         if (p.X < 0 || p.Y < 0 || p.X > b.ActualWidth() || p.Y > b.ActualHeight()) return;
+        if (zoom) {
+            LvOpenArtZoom();
+            return;
+        }
         std::wstring aumid = LvActiveMediaAumid();
         if (aumid.empty()) return;
         try {
@@ -11254,14 +11596,14 @@ Border LvCreateOpenAppTarget(controls::Canvas const& parent, wchar_t const* name
         } catch (...) {
         }
     });
-    controls::ToolTipService::SetToolTip(target, winrt::box_value(L"Open the app"));
+    controls::ToolTipService::SetToolTip(target, winrt::box_value(zoom ? L"Ampliar a capa" : L"Abrir o app"));
     parent.Children().Append(target);
     return target;
 }
 
 void LvCreateOpenAppTargets(controls::Canvas const& parent) {
-    g_lvOpenArtTarget = LvCreateOpenAppTarget(parent, L"IslandMedia_OpenAppArt");
-    g_lvOpenTextTarget = LvCreateOpenAppTarget(parent, L"IslandMedia_OpenAppText");
+    g_lvOpenArtTarget = LvCreateOpenAppTarget(parent, L"IslandMedia_OpenAppArt", true);
+    g_lvOpenTextTarget = LvCreateOpenAppTarget(parent, L"IslandMedia_OpenAppText", false);
 }
 
 // Placed only once the card has finished opening; hidden while it moves.
@@ -11274,6 +11616,7 @@ void LvUpdateOpenAppTargets(RECT const& art, RECT const& popupScreen, bool usabl
             return;
         }
         double artWidth = art.right - art.left, artHeight = art.bottom - art.top;
+        g_lvArtScreen = art;
         if (artWidth > 8 && artHeight > 8 && !g_settings.compact) {
             SetElementSizeIfChanged(g_lvOpenArtTarget, artWidth, artHeight, 0.5);
             SetCanvasPositionIfChanged(g_lvOpenArtTarget, art.left - popupScreen.left,
@@ -15189,6 +15532,11 @@ void EndPopupSeek(bool commit) {
 
 void HandlePopupOutsidePointerDown(HWND hwnd, POINT cursor) {
     if (!g_expanded || g_popupClosing || g_popupSeekDragging) return;
+    // lv: a capa ampliada cobre a tela: o clique nela só a fecha. Fora dela (na barra), fecha tudo.
+    if (LvArtZoomOpen()) {
+        if (PtInRect(&g_lvZoom.window, cursor)) return;
+        LvCloseArtZoom(true);
+    }
     RECT popupRect{};
     if (g_popupXamlRoot) {
         popupRect = CurrentPopupSurfaceScreenRect();
@@ -15205,6 +15553,7 @@ void HandlePopupOutsidePointerDown(HWND hwnd, POINT cursor) {
 void FinishCloseExpandedPopup(HWND hwnd);
 
 void BeginCloseExpandedPopup() {
+    LvCloseArtZoom(true);
     if (g_popupClosing) return; // Repeated outside clicks must not restart the curve.
     if (g_popupOpeningFramesPending) {
         g_popupOpeningFramesPending=0;
@@ -24847,6 +25196,7 @@ void Wh_ModUninit() {
     if (g_unloading.exchange(true)) {
         return;
     }
+    LvStopArtZoom();
 
     g_modActive = false;
     StopPopupOverlayWgcBorderlessAccessThread();
