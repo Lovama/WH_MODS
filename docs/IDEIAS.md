@@ -9,7 +9,8 @@ Ao terminar um item, marcar aqui: **(feito em dd/mm)**.
 
 ## Barra de tarefas e Island
 
-1. **Medidor do sistema na barra:** Números pequenos ao lado do relógio (ou dentro do Island) com o uso de CPU, GPU e RAM e a temperatura da placa de vídeo, atualizados a cada segundo.
+1. **Medidor do sistema na barra:** Números pequenos ao lado do relógio (ou dentro do Island) com o uso de CPU, GPU e RAM e a temperatura da placa de vídeo, atualizados a cada segundo. **(feito em 14/12)**
+    - Feito com o oficial Taskbar Clock Customization + Taskbar Styler (lv) em duas colunas + mod novo `clock-meter-click-lv` (clique nos números → Gerenciador em Desempenho). Ficha: `docs/ai/clock-meter-click-lv.md`.
 2. **Microfone no Island:** Um ícone de microfone aparece no Island quando algum app usa o microfone (Discord, jogo). Um clique deixa mudo ou tira o mudo.
 3. **Trocar a saída de áudio pelo Island:** Botão direito no Island mostra fones e caixas de som; um clique troca para onde o som vai.
 4. **Áreas de trabalho virtuais:** Pontinhos na barra mostram em qual área de trabalho (Win+Ctrl+setas) você está, e a troca desliza a 180 Hz.

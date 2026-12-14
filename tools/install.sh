@@ -4,8 +4,13 @@
 # pasted into the editor. Windhawk's engine sees the new LibraryFileName and
 # reloads the mod in the running processes.
 # Usage: tools/install.sh path/to/mod.wh.cpp
+#        tools/install.sh --oficial path/to/<id>.wh.cpp   (an official mod from
+#        the Windhawk repository, installed under its own id, without local@,
+#        like the Windhawk app does: it keeps getting the author's updates)
 # Needs an elevated shell (writes HKLM and ProgramData).
 set -euo pipefail
+oficial=0
+if [[ "${1:-}" == "--oficial" ]]; then oficial=1; shift; fi
 
 src="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
 wh="/c/Program Files/Windhawk"
@@ -23,6 +28,7 @@ include=$(grep -E '^// @include ' "$src" | sed -E 's#^// @include +##' | tr -d '
 exclude=$(grep -E '^// @exclude ' "$src" | sed -E 's#^// @exclude +##' | tr -d '\r' | paste -sd'|' || true)
 [[ -n "$id" && -n "$version" ]] || { echo "no @id/@version"; exit 1; }
 mod_id="local@$id"
+[[ $oficial == 1 ]] && mod_id="$id"
 
 targets=()
 case "$arch" in
@@ -69,8 +75,11 @@ echo "installed"
 # Version history (tools/versoes.py): the code of this DLL is kept, so
 # "python tools/versoes.py voltar <id>" can go back, and the crash watcher
 # knows what was installed last.
-python "$(dirname "$0")/versoes.py" registrar "$src" "$dll"
-keep=$(python "$(dirname "$0")/versoes.py" manter "$mod_id" | tr -d '\r')
+keep="$dll"
+if [[ $oficial == 0 ]]; then
+    python "$(dirname "$0")/versoes.py" registrar "$src" "$dll"
+    keep=$(python "$(dirname "$0")/versoes.py" manter "$mod_id" | tr -d '\r')
+fi
 
 # Old builds of this mod: removed when no process holds them any more,
 # except the last 3 installs (kept for going back).
@@ -84,7 +93,7 @@ for s in 32 64; do
 done
 
 # The AI notes (docs/ai/<id>.md): refresh the automatic block for this mod.
-python "$(dirname "$0")/ficha.py" "$id" >/dev/null 2>&1 || echo "ficha: falhou (python tools/ficha.py $id)"
+[[ $oficial == 0 ]] && { python "$(dirname "$0")/ficha.py" "$id" >/dev/null 2>&1 || echo "ficha: falhou (python tools/ficha.py $id)"; }
 
 # Did it load, did anything crash, did a handler fail? One line (tools/verify.sh).
-"$(dirname "$0")/verify.sh" "$src" 20 || true
+LV_MOD_PREFIX="$([[ $oficial == 1 ]] || echo local@)" "$(dirname "$0")/verify.sh" "$src" 20 || true

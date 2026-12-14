@@ -10,7 +10,8 @@ src="$1"; secs="${2:-20}"
 field() { grep -E "^// @$1 " "$src" | head -1 | sed -E "s#^// @$1 +##" | tr -d '\r'; }
 id=$(field id); version=$(field version)
 procs=$(grep -E '^// @include ' "$src" | sed -E 's#^// @include +##' | tr -d '\r' | tr '\n' ' ')
-prefix="local@${id}_${version}_"
+mp="${LV_MOD_PREFIX-local@}"   # "" para um mod oficial (install.sh --oficial)
+prefix="${mp}${id}_${version}_"
 dll=$(ls -t /c/ProgramData/Windhawk/Engine/Mods/{64,32}/"$prefix"*.dll 2>/dev/null | head -1)
 [[ -n "$dll" ]] || { echo "verify $id $version: nenhuma DLL instalada com esse nome → RUIM"; exit 1; }
 since=$(date -r "$dll" '+%Y-%m-%dT%H:%M:%S')
@@ -50,7 +51,7 @@ crashes=$(powershell -NoProfile -Command "
 errlog="$(cygpath "$LOCALAPPDATA")/lv-erros.log"
 errs=""
 if [[ -f "$errlog" ]]; then
-    errs=$(awk -v s="${since/T/ }" -v id="local@$id" '($1 " " $2) >= s && $3 == id' "$errlog" | tail -5)
+    errs=$(awk -v s="${since/T/ }" -v id="${mp}$id" '($1 " " $2) >= s && $3 == id' "$errlog" | tail -5)
 fi
 
 ok=1; msg=""

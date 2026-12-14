@@ -274,3 +274,14 @@ Feito: `clipboard-lv` 1.0 + cartão `clip` (`converter/tools/clip.inc`).
   de uma linha de execução em vez de `std::terminate`; testado num programa à parte, 32 e 64 bits),
   `tools/shared.py` (atualiza/confere/insere), `check.sh` atualiza o mod, a trava recusa cópia
   divergente. Media Island, Styler e Smooth Motion usam a peça (mesmo código de antes).
+
+## Ideia 1: Medidor do sistema na barra (2026-12-14) — pronto
+
+- Taskbar Clock Customization 1.8.1 (oficial) instalado e configurado: números em duas linhas
+  (`CPU/GPU`, `RAM/temperatura da GPU`) e hora e data sem segundos.
+- Taskbar Styler (lv): relógio em duas colunas, números à esquerda (largura fixa de 118 px,
+  alinhados à esquerda), hora e data à direita (alinhadas à direita).
+- Mod novo `clock-meter-click-lv` 1.0: clique nos números → Gerenciador de Tarefas em
+  Desempenho (página inicial gravada no `settings.json` e devolvida quando ele fecha).
+  Testado na tela: abre em Desempenho, volta para Processos ao fechar, a hora abre o calendário.
+- `tools/install.sh --oficial`: instala um mod oficial com o id dele (sem `local@`).

@@ -205,3 +205,12 @@ muda. Quem mexer num dos dois mantém este formato:
 
 Girar a roda do mouse sobre a Media Island envia `VK_VOLUME_UP`/`DOWN`: o
 mesmo passo e o mesmo indicador das teclas de volume do teclado.
+
+## Medidor na barra — relógio oficial + Styler + Clique no medidor
+
+O **Taskbar Clock Customization** (oficial) escreve os números na linha de cima do relógio
+(`TimeInnerTextBlock`) e a hora e a data na de baixo (`DateInnerTextBlock`). O **Taskbar
+Styler (lv)** põe as duas em colunas (`controlStyles` 0–2). O **Clique no medidor (lv)** acha
+o `TimeInnerTextBlock` dentro do botão do relógio e só age com o `StackPanel` na horizontal:
+mudar o nome dos blocos, a ordem ou tirar o estilo do Styler desliga o clique (o relógio volta
+a abrir o calendário). Detalhes: `docs/ai/clock-meter-click-lv.md`.

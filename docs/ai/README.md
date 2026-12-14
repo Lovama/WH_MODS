@@ -6,6 +6,7 @@ Uma por mod. **Leia a ficha antes de abrir o código**: diz o arquivo, os gancho
 |---|---|---|
 | [Flip 3D Alt+Tab (lv)](alt-tab-flip-3d-vsync.md) | `alt-tab-flip-3d-vsync` 1.8.0-vsync.6 | Alt+Tab com janelas ao vivo em 3D, travado no vsync do monitor, sem flashes ao trocar de janela |
 | [Área de transferência (lv)](clipboard-lv.md) | `clipboard-lv` 1.0 | Histórico da área de transferência em vidro: Win+V abre perto do cursor de texto, com busca, imagens, arquivos e itens fixados |
+| [Clique no medidor (lv)](clock-meter-click-lv.md) | `clock-meter-click-lv` 1.0 | Clicar nos números de CPU, GPU e RAM ao lado do relógio abre o Gerenciador de Tarefas na aba Desempenho |
 | [Context Menu (lv)](context-menu-lv.md) | `context-menu-lv` 1.0-lv.17 | Menu do botão direito em vidro desfocado ao vivo, desenhado pela GPU no Explorer, na área de trabalho e na barra de tarefas: animações suaves, itens organizados |
 | [Desktop Marquee (lv)](desktop-marquee-fade-lv.md) | `desktop-marquee-fade-lv` 1.0.0-lv.4 | Retângulo de seleção da área de trabalho na sua cor de destaque, com fade suave ao soltar |
 | [Explorer GPU (lv)](explorer-gpu-lv.md) | `explorer-gpu-lv` 1.1.1-lv.7 | Explorador de Arquivos desenhado pela GPU: listas fluidas, transições de pasta e aba, cores sólidas em camadas |

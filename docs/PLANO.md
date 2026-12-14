@@ -43,6 +43,23 @@ tamanhos nativos, vidro ao vivo, nada apagado sem volta, pt-BR).
   ponto, mas não é EaseInOut); o indicador de deslize do Explorer GPU usa mola;
   o Flip 3D ainda tem passos de mola do original.
 
+## Ideias pedidas pelo dono (14/12), um item de cada vez
+
+Ordem: 1, 2, 5, 6, 12, 15, 16, 24, 34, 35 do `docs/IDEIAS.md`. Para cada um: ler a ficha,
+perguntar com opções, fazer, compilar e instalar, dizer o que testar e esperar o OK; com o OK,
+ficha + PLANO + IDEIAS, commit e push, e só então o próximo.
+
+- [x] 1. Medidor do sistema na barra (14/12): ver `docs/ai/clock-meter-click-lv.md`.
+- [ ] 2. Microfone no Island
+- [ ] 5. Atalhos por segurar Win
+- [ ] 6. Window Motion (lv): corrigir e religar
+- [ ] 12. Janela de copiar e mover nova
+- [ ] 15. Coluna com o tamanho das pastas
+- [ ] 16. Rolagem suave a 180 Hz
+- [ ] 24. Avisos de volume e brilho de vidro
+- [ ] 34. Barra de captura
+- [ ] 35. Shift + roda do mouse na barra muda o brilho
+
 ## Sistema por trás: a lista completa (2026-12-14)
 
 O dono pediu a lista inteira de uma vez, para não ter que perguntar de novo.

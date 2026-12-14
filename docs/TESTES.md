@@ -454,3 +454,16 @@ Antes: religar o Windhawk (estava parado desde 13/12 22:48).
 | 3 | Clicar com o botão do meio numa página (rolagem automática) e chacoalhar o mouse | A página para de rolar quando o ponteiro aparece |
 | 4 | Clicar fora do cartão com ele aberto | O cartão fecha (o que já fazia) |
 | 5 | Copiar algo pelo cartão | O ícone de "feito" aparece certo |
+
+## Medidor na barra (2026-12-14): Taskbar Clock Customization 1.8.1 + Styler + clock-meter-click-lv 1.0
+
+| # | Cenário | Esperado |
+|---|---|---|
+| 1 | Olhar o relógio | À esquerda `CPU x% GPU y%` / `RAM z% t°C`, alinhados à esquerda; à direita a hora e a data, alinhadas à direita; atualiza a cada segundo |
+| 2 | Jogo com a GPU a 100% | A bandeja não anda quando os números mudam de largura |
+| 3 | Clicar nos números | Gerenciador de Tarefas abre na aba Desempenho |
+| 4 | Fechar o Gerenciador e apertar Ctrl+Shift+Esc | Abre em Processos, como antes |
+| 5 | Clicar na hora ou na data | Calendário e notificações, como sempre |
+| 6 | Clicar nos números com o Gerenciador aberto | Ele só vem para a frente |
+| 7 | Comparar GPU e temperatura com o Gerenciador | Valores parecidos |
+| 8 | Primeiro clique na barra depois de fechar o Gerenciador | Funciona (nos testes simulados às vezes se perdia, também sem o mod) |
