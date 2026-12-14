@@ -34,11 +34,22 @@ tamanhos nativos, vidro ao vivo, nada apagado sem volta, pt-BR).
     aparece nas exceções guardadas 3–4 (`0x80070057` em
     `GetElementInstanceSetters`, erro **capturado** pelo próprio Styler, código
     do original) — sinal, não a causa.
-  - **Agora:** Explorer GPU desligado (`python tools/versoes.py ligar
-    explorer-gpu-lv` religa; backup em `backups/`). Se a inicialização ficar boa:
-    corrigir o Explorer GPU (os ganchos globais devem sair na hora para
-    mensagens que não são de uma janela de pastas, e nada pesado antes de a
-    barra estar pronta). Se não: próximo suspeito, os mods de 10/12 na barra.
+  - Explorer GPU **inocentado** (desligado, caiu 3× às 16:27). Os 4 mods da barra
+    de 10/12 (Island, Smooth Motion, Styler lv, Autohide Instant Show)
+    **inocentados** (desligados, o PC travou por inteiro às 16:47 — nem
+    Ctrl+Alt+Del; desligado no botão). O Context Menu (lv) é de 12/12, depois
+    da 1ª queda.
+  - Achado maior: 6 travamentos do PC inteiro hoje (Kernel-Power 41), 8 dumps
+    de travamento da placa de vídeo em `C:\Windows\LiveKernelReports\WATCHDOG*`
+    desde 22/11 e 9 reinícios do driver NVIDIA (nvlddmkm 153, último 11/12).
+    Driver 32.0.16.2147; há também o vídeo virtual do Parsec.
+  - **Agora (16:55): TODOS os mods desligados** para uma inicialização. A lista
+    do que estava ligado está em `backups/mods-ligados-antes-do-teste.txt`
+    (31 mods, inclui os 5 desligados nos testes) e a chave inteira em
+    `backups/todos-os-mods-*.reg`. Se não travar sem mods: religar metade por
+    vez. Se travar: não são os mods (placa/driver/Windows).
+  - Dumps do Explorer voltaram para pequenos (DumpType=1): cada dump completo
+    congelava o Explorer ~17 s.
   - O vigia agiu pela 1ª vez (16:18): voltou o Styler para o DLL anterior
     (mesmo código). Reinstalar o Styler depois (`tools/install.sh`).
 - [ ] **Queda do Explorer 0xc000027b continua** (14/12 15:31, 15:38, 15:39,
