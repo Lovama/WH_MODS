@@ -43,11 +43,16 @@ tamanhos nativos, vidro ao vivo, nada apagado sem volta, pt-BR).
     de travamento da placa de vídeo em `C:\Windows\LiveKernelReports\WATCHDOG*`
     desde 22/11 e 9 reinícios do driver NVIDIA (nvlddmkm 153, último 11/12).
     Driver 32.0.16.2147; há também o vídeo virtual do Parsec.
-  - **Agora (16:55): TODOS os mods desligados** para uma inicialização. A lista
-    do que estava ligado está em `backups/mods-ligados-antes-do-teste.txt`
-    (31 mods, inclui os 5 desligados nos testes) e a chave inteira em
-    `backups/todos-os-mods-*.reg`. Se não travar sem mods: religar metade por
-    vez. Se travar: não são os mods (placa/driver/Windows).
+  - Resultado (17:10): **sem mods, nada trava** → são os mods. Run Dialog (lv)
+    inocentado. **Culpado 1: Instant Taskbar Thumbnail Previews (lv)** (o mouse a
+    1 fps sumiu ao desligá-lo; ganchos em `HoverFlyoutModel`/`TaskbarHost`).
+    **Culpado 2: Island (lv) ou Taskbar Smooth Motion (lv)**: com os dois
+    desligados (e o Thumbnail), zero quedas. Os dois tratam o mouse na barra.
+  - **Agora (17:11):** Smooth Motion religado, Island e Thumbnail desligados.
+    Se cair: é o Smooth Motion; se não: é o Island. Depois corrigir os culpados.
+    Lista do que religar no fim: `backups/mods-ligados-antes-do-teste.txt`.
+  - O desligamento no botão zerou `.git/refs/heads/main` (e o `origin/main`):
+    consertado escrevendo o hash do último commit enviado (`git ls-remote`).
   - Dumps do Explorer voltaram para pequenos (DumpType=1): cada dump completo
     congelava o Explorer ~17 s.
   - O vigia agiu pela 1ª vez (16:18): voltou o Styler para o DLL anterior
