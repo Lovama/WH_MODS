@@ -1,56 +1,79 @@
 # Ideias de mods (lista de 14/12/2026)
 
-Sugestões para pedir em chats novos. Cada item vira um pedido: "faça o item N
-do docs/IDEIAS.md". Antes de mexer, a IA pergunta ao dono como ele quer (com
-opções), segue as regras do `CLAUDE.md` e lê a ficha do mod em `docs/ai/`.
-Ideias recusadas pelo dono (não sugerir de novo): copiar texto da imagem, PDF,
-mapa de espaço, remover fundo com IA, favoritos no menu, Terminal aqui / copiar
-conteúdo.
+Sugestões para pedir em chats novos ("faça o item N do docs/IDEIAS.md"). Antes de mexer,
+a IA pergunta ao dono como ele quer (com opções), segue as regras do `CLAUDE.md` e lê
+a ficha do mod em `docs/ai/`. Recusadas pelo dono (não sugerir): copiar texto da imagem,
+PDF, mapa de espaço, remover fundo com IA, favoritos no menu, Terminal aqui / copiar conteúdo.
+
+Ao terminar um item, marcar aqui: **(feito em dd/mm)**.
 
 ## Barra de tarefas e Island
-1. **Medidor do sistema na barra:** CPU, GPU, RAM e temperatura da RTX 3060, em texto pequeno ou dentro do Island.
-2. **Microfone no Island:** mostra quando o microfone está em uso ou mudo; um clique muda.
-3. **Trocar a saída de áudio pelo Island:** fone ou caixa sem abrir as Configurações.
-4. **Áreas de trabalho virtuais:** indicador na barra e animação a 180 Hz ao trocar de área.
-5. **Atalhos por segurar Win:** um cartão de vidro mostra os atalhos do Windows e dos mods.
+
+1. **Medidor do sistema na barra:** Números pequenos ao lado do relógio (ou dentro do Island) com o uso de CPU, GPU e RAM e a temperatura da placa de vídeo, atualizados a cada segundo.
+2. **Microfone no Island:** Um ícone de microfone aparece no Island quando algum app usa o microfone (Discord, jogo). Um clique deixa mudo ou tira o mudo.
+3. **Trocar a saída de áudio pelo Island:** Botão direito no Island mostra fones e caixas de som; um clique troca para onde o som vai.
+4. **Áreas de trabalho virtuais:** Pontinhos na barra mostram em qual área de trabalho (Win+Ctrl+setas) você está, e a troca desliza a 180 Hz.
+5. **Atalhos por segurar Win:** Segurar a tecla Windows mostra um cartão de vidro com os atalhos do Windows e dos mods.
+    - O PowerToys tem o Shortcut Guide (desligado no PC do dono): o mod só vale se for no estilo de vidro e com os atalhos dos mods.
 
 ## Janelas
-6. **Window Motion (lv):** hoje desligado; corrigir e religar as animações de abrir, fechar e maximizar.
-7. **Brilho na janela ativa:** borda fina na cor de destaque, que troca com EaseInOut.
-8. **Modo foco:** escurece de leve tudo, menos a janela ativa, por atalho.
-9. **Fixar janela no topo:** por atalho, com um selo discreto.
-10. **Alt+`:** alterna entre as janelas do mesmo app, no estilo do Flip 3D.
-11. **Snap animado:** encaixar a janela nas bordas desliza a 180 Hz, em vez de pular.
+
+6. **Window Motion (lv): corrigir e religar:** O mod existe e está desligado. Anima abrir, fechar, minimizar e maximizar. Achar o que estava errado e religar.
+7. **Brilho na janela ativa:** Borda fina na cor de destaque na janela com foco, que passa suave de uma janela para outra.
+8. **Modo foco:** Um atalho escurece de leve tudo menos a janela ativa. O mesmo atalho desliga.
+9. **Fixar janela no topo:** Atalho que deixa a janela sempre por cima, com um selo discreto.
+    - O PowerToys tem o Always On Top (desligado no PC do dono).
+10. **Alt+` entre janelas do mesmo app:** Alterna só entre janelas do mesmo app (dois Chrome, dois Explorer).
+    - O PowerToys tem o Alt Window Cycle (desligado no PC do dono).
+11. **Snap animado:** Encaixar a janela na borda desliza até o lugar, em vez de pular.
 
 ## Explorer e arquivos
-12. **Janela de copiar e mover nova:** vidro, velocidade e tempo restante, com o progresso também no Island.
-13. **Aviso de desfazer:** ao apagar ou mover, um aviso "Ctrl+Z para desfazer" por 4 s.
-14. **Renomear em lote** pelo menu do botão direito: numerar, trocar texto, data da foto.
-15. **Coluna com o tamanho das pastas**, calculado em segundo plano.
-16. **Rolagem suave a 180 Hz** no Explorer e nas listas clássicas do Windows.
-17. **Miniaturas com fade** ao carregar, em vez de aparecerem de uma vez.
-18. **Hash do arquivo** (SHA-256 e MD5) no menu do botão direito, com cartão de vidro e botão de copiar.
+
+12. **Janela de copiar e mover nova:** Cartão de vidro com velocidade e tempo restante no lugar da janela de progresso do Windows; progresso também no Island.
+13. **Aviso de desfazer:** Depois de apagar, mover ou renomear, um aviso "Ctrl+Z para desfazer" por 4 s, com botão.
+14. **Renomear em lote:** Numerar, trocar texto, data da foto.
+    - **Já existe** no conversor (`rename`, botão direito com 2+ arquivos: Numerar, Substituir, Data, Ajustar).
+15. **Coluna com o tamanho das pastas:** Calcula o tamanho de cada pasta em segundo plano, sem travar.
+    - O mod oficial `explorer-details-better-file-sizes` (instalado, desligado) já mostra tamanho de pasta; ver se basta ligar ou fazer um fork.
+16. **Rolagem suave a 180 Hz:** A roda do mouse no Explorer e em listas antigas desliza suave, sem saltos.
+17. **Miniaturas com fade:** As miniaturas de uma pasta surgem com um leve fade, em vez de aparecer de repente.
+18. **Hash do arquivo no menu:** Botão direito mostra o SHA-256/MD5 do arquivo, com botão de copiar.
 
 ## Ferramentas do conversor
-19. **Conta-gotas de cor (Win+Shift+C):** copia hex/RGB e guarda um histórico.
-20. **Régua de tela:** mede distâncias em pixels.
-21. **Achar arquivos duplicados** numa pasta, mandando as cópias para a Lixeira.
-22. **Encolher vídeo para um tamanho-alvo**, por exemplo 25 MB para o Discord, usando a GPU.
+
+19. **Conta-gotas de cor:** Clique em um ponto da tela e o código da cor é copiado.
+    - Vai para dentro do item 34 (barra de captura). O PowerToys tem o Color Picker.
+20. **Régua de tela:** Arraste entre dois pontos e vê a distância em pixels.
+    - Vai para dentro do item 34 (barra de captura). O PowerToys tem o Measure Tool.
+21. **Achar arquivos duplicados:** Acha arquivos iguais e manda as cópias para a Lixeira.
+    - **Já existe** no conversor (`dupes`).
+22. **Encolher vídeo para um tamanho-alvo:** Caber em 25 MB para o Discord, com a GPU.
+    - **Já existe** no conversor ("caber em um tamanho").
 
 ## Sistema
-23. **Modo jogo:** com um jogo em tela cheia aberto, os mods pausam animações e capturas de fundo, e a GPU fica livre.
-24. **Avisos de volume e brilho de vidro** no lugar dos do Windows.
-25. **Notificações com vidro** e entrada EaseInOut.
-26. **Aviso de teclado:** Caps Lock ligado ou idioma do teclado trocado.
+
+23. **Modo jogo:** Com um jogo em tela cheia, os mods pausam animações e capturas de fundo; a GPU fica toda para o jogo.
+24. **Avisos de volume e brilho de vidro:** O aviso de volume das teclas vira um cartão de vidro com entrada e saída suaves.
+25. **Notificações com vidro:** As notificações do Windows ganham o vidro ao vivo e a entrada EaseInOut.
+26. **Aviso de teclado:** Caps Lock ou troca de idioma do teclado mostram um aviso pequeno por 1 s.
 
 ## Melhorias dos mods atuais
-27. **Thumbnail Previews (lv):** corrigir o mouse lento ao ligar o PC (está desligado; ver o PLANO).
-28. **Island:** fila de próximas músicas e letras sincronizadas, quando o app de música oferece isso.
-29. **Clipboard:** fixar itens e procurar no histórico.
-30. **Run Dialog:** resultado de contas e conversão de unidades enquanto se digita.
-31. **Tema (lv):** cor de destaque tirada do papel de parede.
-32. **Magic Pointer:** atalhos próprios por app.
-33. **Explorer GPU:** abrir pastas grandes mais rápido, com uma medição antes e depois.
+
+27. **Thumbnail Previews (lv): corrigir:** Desligado porque deixava o mouse lento ao ligar o PC. Achar o erro e religar (ver o PLANO).
+28. **Island: fila e letras:** Próximas músicas e letra sincronizada no cartão, quando o app oferece.
+29. **Clipboard: fixar e procurar:** Fixar itens e buscar no histórico.
+    - **Já existe** no Clipboard (lv): busca e itens fixados.
+30. **Run Dialog: contas e unidades:** No Win+R, "15*3" ou "10 km em milhas" mostra o resultado enquanto digita; Enter copia.
+31. **Tema (lv): cor do papel de parede:** A cor de destaque dos mods vem do papel de parede e muda junto com ele.
+32. **Magic Pointer: atalhos por app:** Ações diferentes do Magic Pointer em cada app.
+33. **Explorer GPU: pastas grandes mais rápidas:** Medir quanto demora para abrir pastas com milhares de arquivos (fotos, Downloads) e achar o gargalo: ler a pasta, ordenar, medir os textos, decodificar miniaturas ou subir para a GPU. Otimizar o maior e mostrar o tempo antes e depois. Só vale se o dono sente lentidão em pastas grandes.
+
+## Pedidos novos do dono (14/12)
+
+34. **Barra de captura (Ctrl+Shift+S):** O atalho de captura de tela vira uma barra de vidro com: recorte retangular, janela, tela inteira, atraso de 3 s, conta-gotas de cor (19), régua (20), gravar a tela em vídeo (H.264 pela GPU, NVENC, com ou sem áudio) e gravar um GIF curto. Salva numa pasta e copia para a área de transferência.
+    - Conferir antes qual programa usa hoje o Ctrl+Shift+S no PC (o Windows usa Win+Shift+S). Copiar texto da imagem fica de fora (o Magic Pointer já faz).
+35. **Shift + roda do mouse na barra muda o brilho:** Hoje a roda do mouse na barra muda o volume (mod oficial `taskbar-volume-control`, passo 2, fica como está). Com Shift, a roda muda o brilho do monitor em passos de 1% (o dono usa o brilho até ~10%), com o aviso de vidro do item 24.
+    - Monitor externo: brilho por DDC/CI (`SetMonitorBrightness`); conferir se o monitor aceita. Provável fork do `taskbar-volume-control`.
 
 ## Infraestrutura (detalhes no `docs/PLANO.md`)
 - **C:** peças compartilhadas de vidro e relógio.
