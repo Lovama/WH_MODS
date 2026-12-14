@@ -8,6 +8,8 @@ description: Investigar uma queda ou tela preta do Explorer (ou de outro process
 0. **Comece por `python tools/saude.py`:** Windhawk rodando? quedas, laços de quedas (3+ em 5 min),
    `%LOCALAPPDATA%\lv-erros.log` (tratadores XAML que falharam e foram contidos, com mod e linha).
    Depois de um laço, o Windhawk pode ficar parado: religar só com o OK do dono.
+   O vigia (`tarefa lv-vigia`) pode já ter voltado um mod: ver
+   `C:\ProgramData\Windhawk\lv-versoes\vigia.log` e `python tools/versoes.py lista <id>`.
 1. **Quando e o quê:** eventos 1000/1001 do Application
    (`Get-WinEvent -FilterHashtable @{LogName='Application';Id=1000} -MaxEvents 20`): módulo, deslocamento
    e código.
@@ -27,7 +29,8 @@ description: Investigar uma queda ou tela preta do Explorer (ou de outro process
 5. **Se a pilha não basta:** dumps completos (`HKLM\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\explorer.exe`,
    `DumpType=2`) e símbolos da Microsoft. **Os dois precisam do OK do dono** (mudança de sistema e download).
    Exportar a chave antes.
-6. Para isolar: desligar um mod por vez (`Disabled=1` na chave dele, com backup e com o OK do dono)
+6. Voltar uma versão: `python tools/versoes.py voltar <id>` (o repositório fica com a nova; corrigir e
+   reinstalar). Para isolar: `python tools/versoes.py desligar <id>`, um mod por vez (`Disabled=1` na chave dele, com backup e com o OK do dono)
    e reproduzir.
 
 Registrar o achado no `docs/PLANO.md` (aberto) ou na ficha do mod culpado (armadilha), não só na conversa.

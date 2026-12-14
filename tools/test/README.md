@@ -5,6 +5,8 @@ Compilar uma vez: `tools/test/build.sh` (gera `bin/`, fora do git).
 | Ferramenta | Para quê |
 |---|---|
 | `card.ps1 -Tool <destino> -Files <arq>` | **Comece por este.** Abre o cartão pelo hospedeiro, faz as ações (padrão: espera e Esc) e responde numa linha: fps, lentos, pior quadro, saída, erros do log, OK/RUIM |
+| `cartoes.ps1 [-Only peek,trim]` | Todos os cartões (Espiar, opções, ferramentas) numa rodada, com as amostras; uma linha por cartão e um resumo. Abre janelas em primeiro plano: PC livre |
+| `amostras.py [--novo]` | Gera as amostras (foto, vídeo, áudio, pdf, zip, pastas) em `%LOCALAPPDATA%\lv-amostras`, nada do dono |
 | `bin/stagehost.exe "<flags> <destino> @lista" fg` | Roda o `lv-stage.dll` como o Explorer faz, em primeiro plano (180 fps). Testar um cartão antes de instalar: um erro aqui não derruba o Explorer |
 | `tooltest.ps1` | Abre um cartão (pelo stagehost com `-Dll`), manda teclas/cliques por mensagem e mostra o log (fps em "quadros:") |
 | `keys.ps1 "win+v" "down" "enter" "fg"` | Teclas de verdade (SendInput); `fg` mostra a classe da janela da frente |

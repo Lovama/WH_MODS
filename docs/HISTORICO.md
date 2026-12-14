@@ -215,3 +215,26 @@ Feito: `clipboard-lv` 1.0 + cartão `clip` (`converter/tools/clip.inc`).
   item fica na área de transferência (o log diz).
 - Del apaga (o arquivo vira `.del`, Ctrl+Z desfaz, some ao fechar); Ctrl+P
   ou o alfinete fixa; os fixados ficam no topo.
+
+## Grupo I: O sistema por trás (2026-12-14) — pronto
+
+- `tools/regras.py` (fiscal das regras, no `check.sh`; aceitos em `tools/regras-ok.txt`),
+  `tools/verify.sh` (fim do `install.sh`), `tools/saude.py` (hook do começo da sessão,
+  `.claude/settings.json`), `tools/githooks/pre-commit` (trava de commit).
+- 48 tratadores XAML protegidos com `LvHandlerFailed` (Media Island lv.15, Styler lv.5,
+  Smooth Motion lv.3); regras: Smooth Motion sem mola, Instant Reveal vsync.2, Magic Pointer lv.5,
+  Desktop Marquee lv.4 no relógio do compositor; efeito elástico da ilha desligado.
+- `tools/versoes.py`: o `install.sh` guarda o código de cada DLL instalada e não apaga as 3
+  últimas; `voltar <id>` reinstala a anterior; `desligar`/`ligar`. Histórico em
+  `C:\ProgramData\Windhawk\lv-versoes`.
+- `tools/vigia.py` + tarefa agendada `lv-vigia` (a cada queda de programa, no logon e a cada
+  30 min, sem janela): amostra do Explorer em `%LOCALAPPDATA%\lv-saude.csv` (vazamentos: o
+  `saude.py` mostra a tendência); laço de quedas (2 em 3 min) → volta o mod suspeito (o da pilha
+  do dump, ignorando ganchos que só repassam; senão o instalado por último), no máximo 3 vezes
+  por hora, com notificação; retrato das configurações; limpeza dos registros; uma vez por dia,
+  os originais novos (`%LOCALAPPDATA%\lv-originais.txt`).
+- `tools/config.py`: retratos das configurações em `%LOCALAPPDATA%\lv-config` (segredos
+  mascarados), `mudou`, `ver`, `restaurar`.
+- `tools/test/amostras.py` (amostras em `%LOCALAPPDATA%\lv-amostras`) e
+  `tools/test/cartoes.ps1` (os 16 cartões numa rodada).
+- `check.sh` também roda `conflicts.py`.

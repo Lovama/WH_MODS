@@ -52,6 +52,13 @@ fala português do Brasil: toda a interface e as respostas em pt-BR.
   - A trava de commit (`tools/githooks/pre-commit`, ligada por
     `git config core.hooksPath tools/githooks`) recusa `backups/`, `release/`,
     `.reg`, e-mail pessoal, casos novos do fiscal e fichas velhas.
+- Rede de segurança: o `install.sh` guarda cada versão (`python tools/versoes.py
+  voltar <id>` reinstala a anterior). A tarefa `lv-vigia` (`tools/vigia.py`)
+  volta sozinha o mod suspeito num laço de quedas do Explorer, mede o Explorer
+  (vazamentos) e tira retratos das configurações (`tools/config.py mudou`).
+- Depois de mexer na base dos cartões (`ui.inc`) ou antes de uma release:
+  `powershell -NoProfile -File tools/test/cartoes.ps1` (todos os cartões, com
+  o PC livre: abre janelas em primeiro plano).
 - Todo tratador de evento XAML (e `TryEnqueue`) começa com `try {` e termina em
   `catch (...) { LvHandlerFailed(...) }`: uma exceção que escapa derruba o
   Explorer inteiro (0xc000027b). O `LvHandlerFailed` grava em `lv-erros.log`.
@@ -91,7 +98,8 @@ converter/lv-convert.cpp conversor + Espiar (um arquivo, duas saídas:
 converter/tools/*.inc    ferramentas e cartões (ui.inc é a base; ver a ficha lv-convert)
 tools/                   check, install, build-converter, conflicts, upstream-check,
                          seed_settings, where (índice), ficha (fichas da IA),
-                         regras (fiscal), verify (depois de instalar), saude (estado)
+                         regras (fiscal), verify (depois de instalar), saude (estado),
+                         versoes (voltar), vigia (tarefa lv-vigia), config (retratos)
 tools/githooks/          trava de commit
 tools/test/              ferramentas de teste (hospedeiro da DLL, teclas, mouse, fotos, dumps)
 .claude/skills/          receitas: testar-cartao, mod-novo, queda-explorer, publicar-release

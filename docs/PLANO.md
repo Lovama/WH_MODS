@@ -44,9 +44,44 @@ tamanhos nativos, vidro ao vivo, nada apagado sem volta, pt-BR).
 - [ ] **Release v1.6 do conversor** (`release/lv-convert-1.6-win-x64.zip`):
   aprovada; espera o "pronto" do dono para conferir o formulário no GitHub e
   publicar.
-- Pendências pequenas que precisam de pergunta ao dono antes: `hoverSpring`
-  do Taskbar Smooth Motion ainda é mola; o fade do Desktop Marquee ainda usa
-  timer de 16 ms; o Flip 3D ainda tem passos de mola do original.
+- [ ] **Rodar `tools/test/cartoes.ps1` com o PC livre** (abre 16 cartões em
+  primeiro plano, ~2 min; a primeira rodada, em 14/12, parou porque alguém
+  abriu um jogo). Não rodar com jogo aberto.
+- Violações de regra que ficaram (aceitas em `tools/regras-ok.txt`, perguntar
+  ao dono antes de mexer): a física da Media Island é amortecida (não passa do
+  ponto, mas não é EaseInOut); o indicador de deslize do Explorer GPU usa mola;
+  o Flip 3D ainda tem passos de mola do original.
+
+## Sistema por trás: a lista completa (2026-12-14)
+
+O dono pediu a lista inteira de uma vez, para não ter que perguntar de novo.
+Feito nesta rodada (ver HISTORICO, grupo I): fiscal das regras, conferir depois
+de instalar, saúde no começo da sessão, trava de commit, voltar versão
+(`versoes.py`), vigia de laço de quedas (tarefa `lv-vigia`), amostras do
+Explorer para vazamentos, retrato das configurações (`config.py`), amostras e
+teste de todos os cartões (`cartoes.ps1`), conflitos de ganchos em toda
+compilação, limpeza dos registros, originais novos no resumo.
+
+Falta, cada um numa **sessão própria** (o dono abre):
+- [ ] **C. Peças compartilhadas (`shared/`)**: vidro ao vivo (6 cópias),
+  `LvHandlerFailed` (3), relógio do compositor, EaseInOut; um comando que
+  atualiza os blocos marcados em cada mod. Um mod por vez, testando.
+- [ ] **F. Misturar os originais novos com os forks** (3 vias: `upstream/` é a
+  base, o original novo e o nosso). Primeiro caso: Magic Pointer 1.0.5 → 1.0.6
+  (`python tools/upstream-check.py --diff magic-pointer`).
+- [ ] **G. Medidor de fps padrão** nos mods de GPU (ilha, menu, Explorer GPU,
+  vidro): a linha "quadros: … fps" no `Wh_Log`, lida pelo `verify.sh`.
+- [ ] **H. Fiscal de animação na tela**: `burst.ps1` + `score.py` medindo a
+  curva de cada animação da barra (devagar-rápido-devagar? passa do ponto?
+  180 fps?) e respondendo OK/RUIM, como o `card.ps1` faz com os cartões.
+- [ ] **I. Teste das conversões**: cada destino do conversor com as amostras,
+  por `lv-convert.exe --nogui` (sem janela), conferindo que a saída existe, abre
+  e tem o tamanho esperado. Rodar com o PC livre (usa a GPU).
+- [ ] **J. As quedas que sobram**: 2× `0x40000015` em `libc++.whl`
+  (`std::terminate` de algum mod) e 1× `0xc0000005` no `lv-stage` (12–13/12):
+  ler os dumps e achar o mod.
+
+Esperando decisão do dono: religar o Windhawk; dumps completos (LocalDumps).
 
 ## Depois (só se o dono pedir)
 

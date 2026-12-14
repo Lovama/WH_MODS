@@ -8,7 +8,9 @@ description: Testar um cartão ou o palco do lv-convert/lv-stage (ferramentas, E
 1. Compilar: `tools/build-converter.sh` (no Bash; gera `lv-convert.exe` e `lv-stage.dll` em
    `%LOCALAPPDATA%\Programs\lv-convert`). Ferramentas de teste: `tools/test/build.sh` uma vez
    (gera `tools/test/bin/`). **Não recriar ferramentas no scratchpad**: o README de `tools/test/` lista todas.
-2. **Num comando:** `powershell -NoProfile -File tools/test/card.ps1 -Tool <destino> -Files <arquivo>`
+2. **Todos de uma vez** (depois de mexer em `ui.inc` ou antes de uma release, com o PC livre):
+   `powershell -NoProfile -File tools/test/cartoes.ps1 [-Only peek,trim]`, com as amostras de
+   `tools/test/amostras.py`. **Um só, num comando:** `powershell -NoProfile -File tools/test/card.ps1 -Tool <destino> -Files <arquivo>`
    (ações com `-Actions "key:40","key:13"`, fotos com `-Snap "600,1800"`). Responde numa linha:
    `cartão trim · 177 fps · 1 lentos (pior 62 ms) · saída 0 · 0 erros no log → OK`. Um único quadro lento
    na abertura é normal. Só desça aos passos abaixo se der RUIM ou se precisar de mais detalhe.

@@ -99,7 +99,9 @@ def label(lines, a, b):
 
 def mentions(mid, name):
     out = []
-    keys = {mid, mid.rsplit('-', 1)[0]} | ({name} if name else set())
+    # "foo-lv" também casa "foo" (o original); "lv-convert" não vira "lv", que está em todo lugar.
+    base, _, suffix = mid.rpartition('-')
+    keys = {mid} | ({base} if suffix in ('lv', 'vsync') and len(base) > 3 else set()) | ({name} if name else set())
     for d in DOCS:
         p = os.path.join(ROOT, d)
         if not os.path.exists(p):

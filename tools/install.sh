@@ -66,10 +66,20 @@ done < <(python "$(dirname "$0")/seed_settings.py" "$src" | tr -d '\r')
 MSYS_NO_PATHCONV=1 reg add "$key" /v LibraryFileName /t REG_SZ /d "$dll" /f >/dev/null
 echo "installed"
 
-# Old builds of this mod: removed when no process holds them any more.
+# Version history (tools/versoes.py): the code of this DLL is kept, so
+# "python tools/versoes.py voltar <id>" can go back, and the crash watcher
+# knows what was installed last.
+python "$(dirname "$0")/versoes.py" registrar "$src" "$dll"
+keep=$(python "$(dirname "$0")/versoes.py" manter "$mod_id" | tr -d '\r')
+
+# Old builds of this mod: removed when no process holds them any more,
+# except the last 3 installs (kept for going back).
 for s in 32 64; do
     for old in "$mods/$s/${mod_id}_"*.dll; do
-        [[ -e "$old" && "$(basename "$old")" != "$dll" ]] && rm -f "$old" 2>/dev/null || true
+        b=$(basename "$old")
+        [[ -e "$old" && "$b" != "$dll" ]] || continue
+        grep -qxF "$b" <<<"$keep" && continue
+        rm -f "$old" 2>/dev/null || true
     done
 done
 

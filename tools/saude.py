@@ -98,6 +98,49 @@ def drift():
     return out
 
 
+def leaks():
+    """Tendência do Explorer atual (amostras do vigia em %LOCALAPPDATA%\\lv-saude.csv)."""
+    p = os.path.join(os.environ.get('LOCALAPPDATA', ''), 'lv-saude.csv')
+    if not os.path.exists(p):
+        return ['Vazamentos: sem amostras ainda (a tarefa lv-vigia grava a cada 30 min)']
+    rows = [ln.strip().split(',') for ln in open(p, encoding='utf-8')][1:]
+    rows = [r for r in rows if len(r) == 8]
+    if not rows:
+        return []
+    cur = [r for r in rows if r[1] == rows[-1][1] and r[2] == rows[-1][2]]  # mesmo processo
+    a, b = cur[0], cur[-1]
+    t0 = datetime.datetime.fromisoformat(a[0]); t1 = datetime.datetime.fromisoformat(b[0])
+    hours = (t1 - t0).total_seconds() / 3600
+    line = (f'Explorer agora: {b[3]} MB privados, {b[5]} alças, {b[6]} GDI, {b[7]} USER '
+            f'(ligado desde {b[2][5:16]}, {len(cur)} amostras)')
+    out = [line]
+    if hours >= 2 and len(cur) >= 4:
+        rate = lambda i: (float(b[i]) - float(a[i])) / hours  # noqa: E731
+        mb, al, gdi, usr = rate(3), rate(5), rate(6), rate(7)
+        bad = []
+        if mb > 20: bad.append(f'+{mb:.0f} MB/h')
+        if al > 200: bad.append(f'+{al:.0f} alças/h')
+        if gdi > 30: bad.append(f'+{gdi:.0f} GDI/h')
+        if usr > 30: bad.append(f'+{usr:.0f} USER/h')
+        out.append(f'  POSSÍVEL VAZAMENTO em {hours:.0f} h: ' + ', '.join(bad) if bad
+                   else f'  estável em {hours:.0f} h ({mb:+.1f} MB/h, {al:+.0f} alças/h)')
+    return out
+
+
+def vigia_actions(days):
+    p = r'C:\ProgramData\Windhawk\lv-versoes\vigia.log'
+    if not os.path.exists(p):
+        return []
+    lim = (datetime.datetime.now() - datetime.timedelta(days=days)).strftime('%Y-%m-%d %H:%M:%S')
+    rows = [ln.strip() for ln in open(p, encoding='utf-8') if ln[:19] >= lim]
+    return ['Vigia agiu: ' + r for r in rows if ' AGIU ' in r or 'sem suspeito' in r or 'paro de mexer' in r][-3:]
+
+
+def task_ok():
+    out, rc = run(['schtasks', '/query', '/tn', 'lv-vigia'])
+    return rc == 0
+
+
 def main(argv):
     days = int(argv[argv.index('--dias') + 1]) if '--dias' in argv else 3
     lines = []
@@ -116,10 +159,27 @@ def main(argv):
                          f'(ler os dumps: python tools/test/dumpstack.py; receita queda-explorer)')
     else:
         lines.append(f'Quedas do Explorer em {days} dias: nenhuma')
+    lines += vigia_actions(days)
+    if not task_ok():
+        lines.append('Vigia: a tarefa lv-vigia não existe (python tools/vigia.py --instalar)')
+    lines += leaks()
+    up = os.path.join(os.environ.get('LOCALAPPDATA', ''), 'lv-originais.txt')
+    if os.path.exists(up):
+        news = [ln.split()[0] for ln in open(up, encoding='utf-8') if 'NOVA VERSÃO' in ln]
+        if news:
+            lines.append('Originais com versão nova (python tools/upstream-check.py --diff <id>): ' + ', '.join(news))
     he = handler_errors(days)
     if he:
         lines.append(f'Tratadores que falharam (lv-erros.log): {len(he)}; últimos:')
         lines += ['  ' + r for r in he[-3:]]
+    try:
+        import config
+        ch = config.mudou(days)
+        if ch:
+            lines.append(f'Configurações mudadas em {days} dias ({len(ch)}; python tools/config.py mudou):')
+            lines += ['  ' + c for c in ch[-4:]]
+    except Exception:  # noqa: BLE001
+        pass
     dr = drift()
     if dr:
         lines.append('Instalado ≠ repositório: ' + ', '.join(dr))
