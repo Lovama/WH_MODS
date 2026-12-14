@@ -34,6 +34,8 @@ id=$(grep -m1 -E '^// @id ' "$mod" | awk '{print $3}')
 version=$(grep -m1 -E '^// @version ' "$mod" | awk '{print $3}')
 options=$(grep -m1 -E '^// @compilerOptions ' "$mod" | sed 's#^// @compilerOptions *##' || true)
 # The owner's rules (no spring, no timer-driven animation, guarded XAML handlers...): new cases stop here.
+# Shared pieces (shared/*.h): the mod gets the current copy before it is checked and built.
+python "$(dirname "$0")/shared.py" "$mod" | grep -v "em dia" || true
 python "$(dirname "$0")/regras.py" "$mod" || { echo "regras: corrija ou, se conferido, aceite em tools/regras-ok.txt"; exit 1; }
 # Hooks: does this mod now hook the same function as another one? (0.3 s; --all lists the known ones)
 python "$(dirname "$0")/conflicts.py" | tail -1

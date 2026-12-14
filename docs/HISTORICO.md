@@ -243,3 +243,7 @@ Feito: `clipboard-lv` 1.0 + cartão `clip` (`converter/tools/clip.inc`).
   original 1.0.6 (emoji colorido, texto digitado vai junto no Google Lens, a rolagem do clique do
   meio para quando o ponteiro aparece): 1.0.6-lv.6. Originais que faltavam em `upstream/`
   guardados. Regra `linha` no fiscal. Mapa do `lv-stage` em cada build.
+- Peças compartilhadas: `shared/lv-base.h` (`LvHandlerFailed` e `LvThread`, que registra a exceção
+  de uma linha de execução em vez de `std::terminate`; testado num programa à parte, 32 e 64 bits),
+  `tools/shared.py` (atualiza/confere/insere), `check.sh` atualiza o mod, a trava recusa cópia
+  divergente. Media Island, Styler e Smooth Motion usam a peça (mesmo código de antes).

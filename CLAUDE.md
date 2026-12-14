@@ -63,6 +63,12 @@ fala português do Brasil: toda a interface e as respostas em pt-BR.
 - Todo tratador de evento XAML (e `TryEnqueue`) começa com `try {` e termina em
   `catch (...) { LvHandlerFailed(...) }`: uma exceção que escapa derruba o
   Explorer inteiro (0xc000027b). O `LvHandlerFailed` grava em `lv-erros.log`.
+  Linha de execução nova: `LvThread(L"Nome", [] { ... })`, que não deixa a
+  exceção virar `std::terminate`.
+- **Peças compartilhadas** (`shared/*.h`): copiadas para dentro dos mods entre
+  marcadores `// ==lv-shared <peça>==` por `tools/shared.py` (o `check.sh`
+  atualiza; a trava recusa cópia divergente). Corrigir em `shared/`, nunca no
+  mod. Mod novo: `python tools/shared.py inserir <mod> lv-base`.
 - Receitas (skills do projeto em `.claude/skills/`): `testar-cartao`,
   `mod-novo` (também fork e versão nova), `queda-explorer`, `publicar-release`.
 - Testes: as ferramentas ficam em `tools/test/` (README lá). Não recriar no
@@ -100,8 +106,10 @@ converter/tools/*.inc    ferramentas e cartões (ui.inc é a base; ver a ficha l
 tools/                   check, install, build-converter, conflicts, upstream-check,
                          seed_settings, where (índice), ficha (fichas da IA),
                          regras (fiscal), verify (depois de instalar), saude (estado),
-                         versoes (voltar), vigia (tarefa lv-vigia), config (retratos)
+                         versoes (voltar), vigia (tarefa lv-vigia), config (retratos),
+                         shared (peças), upstream-merge (original novo → fork)
 tools/githooks/          trava de commit
+shared/                  peças compartilhadas (lv-base: LvHandlerFailed, LvThread)
 tools/test/              ferramentas de teste (hospedeiro da DLL, teclas, mouse, fotos, dumps)
 .claude/skills/          receitas: testar-cartao, mod-novo, queda-explorer, publicar-release
 docs/ai/                 uma ficha por mod (ler antes do código)

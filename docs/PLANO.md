@@ -63,17 +63,21 @@ teste de todos os cartões (`cartoes.ps1`), conflitos de ganchos em toda
 compilação, limpeza dos registros, originais novos no resumo.
 
 Falta, cada um numa **sessão própria** (o dono abre):
-- [ ] **C. Peças compartilhadas (`shared/`)**: vidro ao vivo (6 cópias),
-  `LvHandlerFailed` (3), relógio do compositor, EaseInOut, um invólucro de
-  linha de execução com `try` (`LvThread`); um comando que
-  atualiza os blocos marcados em cada mod. Um mod por vez, testando.
+- [ ] **C. Peças compartilhadas**: o mecanismo está pronto (14/12:
+  `shared/`, `tools/shared.py`, `check.sh` e trava) com a peça `lv-base`
+  (`LvHandlerFailed` + `LvThread`, testada) na Media Island, no Styler e no
+  Smooth Motion. Falta, com o Windhawk ligado e o PC livre para conferir na
+  tela: o vidro ao vivo (6 cópias, provavelmente divergentes: comparar antes)
+  e o relógio do compositor (`DCompositionWaitForCompositorClock`). O
+  `EaseInOutCubic` fica copiado (3 linhas, tipos diferentes em cada mod).
 - F (feito, 14/12): `python tools/upstream-merge.py <id>` mistura o original
   novo com o fork (3 vias, sobe a versão, lista os conflitos por cabeçalho,
   Readme e código; `--aplicar` depois de resolver). Todo fork tem a base em
   `upstream/`. O vigia avisa no resumo quando sai versão nova. Magic Pointer
   1.0.6 misturado.
-- [ ] **G. Medidor de fps padrão** nos mods de GPU (ilha, menu, Explorer GPU,
-  vidro): a linha "quadros: … fps" no `Wh_Log`, lida pelo `verify.sh`.
+- [ ] **G. Medidor de fps padrão**: uma peça `shared/lv-quadros.h` (a linha
+  "quadros: … fps" no `Wh_Log`, como o conversor) nos mods de GPU (ilha, menu,
+  Explorer GPU, vidro), lida pelo `verify.sh`. Precisa do Windhawk ligado.
 - [ ] **H. Fiscal de animação na tela**: `burst.ps1` + `score.py` medindo a
   curva de cada animação da barra (devagar-rápido-devagar? passa do ponto?
   180 fps?) e respondendo OK/RUIM, como o `card.ps1` faz com os cartões.

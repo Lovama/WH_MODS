@@ -28,9 +28,11 @@ description: Criar um mod novo ou fazer fork de um mod do Windhawk no WH_MODS (o
   linha de execução própria que segura o processo.
 - Nunca tratador de evento XAML (`SizeChanged` etc.) num mod que recarrega: ao descarregar, ele aponta
   para código que sumiu e o Explorer cai. Só ganchos e objetos de composição.
-- Todo tratador de evento XAML (e `TryEnqueue`) com o corpo em `try { … } catch (...) { LvHandlerFailed(L"Nome", __LINE__, (unsigned)winrt::to_hresult().value); }` (copiar `LvHandlerFailed` da Media Island).
-- Toda linha de execução própria (`CreateThread`, `std::thread`) que chama WinRT tem o corpo em `try`:
-  uma exceção que escapa vira `std::terminate` e derruba o processo inteiro.
+- Logo depois de criar o arquivo: `python tools/shared.py inserir mods/<pasta>/<arquivo> lv-base` (traz
+  `LvHandlerFailed` e `LvThread`; nunca copiar à mão nem editar a peça dentro do mod).
+- Todo tratador de evento XAML (e `TryEnqueue`) com o corpo em `try { … } catch (...) { LvHandlerFailed(L"Nome", __LINE__, (unsigned)winrt::to_hresult().value); }`.
+- Linha de execução própria: `LvThread(L"Nome", [..] { ... })` (devolve o `HANDLE`), não `CreateThread`/
+  `std::thread` cru: uma exceção que escapa vira `std::terminate` e derruba o processo inteiro.
 - Versão nova do original de um fork (o resumo de saúde avisa): `python tools/upstream-merge.py <id>`.
 - Nunca `BrushTransition` num elemento que um tema do styler possa pintar com `AcrylicBrush`.
 

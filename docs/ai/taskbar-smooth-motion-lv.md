@@ -2,17 +2,17 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **Arquivo:** `mods/taskbar-smooth-motion/taskbar-smooth-motion-lv.wh.cpp` (1277 linhas) · versão 1.0-lv.3 · roda em `explorer.exe` · x86-64
+- **Arquivo:** `mods/taskbar-smooth-motion/taskbar-smooth-motion-lv.wh.cpp` (1313 linhas) · versão 1.0-lv.3 · roda em `explorer.exe` · x86-64
 - **O que faz:** Ícones da barra de tarefas deslizam ao abrir e fechar apps; o dock acompanha, tudo pela GPU
 - **Configurações** (9): `slideIcons`, `iconInOut`, `dockBackground`, `hoverSpring`, `runningIndicator`, `durationMs`, `hoverScale`, `pressScale`, `debugLog`
 - **Ganchos e escutas** (6):
-  - 262: `HHOOK hook = SetWindowsHookExW(`
-  - 1216: `CTaskBand::GetTaskbarHost(void)const`
-  - 1218: `public: int __cdecl TaskbarHost::FrameHeight(void)const`
-  - 1220: `public: void __cdecl std::_Ref_count_base::_Decref(void)`
-  - 1222: `public: virtual void __cdecl TrayUI::StartTaskbar(void)`
-  - 1225: `return WindhawkUtils::HookSymbols(taskbarDll, hooks, ARRAYSIZE(hooks));`
-- **Mapa** (43 funções): 56 LvHandlerFailed · 103 wf · 104 wfn · 105 wuc · 106 xaml · 107 xc · 108 xh · 109 xi · 110 xm · 118 Settings · 155 FindCurrentProcessTaskbarWnd · 174 GetTaskbarXamlRoot · 239 RunFromWindowThread · 294 FindChildByName · 318 FindChildOfType · 344 AnimationState · 352 Ms · 356 Snap · 365 StartElementAnimation · 394 SetCenter · 413 HasForeignTranslation · 427 AnimateTranslationFrom · 437 AnimateScaleFrom · 475 SnapScaleTo · 484 ResetFacades · 505 Rect · 509 TrackedButton · 525 TaskbarState · 556 RectOf · 572 FindTracked · 581 UpdateHoverScale · 593 CreatePointerHandlers · 647 AddPointerHandlers · 671 RemovePointerHandlers · 698 FillButtonParts · 721 SpawnGhost · 777 IsAnimatedButton · 784 IsElementShown · 795 AnimateDock · 825 AnimateIndicator · 856 ScanButtons · 986 OnLayoutUpdated · 1003 Attach · 1084 Detach · 1134 RetryTimerProc · 1156 ScheduleRetry · 1164 AttachOrRetry · 1179 TrayUI_StartTaskbar_Hook · 1190 LoadSettings · 1205 HookTaskbarSymbols · 1228 RunOnTaskbar · 1239 Wh_ModInit · 1249 Wh_ModAfterInit · 1254 Wh_ModBeforeUninit · 1266 Wh_ModUninit · 1270 Wh_ModSettingsChanged
+  - 298: `HHOOK hook = SetWindowsHookExW(`
+  - 1252: `CTaskBand::GetTaskbarHost(void)const`
+  - 1254: `public: int __cdecl TaskbarHost::FrameHeight(void)const`
+  - 1256: `public: void __cdecl std::_Ref_count_base::_Decref(void)`
+  - 1258: `public: virtual void __cdecl TrayUI::StartTaskbar(void)`
+  - 1261: `return WindhawkUtils::HookSymbols(taskbarDll, hooks, ARRAYSIZE(hooks));`
+- **Mapa** (45 funções): 57 LvHandlerFailed · 84 LvThreadJob · 90 LvThreadStart · 106 LvThread · 139 wf · 140 wfn · 141 wuc · 142 xaml · 143 xc · 144 xh · 145 xi · 146 xm · 154 Settings · 191 FindCurrentProcessTaskbarWnd · 210 GetTaskbarXamlRoot · 275 RunFromWindowThread · 330 FindChildByName · 354 FindChildOfType · 380 AnimationState · 388 Ms · 392 Snap · 401 StartElementAnimation · 430 SetCenter · 449 HasForeignTranslation · 463 AnimateTranslationFrom · 473 AnimateScaleFrom · 511 SnapScaleTo · 520 ResetFacades · 541 Rect · 545 TrackedButton · 561 TaskbarState · 592 RectOf · 608 FindTracked · 617 UpdateHoverScale · 629 CreatePointerHandlers · 683 AddPointerHandlers · 707 RemovePointerHandlers · 734 FillButtonParts · 757 SpawnGhost · 813 IsAnimatedButton · 820 IsElementShown · 831 AnimateDock · 861 AnimateIndicator · 892 ScanButtons · 1022 OnLayoutUpdated · 1039 Attach · 1120 Detach · 1170 RetryTimerProc · 1192 ScheduleRetry · 1200 AttachOrRetry · 1215 TrayUI_StartTaskbar_Hook · 1226 LoadSettings · 1241 HookTaskbarSymbols · 1264 RunOnTaskbar · 1275 Wh_ModInit · 1285 Wh_ModAfterInit · 1290 Wh_ModBeforeUninit · 1302 Wh_ModUninit · 1306 Wh_ModSettingsChanged
 
 <!-- /auto -->
 
@@ -23,3 +23,4 @@
 - Quedas 0xc000027b em `Windows.UI.Xaml.dll+0x90d4d3` são falhas genéricas do XAML. Esta foi uma causa; ainda há outra aberta (ver `docs/PLANO.md`).
 - **Tratadores XAML protegidos (2026-12-14):** todo tratador e `TryEnqueue` começa com `try {` e termina em `catch (...) { LvHandlerFailed(...) }` (grava `%LOCALAPPDATA%\lv-erros.log`). Tratador novo segue o mesmo molde; o fiscal (`tools/regras.py`) acusa os que faltarem.
 - **lv.3 (2026-12-14):** a mola do hover saiu: `SnapScaleTo` muda o tamanho no quadro seguinte (o nome da configuração `hoverSpring` ficou, para não perder o valor). O deslize dos ícones usa EaseInOut cúbico (0.65,0 / 0.35,1).
+- `LvHandlerFailed` vem da peça `shared/lv-base.h` (bloco `// ==lv-shared lv-base==`): mudar lá e rodar `python tools/shared.py`.

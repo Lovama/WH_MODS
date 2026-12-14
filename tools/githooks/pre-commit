@@ -17,6 +17,9 @@ leak=$(git diff --cached -U0 | grep -E '^\+' | grep -v '^+++' |
        grep -oiE '[A-Za-z0-9._%+-]+@(gmail|hotmail|outlook|yahoo|icloud|live|proton(mail)?|uol|bol|terra)\.[a-z.]+' | sort -u || true)
 [[ -n "$leak" ]] && { echo "pre-commit: e-mail pessoal nas mudanças: $leak"; fail=1; }
 
+# 3b. Peças compartilhadas: nenhum mod com uma cópia diferente de shared/ (python tools/shared.py atualiza).
+(cd "$root" && python tools/shared.py --check) >/tmp/lv-shared.txt 2>&1 || { cat /tmp/lv-shared.txt; fail=1; }
+
 # 4. Regras do dono nos arquivos de código mudados.
 code=$(echo "$staged" | grep -E '\.(wh\.cpp|inc|cpp)$' | grep -v '^upstream/' || true)  # upstream/: originais de outros autores
 if [[ -n "$code" ]]; then
