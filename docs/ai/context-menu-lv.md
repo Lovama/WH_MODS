@@ -9,7 +9,7 @@
   - 4377: `Wh_SetFunctionHook(reinterpret_cast<void*>(TrackPopupMenuEx), reinterpret_cast<void*>(TrackPopupMenu`
   - 4379: `Wh_SetFunctionHook(reinterpret_cast<void*>(TrackPopupMenu), reinterpret_cast<void*>(TrackPopupMenu_H`
 - **Mapa** (159 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/context-menu/context-menu-lv.wh.cpp`): 277 LvThemeValue · 3422 RuntimeKey · 4021 RunLoop · 4158 RunMenu · 4335 TrackPopupMenuEx_Hook · 4342 TrackPopupMenu_Hook · 4362 Wh_ModInit · 4384 Wh_ModUninit · 4413 Wh_ModSettingsChanged
-- **Citado em:** `docs/TESTES.md`: 157 (context-menu-lv 1.0-lv.1 (substitui o Ni), 172 (context-menu-lv 1.0-lv.12 + lv-convert 1), 203 (context-menu-lv 1.0-lv.13 + explorer-gpu), 220 (Conexões (2026-12-12): Tema, Espiar com ), 245 (Ferramentas (2026-12-13): context-menu-l), 306 (Conversor: caber em um tamanho, juntar v) · `docs/HISTORICO.md`: 41 (Grupo B: Conversor (lv-convert.cpp, cont)
+- **Citado em:** `docs/TESTES.md`: 157 (context-menu-lv 1.0-lv.1 (substitui o Ni), 172 (context-menu-lv 1.0-lv.12 + lv-convert 1), 203 (context-menu-lv 1.0-lv.13 + explorer-gpu), 220 (Conexões (2026-12-12): Tema, Espiar com ), 245 (Ferramentas (2026-12-13): context-menu-l), 306 (Conversor: caber em um tamanho, juntar v) · `docs/HISTORICO.md`: 68 (Grupo B: Conversor (lv-convert.cpp, cont)
 
 <!-- /auto -->
 

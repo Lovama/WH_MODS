@@ -9,7 +9,7 @@
   - 319: `if (!Wh_SetFunctionHook(value, reinterpret_cast<void*>(SetProgressValue_Hook),`
   - 321: `!Wh_SetFunctionHook(state, reinterpret_cast<void*>(SetProgressState_Hook),`
 - **Mapa** (17 funções): 68 ProgressSlot · 75 ProgressTable · 81 Job · 103 PidAlive · 112 ClaimSlot · 143 ReleaseSlot · 148 Copy · 154 Remaining · 166 Publish · 204 JobFor · 211 OnState · 225 OnValue · 246 SetProgressValue_Hook · 252 SetProgressState_Hook · 259 WatchThread · 272 FindMethods · 291 LoadSettings · 295 Wh_ModInit · 331 Wh_ModUninit · 348 Wh_ModSettingsChanged
-- **Citado em:** `docs/CONEXOES.md`: 112 (Progresso na ilha — a mesma tabela do co) · `docs/TESTES.md`: 375 (Progresso na ilha 1.0 e capa ampliada (2) · `docs/HISTORICO.md`: 132 (Grupo F: Media Island — pronto)
+- **Citado em:** `docs/CONEXOES.md`: 112 (Progresso na ilha — a mesma tabela do co) · `docs/TESTES.md`: 375 (Progresso na ilha 1.0 e capa ampliada (2) · `docs/HISTORICO.md`: 159 (Grupo F: Media Island — pronto)
 
 <!-- /auto -->
 

@@ -17,6 +17,7 @@ Compilar uma vez: `tools/test/build.sh` (gera `bin/`, fora do git).
 | `bin/readprog.exe <ms>` | Mostra a tabela de progresso `Local\lv-convert-progress` (ilha) quando muda |
 | `dbwin.py <s> [filtro]` | Lê o `Wh_Log` dos mods (OutputDebugString) sem o DebugView |
 | `dumpstack.py <dmp>` | Lê um dump do Explorer: exceção, pilha e mods carregados |
+| `simbolos.py <dll> <desloc>...` | Dá nome a quadros de um DLL do Windows (Taskbar.View...) com os PDBs que o Windhawk guardou |
 
 Armadilha: abrir uma janela de teste com `explorer.exe <arquivo>` cria um Explorer "de fábrica" a mais,
 com todos os mods carregados de novo. Prefira janelas abertas direto pelo shell.

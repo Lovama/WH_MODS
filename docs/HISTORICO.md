@@ -2,6 +2,33 @@
 
 O que já foi feito, com os detalhes de como e os testes. Não precisa ser lido no começo de uma sessão: o `docs/PLANO.md` diz o que está em aberto, e as fichas em `docs/ai/` dizem como cada mod funciona. Procure aqui (`grep`) quando precisar do porquê de uma decisão antiga.
 
+# Travamento ao ligar o PC e quedas do XAML (2026-12-10 a 12-14): resolvido
+
+Sintoma: nos primeiros minutos depois de ligar, mouse a ~1 fps com 500 ms de
+atraso, Explorer sem abrir, janelas com a cor de destaque, o Windhawk mostrando
+o "toolkit"; o Explorer caía em laço (0xc000027b em `Windows.UI.Xaml.dll`) e o
+PC chegou a travar por inteiro (desligado no botão 6× em 14/12). Começou em
+10/12 21:20.
+
+- Testes por eliminação (o dono reiniciando): Translucent Windows, Explorer GPU,
+  Run Dialog, Smooth Motion, Styler e Autohide inocentados. **Todos os mods
+  desligados → nada trava.** Culpados: **Instant Taskbar Thumbnail Previews
+  (lv)** (o mouse lento) e **Island** (as quedas; o original 1.0.15 também).
+- Pilha com nomes: o Windhawk guarda os PDBs dos módulos enganchados em
+  `C:\ProgramData\Windhawk\Engine\Symbols`; `tools/test/simbolos.py` os lê com o
+  dbghelp, sem baixar nada. A queda era `TaskListButton::OnPointerPressed` →
+  `SharedAnimations::StartItemPressedScaleAnimation` →
+  `ElementCompositionPreview::GetElementVisual` → `E_ACCESSDENIED`: depois de o
+  Island criar escondido o `DesktopWindowXamlSource` do cartão no timer da barra
+  (com mídia tocando), a animação de clique dos ícones falhava.
+- Correção: Island 1.0.15-lv.16 cria o cartão só no 1º clique. Teste do dono
+  (17:29, mídia tocando, clicando nos ícones): sem travar.
+- O desligamento no botão zerou `.git/refs/heads/main` e `origin/main`:
+  consertado com o hash de `git ls-remote origin main`.
+- Os dumps completos (DumpType=2) congelavam o Explorer ~17 s por queda (a tela
+  preta): a chave `LocalDumps\explorer.exe` foi apagada (estado original;
+  backups em `backups/wer-*`). Dumps pequenos não trazem as exceções guardadas.
+
 # Lote de 2026-12-13 (itens 1–16, 19–22, 28): todo pronto
 
 Pedido do dono (2026-12-13): implementar 1–16, 19, 20, 21 (como fork), 22 e 28 da lista. Ficaram para depois: 23–27 e 29. Recusados: 17 (favoritos no menu) e 18 (Terminal aqui / copiar conteúdo).

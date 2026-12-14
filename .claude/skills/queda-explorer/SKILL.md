@@ -27,9 +27,14 @@ description: Investigar uma queda ou tela preta do Explorer (ou de outro process
    (os dois do evento 1000, em hexadecimal) dá a função; o `saude.py` já faz isso sozinho.
    `0x40000015` em `libc++.whl` é um `std::terminate`: uma exceção escapou de uma linha de execução de um mod
    (regra `linha` do fiscal).
-   **Pilha sem nenhum mod** (só `Windows.UI.Xaml` reagindo ao mouse): estilo inválido num estado visual ou
-   animação que falha dentro do XAML (Styler, Media Island, Smooth Motion). Só o dump completo diz qual: o
-   `LocalDumps\explorer.exe` está com DumpType=2 desde 14/12; a "exceção guardada" traz a mensagem.
+   **Pilha sem nenhum mod** (só `Windows.UI.Xaml` reagindo ao mouse): um mod deixou a barra num estado em que
+   o código dela falha (14/12: o Island criava um `DesktopWindowXamlSource` escondido e a animação de clique
+   dos ícones falhava). Dar nome aos quadros de `Taskbar.View.dll`/`taskbar.dll`/`explorer.exe` das
+   exceções guardadas com `python tools/test/simbolos.py <dll> <desloc. hex>...`: usa os PDBs que o Windhawk
+   já guardou (`C:\ProgramData\Windhawk\Engine\Symbols`), sem baixar nada. Precisa de dump completo.
+   **Se a pilha não basta, eliminar:** desligar todos os mods uma vez (anotar a lista em `backups/`); se
+   parar, religar por grupos (os que mexem na barra primeiro) até achar. A queda também se repete no
+   Restart Explorer, sem reiniciar o PC.
 3. **Dumps:** `%LOCALAPPDATA%\CrashDumps\explorer.exe.*.dmp`. Ler com `python tools/test/dumpstack.py <dmp>`
    (exceção, pilha da linha que caiu, módulos `*_lv*`/mods carregados). Comparar os mods carregados entre
    dois dumps; ver se algum mod aparece na pilha.

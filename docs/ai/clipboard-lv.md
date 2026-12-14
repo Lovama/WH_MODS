@@ -9,7 +9,7 @@
   - 655: `g_keyHook = SetWindowsHookExW(WH_KEYBOARD_LL, KeyHook, self, 0);`
   - 691: `if (g_listener && !AddClipboardFormatListener(g_listener)) Wh_Log(L"AddClipboardFormatListener falho`
 - **Mapa** (33 funções): 71 Expand · 82 Item · 89 Utf8 · 97 Wide · 105 ReadAll · 121 WriteAll · 135 IndexLock · 148 Split · 156 LoadIndex · 183 SaveIndex · 192 Ext · 194 DropPayload · 196 NowUnixMs · 204 BootUnixMs · 207 MyHeader · 209 SameBoot · 217 StartupCleanup · 247 HashOf · 256 PreviewOf · 273 DibToPng · 328 PngSize · 342 Capture · 351 ClipBytes · 363 ReadClipboard · 406 Store · 490 CardJob · 495 CardThread · 511 OpenCard · 531 ShowCard · 596 KeyHook · 619 ListenerProc · 649 UpdateKeyHook · 666 ListenerThread · 721 LoadSettings · 728 Wh_ModInit · 743 Wh_ModUninit · 754 Wh_ModSettingsChanged
-- **Citado em:** `docs/CONEXOES.md`: 175 (Área de transferência — o mod guarda, o ) · `docs/TESTES.md`: 409 (Área de transferência (lv) 1.0 + cartão ) · `docs/HISTORICO.md`: 186 (Grupo H: Área de transferência em vidro )
+- **Citado em:** `docs/CONEXOES.md`: 175 (Área de transferência — o mod guarda, o ) · `docs/TESTES.md`: 409 (Área de transferência (lv) 1.0 + cartão ) · `docs/HISTORICO.md`: 213 (Grupo H: Área de transferência em vidro )
 
 <!-- /auto -->
 

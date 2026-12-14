@@ -17,75 +17,17 @@ tamanhos nativos, vidro ao vivo, nada apagado sem volta, pt-BR).
 
 ## Em aberto
 
-- [ ] **Teste em andamento (14/12, ~16:25): Explorer GPU desligado.**
-  Sintoma: nos primeiros ~80 s depois de ligar, mouse a ~1 fps com 500 ms de
-  atraso, o Explorer não abre, janelas com a cor de destaque, o Windhawk abre
-  o "toolkit" (barra sem resposta); depois o Explorer cai (XAML) e a tela
-  pisca preta (~17 s gravando o dump). O dono chegou a desligar no botão
-  (16:08 e 16:15, "desligamento não esperado").
-  - Translucent Windows **inocentado**: desligado, travou igual (16:09). Religado.
-  - **As quedas do XAML começaram em 10/12 21:20**, 6 min depois de instalar o
-    Explorer GPU (lv) (21:14); nos 14 dias antes, nenhuma, e os outros mods de
-    10/12 rodavam havia horas. Ele engancha `DispatchMessageW` (toda mensagem
-    do Explorer, barra incluída), `ShowWindow`, `SetWindowPos`,
-    `CreateWindowExW` e `UiaRaiseStructureChangedEvent`.
-  - Dumps completos (16:11, 16:17, 16:18): a queda nasce em `Taskbar.View.dll`
-    (código da barra) com `0x80070005` ao tratar o mouse; o Taskbar Styler
-    aparece nas exceções guardadas 3–4 (`0x80070057` em
-    `GetElementInstanceSetters`, erro **capturado** pelo próprio Styler, código
-    do original) — sinal, não a causa.
-  - Explorer GPU **inocentado** (desligado, caiu 3× às 16:27). Os 4 mods da barra
-    de 10/12 (Island, Smooth Motion, Styler lv, Autohide Instant Show)
-    **inocentados** (desligados, o PC travou por inteiro às 16:47 — nem
-    Ctrl+Alt+Del; desligado no botão). O Context Menu (lv) é de 12/12, depois
-    da 1ª queda.
-  - Achado maior: 6 travamentos do PC inteiro hoje (Kernel-Power 41), 8 dumps
-    de travamento da placa de vídeo em `C:\Windows\LiveKernelReports\WATCHDOG*`
-    desde 22/11 e 9 reinícios do driver NVIDIA (nvlddmkm 153, último 11/12).
-    Driver 32.0.16.2147; há também o vídeo virtual do Parsec.
-  - Resultado (17:10): **sem mods, nada trava** → são os mods. Run Dialog (lv)
-    inocentado. **Culpado 1: Instant Taskbar Thumbnail Previews (lv)** (o mouse a
-    1 fps sumiu ao desligá-lo; ganchos em `HoverFlyoutModel`/`TaskbarHost`).
-    **Culpado 2: Island (lv) ou Taskbar Smooth Motion (lv)**: com os dois
-    desligados (e o Thumbnail), zero quedas. Os dois tratam o mouse na barra.
-  - Resultado (17:12): Smooth Motion inocentado → **culpado 2: Island (lv)**.
-  - Island **oficial 1.0.15 também derruba** (17:19). Símbolos da barra (o PDB que
-    o Windhawk guardou em `C:\ProgramData\Windhawk\Engine\Symbols`, lido com
-    dbghelp): a queda é `TaskListButton::OnPointerPressed` → `UpdateIsPressed` →
-    `SharedAnimations::StartItemPressedScaleAnimation` →
-    `ElementCompositionPreview::GetElementVisual` → `E_ACCESSDENIED`. O Island
-    (original e fork) cria escondido o `DesktopWindowXamlSource` do cartão no
-    timer da barra quando há mídia tocando; depois disso a animação de clique
-    dos ícones falha. **Corrigido em 1.0.15-lv.16:** o cartão nasce só no
-    primeiro clique (escolha do dono). Falta o teste do dono ao ligar o PC.
-  - **Antes (17:15):** todos os mods da lista religados, menos **Island (lv)** e
-    **Thumbnail Previews (lv)**. Próximo: achar o erro no código dos dois
-    (a queda nasce em `Taskbar.View.dll` com `0x80070005` tratando o mouse,
-    nos primeiros ~2 min depois de o Explorer abrir) e testar cada um sozinho.
-    Island: o original 1.0.15 é a mesma versão do fork; testar o original diz
-    se o erro é nosso ou de lá.
-  - O desligamento no botão zerou `.git/refs/heads/main` (e o `origin/main`):
-    consertado escrevendo o hash do último commit enviado (`git ls-remote`).
-  - Dumps do Explorer voltaram para pequenos (DumpType=1): cada dump completo
-    congelava o Explorer ~17 s.
-  - O vigia agiu pela 1ª vez (16:18): voltou o Styler para o DLL anterior
-    (mesmo código). Reinstalar o Styler depois (`tools/install.sh`).
-- [ ] **Queda do Explorer 0xc000027b continua** (14/12 15:31, 15:38, 15:39,
-  depois de ligar, com os 48 tratadores já protegidos): a pilha não tem **nenhum
-  código de mod**, só o XAML do sistema (`Windows.UI.Xaml`, a barra de tarefas)
-  reagindo ao mouse e falhando por dentro. Padrão de estilo inválido aplicado
-  num estado visual (ex.: `@PointerOver`) ou animação que falha no XAML. Os
-  suspeitos são os mods que mexem no XAML da barra: Taskbar Styler (tema
-  DockLike), Media Island, Smooth Motion. O File Explorer Styler (oficial) é
-  WinUI 3 (`Microsoft.UI.Xaml`), outro DLL. **Dumps completos ligados**
-  (`HKLM\...\Windows Error Reporting\LocalDumps\explorer.exe`, DumpType=2,
-  3 guardados; os 9 dumps antigos foram para `CrashDumps\antigos`; backup da
-  chave em `backups/wer-antes-dumps-completos-*.reg`): na próxima queda, a
-  exceção guardada mostra a mensagem e a origem. Desfazer: apagar a subchave
-  `explorer.exe`.
-- O vigia não enxergava nenhuma queda (procurava `<Data>explorer.exe` e o
-  Windows escreve `<Data Name='AppName'>`): corrigido em 14/12. Ele também só
-  culpa o último mod instalado se foi há menos de 30 min.
+- [ ] **Instant Taskbar Thumbnail Previews (lv) desligado** (14/12): com ele, o
+  mouse fica a ~1 fps e com 500 ms de atraso nos primeiros minutos depois de
+  ligar. Achar a causa no código (ganchos em `HoverFlyoutModel`/`TaskbarHost`
+  da `Taskbar.View.dll`; nomes com `tools/test/simbolos.py`), corrigir e pedir
+  ao dono um teste ao ligar o PC. Até lá o original também fica desligado.
+- [ ] **Uma queda rápida ao ligar ainda acontece** (14/12 17:30:24, 54 s depois
+  de ligar, com o Island corrigido): o dono abriu o Explorador antes de o
+  Windhawk carregar os mods. O dump pequeno não diz a origem. Se repetir:
+  dumps completos por uns dias (OK do dono; cada queda congela ~17 s) e
+  `tools/test/simbolos.py` nas exceções guardadas. Travamento ao ligar
+  resolvido em 14/12: ver o `docs/HISTORICO.md`.
 - [ ] **Testes do dono** que faltam (detalhes em `docs/TESTES.md`): ejetar
   um pendrive em uso de verdade (Em uso); capa ampliada e um download de
   verdade (Media Island / Progresso na ilha); miniaturas da barra; Win+V no
