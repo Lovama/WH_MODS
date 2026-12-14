@@ -128,6 +128,51 @@ def ultimos(hours=24.0):
     return list(reversed(rows))
 
 
+STAGE = os.path.join(BASE, 'lv-stage')
+
+
+def pe_timestamp(path):
+    import struct
+    d = open(path, 'rb').read(4096)
+    pe = struct.unpack_from('<I', d, 0x3c)[0]
+    return struct.unpack_from('<I', d, pe + 8)[0], struct.unpack_from('<Q', d, pe + 24 + 24)[0]
+
+
+def guardar_stage(dll, mapfile):
+    """build-converter.sh: guarda o lv-stage.dll e o mapa pela data do PE (a que o evento de queda informa)."""
+    import glob as _g
+    ts, _ = pe_timestamp(dll)
+    os.makedirs(STAGE, exist_ok=True)
+    shutil.copyfile(dll, os.path.join(STAGE, f'{ts:08x}.dll'))
+    shutil.copyfile(mapfile, os.path.join(STAGE, f'{ts:08x}.map'))
+    for old in sorted(_g.glob(os.path.join(STAGE, '*.map')), key=os.path.getmtime)[:-10]:  # os 10 últimos
+        for ext in ('.map', '.dll'):
+            p = old[:-4] + ext
+            if os.path.exists(p):
+                os.remove(p)
+    print(f'lv-stage guardado: {ts:08x}')
+
+
+def stage_func(ts, off):
+    """A função do lv-stage num endereço (data do PE e deslocamento, como no evento 1000)."""
+    ts = f'{int(str(ts), 16):08x}'  # o evento 1000 dá os dois em hexadecimal
+    mp, dl = os.path.join(STAGE, ts + '.map'), os.path.join(STAGE, ts + '.dll')
+    if not os.path.exists(mp):
+        return None
+    rva = int(str(off), 16)
+    best = None
+    for ln in open(mp, encoding='utf-8', errors='replace'):
+        # mapa do lld: "endereço tamanho alinhamento  símbolo"; endereços já relativos (RVA);
+        # as linhas de símbolo têm alinhamento 0, e o nome pode ter espaços.
+        parts = ln.split(None, 3)
+        if len(parts) < 4 or parts[2] != '0' or not all(c in '0123456789abcdefABCDEF' for c in parts[0]):
+            continue
+        a = int(parts[0], 16)
+        if a <= rva and (best is None or a >= best[0]):
+            best = (a, parts[3].strip().split('(')[0])
+    return f'{best[1]}+0x{rva - best[0]:x}' if best else None
+
+
 def main(argv):
     if not argv or argv[0] in ('-h', '--help'):
         print(__doc__)
@@ -135,6 +180,10 @@ def main(argv):
     cmd = argv[0]
     if cmd == 'registrar':
         registrar(argv[1], argv[2])
+    elif cmd == 'guardar-stage':
+        guardar_stage(argv[1], argv[2])
+    elif cmd == 'funcao-stage':
+        print(stage_func(argv[1], argv[2]) or 'sem o mapa desse build')
     elif cmd == 'manter':
         manter(argv[1])
     elif cmd == 'lista':

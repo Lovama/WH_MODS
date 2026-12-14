@@ -18,7 +18,7 @@ leak=$(git diff --cached -U0 | grep -E '^\+' | grep -v '^+++' |
 [[ -n "$leak" ]] && { echo "pre-commit: e-mail pessoal nas mudanças: $leak"; fail=1; }
 
 # 4. Regras do dono nos arquivos de código mudados.
-code=$(echo "$staged" | grep -E '\.(wh\.cpp|inc|cpp)$' || true)
+code=$(echo "$staged" | grep -E '\.(wh\.cpp|inc|cpp)$' | grep -v '^upstream/' || true)  # upstream/: originais de outros autores
 if [[ -n "$code" ]]; then
     (cd "$root" && python tools/regras.py $code) >/tmp/lv-regras.txt 2>&1 || { cat /tmp/lv-regras.txt; fail=1; }
 fi

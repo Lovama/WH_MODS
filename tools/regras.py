@@ -12,6 +12,8 @@ Regras (as do CLAUDE.md e as armadilhas que já derrubaram o Explorer):
   xaml      tratador de evento XAML sem revogação automática (fica preso ao descarregar o mod)
   arch      mod de ferramenta (windhawk.exe) com @architecture x86-64 (não carrega)
   fonte     texto maior que 14 px em DWrite/XAML (tamanhos nativos)
+  linha     linha de execução própria (CreateThread/std::thread) que usa WinRT sem try: a exceção vira
+            std::terminate (0x40000015 em libc++.whl) e derruba o processo
   congela   fundo congelado (BitBlt/PrintWindow da tela para vidro) em vez de WGC ao vivo
 
 Um caso conferido e aceito vai para tools/regras-ok.txt como "<arquivo>|<regra>|<trecho do código>"
@@ -104,7 +106,42 @@ def check(path):
                 if name == 'xaml' and re.search(r'\{\s*try\b', ' '.join(lines[i - 1:i + 4])):
                     continue
                 hits.append((rel, i, name, ln.strip()))
+    hits += thread_hits(rel, '\n'.join(lines))
     return hits
+
+
+THROWS = re.compile(r'winrt::(?!event_token|com_ptr|hstring|guid|weak_ref|handle|apartment_type)|check_hresult|co_await|std::sto[ilfd]\b|\.at\(')
+
+
+def _body(src, i):
+    depth = 0
+    for j in range(i, len(src)):
+        if src[j] == '{':
+            depth += 1
+        elif src[j] == '}':
+            depth -= 1
+            if depth == 0:
+                return src[i:j + 1]
+    return src[i:]
+
+
+def thread_hits(rel, src):
+    """Corpo de linha de execução que chama WinRT e não tem nenhum try (só olha o próprio corpo)."""
+    out = []
+    names = set(re.findall(r'CreateThread\(\s*\w+\s*,\s*0\s*,\s*(\w+)', src)) | \
+        set(re.findall(r'std::thread\(\s*(\w+)\s*[,)]', src)) | set(re.findall(r'\.emplace\(\s*(\w+Proc)\b', src))
+    starts = []
+    for n in names:
+        m = re.search(r'(?:^|\n)[^\n;]*\b' + n + r'\s*\([^;{]*\)\s*\{', src)
+        if m:
+            starts.append((m.end() - 1, m.group(0).strip()))
+    for m in re.finditer(r'(?:std::thread|\.emplace)\(\s*\[[^\]]*\]\s*(?:\([^)]*\))?\s*(?:->\s*\w+\s*)?\{', src):
+        starts.append((m.end() - 1, m.group(0).strip()))
+    for pos, head in starts:
+        b = _body(src, pos)
+        if THROWS.search(b) and not re.search(r'\btry\s*\{', b):
+            out.append((rel, src[:pos].count('\n') + 1, 'linha', head.splitlines()[0][:120]))
+    return out
 
 
 def load_ok():

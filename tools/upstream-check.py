@@ -1,12 +1,13 @@
 """Confere se os mods originais (de onde os forks lv saíram) têm versão nova
 no repositório oficial do Windhawk.
 
-Uso: python tools/upstream-check.py [--diff ID]
+Uso: python tools/upstream-check.py [--diff ID | --guardar]
 
 Para cada fork, compara a versão em que ele se baseia (o começo da @version,
 antes do "-lv"/"-vsync") com a do arquivo atual em
 github.com/ramensoftware/windhawk-mods. Só lê; não grava nada.
 --diff ID mostra o que mudou no original desde a cópia em upstream/ (quando há).
+--guardar grava em upstream/ os originais que faltam (só se a versão oficial for a base do fork).
 """
 
 import difflib
@@ -57,12 +58,28 @@ def local_upstream(mod_id):
 def main():
     if len(sys.argv) == 3 and sys.argv[1] == "--diff":
         mod_id = sys.argv[2]
-        old, new = local_upstream(mod_id), fetch(mod_id)
+        old, new = local_upstream(mod_id), fetch(mod_id).replace("\r\n", "\n")
+        old = old.replace("\r\n", "\n") if old is not None else None  # CRLF/LF não é mudança
         if old is None:
             print(f"sem cópia em upstream/{mod_id}.wh.cpp para comparar")
             return 1
         sys.stdout.writelines(difflib.unified_diff(old.splitlines(True), new.splitlines(True),
                                                    f"upstream/{mod_id}", f"oficial/{mod_id}"))
+        return 0
+    if len(sys.argv) == 2 and sys.argv[1] == "--guardar":
+        # Guarda em upstream/ o original de cada fork que ainda não tem cópia, só quando a versão oficial
+        # é exatamente a base do fork (senão a cópia não seria a base e a mistura sairia errada).
+        for fork, originals in FORKS.items():
+            base = field((ROOT / fork).read_text(encoding="utf-8", errors="replace"), "version").split("-")[0]
+            for mod_id in originals:
+                if local_upstream(mod_id) is not None:
+                    continue
+                text = fetch(mod_id)
+                if field(text, "version") == base:
+                    (ROOT / "upstream" / f"{mod_id}.wh.cpp").write_text(text, encoding="utf-8", newline="")
+                    print(f"guardado: upstream/{mod_id}.wh.cpp ({base})")
+                else:
+                    print(f"{mod_id}: oficial {field(text, 'version')} ≠ base {base}; não guardado")
         return 0
     news = 0
     for fork, originals in FORKS.items():

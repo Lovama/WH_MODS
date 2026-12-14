@@ -22,6 +22,11 @@ description: Investigar uma queda ou tela preta do Explorer (ou de outro process
    exportação mais próxima abaixo do deslocamento (ler a tabela de exportação da DLL em
    `C:\ProgramData\Windhawk\Engine\Mods\64\`). Um gancho que só repassa (ex.: o `DefWindowProc` do Translucent
    Windows) aparece em toda pilha e não é culpado.
+   O `lv-stage` (o conversor dentro do Explorer) não exporta nomes: cada build fica com o mapa em
+   `C:\ProgramData\Windhawk\lv-versoes\lv-stage\`, e `python tools/versoes.py funcao-stage <data do módulo> <deslocamento>`
+   (os dois do evento 1000, em hexadecimal) dá a função; o `saude.py` já faz isso sozinho.
+   `0x40000015` em `libc++.whl` é um `std::terminate`: uma exceção escapou de uma linha de execução de um mod
+   (regra `linha` do fiscal).
 3. **Dumps:** `%LOCALAPPDATA%\CrashDumps\explorer.exe.*.dmp`. Ler com `python tools/test/dumpstack.py <dmp>`
    (exceção, pilha da linha que caiu, módulos `*_lv*`/mods carregados). Comparar os mods carregados entre
    dois dumps; ver se algum mod aparece na pilha.

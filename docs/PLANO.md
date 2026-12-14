@@ -64,11 +64,14 @@ compilação, limpeza dos registros, originais novos no resumo.
 
 Falta, cada um numa **sessão própria** (o dono abre):
 - [ ] **C. Peças compartilhadas (`shared/`)**: vidro ao vivo (6 cópias),
-  `LvHandlerFailed` (3), relógio do compositor, EaseInOut; um comando que
+  `LvHandlerFailed` (3), relógio do compositor, EaseInOut, um invólucro de
+  linha de execução com `try` (`LvThread`); um comando que
   atualiza os blocos marcados em cada mod. Um mod por vez, testando.
-- [ ] **F. Misturar os originais novos com os forks** (3 vias: `upstream/` é a
-  base, o original novo e o nosso). Primeiro caso: Magic Pointer 1.0.5 → 1.0.6
-  (`python tools/upstream-check.py --diff magic-pointer`).
+- F (feito, 14/12): `python tools/upstream-merge.py <id>` mistura o original
+  novo com o fork (3 vias, sobe a versão, lista os conflitos por cabeçalho,
+  Readme e código; `--aplicar` depois de resolver). Todo fork tem a base em
+  `upstream/`. O vigia avisa no resumo quando sai versão nova. Magic Pointer
+  1.0.6 misturado.
 - [ ] **G. Medidor de fps padrão** nos mods de GPU (ilha, menu, Explorer GPU,
   vidro): a linha "quadros: … fps" no `Wh_Log`, lida pelo `verify.sh`.
 - [ ] **H. Fiscal de animação na tela**: `burst.ps1` + `score.py` medindo a
@@ -77,9 +80,12 @@ Falta, cada um numa **sessão própria** (o dono abre):
 - [ ] **I. Teste das conversões**: cada destino do conversor com as amostras,
   por `lv-convert.exe --nogui` (sem janela), conferindo que a saída existe, abre
   e tem o tamanho esperado. Rodar com o PC livre (usa a GPU).
-- [ ] **J. As quedas que sobram**: 2× `0x40000015` em `libc++.whl`
-  (`std::terminate` de algum mod) e 1× `0xc0000005` no `lv-stage` (12–13/12):
-  ler os dumps e achar o mod.
+- J (feito o que dava, 14/12): as 3 quedas de 12/12 (2× `std::terminate` em
+  `libc++.whl`, 1× `lv-stage`) não têm mais dump nem a DLL daquela hora, e não
+  voltaram. Para a próxima: o `build-converter.sh` guarda cada `lv-stage` com o
+  mapa (`saude.py` mostra a função); o fiscal tem a regra `linha` (linha de
+  execução com WinRT sem `try`, a causa do `std::terminate`), e os 50 pontos
+  de hoje passam. Proteger também o que as linhas chamam vai para o C.
 
 Esperando decisão do dono: religar o Windhawk; dumps completos (LocalDumps).
 

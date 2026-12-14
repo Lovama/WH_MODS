@@ -42,7 +42,8 @@ fala português do Brasil: toda a interface e as respostas em pt-BR.
 - Conferências automáticas (não pular):
   - `tools/check.sh` roda o **fiscal das regras** (`tools/regras.py`: mola,
     animação por timer, hover com fade, `BrushTransition`, tratador XAML sem
-    `try`, mod de ferramenta com `@architecture`, texto > 14 px). Caso novo
+    `try`, linha de execução com WinRT sem `try`, mod de ferramenta com
+    `@architecture`, texto > 14 px). Caso novo
     para o build; um caso conferido e aceito vai para `tools/regras-ok.txt`.
   - `tools/install.sh` termina com `tools/verify.sh`: a DLL nova carregou? o
     processo caiu? algum tratador falhou? Uma linha, OK ou RUIM.
@@ -71,8 +72,8 @@ fala português do Brasil: toda a interface e as respostas em pt-BR.
   (só local, no `.gitignore`). Git Bash converte `/y` e `HKLM\…` em caminhos:
   `MSYS_NO_PATHCONV=1 reg …`. A chave de um mod é
   `HKLM\SOFTWARE\Windhawk\Engine\Mods\local@<id>`.
-- `python tools/conflicts.py` depois de mudar ganchos;
-  `python tools/upstream-check.py` para ver versões novas dos originais.
+- `python tools/conflicts.py` depois de mudar ganchos (o `check.sh` já roda);
+  versão nova de um original: `python tools/upstream-merge.py <id>`.
 - Ao terminar algo importante: atualizar as **Notas** da ficha, o
   `docs/PLANO.md` e o que mais o item tocar. O que não estiver num `.md` se
   perde na próxima sessão.

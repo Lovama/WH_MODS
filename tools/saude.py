@@ -38,7 +38,8 @@ def crashes(days):
           "-ErrorAction SilentlyContinue | Where-Object { $_.Message -match 'explorer.exe' } | ForEach-Object { $m=$_.Message; "
           "$mod = if ($m -match '(?:Faulting module name|Nome do m\\S+dulo com falha): ([^,\\r\\n]+)') { $Matches[1] } else { '?' }; "
           "$c = if ($m -match '(?:Exception code|C\\S+digo de exce\\S+o): (0x[0-9a-f]+)') { $Matches[1] } else { '?' }; "
-          "[pscustomobject]@{t=$_.TimeCreated.ToString('s'); c=$c; m=$mod} } | ConvertTo-Json -Compress")
+          "$p=$_.Properties; [pscustomobject]@{t=$_.TimeCreated.ToString('s'); c=$c; m=$mod; "
+          "ts=[string]$p[5].Value; off=[string]$p[7].Value} } | ConvertTo-Json -Compress")
     out, _ = run(['powershell', '-NoProfile', '-Command', '[Console]::OutputEncoding=[Text.Encoding]::UTF8;' + ps], 60)
     out = out.strip()
     if not out:
@@ -48,7 +49,12 @@ def crashes(days):
     except ValueError:
         return []
     data = data if isinstance(data, list) else [data]
+    global STAGE_FAULTS
+    STAGE_FAULTS = [(d['t'], d.get('ts', ''), d.get('off', '')) for d in data if d['m'].lower().startswith('lv-stage')]
     return sorted((datetime.datetime.fromisoformat(d['t']), d['c'], d['m']) for d in data)
+
+
+STAGE_FAULTS = []
 
 
 def loops(events):
@@ -157,6 +163,14 @@ def main(argv):
         for g in loops(ev)[-2:]:
             lines.append(f'  laço de quedas: {len(g)} entre {g[0][0]:%d/%m %H:%M} e {g[-1][0]:%H:%M} '
                          f'(ler os dumps: python tools/test/dumpstack.py; receita queda-explorer)')
+        for t, ts, off in STAGE_FAULTS[:3]:  # o conversor dentro do Explorer: qual função? (mapa guardado no build)
+            try:
+                import versoes
+                fn = versoes.stage_func(ts, off)
+            except Exception:  # noqa: BLE001
+                fn = None
+            lines.append(f'  lv-stage caiu {t[8:10]}/{t[5:7]} {t[11:16]} em +0x{int(off or "0", 16):x}: '
+                         + (fn or 'sem o mapa desse build (só os builds depois de 14/12 têm)'))
     else:
         lines.append(f'Quedas do Explorer em {days} dias: nenhuma')
     lines += vigia_actions(days)

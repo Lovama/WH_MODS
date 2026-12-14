@@ -29,6 +29,9 @@ description: Criar um mod novo ou fazer fork de um mod do Windhawk no WH_MODS (o
 - Nunca tratador de evento XAML (`SizeChanged` etc.) num mod que recarrega: ao descarregar, ele aponta
   para código que sumiu e o Explorer cai. Só ganchos e objetos de composição.
 - Todo tratador de evento XAML (e `TryEnqueue`) com o corpo em `try { … } catch (...) { LvHandlerFailed(L"Nome", __LINE__, (unsigned)winrt::to_hresult().value); }` (copiar `LvHandlerFailed` da Media Island).
+- Toda linha de execução própria (`CreateThread`, `std::thread`) que chama WinRT tem o corpo em `try`:
+  uma exceção que escapa vira `std::terminate` e derruba o processo inteiro.
+- Versão nova do original de um fork (o resumo de saúde avisa): `python tools/upstream-merge.py <id>`.
 - Nunca `BrushTransition` num elemento que um tema do styler possa pintar com `AcrylicBrush`.
 
 ## Compilar, instalar, conferir

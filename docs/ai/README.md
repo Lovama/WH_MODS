@@ -13,7 +13,7 @@ Uma por mod. **Leia a ficha antes de abrir o código**: diz o arquivo, os gancho
 | [Miniaturas da barra (lv)](instant-taskbar-thumbnail-previews-lv.md) | `instant-taskbar-thumbnail-previews-lv` 1.2.1-lv.1 | Miniaturas da barra de tarefas sem atraso, com movimento sem mola e vidro do Tema |
 | [Media Island (lv)](island-media-controls-lv.md) | `island-media-controls-lv` 1.0.15-lv.15 | Ilha de mídia na barra de tarefas: capa, título e controles, com cartão de vidro ao vivo |
 | [Tema (lv)](lv-theme.md) | `lv-theme` 1.0.3 | Uma cor de destaque e um vidro para todos os mods (lv), ajustados num lugar só |
-| [Magic Pointer (lv)](magic-pointer-lv.md) | `magic-pointer-lv` 1.0.5-lv.5 | Chacoalhe o mouse, selecione qualquer coisa na tela e mande para o app do Claude ou do Gemini |
+| [Magic Pointer (lv)](magic-pointer-lv.md) | `magic-pointer-lv` 1.0.6-lv.6 | Chacoalhe o mouse, selecione qualquer coisa na tela e mande para o app do Claude ou do Gemini |
 | [Run Dialog (lv)](modern-run-dialog-ui-lv.md) | `modern-run-dialog-ui-lv` 7.0.1.0-lv.5 | Executar (Win+R) moderno e opaco, desenhado pela GPU, com histórico, sugestões e comandos próprios |
 | [Espiar com Espaço (lv)](space-peek-lv.md) | `space-peek-lv` 1.1 | Espaço numa pasta ou na área de trabalho mostra o arquivo selecionado num cartão de vidro, como o Quick Look |
 | [Taskbar Instant Reveal (lv)](taskbar-autohide-instant-show-vsync.md) | `taskbar-autohide-instant-show-vsync` 2.2-vsync.2 | Barra de tarefas oculta que aparece na hora, com animação travada no vsync |

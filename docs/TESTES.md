@@ -444,3 +444,13 @@ Antes: religar o Windhawk (estava parado desde 13/12 22:48).
 | 6 | Selecionar ícones na área de trabalho arrastando e soltar | O retângulo some suave, no ritmo do monitor |
 | 7 | Magic Pointer: o brilho/estrela ao abrir | Cresce sem passar do tamanho final |
 | 8 | Se algo falhar: abrir `%LOCALAPPDATA%\lv-erros.log` | Uma linha por tratador que falhou (o Explorer não cai mais por isso) |
+
+## Magic Pointer (lv) 1.0.6-lv.6 (2026-12-14): mistura com o original 1.0.6
+
+| # | Teste | Esperado |
+|---|---|---|
+| 1 | Perguntar algo cuja resposta tenha emoji (ex.: "responda com 3 emojis") | Emoji colorido na resposta, texto do tamanho de sempre |
+| 2 | Selecionar uma área, digitar algo no cartão e escolher Google Lens | O Lens abre com a imagem e o texto digitado na busca |
+| 3 | Clicar com o botão do meio numa página (rolagem automática) e chacoalhar o mouse | A página para de rolar quando o ponteiro aparece |
+| 4 | Clicar fora do cartão com ele aberto | O cartão fecha (o que já fazia) |
+| 5 | Copiar algo pelo cartão | O ícone de "feito" aparece certo |

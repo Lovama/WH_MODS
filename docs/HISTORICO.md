@@ -238,3 +238,8 @@ Feito: `clipboard-lv` 1.0 + cartão `clip` (`converter/tools/clip.inc`).
 - `tools/test/amostras.py` (amostras em `%LOCALAPPDATA%\lv-amostras`) e
   `tools/test/cartoes.ps1` (os 16 cartões numa rodada).
 - `check.sh` também roda `conflicts.py`.
+- Revisão antes dos mods novos (14/12, tarde): os 18 mods compilam sem erro; o único aviso
+  (Magic Pointer, ícone "feito" sem a fonte de ícones) corrigido. Magic Pointer misturado com o
+  original 1.0.6 (emoji colorido, texto digitado vai junto no Google Lens, a rolagem do clique do
+  meio para quando o ponteiro aparece): 1.0.6-lv.6. Originais que faltavam em `upstream/`
+  guardados. Regra `linha` no fiscal. Mapa do `lv-stage` em cada build.
