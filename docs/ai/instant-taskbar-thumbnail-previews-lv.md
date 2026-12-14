@@ -55,3 +55,4 @@
 - **A saída fica a do Windows** (~70 ms): pulá-la deixa a janela invisível uns 0,7 s ainda pegando o mouse.
 - **Armadilha (derrubou o Explorer):** nada de tratador de evento XAML (`SizeChanged` etc.) num mod que é recarregado. Ao descarregar, o tratador aponta para código que sumiu. Só ganchos e objetos de composição.
 - O original fica desligado (`Disabled=1`): os dois mexem nas mesmas funções.
+- **Desligado em 14/12 (culpado):** com ele ligado, o mouse fica a ~1 fps e com 500 ms de atraso nos primeiros minutos depois de ligar o PC, até travar tudo. Ver o PLANO.

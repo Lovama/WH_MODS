@@ -48,9 +48,13 @@ tamanhos nativos, vidro ao vivo, nada apagado sem volta, pt-BR).
     1 fps sumiu ao desligá-lo; ganchos em `HoverFlyoutModel`/`TaskbarHost`).
     **Culpado 2: Island (lv) ou Taskbar Smooth Motion (lv)**: com os dois
     desligados (e o Thumbnail), zero quedas. Os dois tratam o mouse na barra.
-  - **Agora (17:11):** Smooth Motion religado, Island e Thumbnail desligados.
-    Se cair: é o Smooth Motion; se não: é o Island. Depois corrigir os culpados.
-    Lista do que religar no fim: `backups/mods-ligados-antes-do-teste.txt`.
+  - Resultado (17:12): Smooth Motion inocentado → **culpado 2: Island (lv)**.
+  - **Agora (17:15):** todos os mods da lista religados, menos **Island (lv)** e
+    **Thumbnail Previews (lv)**. Próximo: achar o erro no código dos dois
+    (a queda nasce em `Taskbar.View.dll` com `0x80070005` tratando o mouse,
+    nos primeiros ~2 min depois de o Explorer abrir) e testar cada um sozinho.
+    Island: o original 1.0.15 é a mesma versão do fork; testar o original diz
+    se o erro é nosso ou de lá.
   - O desligamento no botão zerou `.git/refs/heads/main` (e o `origin/main`):
     consertado escrevendo o hash do último commit enviado (`git ls-remote`).
   - Dumps do Explorer voltaram para pequenos (DumpType=1): cada dump completo

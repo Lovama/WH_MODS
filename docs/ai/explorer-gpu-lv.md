@@ -77,4 +77,4 @@
 - **Armadilhas:**
   - No explorer-styler, nunca pôr `backgroundTranslucentEffect=none`: ele estende o quadro do DWM e as partes GDI ficam transparentes. Use `default`.
   - A lista nativa fica escondida, então de fora não se lê a posição dos itens. Para isso existe a mensagem `lv-explorer-gpu-item-rect` (contrato em `docs/CONEXOES.md`).
-- **Desligado em 14/12 para teste:** suspeito do travamento ao ligar e das quedas do XAML da barra (começaram 6 min depois de ele ser instalado, 10/12 21:14). Ver o item no PLANO.
+- **Inocentado em 14/12:** desligado, o travamento ao ligar continuou. Religado.
