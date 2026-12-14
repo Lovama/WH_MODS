@@ -2974,6 +2974,8 @@ void SetCardHeight(float h) { SetCardRect({t.card.left, t.card.top, t.card.right
 
 // Cria a janela: `center` para a de opções (no meio da tela, ativa), senão o
 // canto inferior direito, acima de outros cartões, sem roubar o foco.
+// Testes: LVCONVERT_SLOWLOG=1 escreve cada quadro lento no log (sem ele, só o resumo "quadros: …").
+bool g_slowLog = false;
 // Testes: LVCONVERT_SNAP="ms,ms,…" salva esses quadros do palco em %TEMP%\lv-snap-<ms>.png.
 std::vector<double> g_snaps;
 double g_snapT0 = 0;
@@ -3460,7 +3462,7 @@ void RunLoop(F step) {
         const double spent = NowMs() - t.now;
         work += spent;
         workWorst = std::max(workWorst, spent);
-        if (spent > 6 || raw > 9)
+        if (g_slowLog && (spent > 6 || raw > 9))
             Log(L"quadro lento: trabalho %.1f ms (captura %.1f, lógica %.1f, EndDraw %.1f, entrega %.1f), intervalo %.1f "
                 L"ms, em %.0f ms",
                 spent, g_prof[0] - before[0], g_prof[1] - before[1], g_prof[2] - before[2], g_prof[3] - before[3], raw,
@@ -5293,6 +5295,7 @@ int Main(HINSTANCE inst, std::vector<std::wstring> args, bool dll) {
     else SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     wchar_t env[256];
     if (GetEnvironmentVariableW(L"LVCONVERT_VISIBLE", env, 256)) g_visibleDebug = true;
+    if (GetEnvironmentVariableW(L"LVCONVERT_SLOWLOG", env, 256)) g_slowLog = true;
     if (DWORD n = GetEnvironmentVariableW(L"LVCONVERT_SNAP", env, 256); n && n < 256) {
         for (wchar_t* p = env; *p;) {
             wchar_t* end = nullptr;

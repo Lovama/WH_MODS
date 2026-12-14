@@ -36,6 +36,10 @@ fala português do Brasil: toda a interface e as respostas em pt-BR.
     `lv-stage.dll` em `%LOCALAPPDATA%\Programs\lv-convert`).
 - Antes de mexer no registro de um mod, exportar a chave para `backups/`
   (só local, no `.gitignore`).
+- Achar código sem ler arquivos inteiros: `python tools/where.py <nome>` (onde é
+  definido) e `python tools/where.py -f <arquivo> [filtro]` (sumário com linhas).
+- Testes: as ferramentas ficam em `tools/test/` (README lá; `tools/test/build.sh`
+  compila stagehost, hoverat e readprog). Não recriar no scratchpad.
 - `python tools/conflicts.py` depois de mudar hooks;
   `python tools/upstream-check.py` para ver versões novas dos originais.
 - Commits como Lovama, com a linha `Co-Authored-By` do Claude. Nunca pôr o
@@ -50,11 +54,11 @@ fala português do Brasil: toda a interface e as respostas em pt-BR.
     Por isso as animações do conversor rodam dentro do Explorer
     (`lv-stage.dll`). Nos testes, um `lv-convert.exe` aberto pelo shell fica
     em 30 fps quando outro app tem o primeiro plano (ex.: Display Dimmer);
-    use o hospedeiro da DLL (`stagehost.exe "<destino> @lista" fg`, no
-    scratchpad), que pega o primeiro plano como o Explorer.
+    use o hospedeiro da DLL (`tools/test/bin/stagehost.exe "<destino> @lista" fg`),
+    que pega o primeiro plano como o Explorer.
   - Testar um cartão: `LVCONVERT_SNAP=600,1800` grava
     `%TEMP%\lv-snap-<ms>.png`; o log é `%TEMP%\lv-convert.log`
-    ("quadros: …" = fps). `--nogui --opts <OptsText> <destino> <arquivo>`
+    ("quadros: …" = fps; cada quadro lento só com `LVCONVERT_SLOWLOG=1`). `--nogui --opts <OptsText> <destino> <arquivo>`
     roda o trabalho sem cartão (o trim precisa do trecho nos dois últimos
     campos, em 100 ns).
   - Git Bash converte `/y` e `HKLM\…` em caminhos: `MSYS_NO_PATHCONV=1 reg …`.
@@ -82,7 +86,8 @@ converter/tools/*.inc    as ferramentas do menu, incluídas pelo lv-convert.cpp:
                          WASAPI, TrimEdit, GpuCrop; incluído antes do Transcode);
                          peek.inc (o Espiar: vídeo/som tocando, setas, pacotes);
                          clip.inc (o cartão do Win+V do mod Área de transferência)
-tools/                   check, install, build-converter, conflicts, upstream-check, seed_settings
+tools/                   check, install, build-converter, conflicts, upstream-check, seed_settings, where
+tools/test/              ferramentas de teste (hospedeiro da DLL, teclas, mouse, fotos, dumps)
 docs/CONEXOES.md         os contratos entre os mods (ler antes de ligar dois mods)
 docs/TESTES.md           checklist de cada versão
 ```
