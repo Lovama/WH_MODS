@@ -17,26 +17,35 @@ tamanhos nativos, vidro ao vivo, nada apagado sem volta, pt-BR).
 
 ## Em aberto
 
-- [ ] **Windhawk parado desde 13/12 22:48.** Depois do laço de quedas de
-  22:44–22:48 o serviço `windhawk` ficou parado (o dono fechou, ou ele parou):
-  nenhum mod está carregado. Religar só com o OK do dono, depois das
-  correções abaixo (já instaladas no disco, carregam quando ele voltar).
-- [ ] **Queda do Explorer 0xc000027b** em `Windows.UI.Xaml.dll+0x90d4d3`.
-  Duas famílias (2026-12-14, `tools/test/dumpstack.py`):
-  - **A, laços depois de ligar o PC** (12/12 23:56, 6×; 13/12 22:44, 5×): a
-    pilha é entrada de ponteiro (InputHost → XAML). O
-    `HookedRealDefWindowProcWorker` do Translucent Windows aparece, mas só
-    repassa (todo `DefWindowProc` passa por ele). Um tratador XAML que lança
-    exceção dá exatamente isso. **Feito:** os 48 tratadores e `TryEnqueue` sem
-    proteção (Media Island 31, Styler 10+, Smooth Motion 2) ganharam `try` +
-    `LvHandlerFailed` (grava `%LOCALAPPDATA%\lv-erros.log`). Se o laço parar e
-    o arquivo mostrar um tratador, achamos o culpado.
-  - **B, quedas soltas** (18:50, 19:19 de 13/12 e antes): só código do
-    Explorer na pilha, nenhum mod.
-  - Próximo passo se voltar a cair, só com o OK do dono: dumps completos
-    (LocalDumps DumpType=2 no HKLM), que guardam a exceção guardada com a
-    pilha de origem. Não precisa baixar símbolos: as DLLs dos mods exportam os
-    nomes (`--export-all-symbols`).
+- [ ] **Teste em andamento (14/12, ~16h): janelas roxas e travamento ao ligar.**
+  Sintoma do dono: nos primeiros ~40 s depois de ligar, qualquer janela fica
+  com a cor de destaque (roxo) e tudo trava; mouse lerdo e aos saltos; o
+  Windhawk abre sozinho o "toolkit" (ele faz isso quando a barra de tarefas
+  não responde). Achados: 32 mods ligados; 4 em **todos** os processos
+  (`*`): Translucent Windows (lv) em 115 de 205 processos, Modernize Folder
+  Picker (115), Center New Windows (95), Windows Animations (67). Suspeito
+  principal: Translucent Windows (vidro e controles com a cor de destaque).
+  **Desligado** (`python tools/versoes.py ligar translucent-windows-lv` religa;
+  backup da chave em `backups/`) para o dono reiniciar e dizer se sumiu. Se
+  sumir: achar no código o que pinta a janela inteira de destaque no começo
+  do processo (e/ou limitar o mod a apps com janela). Se não sumir: religar e
+  testar os outros 3 globais, um por vez.
+- [ ] **Queda do Explorer 0xc000027b continua** (14/12 15:31, 15:38, 15:39,
+  depois de ligar, com os 48 tratadores já protegidos): a pilha não tem **nenhum
+  código de mod**, só o XAML do sistema (`Windows.UI.Xaml`, a barra de tarefas)
+  reagindo ao mouse e falhando por dentro. Padrão de estilo inválido aplicado
+  num estado visual (ex.: `@PointerOver`) ou animação que falha no XAML. Os
+  suspeitos são os mods que mexem no XAML da barra: Taskbar Styler (tema
+  DockLike), Media Island, Smooth Motion. O File Explorer Styler (oficial) é
+  WinUI 3 (`Microsoft.UI.Xaml`), outro DLL. **Dumps completos ligados**
+  (`HKLM\...\Windows Error Reporting\LocalDumps\explorer.exe`, DumpType=2,
+  3 guardados; os 9 dumps antigos foram para `CrashDumps\antigos`; backup da
+  chave em `backups/wer-antes-dumps-completos-*.reg`): na próxima queda, a
+  exceção guardada mostra a mensagem e a origem. Desfazer: apagar a subchave
+  `explorer.exe`.
+- O vigia não enxergava nenhuma queda (procurava `<Data>explorer.exe` e o
+  Windows escreve `<Data Name='AppName'>`): corrigido em 14/12. Ele também só
+  culpa o último mod instalado se foi há menos de 30 min.
 - [ ] **Testes do dono** que faltam (detalhes em `docs/TESTES.md`): ejetar
   um pendrive em uso de verdade (Em uso); capa ampliada e um download de
   verdade (Media Island / Progresso na ilha); miniaturas da barra; Win+V no

@@ -8,7 +8,7 @@ Cada vez:
      (python tools/saude.py mostra a tendência: um vazamento aparece como subida constante);
   2. se o Explorer caiu 2+ vezes nos últimos 3 min (um laço), escolhe um suspeito:
        a) um mod (local@...) na pilha do dump mais novo, ignorando ganchos que só repassam (PASSA);
-       b) senão, o mod instalado mais recentemente nas últimas 6 h (tools/versoes.py);
+       b) senão, um mod instalado há menos de 30 min (tools/versoes.py): "instalei e quebrou";
      e volta esse mod para a versão anterior (ou o desliga, se não houver anterior). Age no máximo uma vez
      a cada 10 min, e avisa com uma notificação. Sem suspeito, só registra.
 Tudo o que faz vai para C:\\ProgramData\\Windhawk\\lv-versoes\\vigia.log.
@@ -29,7 +29,7 @@ LOG = os.path.join(versoes.BASE, 'vigia.log')
 CSV = os.path.join(os.environ.get('LOCALAPPDATA', r'C:\Users\Public'), 'lv-saude.csv')
 DUMPS = os.path.join(os.environ.get('LOCALAPPDATA', ''), 'CrashDumps')
 TASK = 'lv-vigia'
-WINDOW_S, LOOP_N, COOLDOWN_MIN, RECENT_H = 180, 2, 10, 6
+WINDOW_S, LOOP_N, COOLDOWN_MIN, RECENT_MIN = 180, 2, 10, 30
 # Ganchos que aparecem em toda pilha porque só repassam a chamada (não são culpados por estar ali).
 PASSA = {'HookedRealDefWindowProcWorker'}
 NOWIN = 0x08000000  # CREATE_NO_WINDOW
@@ -113,7 +113,7 @@ def recent_crashes():
         return []
     times = []
     for ev in re.findall(r'<Event .*?</Event>', out, re.S):
-        if re.search(r'<Data>explorer\.exe</Data>', ev, re.I):
+        if re.search(r"<Data(?: Name='AppName')?>explorer\.exe</Data>", ev, re.I):  # o Windows escreve <Data Name='AppName'>
             m = re.search(r"SystemTime='([^']+)'", ev)
             times.append(m.group(1) if m else '?')
     return times
@@ -190,7 +190,9 @@ def acted_on(hours=2):
 
 def suspect_from_install():
     done, _ = acted_on()
-    for row in versoes.ultimos(RECENT_H):
+    # Só um mod instalado pouco antes do laço ("instalei e quebrou"): uma queda sem mod na pilha horas
+    # depois (ex.: 14/12, estilo do XAML) não é culpa do último instalado.
+    for row in versoes.ultimos(RECENT_MIN / 60):
         if row[2] not in done:
             return row[2], f'instalado por último ({row[0]}, {row[3]})'
     return None, ''
@@ -238,7 +240,7 @@ def check_loop(dry=False):
     if not mid:
         mid, why = suspect_from_install()
     if not mid:
-        msg = f'laço ({len(crashes)} quedas em {WINDOW_S}s) sem suspeito (nenhum mod na pilha nem instalado em {RECENT_H} h)'
+        msg = f'laço ({len(crashes)} quedas em {WINDOW_S}s) sem suspeito (nenhum mod na pilha nem instalado há menos de {RECENT_MIN} min)'
         print(msg) if dry else (log(msg), notify('O Explorer caiu várias vezes seguidas. Nenhum mod suspeito; veja python tools/saude.py.'))
         return
     if dry:
