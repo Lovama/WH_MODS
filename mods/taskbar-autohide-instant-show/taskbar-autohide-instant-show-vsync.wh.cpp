@@ -2,7 +2,7 @@
 // @id              taskbar-autohide-instant-show-vsync
 // @name            Taskbar Instant Reveal (lv)
 // @description     Barra de tarefas oculta que aparece na hora, com animação travada no vsync
-// @version         2.2-vsync.1
+// @version         2.2-vsync.2
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
@@ -32,11 +32,8 @@ Baseado no Taskbar Auto-Hide Instant Show, de Bo0ii.
   $options:
     - none: No animation (instant)
     - slide: Slide (default with speedup)
-    - elastic: Elastic (spring overshoot)
-    - bounce: Bounce
     - fade: Fade (opacity)
     - slideFade: Slide + Fade (silky smooth)
-    - overshoot: Overshoot (subtle spring)
 - showSpeedup: 500
   $name: Show speedup % (Slide mode only)
   $description: >-
@@ -310,29 +307,6 @@ class AnimationPriority {
 // clock paces them while it runs.
 FrameClock* g_slideClock;
 
-double EaseOutElastic(double t) {
-    if (t <= 0.0) return 0.0;
-    if (t >= 1.0) return 1.0;
-    double p = 0.3;
-    double s = p / 4.0;
-    return pow(2.0, -10.0 * t) * sin((t - s) * (2.0 * M_PI) / p) + 1.0;
-}
-
-double EaseOutBounce(double t) {
-    if (t < 1.0 / 2.75) {
-        return 7.5625 * t * t;
-    } else if (t < 2.0 / 2.75) {
-        t -= 1.5 / 2.75;
-        return 7.5625 * t * t + 0.75;
-    } else if (t < 2.5 / 2.75) {
-        t -= 2.25 / 2.75;
-        return 7.5625 * t * t + 0.9375;
-    } else {
-        t -= 2.625 / 2.75;
-        return 7.5625 * t * t + 0.984375;
-    }
-}
-
 double EaseOutCubic(double t) {
     double t1 = t - 1.0;
     return t1 * t1 * t1 + 1.0;
@@ -351,17 +325,9 @@ double EaseInQuint(double t) {
     return t * t * t * t * t;
 }
 
-double EaseOutBack(double t) {
-    const double c1 = 1.70158;
-    const double c3 = c1 + 1.0;
-    double t1 = t - 1.0;
-    return 1.0 + c3 * t1 * t1 * t1 + c1 * t1 * t1;
-}
-
-double EaseInBack(double t) {
-    const double c1 = 1.70158;
-    const double c3 = c1 + 1.0;
-    return c3 * t * t * t - c1 * t * t;
+// lv: slow-fast-slow (cubic ease-in-out); no spring, bounce or overshoot.
+double EaseInOutCubic(double t) {
+    return t < 0.5 ? 4.0 * t * t * t : 1.0 - pow(-2.0 * t + 2.0, 3.0) / 2.0;
 }
 
 using GetTickCount_t = decltype(&GetTickCount);
@@ -461,40 +427,22 @@ void DoCustomAnimation(HWND hWnd,
 
         if (show) {
             switch (animType) {
-                case 1:
-                    posT = EaseOutElastic(t);
-                    break;
-                case 2:
-                    posT = EaseOutBounce(t);
-                    break;
                 case 3:
-                    alphaT = EaseOutCubic(t);
+                    alphaT = EaseInOutCubic(t);
                     break;
                 case 4:
-                    posT = EaseOutQuint(t);
-                    alphaT = EaseOutQuint(t);
-                    break;
-                case 5:
-                    posT = EaseOutBack(t);
+                    posT = EaseInOutCubic(t);
+                    alphaT = EaseInOutCubic(t);
                     break;
             }
         } else {
             switch (animType) {
-                case 1:
-                    posT = EaseInCubic(t);
-                    break;
-                case 2:
-                    posT = EaseInCubic(t);
-                    break;
                 case 3:
-                    alphaT = EaseInCubic(t);
+                    alphaT = EaseInOutCubic(t);
                     break;
                 case 4:
-                    posT = EaseInQuint(t);
-                    alphaT = EaseInQuint(t);
-                    break;
-                case 5:
-                    posT = EaseInBack(t);
+                    posT = EaseInOutCubic(t);
+                    alphaT = EaseInOutCubic(t);
                     break;
             }
         }
@@ -979,16 +927,13 @@ void LoadSettings() {
     LPCWSTR animType = Wh_GetStringSetting(L"animationType");
     if (wcscmp(animType, L"none") == 0) {
         g_settings.animationType = -1;
-    } else if (wcscmp(animType, L"elastic") == 0) {
-        g_settings.animationType = 1;
-    } else if (wcscmp(animType, L"bounce") == 0) {
-        g_settings.animationType = 2;
     } else if (wcscmp(animType, L"fade") == 0) {
         g_settings.animationType = 3;
-    } else if (wcscmp(animType, L"slideFade") == 0) {
+    } else if (wcscmp(animType, L"slideFade") == 0 ||
+               // lv: the old spring choices (elastic, bounce, overshoot) are gone.
+               wcscmp(animType, L"elastic") == 0 || wcscmp(animType, L"bounce") == 0 ||
+               wcscmp(animType, L"overshoot") == 0) {
         g_settings.animationType = 4;
-    } else if (wcscmp(animType, L"overshoot") == 0) {
-        g_settings.animationType = 5;
     } else {
         g_settings.animationType = 0;
     }

@@ -2,7 +2,7 @@
 // @id              windows-11-taskbar-styler-lv
 // @name            Taskbar Styler (lv)
 // @description     Temas para a barra de tarefas do Windows 11, com o DockLike ajustado
-// @version         1.11.2-lv.4
+// @version         1.11.2-lv.5
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
@@ -143,6 +143,31 @@ Baseado no Windows 11 Taskbar Styler, de m417z.
 // ==/WindhawkModSettings==
 
 #include <commctrl.h>
+
+// lv: an exception that would reach XAML (and make it end Explorer with
+// 0xc000027b) is caught and written here instead: the Windhawk log and
+// %LOCALAPPDATA%\lv-erros.log (tools/saude.py shows that file).
+static void LvHandlerFailed(const wchar_t* name, int line, unsigned hr) {
+    Wh_Log(L"lv: %s falhou (linha %d): 0x%08X", name, line, hr);
+    wchar_t path[MAX_PATH];
+    if (!ExpandEnvironmentStringsW(L"%LOCALAPPDATA%\\lv-erros.log", path, MAX_PATH)) return;
+    HANDLE file = CreateFileW(path, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                              nullptr, OPEN_ALWAYS, 0, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return;
+    SYSTEMTIME t;
+    GetLocalTime(&t);
+    wchar_t text[400];
+    int n = wsprintfW(text, L"%04u-%02u-%02u %02u:%02u:%02u %s %s linha %d 0x%08X\r\n",
+                       t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond,
+                       WH_MOD_ID, name, line, hr);
+    if (n > 0) {
+        char utf8[1200];
+        int bytes = WideCharToMultiByte(CP_UTF8, 0, text, n, utf8, sizeof(utf8), nullptr, nullptr);
+        DWORD written;
+        if (bytes > 0) WriteFile(file, utf8, bytes, &written, nullptr);
+    }
+    CloseHandle(file);
+}
 #include <xamlom.h>
 
 #include <atomic>
@@ -13985,30 +14010,34 @@ XamlBlurBrush::XamlBlurBrush(UIElement element,
             m_advancedEffectsEnabledChangedToken =
                 m_uiSettings.AdvancedEffectsEnabledChanged(
                     [weakThis = get_weak(), dispatcher](auto&&, auto&&)
-                    {
+                    { try {
                         dispatcher.TryEnqueue([weakThis]
-                        {
+                        { try {
                             if (auto self = weakThis.get())
                             {
                                 Wh_Log(L"AdvancedEffectsEnabled changed");
                                 self->RefreshBrush();
                             }
-                        });
-                    });
+                         } catch (...) { LvHandlerFailed(L"TryEnqueue", __LINE__, (unsigned)winrt::to_hresult().value); } // lv: nenhuma exceção escapa para o XAML
+});
+                     } catch (...) { LvHandlerFailed(L"AdvancedEffectsEnabledChanged", __LINE__, (unsigned)winrt::to_hresult().value); } // lv: nenhuma exceção escapa para o XAML
+});
             m_energySaverStatusChangedToken =
                 winrt::Windows::System::Power::PowerManager::
                     EnergySaverStatusChanged(
                         [weakThis = get_weak(), dispatcher](auto&&, auto&&)
-                        {
+                        { try {
                             dispatcher.TryEnqueue([weakThis]
-                            {
+                            { try {
                                 if (auto self = weakThis.get())
                                 {
                                     Wh_Log(L"EnergySaverStatus changed");
                                     self->RefreshBrush();
                                 }
-                            });
-                        });
+                             } catch (...) { LvHandlerFailed(L"TryEnqueue", __LINE__, (unsigned)winrt::to_hresult().value); } // lv: nenhuma exceção escapa para o XAML
+});
+                         } catch (...) { LvHandlerFailed(L"EnergySaverStatusChanged", __LINE__, (unsigned)winrt::to_hresult().value); } // lv: nenhuma exceção escapa para o XAML
+});
         }
         catch (winrt::hresult_error const& ex)
         {
@@ -14087,13 +14116,14 @@ void CALLBACK XamlBlurBrush::OnEnergySaverRegistryChanged(PVOID context,
     {
         auto weakThis = self->get_weak();
         self->m_dispatcher.TryEnqueue([weakThis]
-        {
+        { try {
             if (auto strongThis = weakThis.get())
             {
                 Wh_Log(L"Power registry key changed, refreshing brush");
                 strongThis->RefreshBrush();
             }
-        });
+         } catch (...) { LvHandlerFailed(L"TryEnqueue", __LINE__, (unsigned)winrt::to_hresult().value); } // lv: nenhuma exceção escapa para o XAML
+});
     }
 }
 
@@ -15034,10 +15064,11 @@ void ScheduleImageLoadRetryOnAllUiThreads() {
         }
 
         try {
-            dispatcher.TryEnqueue([callbackRef]() {
+            dispatcher.TryEnqueue([callbackRef]() { try {
                 ScheduleImageLoadRetryOnCurrentThread(kNetworkChangeDebounceMs,
                                                       /*reschedule=*/true);
-            });
+             } catch (...) { LvHandlerFailed(L"TryEnqueue", __LINE__, (unsigned)winrt::to_hresult().value); } // lv: nenhuma exceção escapa para o XAML
+});
         } catch (winrt::hresult_error const& ex) {
             Wh_Log(L"Error dispatching retry to UI thread %08X: %s", ex.code(),
                    ex.message().c_str());
@@ -18396,7 +18427,7 @@ void SetUpCapturesForElement(StyleVariableState* state,
             [weakState, elementId,
              sizeChangedCaptures = std::move(sizeChangedCaptures)](
                 winrt::Windows::Foundation::IInspectable const& sender,
-                SizeChangedEventArgs const& e) {
+                SizeChangedEventArgs const& e) { try {
                 auto state = weakState.lock();
                 if (!state) {
                     return;
@@ -18414,7 +18445,8 @@ void SetUpCapturesForElement(StyleVariableState* state,
                     SetStyleVariableIfChangedAndPropagate(
                         state.get(), varName, elementId, std::move(value));
                 }
-            });
+             } catch (...) { LvHandlerFailed(L"SizeChanged", __LINE__, (unsigned)winrt::to_hresult().value); } // lv: nenhuma exceção escapa para o XAML
+});
     }
 
     // The new captures may be closer to consumers registered before this
@@ -18645,7 +18677,7 @@ void ApplyCustomizationsForVisualStateGroup(
                 [weakState, propertyOverrides, elementId, fallbackClassNameStr,
                  weakElementCustomizationStateForVisualStateGroup](
                     winrt::Windows::Foundation::IInspectable const& sender,
-                    VisualStateChangedEventArgs const& e) {
+                    VisualStateChangedEventArgs const& e) { try {
                     auto state = weakState.lock();
                     auto elementCustomizationStateForVisualStateGroup =
                         weakElementCustomizationStateForVisualStateGroup.lock();
@@ -18764,7 +18796,8 @@ void ApplyCustomizationsForVisualStateGroup(
                     }
 
                     g_elementPropertyModifying = false;
-                });
+                 } catch (...) { LvHandlerFailed(L"CurrentStateChanged", __LINE__, (unsigned)winrt::to_hresult().value); } // lv: nenhuma exceção escapa para o XAML
+});
     }
 }
 
@@ -20826,7 +20859,7 @@ bool ProcessResourceVariable(ResourceDictionary resources,
     return true;
 }
 
-void RefreshThemeResourceEntries() {
+void RefreshThemeResourceEntries() { try {
     if (g_resourceVariables.empty()) {
         return;
     }
@@ -20864,6 +20897,7 @@ void RefreshThemeResourceEntries() {
                    ex.code());
         }
     }
+ } catch (...) { LvHandlerFailed(L"RefreshThemeResourceEntries", __LINE__, (unsigned)winrt::to_hresult().value); } // lv: nenhuma exceção escapa para o XAML
 }
 
 std::vector<ResourceVariableEntry> ProcessResourceVariablesFromSettings(
@@ -20948,9 +20982,10 @@ void MergeResourceVariables() {
         auto dispatcherQueue =
             winrt::Windows::System::DispatcherQueue::GetForCurrentThread();
         g_colorValuesChangedToken =
-            g_uiSettings.ColorValuesChanged([dispatcherQueue](auto&&, auto&&) {
+            g_uiSettings.ColorValuesChanged([dispatcherQueue](auto&&, auto&&) { try {
                 dispatcherQueue.TryEnqueue(RefreshThemeResourceEntries);
-            });
+             } catch (...) { LvHandlerFailed(L"ColorValuesChanged", __LINE__, (unsigned)winrt::to_hresult().value); } // lv: nenhuma exceção escapa para o XAML
+});
     }
 }
 

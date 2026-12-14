@@ -75,3 +75,4 @@
 - **O que o fork acrescenta:** a opção "Sólido", "Apenas diálogos clássicos" por regra (Executar e janelas de cópia ficam de fora), e separadores e listas escuras sem `SysColors`.
 - Também engancha `GetSysColor` no Explorer: o Desktop Marquee depende de olhar a pilha por causa disso.
 - **Decisão do dono (2026-12-12):** remover a regra vazia [17], para que as regras de Taskmgr, mmc, WmiPrvSE e MSI_util voltem a valer. Conferir no registro se já foi feito antes de mexer.
+- **Aparece em dumps de queda e é inocente:** `HookedRealDefWindowProcWorker` (+0x16edc no lv.2) está na pilha de toda mensagem que passa pelo `DefWindowProc` do Explorer. Ele só muda as mensagens `WM_CTLCOLOR*`.

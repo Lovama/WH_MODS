@@ -2,7 +2,7 @@
 // @id              taskbar-smooth-motion-lv
 // @name            Taskbar Smooth Motion (lv)
 // @description     Ícones da barra de tarefas deslizam ao abrir e fechar apps; o dock acompanha, tudo pela GPU
-// @version         1.0-lv.2
+// @version         1.0-lv.3
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
@@ -34,7 +34,7 @@ o novo lugar em vez de pular.
 - dockBackground: true
   $name: Dock background follows the icons
 - hoverSpring: true
-  $name: Hover and press with a spring
+  $name: Icon grows under the mouse and shrinks when pressed (instant)
 - runningIndicator: true
   $name: Running indicator grows and shrinks smoothly
 - durationMs: 320
@@ -49,6 +49,31 @@ o novo lugar em vez de pular.
 // ==/WindhawkModSettings==
 
 #include <windhawk_utils.h>
+
+// lv: an exception that would reach XAML (and make it end Explorer with
+// 0xc000027b) is caught and written here instead: the Windhawk log and
+// %LOCALAPPDATA%\lv-erros.log (tools/saude.py shows that file).
+static void LvHandlerFailed(const wchar_t* name, int line, unsigned hr) {
+    Wh_Log(L"lv: %s falhou (linha %d): 0x%08X", name, line, hr);
+    wchar_t path[MAX_PATH];
+    if (!ExpandEnvironmentStringsW(L"%LOCALAPPDATA%\\lv-erros.log", path, MAX_PATH)) return;
+    HANDLE file = CreateFileW(path, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                              nullptr, OPEN_ALWAYS, 0, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return;
+    SYSTEMTIME t;
+    GetLocalTime(&t);
+    wchar_t text[400];
+    int n = wsprintfW(text, L"%04u-%02u-%02u %02u:%02u:%02u %s %s linha %d 0x%08X\r\n",
+                       t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond,
+                       WH_MOD_ID, name, line, hr);
+    if (n > 0) {
+        char utf8[1200];
+        int bytes = WideCharToMultiByte(CP_UTF8, 0, text, n, utf8, sizeof(utf8), nullptr, nullptr);
+        DWORD written;
+        if (bytes > 0) WriteFile(file, utf8, bytes, &written, nullptr);
+    }
+    CloseHandle(file);
+}
 
 #include <windows.h>
 
@@ -445,14 +470,13 @@ void AnimateOpacityFromTo(UIElement const& element,
     StartElementAnimation(element, L"Opacity", anim);
 }
 
-// Spring to a scale (hover / press). Starts from the current animated value
-// and keeps its velocity.
-void SpringScaleTo(UIElement const& element, float scale) {
-    auto spring = g_anim.compositor.CreateSpringVector3Animation();
-    spring.FinalValue(wfn::float3{scale, scale, 1});
-    spring.DampingRatio(0.62f);
-    spring.Period(Ms(42));
-    StartElementAnimation(element, L"Scale", spring);
+// lv: hover and press change the size on the next frame (the pointer is
+// always instant, and nothing springs).
+void SnapScaleTo(UIElement const& element, float scale) {
+    auto snap = g_anim.compositor.CreateVector3KeyFrameAnimation();
+    snap.InsertKeyFrame(1.0f, wfn::float3{scale, scale, 1});
+    snap.Duration(Ms(1));
+    StartElementAnimation(element, L"Scale", snap);
 }
 
 // Puts an element back at rest: a 1 ms animation to the resting values
@@ -563,7 +587,7 @@ void UpdateHoverScale(TrackedButton& button) {
                                     : 1.0f;
     double w = button.icon.ActualWidth(), h = button.icon.ActualHeight();
     SetCenter(button.icon, wfn::float3{Snap(w / 2), Snap(h / 2), 0});
-    SpringScaleTo(button.icon, target);
+    SnapScaleTo(button.icon, target);
 }
 
 void CreatePointerHandlers() {
@@ -1033,22 +1057,23 @@ bool Attach() {
 
     g_anim.compositor =
         xh::ElementCompositionPreview::GetElementVisual(overlay).Compositor();
-    // Glide: fast start, long soft landing, no overshoot (like a critically
-    // damped spring).
+    // lv: glide slow-fast-slow (cubic ease-in-out), no overshoot.
     g_anim.glideEasing = g_anim.compositor.CreateCubicBezierEasingFunction(
-        {0.22f, 0.9f}, {0.26f, 1.0f});
+        {0.65f, 0.0f}, {0.35f, 1.0f});
     g_anim.outEasing = g_anim.compositor.CreateCubicBezierEasingFunction(
         {0.4f, 0.0f}, {0.9f, 0.6f});
 
     g_state = state;
     state->layoutUpdatedToken = repeater.LayoutUpdated(
-        [](auto const&, auto const&) { OnLayoutUpdated(); });
+        [](auto const&, auto const&) { try { OnLayoutUpdated();  } catch (...) { LvHandlerFailed(L"LayoutUpdated", __LINE__, (unsigned)winrt::to_hresult().value); } // lv: nenhuma exceção escapa para o XAML
+});
     state->unloadedToken =
-        repeater.Unloaded([](auto const&, auto const&) {
+        repeater.Unloaded([](auto const&, auto const&) { try {
             Wh_Log(L"Taskbar unloaded, waiting for the new one");
             Detach(false);
             ScheduleRetry();
-        });
+         } catch (...) { LvHandlerFailed(L"Unloaded", __LINE__, (unsigned)winrt::to_hresult().value); } // lv: nenhuma exceção escapa para o XAML
+});
 
     ScanButtons();
     Wh_Log(L"Attached: %zu buttons, dock background %s",

@@ -39,6 +39,22 @@ fala português do Brasil: toda a interface e as respostas em pt-BR.
     das configurações novas e refaz o bloco automático da ficha).
   - conversor: `tools/build-converter.sh` (gera `lv-convert.exe` e
     `lv-stage.dll` em `%LOCALAPPDATA%\Programs\lv-convert`).
+- Conferências automáticas (não pular):
+  - `tools/check.sh` roda o **fiscal das regras** (`tools/regras.py`: mola,
+    animação por timer, hover com fade, `BrushTransition`, tratador XAML sem
+    `try`, mod de ferramenta com `@architecture`, texto > 14 px). Caso novo
+    para o build; um caso conferido e aceito vai para `tools/regras-ok.txt`.
+  - `tools/install.sh` termina com `tools/verify.sh`: a DLL nova carregou? o
+    processo caiu? algum tratador falhou? Uma linha, OK ou RUIM.
+  - No começo de cada sessão o hook roda `tools/saude.py` (Windhawk rodando?
+    quedas e laços de quedas, `%LOCALAPPDATA%\lv-erros.log`, instalado ≠
+    repositório, fichas velhas, PLANO). Ler o resumo antes de começar.
+  - A trava de commit (`tools/githooks/pre-commit`, ligada por
+    `git config core.hooksPath tools/githooks`) recusa `backups/`, `release/`,
+    `.reg`, e-mail pessoal, casos novos do fiscal e fichas velhas.
+- Todo tratador de evento XAML (e `TryEnqueue`) começa com `try {` e termina em
+  `catch (...) { LvHandlerFailed(...) }`: uma exceção que escapa derruba o
+  Explorer inteiro (0xc000027b). O `LvHandlerFailed` grava em `lv-erros.log`.
 - Receitas (skills do projeto em `.claude/skills/`): `testar-cartao`,
   `mod-novo` (também fork e versão nova), `queda-explorer`, `publicar-release`.
 - Testes: as ferramentas ficam em `tools/test/` (README lá). Não recriar no
@@ -74,7 +90,9 @@ converter/lv-convert.cpp conversor + Espiar (um arquivo, duas saídas:
                          lv-convert.exe e lv-stage.dll com LV_STAGE_DLL)
 converter/tools/*.inc    ferramentas e cartões (ui.inc é a base; ver a ficha lv-convert)
 tools/                   check, install, build-converter, conflicts, upstream-check,
-                         seed_settings, where (índice), ficha (fichas da IA)
+                         seed_settings, where (índice), ficha (fichas da IA),
+                         regras (fiscal), verify (depois de instalar), saude (estado)
+tools/githooks/          trava de commit
 tools/test/              ferramentas de teste (hospedeiro da DLL, teclas, mouse, fotos, dumps)
 .claude/skills/          receitas: testar-cartao, mod-novo, queda-explorer, publicar-release
 docs/ai/                 uma ficha por mod (ler antes do código)

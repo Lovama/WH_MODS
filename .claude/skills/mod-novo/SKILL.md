@@ -28,6 +28,7 @@ description: Criar um mod novo ou fazer fork de um mod do Windhawk no WH_MODS (o
   linha de execução própria que segura o processo.
 - Nunca tratador de evento XAML (`SizeChanged` etc.) num mod que recarrega: ao descarregar, ele aponta
   para código que sumiu e o Explorer cai. Só ganchos e objetos de composição.
+- Todo tratador de evento XAML (e `TryEnqueue`) com o corpo em `try { … } catch (...) { LvHandlerFailed(L"Nome", __LINE__, (unsigned)winrt::to_hresult().value); }` (copiar `LvHandlerFailed` da Media Island).
 - Nunca `BrushTransition` num elemento que um tema do styler possa pintar com `AcrylicBrush`.
 
 ## Compilar, instalar, conferir
@@ -35,11 +36,11 @@ description: Criar um mod novo ou fazer fork de um mod do Windhawk no WH_MODS (o
 0. Antes de editar um mod existente, ver se a cópia instalada é mais nova que a do repositório: comparar
    `C:\ProgramData\Windhawk\ModsSource\local@<id>.wh.cpp` (sem os CR) com o arquivo do repo.
 
-1. `tools/check.sh mods/<pasta>/<arquivo>` (YAML das configurações: `: ` dentro de texto sem aspas quebra
+1. `tools/check.sh mods/<pasta>/<arquivo>` (fiscal das regras, YAML das configurações: `: ` dentro de texto sem aspas quebra
    o Windhawk) e compilação completa.
 2. Exportar a chave do registro antes de mexer nela:
    `MSYS_NO_PATHCONV=1 reg export "HKLM\SOFTWARE\Windhawk\Engine\Mods\local@<id>" backups/<id>-<data>.reg`.
-3. `tools/install.sh mods/<pasta>/<arquivo>`: instala, grava os padrões das configurações novas e
+3. `tools/install.sh mods/<pasta>/<arquivo>`: instala, confere com o `verify.sh` (carregou? caiu?), grava os padrões das configurações novas e
    refaz a ficha `docs/ai/<id>.md`. Mudar o padrão no YAML não muda um mod já instalado (o Windhawk guarda
    os valores): configurações novas o install grava; trocar o valor de uma existente é no registro, com backup.
 4. `python tools/conflicts.py` (ganchos iguais em dois mods).

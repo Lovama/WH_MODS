@@ -33,6 +33,8 @@ fi
 id=$(grep -m1 -E '^// @id ' "$mod" | awk '{print $3}')
 version=$(grep -m1 -E '^// @version ' "$mod" | awk '{print $3}')
 options=$(grep -m1 -E '^// @compilerOptions ' "$mod" | sed 's#^// @compilerOptions *##' || true)
+# The owner's rules (no spring, no timer-driven animation, guarded XAML handlers...): new cases stop here.
+python "$(dirname "$0")/regras.py" "$mod" || { echo "regras: corrija ou, se conferido, aceite em tools/regras-ok.txt"; exit 1; }
 echo "== Build $id $version"
 cd "$compiler"
 if [[ "${2:-}" == "--syntax-only" ]]; then

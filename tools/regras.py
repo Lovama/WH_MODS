@@ -1,0 +1,152 @@
+"""Fiscal das regras do dono: procura no código o que ele já proibiu.
+
+  python tools/regras.py                 todos os mods e o conversor
+  python tools/regras.py <arquivo>...    só esses arquivos (o check.sh passa o mod)
+  python tools/regras.py --todos         mostra também os casos já aceitos (tools/regras-ok.txt)
+
+Regras (as do CLAUDE.md e as armadilhas que já derrubaram o Explorer):
+  timer     SetTimer/Sleep de 1–40 ms ou 1000/60: animação presa a timer em vez do vsync
+  mola      spring, overshoot, bounce, damping, elastic, back-ease
+  hover     fade/transição/duração ligada a hover (o hover é instantâneo)
+  pincel    BrushTransition (derrubou o Explorer: DockLike pinta com AcrylicBrush)
+  xaml      tratador de evento XAML sem revogação automática (fica preso ao descarregar o mod)
+  arch      mod de ferramenta (windhawk.exe) com @architecture x86-64 (não carrega)
+  fonte     texto maior que 14 px em DWrite/XAML (tamanhos nativos)
+  congela   fundo congelado (BitBlt/PrintWindow da tela para vidro) em vez de WGC ao vivo
+
+Um caso conferido e aceito vai para tools/regras-ok.txt como "<arquivo>|<regra>|<trecho do código>"
+(o trecho é comparado sem espaços nas pontas; o número da linha não importa). Sai com 1 se houver caso novo.
+"""
+import os, re, sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+OK_FILE = os.path.join(ROOT, 'tools', 'regras-ok.txt')
+
+RULES = [
+    ('timer', re.compile(r'\bSetTimer\s*\([^;]*?,\s*(?:[1-9]|[1-3]\d|40)\s*,|\bSleep\s*\(\s*(?:1[0-9]|[1-3][0-9]|40)\s*\)'
+                         r'|1000(?:\.0f?)?\s*/\s*60\b|\b1\.0f?\s*/\s*60(?:\.0f?)?\b')),
+    ('mola', re.compile(r'(?i)spring|overshoot|(?<!de)bounce|damping|elastic|BackEase|EaseOutBack|EaseInBack')),
+    ('hover', re.compile(r'(?i)hover\w*(?:fade|transition|duration|anim)|(?:fade|transition|duration|anim)\w*hover')),
+    ('pincel', re.compile(r'\bBrushTransition\b')),
+    ('xaml', re.compile(r'\.\s*(?:SizeChanged|Loaded|Unloaded|LayoutUpdated|PointerEntered|PointerExited|PointerPressed'
+                        r'|PointerReleased|PointerMoved|PointerCanceled|PointerCaptureLost|PointerWheelChanged|Tapped|Click|PropertyChanged'
+                        r'|ActualThemeChanged|TryEnqueue|ColorValuesChanged)\s*\(\s*(?!winrt::auto_revoke|auto_revoke)'
+                        r'(?![\w:>\-.]*[Tt]oken\s*\))[^)\s]'
+                        r'|\.\s*(?:Tick|Completed)\s*\(\s*\[')),
+    ('fonte', re.compile(r'(?:CreateTextFormat\s*\([^;]*?,\s*|FontSize\s*\(\s*|FontSize\s*=\s*|fontSize\s*=\s*)(1[5-9]|[2-9]\d)(?:\.\d+)?f?\b')),
+    ('congela', re.compile(r'\b(?:BitBlt|PrintWindow)\s*\([^;]*(?:GetDC\s*\(\s*(?:nullptr|NULL|0)\s*\)|hdcScreen|screenDC)')),
+]
+
+
+def files(argv):
+    if argv:
+        for a in argv:
+            yield a if os.path.isabs(a) else os.path.join(ROOT, a)
+        return
+    for d, _, names in os.walk(os.path.join(ROOT, 'mods')):
+        for n in sorted(names):
+            if n.endswith('.wh.cpp'):
+                yield os.path.join(d, n)
+    conv = os.path.join(ROOT, 'converter')
+    yield os.path.join(conv, 'lv-convert.cpp')
+    for n in sorted(os.listdir(os.path.join(conv, 'tools'))):
+        yield os.path.join(conv, 'tools', n)
+
+
+def code_part(line, state):
+    """Tira comentários (// e /* */) e strings de uma linha; state = dentro de /* */."""
+    out, i, n = [], 0, len(line)
+    while i < n:
+        if state[0]:
+            j = line.find('*/', i)
+            if j < 0:
+                return ''.join(out)
+            state[0], i = False, j + 2
+            continue
+        c = line[i]
+        if line.startswith('//', i):
+            break
+        if line.startswith('/*', i):
+            state[0], i = True, i + 2
+            continue
+        if c == '"':
+            j = i + 1
+            while j < n and line[j] != '"':
+                j += 2 if line[j] == '\\' else 1
+            out.append('""')
+            i = j + 1
+            continue
+        out.append(c)
+        i += 1
+    return ''.join(out)
+
+
+def check(path):
+    rel = os.path.relpath(path, ROOT).replace('\\', '/')
+    lines = open(path, encoding='utf-8', errors='replace').read().splitlines()
+    hits = []
+    head = '\n'.join(lines[:40])
+    if re.search(r'^// @include\s+windhawk\.exe', head, re.M) and re.search(r'^// @architecture\s+x86-64', head, re.M):
+        hits.append((rel, 1, 'arch', '@architecture x86-64 num mod de windhawk.exe'))
+    in_settings, state = False, [False]
+    for i, ln in enumerate(lines, 1):
+        if re.search(r'==/?WindhawkMod(?:Settings|Readme)==', ln):
+            in_settings = '==/' not in ln
+            continue
+        if in_settings:
+            continue
+        code = code_part(ln, state)
+        if not code.strip():
+            continue
+        for name, rx in RULES:
+            if rx.search(code):
+                # Um tratador cujo corpo começa com try (nenhuma exceção escapa para o XAML) está certo.
+                if name == 'xaml' and re.search(r'\{\s*try\b', ' '.join(lines[i - 1:i + 4])):
+                    continue
+                hits.append((rel, i, name, ln.strip()))
+    return hits
+
+
+def load_ok():
+    ok = set()
+    if os.path.exists(OK_FILE):
+        for ln in open(OK_FILE, encoding='utf-8'):
+            ln = ln.rstrip('\r\n')
+            if ln and not ln.startswith('#') and ln.count('|') >= 2:
+                f, r, t = ln.split('|', 2)
+                ok.add((f.strip(), r.strip(), t.strip()))
+    return ok
+
+
+def main(argv):
+    show_all = '--todos' in argv
+    accept = '--aceitar' in argv  # grava todos os casos atuais como aceitos (usar só depois de conferir um por um)
+    argv = [a for a in argv if not a.startswith('--')]
+    if argv[:1] in (['-h'], ['--help']):
+        print(__doc__)
+        return 0
+    ok = load_ok()
+    new, known = [], 0
+    for p in files(argv):
+        for rel, i, rule, text in check(p):
+            if (rel, rule, text) in ok:
+                known += 1
+                if show_all:
+                    print(f'{rel}:{i} [{rule}] (aceito) {text[:110]}')
+            else:
+                new.append((rel, i, rule, text))
+    for rel, i, rule, text in new:
+        print(f'{rel}:{i} [{rule}] {text[:120]}')
+    if accept and new:
+        with open(OK_FILE, 'a', encoding='utf-8', newline='\n') as fh:
+            for rel, i, rule, text in new:
+                fh.write(f'{rel}|{rule}|{text}\n')
+        print(f'{len(new)} casos gravados em tools/regras-ok.txt')
+        return 0
+    print(f'regras: {len(new)} caso(s) novo(s), {known} aceito(s)' if new else f'regras: ok ({known} aceitos)')
+    return 1 if new else 0
+
+
+if __name__ == '__main__':
+    sys.stdout.reconfigure(encoding='utf-8')
+    sys.exit(main(sys.argv[1:]))

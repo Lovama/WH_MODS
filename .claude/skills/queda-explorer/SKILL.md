@@ -5,6 +5,9 @@ description: Investigar uma queda ou tela preta do Explorer (ou de outro process
 
 # Queda do Explorer
 
+0. **Comece por `python tools/saude.py`:** Windhawk rodando? quedas, laços de quedas (3+ em 5 min),
+   `%LOCALAPPDATA%\lv-erros.log` (tratadores XAML que falharam e foram contidos, com mod e linha).
+   Depois de um laço, o Windhawk pode ficar parado: religar só com o OK do dono.
 1. **Quando e o quê:** eventos 1000/1001 do Application
    (`Get-WinEvent -FilterHashtable @{LogName='Application';Id=1000} -MaxEvents 20`): módulo, deslocamento
    e código.
@@ -13,14 +16,18 @@ description: Investigar uma queda ou tela preta do Explorer (ou de outro process
      Outra continua aberta (ver `docs/PLANO.md`).
    - Violação de acesso no XAML logo depois de recarregar um mod: tratador de evento XAML deixado para trás
      (ficha das Miniaturas da barra).
-2. **Dumps:** `%LOCALAPPDATA%\CrashDumps\explorer.exe.*.dmp`. Ler com `python tools/test/dumpstack.py <dmp>`
+2. **Nome de uma função de mod na pilha:** as DLLs são compiladas com `--export-all-symbols`; a função é a
+   exportação mais próxima abaixo do deslocamento (ler a tabela de exportação da DLL em
+   `C:\ProgramData\Windhawk\Engine\Mods\64\`). Um gancho que só repassa (ex.: o `DefWindowProc` do Translucent
+   Windows) aparece em toda pilha e não é culpado.
+3. **Dumps:** `%LOCALAPPDATA%\CrashDumps\explorer.exe.*.dmp`. Ler com `python tools/test/dumpstack.py <dmp>`
    (exceção, pilha da linha que caiu, módulos `*_lv*`/mods carregados). Comparar os mods carregados entre
    dois dumps; ver se algum mod aparece na pilha.
-3. **Mudou algo perto da hora?** `git log --since=<data>`; mods instalados naquele dia; `python tools/conflicts.py`.
-4. **Se a pilha não basta:** dumps completos (`HKLM\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\explorer.exe`,
+4. **Mudou algo perto da hora?** `git log --since=<data>`; mods instalados naquele dia; `python tools/conflicts.py`.
+5. **Se a pilha não basta:** dumps completos (`HKLM\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\explorer.exe`,
    `DumpType=2`) e símbolos da Microsoft. **Os dois precisam do OK do dono** (mudança de sistema e download).
    Exportar a chave antes.
-5. Para isolar: desligar um mod por vez (`Disabled=1` na chave dele, com backup e com o OK do dono)
+6. Para isolar: desligar um mod por vez (`Disabled=1` na chave dele, com backup e com o OK do dono)
    e reproduzir.
 
 Registrar o achado no `docs/PLANO.md` (aberto) ou na ficha do mod culpado (armadilha), não só na conversa.

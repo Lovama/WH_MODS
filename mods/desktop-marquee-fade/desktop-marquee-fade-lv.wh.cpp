@@ -2,7 +2,7 @@
 // @id              desktop-marquee-fade-lv
 // @name            Desktop Marquee (lv)
 // @description     Retângulo de seleção da área de trabalho na sua cor de destaque, com fade suave ao soltar
-// @version         1.0.0-lv.3
+// @version         1.0.0-lv.4
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
@@ -98,6 +98,7 @@ HWND g_hCachedSysListView32    = NULL;
 #define TIMER_ID_FADE        1
 #define WM_START_ANIMATION   (WM_USER + 1)
 #define WM_PRECHECK_START    (WM_USER + 2)
+#define WM_FADE_TICK         (WM_USER + 3)
 
 // The animation border starts at this alpha rather than fully opaque.
 // The live drag marquee is visually softer than a flat 255 border, so
@@ -105,11 +106,91 @@ HWND g_hCachedSysListView32    = NULL;
 // the handoff seamless.
 constexpr int kAnimBorderStartAlpha = 190;
 
+// lv: the fade follows the compositor clock (one step per monitor refresh,
+// 180 Hz here) instead of a 16 ms timer, and its opacity comes from the time
+// since it started, slow-fast-slow (cubic ease-in-out).
 struct AnimState {
-    float alpha;
-    float decrement;
+    LONGLONG startQpc;
+    double durationMs;
 };
 std::map<HWND, AnimState> g_animations;
+std::atomic<int> g_fadeCount{0};
+std::atomic<bool> g_fadeTickPending{false};
+HANDLE g_fadeWake = NULL;
+HANDLE g_fadeStop = NULL;
+HANDLE g_fadeThread = NULL;
+
+double FadeNowMs() {
+    static LARGE_INTEGER freq = [] { LARGE_INTEGER f; QueryPerformanceFrequency(&f); return f; }();
+    LARGE_INTEGER now;
+    QueryPerformanceCounter(&now);
+    return now.QuadPart * 1000.0 / freq.QuadPart;
+}
+
+double EaseInOutCubic(double t) {
+    t = t < 0.0 ? 0.0 : (t > 1.0 ? 1.0 : t);
+    return t < 0.5 ? 4.0 * t * t * t : 1.0 - pow(-2.0 * t + 2.0, 3.0) / 2.0;
+}
+
+// Wakes once per compositor frame while a fade runs and asks the worker
+// thread (which also owns the low-level mouse hook, so it must never wait
+// on the clock itself) to step the fades.
+DWORD WINAPI FadeTickerProc(LPVOID) {
+    using WaitClockFn = DWORD(WINAPI*)(UINT, const HANDLE*, DWORD);
+    HMODULE dcomp = LoadLibraryW(L"dcomp.dll");
+    auto waitClock = dcomp ? reinterpret_cast<WaitClockFn>(
+        GetProcAddress(dcomp, "DCompositionWaitForCompositorClock")) : nullptr;
+    HANDLE idle[2] = {g_fadeStop, g_fadeWake};
+    for (;;) {
+        if (g_fadeCount.load() == 0) {
+            if (WaitForMultipleObjects(2, idle, FALSE, INFINITE) == WAIT_OBJECT_0) break;
+            continue;
+        }
+        if (waitClock) {
+            DWORD r = waitClock(1, &g_fadeStop, 100);
+            if (r == WAIT_OBJECT_0) break;
+        } else {
+            DwmFlush();
+            if (WaitForSingleObject(g_fadeStop, 0) == WAIT_OBJECT_0) break;
+        }
+        if (!g_fadeTickPending.exchange(true) && g_hManagerWnd)
+            PostMessageW(g_hManagerWnd, WM_FADE_TICK, 0, 0);
+    }
+    if (dcomp) FreeLibrary(dcomp);
+    return 0;
+}
+
+// One step of every running fade; returns when done. Runs on the worker thread.
+void StepFades() {
+    double now = FadeNowMs();
+    bool covered = false;
+    if (g_settingAccelerateIfCovered.load()) {
+        HWND fg = GetForegroundWindow();
+        if (fg) {
+            HWND hRoot = GetAncestor(fg, GA_ROOT);
+            wchar_t cls[64];
+            covered = GetClassNameW(hRoot, cls, 64) && wcscmp(cls, L"Progman") != 0 &&
+                      wcscmp(cls, L"WorkerW") != 0;
+        }
+    }
+    for (auto it = g_animations.begin(); it != g_animations.end();) {
+        AnimState& st = it->second;
+        double elapsed = now - st.startQpc / 1000.0;
+        // A window came over the desktop: finish within about 5 frames.
+        if (covered && st.durationMs - elapsed > 28.0) st.durationMs = elapsed + 28.0;
+        double t = st.durationMs > 0 ? elapsed / st.durationMs : 1.0;
+        if (t >= 1.0) {
+            DestroyWindow(it->first);
+            it = g_animations.erase(it);
+            continue;
+        }
+        BYTE alpha = (BYTE)lround(255.0 * (1.0 - EaseInOutCubic(t)));
+        BLENDFUNCTION blend = {AC_SRC_OVER, 0, alpha, AC_SRC_ALPHA};
+        UpdateLayeredWindow(it->first, NULL, NULL, NULL, NULL, NULL, 0, &blend, ULW_ALPHA);
+        ++it;
+    }
+    g_fadeCount.store((int)g_animations.size());
+}
 
 // ---------------------------------------------------------------------------
 // lv: accent color
@@ -403,37 +484,6 @@ void PaintMarqueeDIB(HWND hwnd, int width, int height,
 
 LRESULT CALLBACK OverlayWndProc(HWND hwnd, UINT msg,
                                  WPARAM wParam, LPARAM lParam) {
-    if (msg == WM_TIMER && wParam == TIMER_ID_FADE) {
-        auto it = g_animations.find(hwnd);
-        if (it != g_animations.end()) {
-            AnimState& st = it->second;
-
-            if (g_settingAccelerateIfCovered.load()) {
-                HWND fg = GetForegroundWindow();
-                if (fg) {
-                    HWND hRoot = GetAncestor(fg, GA_ROOT);
-                    wchar_t cls[64];
-                    if (GetClassNameW(hRoot, cls, 64) &&
-                        wcscmp(cls, L"Progman") != 0 &&
-                        wcscmp(cls, L"WorkerW") != 0) {
-                        float fastDec = 255.0f / 5.0f;
-                        if (st.decrement < fastDec) st.decrement = fastDec;
-                    }
-                }
-            }
-
-            st.alpha -= st.decrement;
-            if (st.alpha <= 0.0f) {
-                KillTimer(hwnd, TIMER_ID_FADE);
-                g_animations.erase(it);
-                DestroyWindow(hwnd);
-            } else {
-                BLENDFUNCTION blend = {AC_SRC_OVER, 0, (BYTE)st.alpha, AC_SRC_ALPHA};
-                UpdateLayeredWindow(hwnd, NULL, NULL, NULL, NULL, NULL, 0, &blend, ULW_ALPHA);
-            }
-        }
-        return 0;
-    }
     return DefWindowProc(hwnd, msg, wParam, lParam);
 }
 
@@ -527,6 +577,12 @@ LRESULT CALLBACK ManagerWndProc(HWND hwnd, UINT msg,
         return 0;
     }
 
+    if (msg == WM_FADE_TICK) {
+        g_fadeTickPending.store(false);
+        StepFades();
+        return 0;
+    }
+
     if (msg == WM_START_ANIMATION) {
         AnimPayload* payload = (AnimPayload*)lParam;
 
@@ -536,6 +592,7 @@ LRESULT CALLBACK ManagerWndProc(HWND hwnd, UINT msg,
                 DestroyWindow(pair.first);
             }
             g_animations.clear();
+            g_fadeCount.store(0);
         }
 
         HWND hOverlay = CreateWindowExW(
@@ -567,8 +624,8 @@ LRESULT CALLBACK ManagerWndProc(HWND hwnd, UINT msg,
             int h = payload->rc.bottom - payload->rc.top;
 
             AnimState st;
-            st.alpha      = 255.0f;
-            st.decrement  = 255.0f / ((float)actualDuration / 16.0f);
+            st.startQpc   = (LONGLONG)(FadeNowMs() * 1000.0);
+            st.durationMs = actualDuration;
 
             g_animations[hOverlay] = st;
             
@@ -586,7 +643,8 @@ LRESULT CALLBACK ManagerWndProc(HWND hwnd, UINT msg,
                          SWP_NOMOVE | SWP_NOSIZE |
                          SWP_NOACTIVATE | SWP_SHOWWINDOW);
 
-            SetTimer(hOverlay, TIMER_ID_FADE, 16, NULL);
+            g_fadeCount.store((int)g_animations.size());
+            if (g_fadeWake) SetEvent(g_fadeWake);
         }
 
         delete payload;
@@ -710,6 +768,9 @@ BOOL Wh_ModInit() {
                                    &GetSysColor_orig);
     WindhawkUtils::SetFunctionHook(GetSysColorBrush, GetSysColorBrush_hook,
                                    &GetSysColorBrush_orig);
+    g_fadeWake = CreateEventW(NULL, FALSE, FALSE, NULL);
+    g_fadeStop = CreateEventW(NULL, TRUE, FALSE, NULL);
+    g_fadeThread = CreateThread(NULL, 0, FadeTickerProc, NULL, 0, NULL);
     g_hThread = CreateThread(NULL, 0, WorkerThreadProc, NULL, 0, &g_dwThreadId);
     return g_hThread != NULL;
 }
@@ -731,6 +792,13 @@ void Wh_ModSettingsChanged() {
 }
 
 void Wh_ModUninit() {
+    if (g_fadeStop) SetEvent(g_fadeStop);
+    if (g_fadeThread) {
+        WaitForSingleObject(g_fadeThread, INFINITE);
+        CloseHandle(g_fadeThread);
+    }
+    if (g_fadeWake) CloseHandle(g_fadeWake);
+    if (g_fadeStop) CloseHandle(g_fadeStop);
     if (g_dwThreadId)
         PostThreadMessageW(g_dwThreadId, WM_QUIT, 0, 0);
     if (g_hThread) {

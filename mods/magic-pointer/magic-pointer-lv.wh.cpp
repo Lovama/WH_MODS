@@ -2,7 +2,7 @@
 // @id              magic-pointer-lv
 // @name            Magic Pointer (lv)
 // @description     Chacoalhe o mouse, selecione qualquer coisa na tela e mande para o app do Claude ou do Gemini
-// @version         1.0.5-lv.4
+// @version         1.0.5-lv.5
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         windhawk.exe
@@ -497,12 +497,10 @@ inline double EaseOutCubic(double t) {
     return 1.0 - u * u * u;
 }
 
-inline double EaseOutBack(double t) {
+// lv: slow-fast-slow (cubic ease-in-out); replaces the overshooting pop.
+inline double EaseInOutCubic(double t) {
     t = std::clamp(t, 0.0, 1.0);
-    const double c1 = 1.70158;
-    const double c3 = c1 + 1.0;
-    const double u = t - 1.0;
-    return 1.0 + c3 * u * u * u + c1 * u * u;
+    return t < 0.5 ? 4.0 * t * t * t : 1.0 - std::pow(-2.0 * t + 2.0, 3.0) / 2.0;
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -3976,7 +3974,7 @@ void RenderPointer(const PointerFrame& f,
     pixels.assign(static_cast<size_t>(width) * height, 0);
 
     const float pulse = sinf(2.0f * kPi * f.breathe);
-    const float pop = static_cast<float>(EaseOutBack(f.pop));
+    const float pop = static_cast<float>(EaseInOutCubic(f.pop));
     const float sparkleRadius = kSparkleRadius * pop * (1.0f + 0.025f * pulse);
     const float sparkleAngle =
         (1.0f - static_cast<float>(EaseOutCubic(f.pop))) * kPi * 0.5f +

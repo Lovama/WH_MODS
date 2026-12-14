@@ -17,13 +17,26 @@ tamanhos nativos, vidro ao vivo, nada apagado sem volta, pt-BR).
 
 ## Em aberto
 
-- [ ] **Queda do Explorer 0xc000027b** em `Windows.UI.Xaml.dll+0x90d4d3`
-  (erro não tratado num callback do XAML) desde 10/12, 25 vezes até 13/12
-  (19:19 a última, sem nenhum mod na pilha). Os dumps em
-  `%LOCALAPPDATA%\CrashDumps` não guardam a pilha do erro. Próximo passo,
-  só com o OK do dono: dumps completos (LocalDumps DumpType=2, no HKLM) e os
-  símbolos da Microsoft (download), para achar a origem. Leitor de dumps:
-  `tools/test/dumpstack.py`.
+- [ ] **Windhawk parado desde 13/12 22:48.** Depois do laço de quedas de
+  22:44–22:48 o serviço `windhawk` ficou parado (o dono fechou, ou ele parou):
+  nenhum mod está carregado. Religar só com o OK do dono, depois das
+  correções abaixo (já instaladas no disco, carregam quando ele voltar).
+- [ ] **Queda do Explorer 0xc000027b** em `Windows.UI.Xaml.dll+0x90d4d3`.
+  Duas famílias (2026-12-14, `tools/test/dumpstack.py`):
+  - **A, laços depois de ligar o PC** (12/12 23:56, 6×; 13/12 22:44, 5×): a
+    pilha é entrada de ponteiro (InputHost → XAML). O
+    `HookedRealDefWindowProcWorker` do Translucent Windows aparece, mas só
+    repassa (todo `DefWindowProc` passa por ele). Um tratador XAML que lança
+    exceção dá exatamente isso. **Feito:** os 48 tratadores e `TryEnqueue` sem
+    proteção (Media Island 31, Styler 10+, Smooth Motion 2) ganharam `try` +
+    `LvHandlerFailed` (grava `%LOCALAPPDATA%\lv-erros.log`). Se o laço parar e
+    o arquivo mostrar um tratador, achamos o culpado.
+  - **B, quedas soltas** (18:50, 19:19 de 13/12 e antes): só código do
+    Explorer na pilha, nenhum mod.
+  - Próximo passo se voltar a cair, só com o OK do dono: dumps completos
+    (LocalDumps DumpType=2 no HKLM), que guardam a exceção guardada com a
+    pilha de origem. Não precisa baixar símbolos: as DLLs dos mods exportam os
+    nomes (`--export-all-symbols`).
 - [ ] **Testes do dono** que faltam (detalhes em `docs/TESTES.md`): ejetar
   um pendrive em uso de verdade (Em uso); capa ampliada e um download de
   verdade (Media Island / Progresso na ilha); miniaturas da barra; Win+V no

@@ -429,3 +429,18 @@ o outro assume quando ele sai, sem apagar nada. 177–178 fps.
 | 9 | Clicar fora do cartão | Fecha, sem colar |
 | 10 | Win+V num app aberto como administrador | O item vai para a área de transferência, mas o Windows não deixa colar sozinho: Ctrl+V cola |
 | 11 | Desligar "Win+V abre o histórico" | O Win+V volta a ser o do Windows; o histórico continua sendo guardado |
+
+## Correções de 2026-12-14 (fiscal das regras e quedas): Media Island 1.0.15-lv.15, Taskbar Smooth Motion 1.0-lv.3, Taskbar Styler 1.11.2-lv.5, Taskbar Instant Reveal 2.2-vsync.2, Magic Pointer 1.0.5-lv.5, Desktop Marquee 1.0.0-lv.4
+
+Antes: religar o Windhawk (estava parado desde 13/12 22:48).
+
+| # | Teste | Esperado |
+|---|---|---|
+| 1 | Ligar o PC e usar a barra (passar o mouse, clicar na ilha, nos ícones) | Nenhuma tela preta nem laço de quedas; `python tools/saude.py` sem quedas novas |
+| 2 | Passar o mouse sobre os ícones da barra e clicar | O ícone cresce e encolhe **no mesmo quadro**, sem mola |
+| 3 | Abrir e fechar um app (ícones deslizam) | Deslize devagar-rápido-devagar, sem arrancada |
+| 4 | Barra oculta: encostar o mouse embaixo e sair | Sobe e desce devagar-rápido-devagar com fade |
+| 5 | Media Island: abrir e fechar o cartão; clicar na barra de progresso | Sem rebote (efeito elástico desligado) |
+| 6 | Selecionar ícones na área de trabalho arrastando e soltar | O retângulo some suave, no ritmo do monitor |
+| 7 | Magic Pointer: o brilho/estrela ao abrir | Cresce sem passar do tamanho final |
+| 8 | Se algo falhar: abrir `%LOCALAPPDATA%\lv-erros.log` | Uma linha por tratador que falhou (o Explorer não cai mais por isso) |

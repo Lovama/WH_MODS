@@ -2,7 +2,7 @@
 // @id              island-media-controls-lv
 // @name            Media Island (lv)
 // @description     Ilha de mídia na barra de tarefas: capa, título e controles, com cartão de vidro ao vivo
-// @version         1.0.15-lv.14
+// @version         1.0.15-lv.15
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @license         MIT
@@ -253,6 +253,31 @@ Baseado no Island Media Controls, de usho.
 // ==/WindhawkModSettings==
 
 #include <windows.h>
+
+// lv: an exception that would reach XAML (and make it end Explorer with
+// 0xc000027b) is caught and written here instead: the Windhawk log and
+// %LOCALAPPDATA%\lv-erros.log (tools/saude.py shows that file).
+static void LvHandlerFailed(const wchar_t* name, int line, unsigned hr) {
+    Wh_Log(L"lv: %s falhou (linha %d): 0x%08X", name, line, hr);
+    wchar_t path[MAX_PATH];
+    if (!ExpandEnvironmentStringsW(L"%LOCALAPPDATA%\\lv-erros.log", path, MAX_PATH)) return;
+    HANDLE file = CreateFileW(path, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                              nullptr, OPEN_ALWAYS, 0, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return;
+    SYSTEMTIME t;
+    GetLocalTime(&t);
+    wchar_t text[400];
+    int n = wsprintfW(text, L"%04u-%02u-%02u %02u:%02u:%02u %s %s linha %d 0x%08X\r\n",
+                       t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond,
+                       WH_MOD_ID, name, line, hr);
+    if (n > 0) {
+        char utf8[1200];
+        int bytes = WideCharToMultiByte(CP_UTF8, 0, text, n, utf8, sizeof(utf8), nullptr, nullptr);
+        DWORD written;
+        if (bytes > 0) WriteFile(file, utf8, bytes, &written, nullptr);
+    }
+    CloseHandle(file);
+}
 #include <windowsx.h>
 #include <dwmapi.h>
 #include <tlhelp32.h>
@@ -9741,21 +9766,24 @@ Border MakePopupXamlButton(const wchar_t* name, void (*onClick)(), bool primary 
         motion->translate = buttonTranslate;
         motion->direction = motionDirection;
     }
-    surface.PointerEntered([](auto const& sender, input::PointerRoutedEventArgs const& args) {
+    surface.PointerEntered([](auto const& sender, input::PointerRoutedEventArgs const& args) { try {
         if (auto border = sender.template try_as<Border>()) {
             ApplyPopupButtonVisual(border, true);
             UpdatePopupButtonPointer(border,args);
         }
-    });
-    surface.PointerMoved([](auto const& sender, input::PointerRoutedEventArgs const& args) {
+     } catch (...) { LvHandlerFailed(L"PointerEntered", __LINE__, (unsigned)winrt::to_hresult().value); } // lv: nenhuma exceção escapa para o XAML
+});
+    surface.PointerMoved([](auto const& sender, input::PointerRoutedEventArgs const& args) { try {
         if(auto border=sender.template try_as<Border>()) UpdatePopupButtonPointer(border,args);
-    });
-    surface.PointerExited([](auto const& sender, input::PointerRoutedEventArgs const&) {
+     } catch (...) { LvHandlerFailed(L"PointerMoved", __LINE__, (unsigned)winrt::to_hresult().value); } // lv: nenhuma exceção escapa para o XAML
+});
+    surface.PointerExited([](auto const& sender, input::PointerRoutedEventArgs const&) { try {
         if (auto border = sender.template try_as<Border>()) {
             ApplyPopupButtonVisual(border, false);
         }
-    });
-    surface.PointerPressed([motion, motionDirection](auto const& sender, input::PointerRoutedEventArgs const& args) {
+     } catch (...) { LvHandlerFailed(L"PointerExited", __LINE__, (unsigned)winrt::to_hresult().value); } // lv: nenhuma exceção escapa para o XAML
+});
+    surface.PointerPressed([motion, motionDirection](auto const& sender, input::PointerRoutedEventArgs const& args) { try {
         auto border = sender.template try_as<Border>();
         auto point = args.GetCurrentPoint(border);
         if (!point.Properties().IsLeftButtonPressed()) {
@@ -9778,8 +9806,9 @@ Border MakePopupXamlButton(const wchar_t* name, void (*onClick)(), bool primary 
         }
         BeginPopupButtonPress(motion);
         args.Handled(true);
-    });
-    surface.PointerReleased([onClick, primary, motion, motionDirection](auto const& sender, input::PointerRoutedEventArgs const& args) {
+     } catch (...) { LvHandlerFailed(L"PointerPressed", __LINE__, (unsigned)winrt::to_hresult().value); } // lv: nenhuma exceção escapa para o XAML
+});
+    surface.PointerReleased([onClick, primary, motion, motionDirection](auto const& sender, input::PointerRoutedEventArgs const& args) { try {
         if (motion && motion->rejectionPressActive) {
             motion->rejectionPressActive = false;
             if (auto border = sender.template try_as<Border>()) {
@@ -9827,8 +9856,9 @@ Border MakePopupXamlButton(const wchar_t* name, void (*onClick)(), bool primary 
             onClick();
         }
         args.Handled(true);
-    });
-    surface.PointerCanceled([motion](auto const& sender, input::PointerRoutedEventArgs const&) {
+     } catch (...) { LvHandlerFailed(L"PointerReleased", __LINE__, (unsigned)winrt::to_hresult().value); } // lv: nenhuma exceção escapa para o XAML
+});
+    surface.PointerCanceled([motion](auto const& sender, input::PointerRoutedEventArgs const&) { try {
         if (motion && motion->rejectionPressActive) {
             motion->rejectionPressActive = false;
             return;
@@ -9842,8 +9872,9 @@ Border MakePopupXamlButton(const wchar_t* name, void (*onClick)(), bool primary 
             ApplyPopupButtonVisual(border, false);
         }
         EndPopupButtonPress(motion, false);
-    });
-    surface.PointerCaptureLost([motion](auto const& sender, input::PointerRoutedEventArgs const&) {
+     } catch (...) { LvHandlerFailed(L"PointerCanceled", __LINE__, (unsigned)winrt::to_hresult().value); } // lv: nenhuma exceção escapa para o XAML
+});
+    surface.PointerCaptureLost([motion](auto const& sender, input::PointerRoutedEventArgs const&) { try {
         if (motion && motion->rejectionPressActive) {
             motion->rejectionPressActive = false;
             return;
@@ -9857,7 +9888,8 @@ Border MakePopupXamlButton(const wchar_t* name, void (*onClick)(), bool primary 
             ApplyPopupButtonVisual(border, false);
         }
         EndPopupButtonPress(motion, false);
-    });
+     } catch (...) { LvHandlerFailed(L"PointerCaptureLost", __LINE__, (unsigned)winrt::to_hresult().value); } // lv: nenhuma exceção escapa para o XAML
+});
     return surface;
 }
 
@@ -11154,21 +11186,24 @@ void LvBuildSelectorItems(std::vector<LvSessionEntry> const& sessions, std::wstr
         tip += isActive ? L" \u2014 open" : L" \u2014 control this";
         controls::ToolTipService::SetToolTip(item, winrt::box_value(tip));
         std::wstring aumid = session.aumid;
-        item.PointerEntered([isActive](auto const& sender, auto const&) {
+        item.PointerEntered([isActive](auto const& sender, auto const&) { try {
             if (auto b = sender.template try_as<Border>()) b.Opacity(1.0);
             (void)isActive;
-        });
-        item.PointerExited([isActive](auto const& sender, auto const&) {
+         } catch (...) { LvHandlerFailed(L"PointerEntered", __LINE__, (unsigned)winrt::to_hresult().value); } // lv: nenhuma exceção escapa para o XAML
+});
+        item.PointerExited([isActive](auto const& sender, auto const&) { try {
             if (auto b = sender.template try_as<Border>()) b.Opacity(isActive ? 1.0 : 0.72);
-        });
-        item.PointerPressed([](auto const& sender, input::PointerRoutedEventArgs const& e) {
+         } catch (...) { LvHandlerFailed(L"PointerExited", __LINE__, (unsigned)winrt::to_hresult().value); } // lv: nenhuma exceção escapa para o XAML
+});
+        item.PointerPressed([](auto const& sender, input::PointerRoutedEventArgs const& e) { try {
             e.Handled(true);
             if (auto b = sender.template try_as<Border>()) {
                 b.CapturePointer(e.Pointer());
                 b.Opacity(0.55);
             }
-        });
-        item.PointerReleased([aumid, isActive](auto const& sender, input::PointerRoutedEventArgs const& e) {
+         } catch (...) { LvHandlerFailed(L"PointerPressed", __LINE__, (unsigned)winrt::to_hresult().value); } // lv: nenhuma exceção escapa para o XAML
+});
+        item.PointerReleased([aumid, isActive](auto const& sender, input::PointerRoutedEventArgs const& e) { try {
             e.Handled(true);
             bool inside = true;
             if (auto b = sender.template try_as<Border>()) {
@@ -11180,7 +11215,8 @@ void LvBuildSelectorItems(std::vector<LvSessionEntry> const& sessions, std::wstr
             if (inside) {
                 try { LvOnSelectorClick(aumid); } catch (...) {}
             }
-        });
+         } catch (...) { LvHandlerFailed(L"PointerReleased", __LINE__, (unsigned)winrt::to_hresult().value); } // lv: nenhuma exceção escapa para o XAML
+});
         children.Append(item);
     }
     g_lvSelectorCount = static_cast<int>(sessions.size());
@@ -11571,13 +11607,14 @@ Border LvCreateOpenAppTarget(controls::Canvas const& parent, wchar_t const* name
     target.Name(name);
     target.Background(mediax::SolidColorBrush(Color(0x01, 0, 0, 0)));
     target.Visibility(Visibility::Collapsed);
-    target.PointerPressed([](auto const& sender, input::PointerRoutedEventArgs const& e) {
+    target.PointerPressed([](auto const& sender, input::PointerRoutedEventArgs const& e) { try {
         auto b = sender.template try_as<Border>();
         if (!b || !e.GetCurrentPoint(b).Properties().IsLeftButtonPressed()) return;
         e.Handled(true);
         b.CapturePointer(e.Pointer());
-    });
-    target.PointerReleased([zoom](auto const& sender, input::PointerRoutedEventArgs const& e) {
+     } catch (...) { LvHandlerFailed(L"PointerPressed", __LINE__, (unsigned)winrt::to_hresult().value); } // lv: nenhuma exceção escapa para o XAML
+});
+    target.PointerReleased([zoom](auto const& sender, input::PointerRoutedEventArgs const& e) { try {
         auto b = sender.template try_as<Border>();
         if (!b) return;
         e.Handled(true);
@@ -11595,7 +11632,8 @@ Border LvCreateOpenAppTarget(controls::Canvas const& parent, wchar_t const* name
             BeginCloseExpandedPopup();
         } catch (...) {
         }
-    });
+     } catch (...) { LvHandlerFailed(L"PointerReleased", __LINE__, (unsigned)winrt::to_hresult().value); } // lv: nenhuma exceção escapa para o XAML
+});
     controls::ToolTipService::SetToolTip(target, winrt::box_value(zoom ? L"Ampliar a capa" : L"Abrir o app"));
     parent.Children().Append(target);
     return target;
@@ -12198,7 +12236,7 @@ bool InitializePopupXamlHost(HWND hwnd) {
             }
         });
         progressHitTarget.PointerReleased([](auto const& sender,
-                                             input::PointerRoutedEventArgs const& e) {
+                                             input::PointerRoutedEventArgs const& e) { try {
             if (!g_popupSeekDragging) {
                 return;
             }
@@ -12225,7 +12263,8 @@ bool InitializePopupXamlHost(HWND hwnd) {
                 e.Handled(true);
             } catch (...) {
             }
-        });
+         } catch (...) { LvHandlerFailed(L"PointerReleased", __LINE__, (unsigned)winrt::to_hresult().value); } // lv: nenhuma exceção escapa para o XAML
+});
         progressHitTarget.PointerCanceled([](auto const& sender,
                                              input::PointerRoutedEventArgs const& e) {
             try {
@@ -17970,7 +18009,7 @@ bool StartPopupOverlayWgcBackdrop(
             g_popupOverlayWgcItem.Size());
         g_popupOverlayWgcFrameArrivedToken = g_popupOverlayWgcFramePool.FrameArrived(
             [](capture::Direct3D11CaptureFramePool const& sender,
-               winrt::Windows::Foundation::IInspectable const&) {
+               winrt::Windows::Foundation::IInspectable const&) { try {
                 g_popupOverlayWgcCallbacksInFlight.fetch_add(
                     1, std::memory_order_acq_rel);
                 {
@@ -18009,7 +18048,8 @@ bool StartPopupOverlayWgcBackdrop(
                 }
                 g_popupOverlayWgcCallbacksInFlight.fetch_sub(
                     1, std::memory_order_release);
-            });
+             } catch (...) { LvHandlerFailed(L"FrameArrived", __LINE__, (unsigned)winrt::to_hresult().value); } // lv: nenhuma exceção escapa para o XAML
+});
         g_popupOverlayWgcFrameCallbackHooked = true;
         g_popupOverlayWgcSession =
             g_popupOverlayWgcFramePool.CreateCaptureSession(g_popupOverlayWgcItem);
@@ -21710,19 +21750,22 @@ void MediaThreadProc() {
                 try {
                     subscription.mediaPropertiesChangedToken =
                         session.MediaPropertiesChanged(
-                            [](auto const&, auto const&) noexcept {
+                            [](auto const&, auto const&) noexcept { try {
                                 RequestMediaRefreshFromEvent(false);
-                            });
+                             } catch (...) { LvHandlerFailed(L"MediaPropertiesChanged", __LINE__, (unsigned)winrt::to_hresult().value); } // lv: nenhuma exceção escapa para o XAML
+});
                     subscription.playbackInfoChangedToken =
                         session.PlaybackInfoChanged(
-                            [](auto const&, auto const&) noexcept {
+                            [](auto const&, auto const&) noexcept { try {
                                 RequestMediaRefreshFromEvent(false);
-                            });
+                             } catch (...) { LvHandlerFailed(L"PlaybackInfoChanged", __LINE__, (unsigned)winrt::to_hresult().value); } // lv: nenhuma exceção escapa para o XAML
+});
                     subscription.timelinePropertiesChangedToken =
                         session.TimelinePropertiesChanged(
-                            [](auto const&, auto const&) noexcept {
+                            [](auto const&, auto const&) noexcept { try {
                                 RequestMediaRefreshFromEvent(false);
-                            });
+                             } catch (...) { LvHandlerFailed(L"TimelinePropertiesChanged", __LINE__, (unsigned)winrt::to_hresult().value); } // lv: nenhuma exceção escapa para o XAML
+});
                     sessionEventSubscriptions.push_back(
                         std::move(subscription));
                 } catch (...) {
@@ -21780,14 +21823,16 @@ void MediaThreadProc() {
                 return false;
             }
             sessionsChangedToken = manager.SessionsChanged(
-                [](auto const&, auto const&) noexcept {
+                [](auto const&, auto const&) noexcept { try {
                     RequestMediaRefreshFromEvent(true);
-                });
+                 } catch (...) { LvHandlerFailed(L"SessionsChanged", __LINE__, (unsigned)winrt::to_hresult().value); } // lv: nenhuma exceção escapa para o XAML
+});
             sessionsChangedSubscribed = true;
             currentSessionChangedToken = manager.CurrentSessionChanged(
-                [](auto const&, auto const&) noexcept {
+                [](auto const&, auto const&) noexcept { try {
                     RequestMediaRefreshFromEvent(false);
-                });
+                 } catch (...) { LvHandlerFailed(L"CurrentSessionChanged", __LINE__, (unsigned)winrt::to_hresult().value); } // lv: nenhuma exceção escapa para o XAML
+});
             currentSessionChangedSubscribed = true;
             g_mediaSessionListChanged.store(false, std::memory_order_release);
             subscribeAllSessionEvents();
@@ -22130,14 +22175,17 @@ Button MakeMediaButton(const wchar_t* name, const wchar_t* glyph, void (*onClick
                     args.Handled(true);
                 }}),
             true);
-        button.PointerCanceled([motion](auto const&, auto const&) {
+        button.PointerCanceled([motion](auto const&, auto const&) { try {
             motion->rejectionPressActive = false;
-        });
-        button.PointerCaptureLost([motion](auto const&, auto const&) {
+         } catch (...) { LvHandlerFailed(L"PointerCanceled", __LINE__, (unsigned)winrt::to_hresult().value); } // lv: nenhuma exceção escapa para o XAML
+});
+        button.PointerCaptureLost([motion](auto const&, auto const&) { try {
             motion->rejectionPressActive = false;
-        });
+         } catch (...) { LvHandlerFailed(L"PointerCaptureLost", __LINE__, (unsigned)winrt::to_hresult().value); } // lv: nenhuma exceção escapa para o XAML
+});
     }
-    button.Click([onClick](auto const&, auto const&) { onClick(); });
+    button.Click([onClick](auto const&, auto const&) { try { onClick();  } catch (...) { LvHandlerFailed(L"Click", __LINE__, (unsigned)winrt::to_hresult().value); } // lv: nenhuma exceção escapa para o XAML
+});
     return button;
 }
 
@@ -22197,20 +22245,22 @@ Border MakeDynamicTransportButton(const wchar_t* name,
         motion->translate = buttonTranslate;
         motion->direction = direction;
     }
-    button.PointerEntered([](auto const& sender, auto const&) {
+    button.PointerEntered([](auto const& sender, auto const&) { try {
         if (auto hoveredButton = sender.template try_as<Border>()) {
             hoveredButton.Background(Brush(
                 IsDarkModeApprox() ? Color(0x2C, 0xFF, 0xFF, 0xFF)
                                    : Color(0x20, 0x00, 0x00, 0x00)));
         }
-    });
-    button.PointerExited([](auto const& sender, auto const&) {
+     } catch (...) { LvHandlerFailed(L"PointerEntered", __LINE__, (unsigned)winrt::to_hresult().value); } // lv: nenhuma exceção escapa para o XAML
+});
+    button.PointerExited([](auto const& sender, auto const&) { try {
         if (auto hoveredButton = sender.template try_as<Border>()) {
             hoveredButton.Background(Brush(Color(0x00, 0x00, 0x00, 0x00)));
         }
-    });
+     } catch (...) { LvHandlerFailed(L"PointerExited", __LINE__, (unsigned)winrt::to_hresult().value); } // lv: nenhuma exceção escapa para o XAML
+});
     button.PointerPressed([motion, direction](auto const& sender,
-                                              input::PointerRoutedEventArgs const& args) {
+                                              input::PointerRoutedEventArgs const& args) { try {
         auto pressedButton = sender.template try_as<Border>();
         auto point = args.GetCurrentPoint(pressedButton);
         if (!point.Properties().IsLeftButtonPressed()) {
@@ -22233,9 +22283,10 @@ Border MakeDynamicTransportButton(const wchar_t* name,
         }
         BeginDynamicTransportButtonPress(motion);
         args.Handled(true);
-    });
+     } catch (...) { LvHandlerFailed(L"PointerPressed", __LINE__, (unsigned)winrt::to_hresult().value); } // lv: nenhuma exceção escapa para o XAML
+});
     button.PointerReleased([onClick, motion](auto const& sender,
-                                             input::PointerRoutedEventArgs const& args) {
+                                             input::PointerRoutedEventArgs const& args) { try {
         if (motion && motion->rejectionPressActive) {
             motion->rejectionPressActive = false;
             if (auto releasedButton = sender.template try_as<Border>()) {
@@ -22277,9 +22328,10 @@ Border MakeDynamicTransportButton(const wchar_t* name,
             onClick();
         }
         args.Handled(true);
-    });
+     } catch (...) { LvHandlerFailed(L"PointerReleased", __LINE__, (unsigned)winrt::to_hresult().value); } // lv: nenhuma exceção escapa para o XAML
+});
     button.PointerCanceled([motion](auto const& sender,
-                                    input::PointerRoutedEventArgs const&) {
+                                    input::PointerRoutedEventArgs const&) { try {
         if (motion && motion->rejectionPressActive) {
             motion->rejectionPressActive = false;
             return;
@@ -22292,9 +22344,10 @@ Border MakeDynamicTransportButton(const wchar_t* name,
             canceledButton.Background(Brush(Color(0x00, 0x00, 0x00, 0x00)));
         }
         EndDynamicTransportButtonPress(motion, false);
-    });
+     } catch (...) { LvHandlerFailed(L"PointerCanceled", __LINE__, (unsigned)winrt::to_hresult().value); } // lv: nenhuma exceção escapa para o XAML
+});
     button.PointerCaptureLost([motion](auto const& sender,
-                                       input::PointerRoutedEventArgs const&) {
+                                       input::PointerRoutedEventArgs const&) { try {
         if (motion && motion->rejectionPressActive) {
             motion->rejectionPressActive = false;
             return;
@@ -22307,7 +22360,8 @@ Border MakeDynamicTransportButton(const wchar_t* name,
             lostButton.Background(Brush(Color(0x00, 0x00, 0x00, 0x00)));
         }
         EndDynamicTransportButtonPress(motion, false);
-    });
+     } catch (...) { LvHandlerFailed(L"PointerCaptureLost", __LINE__, (unsigned)winrt::to_hresult().value); } // lv: nenhuma exceção escapa para o XAML
+});
     return host;
 }
 
@@ -23515,9 +23569,10 @@ Grid BuildIslandGrid() {
         g_dynamicTransportIsland = transportIsland;
         g_dynamicTransportScale = transportScale;
         g_dynamicTransportTranslate = transportTranslate;
-        g_transportLayoutToken = transportIsland.LayoutUpdated([](auto const&, auto const&) {
+        g_transportLayoutToken = transportIsland.LayoutUpdated([](auto const&, auto const&) { try {
             ReapplyTransparentDynamicTransportSeamClipAfterLayout();
-        });
+         } catch (...) { LvHandlerFailed(L"LayoutUpdated", __LINE__, (unsigned)winrt::to_hresult().value); } // lv: nenhuma exceção escapa para o XAML
+});
 
         Grid transportOcclusionHost;
         transportOcclusionHost.UseLayoutRounding(false);
@@ -23529,9 +23584,10 @@ Grid BuildIslandGrid() {
             controls::Canvas::SetZIndex(transportOcclusionHost, 1);
             wrapper.Children().Append(transportOcclusionHost);
             g_dynamicTransportOcclusionHost = transportOcclusionHost;
-            g_transportOcclusionLayoutToken = transportOcclusionHost.LayoutUpdated([](auto const&, auto const&){
+            g_transportOcclusionLayoutToken = transportOcclusionHost.LayoutUpdated([](auto const&, auto const&){ try {
                 ReapplyTransparentDynamicTransportSeamClipAfterLayout();
-            });
+             } catch (...) { LvHandlerFailed(L"LayoutUpdated", __LINE__, (unsigned)winrt::to_hresult().value); } // lv: nenhuma exceção escapa para o XAML
+});
         } else {
             g_dynamicTransportOcclusionHost = nullptr;
         }

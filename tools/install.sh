@@ -75,3 +75,6 @@ done
 
 # The AI notes (docs/ai/<id>.md): refresh the automatic block for this mod.
 python "$(dirname "$0")/ficha.py" "$id" >/dev/null 2>&1 || echo "ficha: falhou (python tools/ficha.py $id)"
+
+# Did it load, did anything crash, did a handler fail? One line (tools/verify.sh).
+"$(dirname "$0")/verify.sh" "$src" 20 || true

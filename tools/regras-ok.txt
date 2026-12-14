@@ -1,0 +1,190 @@
+# Casos do fiscal (tools/regras.py) conferidos e aceitos em 2026-12-14. Formato: arquivo|regra|trecho do código.
+# timer: esperas curtas de nova tentativa (OpenClipboard, saída de linha de execução) e valores iniciais
+#        "1/60" que são trocados pela taxa real do monitor no primeiro quadro; SetTimer de vigia, não de animação;
+#        a abertura por timer do Executar é o caminho reserva quando a GPU não está disponível.
+# hover: explorer-gpu: a animação de hover existe mas fica desligada (g_animateHover=false; o hover é instantâneo);
+#        miniaturas: "aim transition" é a regra de mira do original, não um fade.
+# mola:  island: física amortecida; com "Elastic animation effect" desligado (configuração, 2026-12-14) não passa
+#        do ponto. explorer-gpu: indicador do gesto de voltar no touchpad (acompanha o dedo).
+#        taskbar-smooth-motion: "hoverSpring" é só o nome antigo da configuração (agora instantâneo).
+# xaml:  styler: RefreshThemeResourceEntries já tem try no corpo.
+mods/alt-tab-flip-3d/alt-tab-flip-3d-vsync.wh.cpp|timer|double m_refreshInterval = 1.0 / 60;
+mods/clipboard/clipboard-lv.wh.cpp|timer|for (int i = 0; i < 10 && !(open = OpenClipboard(hwnd)); i++) Sleep(15);
+mods/context-menu/context-menu-lv.wh.cpp|timer|SetTimer(f->hwnd, 1, static_cast<UINT>(kFlightMs + kFlightFadeMs + 40.0), nullptr);
+mods/context-menu/context-menu-lv.wh.cpp|timer|g_rename.timer = SetTimer(nullptr, 0, 25, RenameTick);
+mods/context-menu/context-menu-lv.wh.cpp|timer|Sleep(20);
+mods/context-menu/context-menu-lv.wh.cpp|timer|Sleep(20);
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|hover|constexpr ULONGLONG kHoverAnimationDurationMs = AnimationMilliseconds(80.);
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|mola|constexpr float kColumnReorderSpring = 0.85f;
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|hover|std::atomic<bool> g_animateHover{false}; // lv: pointer feedback is always instant.
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|mola|struct SwipeSpring { double value=0., velocity=0., target=0.; float stiffness=450.f, damping=.65f; };
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|mola|std::array<SwipeSpring,Count> springs{};
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|mola|bool columnTransitionSpring = false;
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|hover|bool hoverAnimationActive = false;
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|mola|X(columnTransitionActive) X(columnTransitionSpring) \
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|hover|X(keyboardSelectionTo) X(keyboardSelectionStartedQpc) X(hoverAnimationActive) X(hoverFromRow) X(hoverToRow) \
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|hover|void StopHoverAnimation(ViewState& state);
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|hover|(includeDirectInput && (state.hoverAnimationActive ||
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|hover|state.hoverAnimationActive || state.marqueeFading || state.shellDropScrollActive ||
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|hover|unsigned(s.hoverAnimationActive)<<16 | unsigned(s.keyboardSelectionAnimating)<<17 |
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|mola|unsigned(s.columnModeTransition)<<27 | unsigned(s.columnTransitionSpring)<<28 |
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|hover|StopHoverAnimation(state);
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|hover|g_animateHover.store(false); // lv: hover snaps on the frame the pointer moves.
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|hover|StopHoverAnimation(state);
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|hover|void StopHoverAnimation(ViewState& state) {
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|hover|if (!state.hoverAnimationActive) return;
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|hover|state.hoverAnimationActive = false;
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|hover|StopHoverAnimation(state);
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|mola|bool spring = false, bool viewMode = false) {
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|mola|state.columnTransitionSpring = spring && !viewMode;
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|mola|.b=unsigned(viewMode) | unsigned(state.columnTransitionSpring)<<1,
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|mola|const float eased = state.columnTransitionSpring ?
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|hover|StopHoverAnimation(state);
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|mola|const float eased = state.columnTransitionSpring ?
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|hover|LayoutAnimationActive(state) || state.columnPresentationPending || state.hoverAnimationActive ||
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|hover|kHoverAnimationDurationMs, state.itemOpacityNow);
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|hover|UiTransitionProgress(state, state.sortChevronFlipStarted, kHoverAnimationDurationMs) < 1.f;
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|hover|StopHoverAnimation(state);
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|hover|StopHoverAnimation(state);
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|hover|StopHoverAnimation(state);
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|hover|if (!state.hoverAnimationActive || state.shellDropHotRow >= 0) {
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|hover|state.hoverStartedQpc, kHoverAnimationDurationMs));
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|hover|void BeginHoverTransition(ViewState& state, int nextRow, bool animate, int nextSection = -1) {
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|hover|if (!animate || !g_animateHover.load(std::memory_order_relaxed) ||
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|hover|StopHoverAnimation(state);
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|hover|StopHoverAnimation(state);
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|hover|state.hoverAnimationActive = true;
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|mola|const bool widths=state.columnTransitionActive && !state.columnModeTransition && !state.columnTransitionSpring &&
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|mola|.b=unsigned(widths),.v={w,h,double(state.columns.size()),double(state.columnTransitionSpring)}},true);
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|mola|SwipeSpring SampleSwipeSpring(SwipeSpring spring,double seconds) {
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|mola|spring.damping=std::max(spring.damping,1.f); // lv: never oscillate.
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|mola|const double omega=std::sqrt(spring.stiffness), gamma=omega*spring.damping;
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|mola|const double offset=spring.value-spring.target, decay=std::exp(-gamma*seconds);
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|mola|if(spring.damping<1.f) {
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|mola|const double frequency=omega*std::sqrt(1.-double(spring.damping)*spring.damping);
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|mola|const double b=(spring.velocity+gamma*offset)/frequency;
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|mola|spring.value=spring.target+decay*(offset*c+b*s);
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|mola|spring.velocity=decay*(spring.velocity*c-(gamma*b+frequency*offset)*s);
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|mola|const double b=spring.velocity+omega*offset;
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|mola|spring.value=spring.target+decay*(offset+b*seconds);
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|mola|spring.velocity=decay*(spring.velocity-omega*b*seconds);
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|mola|return spring;
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|mola|const auto& spring=motion.springs[i];
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|mola|pose[i]=float(motion.moving ? SampleSwipeSpring(spring,seconds).value:spring.target);
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|mola|if(motion.committed) pose[SwipeIndicator::Alpha]=float(motion.springs[SwipeIndicator::Alpha].value*
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|mola|for(unsigned i=0;i<S::Count;++i) motion.springs[i].value=motion.springs[i].target=initial[i];
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|mola|} else for(auto& spring:motion.springs) {
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|mola|if(motion.moving) spring=SampleSwipeSpring(spring,SwipeSeconds(state,motion,now));
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|mola|else {spring.value=spring.target; spring.velocity=0.;}
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|mola|const auto set=[&](S::Property i,float value,float stiffness,float damping) {
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|mola|auto& spring=motion.springs[i]; spring.target=value; spring.stiffness=stiffness; spring.damping=damping;
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|mola|for(auto& spring:motion.springs) {spring.target=spring.value; spring.velocity=0.;}
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|mola|const bool arrow=motion.armed || p>(motion.springs[S::ArrowAlpha].target>0. ? .165f/1.05f:.165f*1.05f);
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|mola|const auto sample=SampleSwipeSpring(motion.springs[i],seconds);
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|mola|const float alpha=std::clamp(compositorOpacity && motion.committed ? float(motion.springs[S::Alpha].value):pose[S::Alpha],0.f,1.f);
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|hover|StopHoverAnimation(state);
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|hover|if ((!state.hoverAnimationActive || state.shellDropHotRow >= 0) && !sectionHover) {
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|hover|if (index<0 && state.hoverAnimationActive) index=state.hoverLabelRow;
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|hover|hoverRect=SelectionRect(state,index,state.hoverAnimationActive ? y : v.top,
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|hover|state.hoverAnimationActive ? row * hover.height : v.height,xName,nameRight,listEnd,
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|hover|StopHoverAnimation(state); StopRowTransition(state); StopKeyboardSelectionAnimation(state);
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|hover|StopHoverAnimation(state);
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|hover|StopHoverAnimation(state);
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|hover|StopHoverAnimation(state);
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|hover|StopHoverAnimation(state);
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|hover|if (!animate) StopHoverAnimation(state);
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|hover|BeginHoverTransition(state, row, animate, sectionHot);
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|hover|!state.hoverAnimationActive) return;
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|hover|if (state.hovered >= 0 || state.hotSection >= 0) BeginHoverTransition(state, -1, animate);
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|hover|else if (!animate) StopHoverAnimation(state);
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|hover|StopHoverAnimation(state);
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|timer|Sleep(25);
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|hover|const bool hoverMoving = state.hoverAnimationActive;
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|hover|state.hoverStartedQpc, kHoverAnimationDurationMs) >= 1.f)
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|hover|StopHoverAnimation(state);
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|hover|StopHoverAnimation(*s);
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|hover|StopHoverAnimation(*s);
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|hover|StopHoverAnimation(*s);
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|hover|StopHoverAnimation(state);
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|hover|StopHoverAnimation(*s);
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|timer|Sleep(25);
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|timer|RemoveAllOverlays(); DrainApiCallbacks(); Sleep(25);
+mods/instant-taskbar-thumbnail-previews/instant-taskbar-thumbnail-previews-lv.wh.cpp|hover|bool TryHoldHoverAimTransition(void* model, const WCHAR* transitionName) {
+mods/instant-taskbar-thumbnail-previews/instant-taskbar-thumbnail-previews-lv.wh.cpp|hover|if (!TryHoldHoverAimTransition(model, L"close")) {
+mods/instant-taskbar-thumbnail-previews/instant-taskbar-thumbnail-previews-lv.wh.cpp|hover|if (TryHoldHoverAimTransition(object, transitionName)) {
+mods/island-media-controls/island-media-controls-lv.wh.cpp|mola|int popupElasticity = 20;
+mods/island-media-controls/island-media-controls-lv.wh.cpp|timer|double g_popupOverlayWgcFrameIntervalMs = 1000.0 / 60.0;
+mods/island-media-controls/island-media-controls-lv.wh.cpp|mola|auto spring=[&](double time) {
+mods/island-media-controls/island-media-controls-lv.wh.cpp|mola|auto current=spring(elapsed),end=spring(duration);
+mods/island-media-controls/island-media-controls-lv.wh.cpp|mola|settings.popupElasticity =
+mods/island-media-controls/island-media-controls-lv.wh.cpp|mola|bool StepPopupAnimationSpring(double dtSec) {
+mods/island-media-controls/island-media-controls-lv.wh.cpp|mola|double dampingRatio =
+mods/island-media-controls/island-media-controls-lv.wh.cpp|mola|? 1.0 - 0.47 * (g_settings.popupElasticity / 100.0)
+mods/island-media-controls/island-media-controls-lv.wh.cpp|mola|double damping = dampingRatio * 2.0 * 22.8 * speed;
+mods/island-media-controls/island-media-controls-lv.wh.cpp|mola|g_popupAnimationVelocity * damping;
+mods/island-media-controls/island-media-controls-lv.wh.cpp|mola|double PopupElasticDeformation() {
+mods/island-media-controls/island-media-controls-lv.wh.cpp|mola|return normalizedVelocity * 0.034 * (g_settings.popupElasticity / 100.0);
+mods/island-media-controls/island-media-controls-lv.wh.cpp|mola|void TriggerPopupNoMediaPlayBounce(DynamicTransportButtonMotion* motion) {
+mods/island-media-controls/island-media-controls-lv.wh.cpp|mola|TriggerPopupNoMediaPlayBounce(motion);
+mods/island-media-controls/island-media-controls-lv.wh.cpp|mola|double dampingRatio = g_settings.classicMorphScaleAnimation ? 0.64 : 1.0;
+mods/island-media-controls/island-media-controls-lv.wh.cpp|mola|double decayRate = omega * dampingRatio;
+mods/island-media-controls/island-media-controls-lv.wh.cpp|mola|if (dampingRatio < 1.0) {
+mods/island-media-controls/island-media-controls-lv.wh.cpp|mola|double frequency = omega * std::sqrt(1.0 - dampingRatio * dampingRatio);
+mods/island-media-controls/island-media-controls-lv.wh.cpp|mola|double deformation = PopupElasticDeformation();
+mods/island-media-controls/island-media-controls-lv.wh.cpp|timer|double dtSec = 1.0 / 60.0;
+mods/island-media-controls/island-media-controls-lv.wh.cpp|timer|double dt = 1.0 / 60.0;
+mods/island-media-controls/island-media-controls-lv.wh.cpp|mola|bool popupAnimationSettled = StepPopupAnimationSpring(dt);
+mods/island-media-controls/island-media-controls-lv.wh.cpp|timer|double frameDt=g_lastPopupFrameTime.time_since_epoch().count()==0 ? 1.0/60.0 :
+mods/island-media-controls/island-media-controls-lv.wh.cpp|mola|bool popupAnimationSettled = StepPopupAnimationSpring(frameDt);
+mods/island-media-controls/island-media-controls-lv.wh.cpp|timer|g_popupOverlayWgcFrameIntervalMs = 1000.0 / 60.0;
+mods/island-media-controls/island-media-controls-lv.wh.cpp|mola|std::abs(PopupElasticDeformation()) < 0.0002 &&
+mods/island-media-controls/island-media-controls-lv.wh.cpp|mola|double deformation = PopupElasticDeformation();
+mods/island-media-controls/island-media-controls-lv.wh.cpp|mola|std::abs(PopupElasticDeformation()) >= 0.0002 ||
+mods/island-media-controls/island-media-controls-lv.wh.cpp|timer|double dtSec = 1.0 / 60.0;
+mods/island-media-controls/island-media-controls-lv.wh.cpp|mola|double normalElastic = motion.rawReveal > 1.0 ? 1.0 + (motion.rawReveal - 1.0) * 0.42
+mods/island-media-controls/island-media-controls-lv.wh.cpp|mola|motion.easedReveal = motion.explosivePhase && raw <= 1.0 ? SmootherStep(std::pow(motion.reveal, 1.92)) : normalElastic;
+mods/island-media-controls/island-media-controls-lv.wh.cpp|mola|: Clamp(normalElastic, 0.0, 1.0);
+mods/island-media-controls/island-media-controls-lv.wh.cpp|mola|double background = motion.explosivePhase && raw <= 1.0 ? SmootherStep(std::pow(backgroundProgress, 1.72)) : normalElastic;
+mods/island-media-controls/island-media-controls-lv.wh.cpp|mola|double damping =
+mods/island-media-controls/island-media-controls-lv.wh.cpp|mola|motion.scaleVelocity * damping) * step;
+mods/island-media-controls/island-media-controls-lv.wh.cpp|mola|double translationDamping =
+mods/island-media-controls/island-media-controls-lv.wh.cpp|mola|motion.translateVelocity * translationDamping) * step;
+mods/island-media-controls/island-media-controls-lv.wh.cpp|timer|? 1.0 / 60.0
+mods/island-media-controls/island-media-controls-lv.wh.cpp|timer|double dtSec = 1.0 / 60.0;
+mods/island-media-controls/island-media-controls-lv.wh.cpp|mola|double damping = 20.5 * speed;
+mods/island-media-controls/island-media-controls-lv.wh.cpp|mola|g_dynamicTransportRevealVelocity * damping;
+mods/island-media-controls/island-media-controls-lv.wh.cpp|mola|void TriggerDynamicTransportNoMediaPlayBounce(
+mods/island-media-controls/island-media-controls-lv.wh.cpp|timer|Sleep(10);
+mods/island-media-controls/island-media-controls-lv.wh.cpp|timer|? 1.0 / 60.0
+mods/island-media-controls/island-media-controls-lv.wh.cpp|mola|TriggerDynamicTransportNoMediaPlayBounce(
+mods/island-media-controls/island-media-controls-lv.wh.cpp|timer|Sleep(25);
+mods/island-media-controls/island-media-controls-lv.wh.cpp|timer|Sleep(25);
+mods/magic-pointer/magic-pointer-lv.wh.cpp|timer|Sleep(30);
+mods/magic-pointer/magic-pointer-lv.wh.cpp|timer|(1000.0 / 60.0);
+mods/magic-pointer/magic-pointer-lv.wh.cpp|timer|return 1000.0 / 60.0;
+mods/magic-pointer/magic-pointer-lv.wh.cpp|timer|return 1000.0 / 60.0;
+mods/magic-pointer/magic-pointer-lv.wh.cpp|timer|return 1000.0 / 60.0;
+mods/magic-pointer/magic-pointer-lv.wh.cpp|timer|return 1000.0f / 60.0f;
+mods/magic-pointer/magic-pointer-lv.wh.cpp|timer|std::atomic<float> frameMs{1000.0f / 60.0f};
+mods/magic-pointer/magic-pointer-lv.wh.cpp|timer|double frameMs_ = 1000.0 / 60.0;
+mods/magic-pointer/magic-pointer-lv.wh.cpp|timer|Sleep(15);
+mods/magic-pointer/magic-pointer-lv.wh.cpp|timer|Sleep(10);
+mods/magic-pointer/magic-pointer-lv.wh.cpp|timer|SetTimer(hwnd_, 1, static_cast<UINT>(kFlightMs + 60), nullptr);
+mods/magic-pointer/magic-pointer-lv.wh.cpp|timer|next = std::min(next, 1000.0 / 60.0);
+mods/magic-pointer/magic-pointer-lv.wh.cpp|timer|constexpr double kFrameMs = 1000.0 / 60.0;
+mods/magic-pointer/magic-pointer-lv.wh.cpp|timer|if (SetTimer(g_messageWindow, kShakePollingTimer, 16, nullptr)) {
+mods/modern-run-dialog-ui/modern-run-dialog-ui-lv.wh.cpp|timer|SetTimer(state->hDlg, kTimerOpenAnim, 12, nullptr);
+mods/modern-run-dialog-ui/modern-run-dialog-ui-lv.wh.cpp|timer|Sleep(12);
+mods/modern-run-dialog-ui/modern-run-dialog-ui-lv.wh.cpp|timer|if (!SetTimer(window, 1, 50, nullptr)) return std::nullopt;
+mods/modern-run-dialog-ui/modern-run-dialog-ui-lv.wh.cpp|timer|SetTimer(hMainWnd, kTimerMenuWatchdog, 30, nullptr);
+mods/modern-run-dialog-ui/modern-run-dialog-ui-lv.wh.cpp|timer|Sleep(20);
+mods/taskbar-smooth-motion/taskbar-smooth-motion-lv.wh.cpp|mola|bool hoverSpring = true;
+mods/taskbar-smooth-motion/taskbar-smooth-motion-lv.wh.cpp|mola|if (!g_settings.hoverSpring || !button.icon) {
+mods/taskbar-smooth-motion/taskbar-smooth-motion-lv.wh.cpp|mola|if (g_settings.hoverSpring) {
+mods/taskbar-smooth-motion/taskbar-smooth-motion-lv.wh.cpp|mola|g_settings.hoverSpring = Wh_GetIntSetting(L"hoverSpring");
+mods/windows-11-taskbar-styler/windows-11-taskbar-styler-lv.wh.cpp|xaml|dispatcherQueue.TryEnqueue(RefreshThemeResourceEntries);
+converter/tools/clip.inc|timer|for (int i = 0; i < 10 && !OpenClipboard(t.hwnd); i++) Sleep(10);
+converter/tools/clip.inc|timer|Sleep(20);
+converter/tools/media.inc|timer|while (withSound && !audio.done && f->playing && f->wantGen == gen && !f->stop) Sleep(10);
+converter/tools/ui.inc|timer|for (int i = 0; i < 5 && !OpenClipboard(owner); i++) Sleep(10);
+converter/tools/ui.inc|timer|for (int i = 0; i < 5 && !OpenClipboard(owner); i++) Sleep(10);
