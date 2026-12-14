@@ -114,6 +114,7 @@ tools/test/              ferramentas de teste (hospedeiro da DLL, teclas, mouse,
 .claude/skills/          receitas: testar-cartao, mod-novo, queda-explorer, publicar-release
 docs/ai/                 uma ficha por mod (ler antes do código)
 docs/PLANO.md            o que está em aberto
+docs/IDEIAS.md           ideias de mods para pedir (numeradas)
 docs/HISTORICO.md        o que já foi feito, com detalhes e testes
 docs/CONEXOES.md         os contratos entre os mods (ler antes de ligar dois mods)
 docs/TESTES.md           checklist de cada versão (o dono testa)
