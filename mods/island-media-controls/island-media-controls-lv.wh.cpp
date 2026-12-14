@@ -2,7 +2,7 @@
 // @id              island-media-controls-lv
 // @name            Media Island (lv)
 // @description     Ilha de mídia na barra de tarefas: capa, título e controles, com cartão de vidro ao vivo
-// @version         1.0.15-lv.15
+// @version         1.0.15-lv.16
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @license         MIT
@@ -24090,9 +24090,13 @@ void CALLBACK OnTaskbarLayoutTimer(HWND, UINT, UINT_PTR timerId, DWORD) {
         RefreshIslandEnvironmentVisibility();
         RepairExpandedPopupStateIfHidden();
         auto playback = SnapshotMediaProgress();
-        // Create the hidden XAML host before the first click.
-        if (playback.hasSession && !g_islandEnvironmentSuppressed && !g_settings.sideExpand && !g_expandedPopup)
-            EnsureExpandedPopup();
+        // lv: the original creates the card's hidden XAML host here, before
+        // the first click. A second DesktopWindowXamlSource on the taskbar
+        // thread right after startup made the taskbar's own press animation
+        // fail (TaskListButton::OnPointerPressed -> GetElementVisual,
+        // E_ACCESSDENIED) and took Explorer down (0xc000027b). The host is
+        // created on the first click instead (EnsureExpandedPopup in the
+        // open path).
         SetDiscPlaying(playback.hasSession && playback.isPlaying);
         SetCompactProjectionPlaying(playback.hasSession && playback.isPlaying);
         PaintPlaybackGlyph(g_playbackGlyphTransition.Resolve(playback.isPlaying, std::chrono::steady_clock::now()));

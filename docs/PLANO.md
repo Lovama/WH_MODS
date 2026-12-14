@@ -49,7 +49,16 @@ tamanhos nativos, vidro ao vivo, nada apagado sem volta, pt-BR).
     **Culpado 2: Island (lv) ou Taskbar Smooth Motion (lv)**: com os dois
     desligados (e o Thumbnail), zero quedas. Os dois tratam o mouse na barra.
   - Resultado (17:12): Smooth Motion inocentado → **culpado 2: Island (lv)**.
-  - **Agora (17:15):** todos os mods da lista religados, menos **Island (lv)** e
+  - Island **oficial 1.0.15 também derruba** (17:19). Símbolos da barra (o PDB que
+    o Windhawk guardou em `C:\ProgramData\Windhawk\Engine\Symbols`, lido com
+    dbghelp): a queda é `TaskListButton::OnPointerPressed` → `UpdateIsPressed` →
+    `SharedAnimations::StartItemPressedScaleAnimation` →
+    `ElementCompositionPreview::GetElementVisual` → `E_ACCESSDENIED`. O Island
+    (original e fork) cria escondido o `DesktopWindowXamlSource` do cartão no
+    timer da barra quando há mídia tocando; depois disso a animação de clique
+    dos ícones falha. **Corrigido em 1.0.15-lv.16:** o cartão nasce só no
+    primeiro clique (escolha do dono). Falta o teste do dono ao ligar o PC.
+  - **Antes (17:15):** todos os mods da lista religados, menos **Island (lv)** e
     **Thumbnail Previews (lv)**. Próximo: achar o erro no código dos dois
     (a queda nasce em `Taskbar.View.dll` com `0x80070005` tratando o mouse,
     nos primeiros ~2 min depois de o Explorer abrir) e testar cada um sozinho.
