@@ -17,19 +17,30 @@ tamanhos nativos, vidro ao vivo, nada apagado sem volta, pt-BR).
 
 ## Em aberto
 
-- [ ] **Teste em andamento (14/12, ~16h): janelas roxas e travamento ao ligar.**
-  Sintoma do dono: nos primeiros ~40 s depois de ligar, qualquer janela fica
-  com a cor de destaque (roxo) e tudo trava; mouse lerdo e aos saltos; o
-  Windhawk abre sozinho o "toolkit" (ele faz isso quando a barra de tarefas
-  não responde). Achados: 32 mods ligados; 4 em **todos** os processos
-  (`*`): Translucent Windows (lv) em 115 de 205 processos, Modernize Folder
-  Picker (115), Center New Windows (95), Windows Animations (67). Suspeito
-  principal: Translucent Windows (vidro e controles com a cor de destaque).
-  **Desligado** (`python tools/versoes.py ligar translucent-windows-lv` religa;
-  backup da chave em `backups/`) para o dono reiniciar e dizer se sumiu. Se
-  sumir: achar no código o que pinta a janela inteira de destaque no começo
-  do processo (e/ou limitar o mod a apps com janela). Se não sumir: religar e
-  testar os outros 3 globais, um por vez.
+- [ ] **Teste em andamento (14/12, ~16:25): Explorer GPU desligado.**
+  Sintoma: nos primeiros ~80 s depois de ligar, mouse a ~1 fps com 500 ms de
+  atraso, o Explorer não abre, janelas com a cor de destaque, o Windhawk abre
+  o "toolkit" (barra sem resposta); depois o Explorer cai (XAML) e a tela
+  pisca preta (~17 s gravando o dump). O dono chegou a desligar no botão
+  (16:08 e 16:15, "desligamento não esperado").
+  - Translucent Windows **inocentado**: desligado, travou igual (16:09). Religado.
+  - **As quedas do XAML começaram em 10/12 21:20**, 6 min depois de instalar o
+    Explorer GPU (lv) (21:14); nos 14 dias antes, nenhuma, e os outros mods de
+    10/12 rodavam havia horas. Ele engancha `DispatchMessageW` (toda mensagem
+    do Explorer, barra incluída), `ShowWindow`, `SetWindowPos`,
+    `CreateWindowExW` e `UiaRaiseStructureChangedEvent`.
+  - Dumps completos (16:11, 16:17, 16:18): a queda nasce em `Taskbar.View.dll`
+    (código da barra) com `0x80070005` ao tratar o mouse; o Taskbar Styler
+    aparece nas exceções guardadas 3–4 (`0x80070057` em
+    `GetElementInstanceSetters`, erro **capturado** pelo próprio Styler, código
+    do original) — sinal, não a causa.
+  - **Agora:** Explorer GPU desligado (`python tools/versoes.py ligar
+    explorer-gpu-lv` religa; backup em `backups/`). Se a inicialização ficar boa:
+    corrigir o Explorer GPU (os ganchos globais devem sair na hora para
+    mensagens que não são de uma janela de pastas, e nada pesado antes de a
+    barra estar pronta). Se não: próximo suspeito, os mods de 10/12 na barra.
+  - O vigia agiu pela 1ª vez (16:18): voltou o Styler para o DLL anterior
+    (mesmo código). Reinstalar o Styler depois (`tools/install.sh`).
 - [ ] **Queda do Explorer 0xc000027b continua** (14/12 15:31, 15:38, 15:39,
   depois de ligar, com os 48 tratadores já protegidos): a pilha não tem **nenhum
   código de mod**, só o XAML do sistema (`Windows.UI.Xaml`, a barra de tarefas)
