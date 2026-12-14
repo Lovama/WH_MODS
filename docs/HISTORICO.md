@@ -1,0 +1,217 @@
+# Histórico do trabalho
+
+O que já foi feito, com os detalhes de como e os testes. Não precisa ser lido no começo de uma sessão: o `docs/PLANO.md` diz o que está em aberto, e as fichas em `docs/ai/` dizem como cada mod funciona. Procure aqui (`grep`) quando precisar do porquê de uma decisão antiga.
+
+# Lote de 2026-12-13 (itens 1–16, 19–22, 28): todo pronto
+
+Pedido do dono (2026-12-13): implementar 1–16, 19, 20, 21 (como fork), 22 e 28 da lista. Ficaram para depois: 23–27 e 29. Recusados: 17 (favoritos no menu) e 18 (Terminal aqui / copiar conteúdo).
+
+## Grupo A: Cortar vídeo (converter/tools/trim.inc, media.inc, work.inc) — pronto
+
+- [x] **1. Agulha separada das alças.** Clicar/arrastar na tira move a agulha;
+  a barrinha acima do trecho move o trecho; passar o mouse mostra a
+  miniatura flutuante com o tempo (`ThumbFeed`, leitor de baixa latência).
+- [x] **2. Quadro a quadro.** `,` e `.` andam um quadro (para frente sem
+  voltar ao quadro-chave); `I` e `O` põem início/fim na agulha.
+- [x] **3. Som ao tocar.** `AudioOut` (WASAPI compartilhado, AUTOCONVERTPCM)
+  em `media.inc`; o vídeo segue `IAudioClock`. Clique no vídeo também toca/pausa.
+- [x] **4. Vários trechos.** `A` adiciona (ou divide o atual na agulha),
+  Delete/"Tirar trecho" remove; rodapé "Juntar em um arquivo | Um arquivo
+  por trecho". Vai ao conversor como texto no fim de `--opts`
+  (`|s=a-b/c-d;m=;a=;g=;r=;c=x:y:w:h`, `TrimEdit` em `g_opt.edit`).
+  `RemuxRanges` junta trechos sem recodificar; `Transcode(…, edit)` recodifica.
+- [x] **5. Salvar quadro.** `S` ou o botão: PNG no tamanho original, com giro
+  e recorte, "nome (quadro 0m12,3s).png", selecionado nas janelas abertas.
+- [x] **6. Girar, recortar, sem som.** Girar = marca do arquivo (sem
+  recodificar). Sem som = sem a faixa. Recortar (C): alças, terços,
+  proporções Livre/16:9/9:16/1:1/4:3; recodifica, recorte na GPU
+  (`GpuCrop`, processador de vídeo do D3D11) ou na CPU (`CpuCropNv12`).
+- [x] **8. GIF do trecho.** GIF com um vídeo só abre o cartão em modo GIF
+  ("Criar GIF", até 30 s, girar/recortar). Vários vídeos: 10 s como antes.
+- Achado no caminho: converter para MP4/GIF um vídeo de celular girado saía
+  deitado com faixas pretas (o processador girava e a marca girava de novo).
+  Corrigido (`AskUpright`); o giro do Media Foundation é no sentido horário
+  (270 = o "90" do ffprobe).
+- Testes (2026-12-13): cartão 174–178 fps no hospedeiro da DLL; jogo.mp4
+  HEVC 10 bits: 2 trechos juntos sem recodificar (6,6 s, 0 avisos do
+  ffmpeg), separados (2 arquivos), sem som, girado (-90 no ffprobe),
+  recorte na GPU e na CPU (`LVCONVERT_SOFT=1`), GIF com trecho/recorte/giro
+  conferido com o ffmpeg, fluxo completo pelo Enter (palco 180 fps).
+
+## Grupo B: Conversor (lv-convert.cpp, context-menu-lv 1.0-lv.16) — pronto
+
+- [x] **7. Comprimir para um tamanho.** Converter para › "Caber em 25 MB"
+  (para e-mail) e "Caber em 10 MB" (para o Discord): `mp4size25`/`mp4size10`.
+  Taxa = (tamanho×8×0,96 × aperto / duração) − áudio (96/128 kbps); abaixo de
+  0,06 bit/pixel cai para 1080/720/480/360p; NVENC com VBR com pico (1,5×).
+  Passou do alvo: refaz com 85% (uma vez). Sai "nome (25 MB).mp4".
+- [x] **9. Juntar vídeos.** Com 2+ vídeos: "Juntar vídeos" (`vidmerge`), ordem
+  de nome (StrCmpLogicalW), "<primeiro> (juntos).mp4". Sem recodificar quando
+  codec/tamanho/giro/SPS-PPS/áudio batem (`MergeRemux`); senão recodifica
+  (`MergeEncode`) no tamanho do primeiro, com faixas, um leitor por vez,
+  silêncio onde não há som (sem isso o MP4 segura os quadros e a GPU trava).
+- [x] **10. Marca d'água e borda.** Ferramentas › "Marca d'água…" (`mark`,
+  com imagens): cartão com prévia na primeira imagem (`tools/mark.inc`);
+  texto em 9 lugares, Pequeno/Médio/Grande, 40/70/100%, branco/preto; borda
+  Sem/Fina/Grossa em branca/preta/destaque. `MarkTextList` + `DrawMarked`
+  (work.inc) desenham prévia e arquivo iguais. "nome (marca).ext" (ou
+  "(borda)") no mesmo formato (WebP/GIF/ICO viram PNG). Ajustes em
+  HKCU\Software\Lovama\lv-convert\Marca.
+- Testes (2026-12-13): jogo.mp4 (116 MB, 99 s) → 23,7 MB 720p e 9,4 MB 360p;
+  juntar 3 partes HEVC sem recodificar (0 avisos), 5 vídeos mistos (girado,
+  MKV, WebM, sem som, 4:3) em 0,7 s na GPU com faixas e silêncio certo;
+  marca em JPG e PNG transparente conferida; cartão 174–177 fps.
+
+## Grupo C: Ferramentas (converter/tools) — pronto
+
+- [x] **12. Renomear: Ajustar.** Aba nova "Ajustar": Letras (Manter / abc /
+  ABC / Abc; "abc" também na extensão) e Separador entre palavras (Manter /
+  a-b / a_b / a b; separadores seguidos viram um). Depois de renomear o
+  cartão fica com "antes → agora", **Desfazer** (renomeia de volta, com nome
+  provisório se preciso) e Fechar.
+- [x] **13. Fotos parecidas.** Achar duplicados ganhou "Idênticos |
+  Parecidas" no cabeçalho (cada modo com a sua busca; trocar não perde a
+  outra). Parecidas: dHash 64 bits da foto reduzida a 9×9 em cinza, em pé;
+  JPEG decodificado em 1/8 (IWICBitmapSourceTransform); linhas em segundo
+  plano; fotos lisas ficam de fora; grupos com um líder (sem encadear),
+  distância ≤ 6; fica a de maior resolução (empate: a maior).
+- Testes (2026-12-13): Ajustar + Renomear + Desfazer pelo hospedeiro (os
+  arquivos voltam); 99 fotos 1080p em 41 ms; a mesma foto menor e em PNG
+  agrupam, telas pretas não; cartões a 177 fps.
+
+## Grupo D: Em uso (mod novo `in-use-lv`, explorer.exe) — itens 11 e 28 — pronto
+
+- [x] **11. Pendrive em uso.** Gancho em `CM_Request_Device_Eject(_Ex)W` e
+  `CM_Query_And_Remove_SubTree(_Ex)W`: se o aparelho tem uma letra de disco
+  embaixo (SetupDi + IOCTL_STORAGE_GET_DEVICE_NUMBER + CM_Get_Parent), o
+  pedido vai com um lugar para o motivo (sem o aviso do Windows) e, se
+  recusado, abre "Quem está usando o disco" (`locks` com `E:\`). O modo
+  disco do cartão: quem recusou (evento 225 do Kernel-PnP), programas que
+  rodam do disco, e as alças abertas por um processo ajudante
+  (`lv-convert.exe --handles E`, porque perguntar o nome de um pipe síncrono
+  trava). Explorer: "Fechar janelas" fecha as pastas no disco. O Context Menu
+  (lv.17) chama o item de "Quem está usando o disco?" na raiz de um disco.
+- [x] **28. Ao apagar um arquivo preso.** WinEvent na `OperationStatusWindow`
+  com título "Arquivo em Uso"/"Pasta em Uso"/"File In Use": o cartão abre ao
+  lado (`--beside`), com os itens selecionados da pasta de onde a operação
+  saiu, e fecha junto com o diálogo.
+- Testes (2026-12-13): disco E: com um arquivo segurado por um processo meu
+  → aparece "Windows PowerShell 5.1 · lv-teste-usa.txt aberto", Fechar →
+  Forçar → some; 179 fps; o ajudante sai junto. Mapa aparelho → letra sem
+  ejetar (programa de teste: o nó do disco dá a letra; a controladora dá as
+  letras dos discos nela). "Arquivo em Uso" de verdade no Explorer (Delete
+  num arquivo preso): o cartão abriu ao lado, 180 fps, e fechou com o
+  diálogo. Falta (dono): ejetar um pendrive em uso de verdade (não há
+  pendrive aqui).
+
+## Grupo E: Espiar com Espaço (tools/peek.inc, space-peek-lv 1.1) — pronto
+
+- [x] **14. Vídeo e áudio tocando.** Vídeo toca com som (media.inc), barra
+  de tempo para arrastar, clique pausa. Áudio: forma de onda desenhada
+  (picos calculados em segundo plano) e linha de progresso.
+- [x] **15. Setas trocam de arquivo.** O space-peek passa a lista da pasta
+  na ordem da tela (`IFolderView::Items` com `SVGIO_FLAG_VIEWORDER`) e o
+  índice; ←/→ trocam o arquivo no mesmo cartão (tamanho animado) e mudam a
+  seleção no Explorer (`IFolderView::SelectItem`).
+- [x] **16. Conteúdo do zip.** .zip: lê o diretório central direto (zip64
+  incluso) e lista nomes, pastas e tamanhos; .7z/.rar/.tar/.gz via
+  `tar.exe -tvf` em segundo plano.
+
+Feito: o Espiar saiu do lv-convert.cpp para `converter/tools/peek.inc`
+(`pf` = o arquivo no cartão, `pv` = a sessão). A janela nasce do tamanho do
+maior cartão e o cartão muda dentro dela (`SetCardRect`, 180 ms
+EaseInOut). Conferido no Explorer de verdade: Espaço → cartão em 100 ms,
+→ → ← trocam e a seleção da pasta acompanha, 177 fps; vídeo com som, pausa
+no clique, agulha arrastada; mp3 com capa e onda; .zip e .tar.gz com nomes
+acentuados. De quebra: o `Log` ficava abrindo e fechando o arquivo a cada
+linha (~8 ms cada, o antivírus olhando) — agora fica aberto, e trocar de
+arquivo não perde quadro.
+
+## Grupo F: Media Island — pronto
+
+- [x] **19. Cópias e downloads.** Mod novo `taskbar-progress-lv` (Explorer
+  e navegadores): pega a classe do `ITaskbarList3` (ExplorerFrame,
+  DllGetClassObject) e intercepta `SetProgressValue`/`SetProgressState`;
+  publica na tabela `Local\lv-convert-progress` (o contrato que a ilha já
+  lê) com título "Copiando arquivos" (OperationStatusWindow) ou
+  "Baixando · <navegador>".
+- [x] **20. Capa ampliada.** Clicar na capa pequena do cartão da ilha
+  amplia a capa (cartão cresce com EaseInOut); clicar de novo volta.
+
+Feito: 19 = mod novo `taskbar-progress-lv` 1.0 (explorer, chrome, msedge,
+firefox, brave, opera, vivaldi; os processos filhos dos navegadores ficam
+de fora). Os métodos vêm de um TaskbarList criado pelo `DllGetClassObject`
+do ExplorerFrame (tabela de métodos, posições 9 e 10). Conferido: cópia de
+6 GB no Explorer → "Copiando arquivos · 17% … faltam 15 s" e a linha volta
+a 0 no fim; um "chrome.exe" de teste (64 bits!) → "Baixando · Chrome",
+Pausado, 100% e some; a ilha mostrou "Baixando · Chrome · 22% · faltam 10 s".
+20 = Media Island 1.0.15-lv.14: o dono usa o modo fullsize, em que a capa
+já é grande no alto do cartão; o clique nela (que abria o app) agora abre a
+**capa ampliada**: uma janela própria (DComp + D2D, linha de execução
+própria) com a imagem decodificada no tamanho dela (≥ 1,6× a capa, até 86%
+da tela), saindo da capa com EaseInOut 280 ms, sombra borrada uma vez;
+qualquer clique ou Esc volta (240 ms); fechar o cartão a apaga (120 ms).
+Abrir o app continua no clique no título/artista. Testada fora do Explorer
+(180 fps em primeiro plano, 30 fps sem: a armadilha conhecida). Falta o
+dono ver no cartão de verdade (TESTES.md).
+
+## Grupo G: Miniaturas da barra em vidro (fork) — item 21 — pronto
+
+- [x] Fork de `instant-taskbar-thumbnail-previews` 1.2.1 (Alchemy) como
+  `instant-taskbar-thumbnail-previews-lv`: mantém o atraso zero; troca as
+  transições do `HoverFlyoutGrid` por EaseInOut sem mola com fade; vidro
+  (fundo do cartão de miniaturas com o tom do Tema). Original em
+  `upstream/`. Desligar o original ao instalar o fork.
+
+Feito: `instant-taskbar-thumbnail-previews-lv` 1.2.1-lv.1 (original desligado,
+`Disabled=1`; os atrasos dele, 32/64 ms, viraram os padrões do fork). Ganchos
+novos em `FlyoutFrame::StartEntranceAnimation` (a entrada vira nossa: fade +
+sobe 8 px, EaseInOut 200 ms, na grade `HoverFlyoutGrid`) e
+`PlayReinvokeAnimation` (idem); `StartEntranceAnimationOnNextLayout` só
+guarda o quadro (é ele que chama a entrada depois do layout — chamar antes
+não aparece). No `UpdateFlyoutWindowPosition` as animações implícitas da
+grade (o deslize do Windows, `Offset` 333 ms) viram "this.FinalValue" com
+EaseInOut 240 ms; o fade de 83 ms do `BackgroundBorder` das miniaturas sai
+(destaque instantâneo); o `BackgroundFill` vira `AcrylicBrush` HostBackdrop
+com `GlassTint`/`GlassVeil` do Tema. A saída fica a do Windows (~70 ms):
+pulá-la deixa a janela invisível uns 0,7 s ainda pegando o mouse.
+Lição (derrubou o Explorer nos testes, 18:48 de 13/12, violação de acesso
+no XAML): nada de tratador de evento XAML (`SizeChanged`) num mod que é
+recarregado — ao descarregar, o tratador fica preso apontando para código
+que sumiu. Só ganchos e objetos de composição. (A queda das 18:50 era
+outra: a 0xc000027b do XAML que acontece desde 10/12, ver Estado.)
+
+## Grupo H: Área de transferência em vidro — item 22 — pronto
+
+- [x] Mod novo `clipboard-lv` (explorer.exe): `AddClipboardFormatListener`
+  guarda texto, imagens e arquivos (até 50 + fixados) em
+  `%LOCALAPPDATA%\lv-clipboard` (os não fixados somem ao reiniciar o
+  Explorer); respeita `ExcludeClipboardContentFromMonitorProcessing` e
+  `CanIncludeInClipboardHistory`=0 (senhas). Win+V (gancho de teclado
+  baixo nível) abre o cartão `clip` do lv-stage perto do cursor: busca,
+  miniaturas, fixar, Delete; Enter cola na janela que estava em foco.
+
+Feito: `clipboard-lv` 1.0 + cartão `clip` (`converter/tools/clip.inc`).
+- Mudança do plano: os não fixados somem quando o **Windows** reinicia (o
+  índice guarda quando o Windows ligou), não a cada reinício do Explorer:
+  uma queda do Explorer não apaga o histórico, como no Win+V do Windows.
+- Só um Explorer escuta: o mutex `Local\lv-clipboard-listener` (há vários
+  `explorer.exe` com "pastas em processo separado", ou um aberto pelo shell
+  elevado: nos testes um desses esvaziou o histórico e brigou pelo Win+V).
+  O primeiro pega; os outros esperam e assumem se ele sair (testado).
+- Win+V: o gancho engole o V (descida, repetição e subida) e manda uma tecla
+  vazia (0xE8) com o Win apertado, para o Iniciar não abrir ao soltar.
+- O cartão é `popup` (sem botão na barra, por cima) e pega o primeiro plano
+  com `GrabForeground` (entrada vazia, como o PowerToys; senão
+  `AttachThreadInput`): sem isso o Windows recusava (a última tecla foi para
+  outra janela). Fechando sem colar, o foco volta à janela de antes.
+- `--near x,y,topo`: o cartão abre 8 px abaixo do cursor de texto
+  (`GetGUIThreadInfo`), ou acima se não couber; sem cursor de texto, o
+  ponteiro.
+- Colar: o cartão põe o item (texto; PNG + DIB 32 bits; `CF_HDROP` +
+  "Preferred DropEffect") com o formato `LvClipboardOwn` (o mod só sobe o
+  item, sem duplicar), fecha e manda Ctrl+V à janela de antes. Num app
+  aberto como administrador o Windows bloqueia as teclas do Explorer: o
+  item fica na área de transferência (o log diz).
+- Del apaga (o arquivo vira `.del`, Ctrl+Z desfaz, some ao fechar); Ctrl+P
+  ou o alfinete fixa; os fixados ficam no topo.

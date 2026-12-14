@@ -34,3 +34,6 @@ fi
 mv -f "$dest/lv-convert.new.exe" "$dest/lv-convert.exe"
 rm -f "$dest"/lv-convert.old.*.exe 2>/dev/null || true
 echo "installed $(cygpath -w "$dest/lv-convert.exe")"
+
+# The AI notes (docs/ai/lv-convert.md): refresh the automatic block.
+python "$(dirname "$0")/ficha.py" lv-convert >/dev/null 2>&1 || echo "ficha: falhou (python tools/ficha.py lv-convert)"

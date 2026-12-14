@@ -72,3 +72,6 @@ for s in 32 64; do
         [[ -e "$old" && "$(basename "$old")" != "$dll" ]] && rm -f "$old" 2>/dev/null || true
     done
 done
+
+# The AI notes (docs/ai/<id>.md): refresh the automatic block for this mod.
+python "$(dirname "$0")/ficha.py" "$id" >/dev/null 2>&1 || echo "ficha: falhou (python tools/ficha.py $id)"

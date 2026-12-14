@@ -1,4 +1,4 @@
-# Abre um cartão do conversor (com -Dll, pelo hospedeiro da DLL em primeiro plano), manda teclas e cliques
+﻿# Abre um cartão do conversor (com -Dll, pelo hospedeiro da DLL em primeiro plano), manda teclas e cliques
 # (-Actions "key:40","char:abc","click:x,y","sleep:300") e mostra o fim do log. -Snap "700,1700" grava fotos.
 # Ex.: tools/test/tooltest.ps1 -Tool "--near 700,400,380 clip" -Files @("$env:LOCALAPPDATA\lv-clipboard") -Dll
 param([string]$Tool, [string[]]$Files, [string]$Snap = "600", [int]$Wait = 3000, [string[]]$Actions = @("key:27"), [int]$After = 1500, [switch]$Dll, [string]$Class = "LvConvertTool")
@@ -19,7 +19,7 @@ $before = if (Test-Path $log) { (Get-Content $log).Count } else { 0 }
 $env:LVCONVERT_SNAP = $Snap
 $args2 = @($Tool) + ($Files | ForEach-Object { '"' + $_ + '"' })
 if ($Dll) {
-  $list = "$env:TEMP\lv-tooltest-$([Environment]::TickCount64).txt"
+  $list = "$env:TEMP\lv-tooltest-$([Environment]::TickCount).txt"
   [IO.File]::WriteAllText($list, (($Files -join "`r`n") + "`r`n"), [Text.Encoding]::Unicode)
   $p = Start-Process -FilePath "$PSScriptRoot\bin\stagehost.exe" -ArgumentList @("`"$Tool @$list`"", "fg") -PassThru
 } else {
