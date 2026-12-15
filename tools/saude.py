@@ -80,6 +80,23 @@ def handler_errors(days):
     return rows
 
 
+def slow_frames(days):
+    """Medidas da peça lv-quadros com trabalho acima de um quadro (5,6 ms a 180 Hz). O ritmo não conta: o vidro
+    redesenha quando a tela atrás muda (um papel de parede animado a 50 fps dá 50 fps), não num relógio fixo."""
+    p = os.path.join(os.environ.get('LOCALAPPDATA', ''), 'lv-quadros.log')
+    if not os.path.exists(p):
+        return []
+    lim = (datetime.datetime.now() - datetime.timedelta(days=days)).strftime('%Y-%m-%d %H:%M:%S')
+    bad = []
+    for ln in open(p, encoding='utf-8', errors='replace'):
+        if ln[:19] < lim:
+            continue
+        m = re.search(r'(\d+) acima de 1,5 quadro; trabalho [\d.]+ ms, pior ([\d.]+) ms', ln)
+        if m and float(m.group(2)) > 5.6:
+            bad.append(ln.strip())
+    return bad
+
+
 def drift():
     """Mods cujo código instalado (ModsSource) difere do repositório."""
     out = []
@@ -182,6 +199,10 @@ def main(argv):
         news = [ln.split()[0] for ln in open(up, encoding='utf-8') if 'NOVA VERSÃO' in ln]
         if news:
             lines.append('Originais com versão nova (python tools/upstream-check.py --diff <id>): ' + ', '.join(news))
+    sf = slow_frames(days)
+    if sf:
+        lines.append(f'Quadros com trabalho acima de 5,6 ms (lv-quadros.log): {len(sf)}; últimos:')
+        lines += ['  ' + r for r in sf[-3:]]
     he = handler_errors(days)
     if he:
         lines.append(f'Tratadores que falharam (lv-erros.log): {len(he)}; últimos:')

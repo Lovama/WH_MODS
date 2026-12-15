@@ -103,13 +103,15 @@ upstream/                originais dos forks, para comparar
 converter/lv-convert.cpp conversor + Espiar (um arquivo, duas saídas:
                          lv-convert.exe e lv-stage.dll com LV_STAGE_DLL)
 converter/tools/*.inc    ferramentas e cartões (ui.inc é a base; ver a ficha lv-convert)
+fundo/lv-fundo.cpp       o fundo animado (programa à parte; tools/build-fundo.sh; MEDIDAS.md)
 tools/                   check, install, build-converter, conflicts, upstream-check,
                          seed_settings, where (índice), ficha (fichas da IA),
                          regras (fiscal), verify (depois de instalar), saude (estado),
                          versoes (voltar), vigia (tarefa lv-vigia), config (retratos),
                          shared (peças), upstream-merge (original novo → fork)
 tools/githooks/          trava de commit
-shared/                  peças compartilhadas (lv-base: LvHandlerFailed, LvThread)
+shared/                  peças compartilhadas (lv-base: LvHandlerFailed, LvThread; lv-vidro: o vidro
+                         ao vivo dos cartões; lv-quadros: medidor de quadros → lv-quadros.log)
 tools/test/              ferramentas de teste (hospedeiro da DLL, teclas, mouse, fotos, dumps)
 .claude/skills/          receitas: testar-cartao, mod-novo, queda-explorer, publicar-release
 docs/ai/                 uma ficha por mod (ler antes do código)

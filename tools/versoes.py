@@ -21,7 +21,17 @@ KEEP = 3
 
 
 def mod_id(x):
-    return x if x.startswith('local@') else 'local@' + x
+    if x.startswith('local@'):
+        return x
+    # Um mod oficial (sem local@) que existe no Windhawk fica com o próprio nome.
+    import winreg
+    for name in ('local@' + x, x):
+        try:
+            winreg.CloseKey(winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, KEY + '\\' + name))
+            return name
+        except OSError:
+            pass
+    return 'local@' + x
 
 
 def now():

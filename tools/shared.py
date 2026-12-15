@@ -15,7 +15,8 @@ recusa um mod com a peça diferente da de shared/.
   python tools/shared.py lista               as peças e onde estão
 
 Peças: lv-base (LvHandlerFailed: tratador que falha não derruba o Explorer; LvThread: linha de execução
-protegida). Peça nova: um arquivo em shared/ e uma linha na ficha lv-convert/CONEXOES se ligar mods.
+protegida); lv-vidro (o vidro ao vivo dos cartões novos: D3D11/D2D/DComp, captura WGC, Ease, Present; o mod
+define antes g_osdWnd, WM_LV_FRAME, kLvGlassThread, kLvGlassLog e kLvCaptureWithFrame). Peça nova: um arquivo em shared/ e uma linha na ficha lv-convert/CONEXOES se ligar mods.
 """
 import glob, os, re, sys
 

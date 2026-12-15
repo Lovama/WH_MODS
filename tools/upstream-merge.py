@@ -54,6 +54,13 @@ def main(argv):
         open(fork, 'w', encoding='utf-8', newline='\n').write(text)
         shutil.copyfile(new_path, base_path)
         print(f'aplicado em {os.path.relpath(fork, ROOT)}; base atualizada em upstream/{mod_id}.wh.cpp')
+        # O aviso diário do vigia (lido pelo saude.py) deixa de dizer "versão nova" para este.
+        note = os.path.join(os.environ.get('LOCALAPPDATA', ''), 'lv-originais.txt')
+        if os.path.exists(note):
+            lines = open(note, encoding='utf-8').read().splitlines()
+            lines = [re.sub(r'NOVA VERSÃO$', 'em dia (misturado)', ln) if ln.split()[:1] == [mod_id] else ln
+                     for ln in lines]
+            open(note, 'w', encoding='utf-8').write('\n'.join(lines) + '\n')
         print(f'agora: tools/check.sh {os.path.relpath(fork, ROOT)} ; tools/install.sh ... ; Notas da ficha; TESTES')
         return 0
 

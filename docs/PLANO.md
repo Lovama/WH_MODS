@@ -45,9 +45,35 @@ tamanhos nativos, vidro ao vivo, nada apagado sem volta, pt-BR).
 
 ## Ideias pedidas pelo dono (14/12), um item de cada vez
 
-Ordem: 1, 2, 5, 6, 12, 15, 16, 24, 34, 35 do `docs/IDEIAS.md`. Para cada um: ler a ficha,
-perguntar com opções, fazer, compilar e instalar, dizer o que testar e esperar o OK; com o OK,
-ficha + PLANO + IDEIAS, commit e push, e só então o próximo.
+Ordem: 1, 2, 5, 6, 12, 15, 16, 24, 34, 35 do `docs/IDEIAS.md`. Depois do item 1 o dono
+mudou o jeito (14/12): **tudo de uma vez**. Todas as perguntas já foram feitas (respostas
+abaixo); fazer os itens em sequência sem perguntar de novo, compilar e instalar cada um,
+e no fim dar **uma lista de teste só**. Com o OK de cada item: ficha + PLANO + IDEIAS,
+um commit por item e push.
+
+Respostas do dono (14/12):
+- 2. Microfone: selo na ponta da ilha com mídia; sem mídia, ilha pequena só com o ícone
+  (sem nome do app). Clique deixa mudo o microfone todo do Windows (ícone vermelho
+  riscado; ligado na cor de destaque). Ícone acende com a voz (180 Hz). Hover mostra os
+  apps. Código pronto em lv.17 (sem commit); o clique/hover simulado pelo teste não chega
+  à ilha nem na lv.16, então o dono confere com o mouse de verdade.
+- 5. Atalhos por segurar Win: cartão de vidro com os atalhos do Windows e dos mods, depois
+  de ~1 s segurando (tempo não escolhido; um toque no Win abre o Iniciar), **com uma barra
+  de pesquisa** para achar atalhos pelo nome (o dono gostou muito disso).
+- 6. Window Motion: o dono acha que as janelas piscavam. Religar, procurar o pisca e corrigir;
+  o resto se ajusta depois.
+- 12. Copiar/mover: cartão de vidro por cima do Windows (o Windows continua copiando, com
+  Ctrl+Z e os conflitos dele); esconde a janela de progresso; velocidade, tempo restante,
+  pausar/cancelar; progresso também no Island.
+- 15. Tamanho das pastas: ligar o oficial `explorer-details-better-file-sizes` e ver; fork só
+  se faltar algo.
+- 16. Rolagem suave: Explorer e listas Win32 antigas; navegadores e apps modernos de fora.
+- 24. Avisos: cartão de vidro embaixo no centro (onde o Windows mostra), para volume E
+  brilho; o aviso de volume do Windows some (teclas, roda na barra, Shift+roda).
+- 34. Barra de captura: no Win+Shift+S se não der conflito nem muito trabalho; senão
+  Ctrl+Shift+S. (Salvar: Imagens\Capturas e Vídeos\Capturas, sempre copiar.)
+- 35. Shift+roda na barra: brilho em passos de 1% por DDC/CI (o monitor aceita; brilho
+  atual 5%), com o aviso do item 24.
 
 - [x] 1. Medidor do sistema na barra (14/12): ver `docs/ai/clock-meter-click-lv.md`.
 - [ ] 2. Microfone no Island

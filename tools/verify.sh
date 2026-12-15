@@ -60,7 +60,14 @@ elif [[ -n "$running" ]]; then msg+="NÃO carregou em $running(esperei ${secs}s)
 else msg+="nenhum processo do @include aberto agora ($procs) · "; fi
 if [[ -n "$crashes" ]]; then msg+="QUEDAS desde a instalação · "; ok=0; else msg+="sem quedas · "; fi
 if [[ -n "$errs" ]]; then msg+="tratadores falharam · "; ok=0; fi
+# 4. Quadros (peça lv-quadros): a última medida deste mod, se houver uma desde a instalação.
+frames=""
+qlog="$(cygpath "$LOCALAPPDATA")/lv-quadros.log"
+if [[ -f "$qlog" ]]; then
+    frames=$(awk -v s="${since/T/ }" -v id="${mp}$id" '($1 " " $2) >= s && $3 == id' "$qlog" | tail -1 | cut -d' ' -f4-)
+fi
 echo "verify $id $version: ${msg}→ $([[ $ok == 1 ]] && echo OK || echo RUIM)"
+[[ -n "$frames" ]] && echo "  quadros: $frames"
 [[ -n "$crashes" ]] && echo "$crashes" | sed 's/^/  queda: /'
 [[ -n "$errs" ]] && echo "$errs" | sed 's/^/  erro: /'
 [[ $ok == 1 ]]

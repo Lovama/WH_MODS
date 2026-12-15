@@ -6,6 +6,7 @@ taskbar, explorer, ExplorerFrame...). Este script lê esse cache com o dbghelp d
 Windows, sem baixar nada.
 
   python tools/test/simbolos.py <dll> <deslocamento hex> [...]
+  python tools/test/simbolos.py <dll> -n <máscara> [...]   (ex.: -n *ShowDesktop*)
   python tools/test/simbolos.py C:\\Windows\\SystemApps\\MicrosoftWindows.Client.Core_cw5n1h2txyewy\\Taskbar.View.dll 21fc6 842f8
 
 Uso típico: os deslocamentos de "Taskbar.View.dll+0x..." que o
@@ -54,7 +55,8 @@ def main():
     proc = w.HANDLE(0x1234)  # processo de mentira: só lemos arquivos
     # UNDNAME | LOAD_LINES | NO_PROMPTS | FAIL_CRITICAL_ERRORS. Sem DEFERRED:
     # com carga adiada o dbghelp não abre o PDB em SymFromAddr.
-    dbg.SymSetOptions(0x2 | 0x10 | 0x80000 | 0x200)
+    # Na busca por nome (-n) sem UNDNAME: o nome decorado vira o nome completo do Windhawk.
+    dbg.SymSetOptions((0 if sys.argv[2] == "-n" else 0x2) | 0x10 | 0x80000 | 0x200)
     dbg.SymInitializeW.argtypes = [w.HANDLE, w.LPCWSTR, w.BOOL]
     if not dbg.SymInitializeW(proc, pdb_dir(dll), False):
         sys.exit("SymInitialize falhou")
@@ -64,6 +66,26 @@ def main():
     base = 0x180000000
     if not dbg.SymLoadModuleExW(proc, None, dll, None, base, 0, None, 0) and ctypes.GetLastError():
         sys.exit(f"SymLoadModuleEx falhou ({ctypes.GetLastError()})")
+    if sys.argv[2] == "-n":
+        # Busca por nome: imprime o nome completo como o Windhawk espera no SYMBOL_HOOK.
+        undec = ctypes.WinDLL(r"C:\Windows\System32\dbghelp.dll").UnDecorateSymbolNameW
+        undec.argtypes = [w.LPCWSTR, w.LPWSTR, w.DWORD, w.DWORD]
+        found = []
+        cb_t = ctypes.WINFUNCTYPE(w.BOOL, ctypes.POINTER(SymbolInfo), w.ULONG, ctypes.c_void_p)
+
+        def cb(info, size, ctx):
+            raw = info.contents.Name[:info.contents.NameLen]
+            out = ctypes.create_unicode_buffer(4000)
+            name = out.value if undec(raw, out, 4000, 0x20000) else raw  # UNDNAME_NO_PTR64
+            found.append((info.contents.Address - base, name))
+            return True
+
+        dbg.SymEnumSymbolsW.argtypes = [w.HANDLE, ctypes.c_uint64, w.LPCWSTR, cb_t, ctypes.c_void_p]
+        for mask in sys.argv[3:]:
+            dbg.SymEnumSymbolsW(proc, base, mask, cb_t(cb), None)
+        for off, name in sorted(set(found), key=lambda x: x[1]):
+            print(f"+0x{off:x}  {name}")
+        return
     dbg.SymFromAddrW.argtypes = [w.HANDLE, ctypes.c_uint64,
                                  ctypes.POINTER(ctypes.c_uint64), ctypes.POINTER(SymbolInfo)]
     for off in sys.argv[2:]:
