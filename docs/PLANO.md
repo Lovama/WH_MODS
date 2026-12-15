@@ -129,15 +129,17 @@ Respostas do dono (14/12):
   atual 5%), com o aviso do item 24.
 
 - [x] 1. Medidor do sistema na barra (14/12): ver `docs/ai/clock-meter-click-lv.md`.
-- [ ] 2. Microfone no Island
-- [ ] 5. Atalhos por segurar Win
-- [ ] 6. Window Motion (lv): corrigir e religar
-- [ ] 12. Janela de copiar e mover nova
-- [ ] 15. Coluna com o tamanho das pastas
-- [ ] 16. Rolagem suave a 180 Hz
-- [ ] 24. Avisos de volume e brilho de vidro
-- [ ] 34. Barra de captura
-- [ ] 35. Shift + roda do mouse na barra muda o brilho
+Situação em 15/12: todos feitos e instalados; os testes estão em `docs/TESTES.md`.
+
+- [ ] 2. Microfone no Island: pronto (Island 1.0.15-lv.17, instalado); falta o dono testar com o mouse
+- [ ] 5. Atalhos por segurar Win: pronto (`win-hold-shortcuts-lv` 1.0, instalado); falta o teste do dono
+- [ ] 6. Window Motion (lv): religado (lv.7); falta o dono dizer se ainda pisca (suspeito: ~150 ms vazios ao abrir, ver a ficha)
+- [ ] 12. Janela de copiar e mover nova: pronto (`copy-card-lv` 1.1, instalado); falta o teste do dono
+- [ ] 15. Coluna com o tamanho das pastas: o oficial `explorer-details-better-file-sizes` 1.6 está ligado; falta o dono ver se basta
+- [ ] 16. Rolagem suave a 180 Hz: pronto (`smooth-scroll-lv` 1.0, instalado); falta o teste do dono
+- [ ] 24. Avisos de volume e brilho de vidro: pronto (`glass-osd-lv` 1.0, instalado); falta o teste do dono
+- [ ] 34. Barra de captura: pronto (`capture-bar-lv` 1.2, instalado); falta o teste do dono
+- [ ] 35. Shift + roda do mouse na barra muda o brilho: pronto (no `glass-osd-lv` 1.0); falta o teste do dono
 
 ## Sistema por trás: a lista completa (2026-12-14)
 
