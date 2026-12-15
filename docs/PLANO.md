@@ -59,8 +59,7 @@ tamanhos nativos, vidro ao vivo, nada apagado sem volta, pt-BR).
   que usava no ícone as propriedades do `UIElement` antes de o Windows pegar o visual dele para a
   animação de aperto; o `GetElementVisual` do Windows falhava (E_ACCESSDENIED) no primeiro clique
   num botão da barra. Corrigido na lv.5 (ficha). Reproduz sem reiniciar:
-  `tools/test/clique-barra.ps1`. **Falta o dono:** reiniciar o PC e clicar na barra logo que ela
-  aparece; ver se o ícone ainda cresce um pouco ao passar o mouse.
+  `tools/test/clique-barra.ps1`. **Testado pelo dono em 15/12:** reiniciou o PC, sem nenhuma queda.
   Dumps do Explorer agora **pequenos** (`DumpType=1`, cópia da chave em
   `backups/LocalDumps-explorer-20261215.reg`); o Windows guarda só os últimos (3 agora, 122 MB
   em `%LOCALAPPDATA%\CrashDumps`).

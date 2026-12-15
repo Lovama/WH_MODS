@@ -539,6 +539,6 @@ vidro por cima: 0,60 ms de trabalho por quadro.
 
 | # | O que fazer | O que deve acontecer |
 |---|---|---|
-| 1 | Reiniciar o PC e clicar num ícone da barra logo que ela aparece | O app abre; a barra não pisca nem some |
+| 1 | Reiniciar o PC e clicar num ícone da barra logo que ela aparece | O app abre; a barra não pisca nem some ✔ |
 | 2 | Passar o mouse sobre os ícones da barra | O ícone cresce um pouco na hora, sem mola |
 | 3 | Apertar e segurar um ícone | Ele encolhe enquanto está apertado |
