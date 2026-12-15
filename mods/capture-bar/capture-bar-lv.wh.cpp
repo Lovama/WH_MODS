@@ -1,0 +1,2779 @@
+// ==WindhawkMod==
+// @id              capture-bar-lv
+// @name            Barra de captura (lv)
+// @description     Win+Shift+S abre uma barra de vidro: recorte, janela, tela inteira, atraso de 3 s, conta-gotas, régua, gravar vídeo (H.264 pela GPU, com o som do PC) e GIF; salva em Capturas e copia
+// @version         1.2
+// @author          Lovama
+// @github          https://github.com/Lovama
+// @include         explorer.exe
+// @architecture    x86-64
+// @compilerOptions -ld2d1 -ldwrite -ldcomp -ld3d11 -ldxgi -ldwmapi -lgdi32 -luser32 -lole32 -loleaut32 -luuid -lruntimeobject -lwindowsapp -lmfplat -lmfreadwrite -lmfuuid -lwindowscodecs -lshell32 -lshlwapi
+// @license         MIT
+// ==/WindhawkMod==
+
+// ==WindhawkModReadme==
+/*
+# Barra de captura (lv)
+
+**Win+Shift+S** (no lugar do atalho do Windows) abre uma barra de vidro ao vivo
+no alto da tela, com a tela escurecida por baixo:
+
+- **Foto**, **Vídeo** ou **GIF**, e a área: **recorte** (arraste), **janela**
+  (clique numa janela) ou **tela inteira**.
+- **Atraso de 3 s**: a barra sai da frente e a captura acontece depois (para
+  abrir um menu, por exemplo). Um clique no aviso cancela.
+- **Conta-gotas**: uma lupa mostra os pixels; o clique copia a cor (#RRGGBB).
+- **Régua**: arraste entre dois pontos e veja a distância em pixels.
+- **Vídeo**: H.264 pelo codificador da placa de vídeo, com o som do PC
+  (ligue ou desligue no botão do alto-falante). **GIF**: curto (até 20 s).
+  Win+Shift+S de novo, ou o botão ■ no aviso, para.
+
+Fotos vão para **Imagens\Capturas** e gravações para **Vídeos\Capturas**; tudo
+é copiado (a foto como imagem; vídeo e GIF como arquivo). Esc ou o botão
+direito fecham a barra. O aviso no fim abre o arquivo; a pasta abre no botão
+ao lado.
+*/
+// ==/WindhawkModReadme==
+
+// ==WindhawkModSettings==
+/*
+- hotkey: winShiftS
+  $name: Atalho
+  $name:en: Shortcut
+  $options:
+  - winShiftS: Win+Shift+S (no lugar do Windows)
+  - ctrlShiftS: Ctrl+Shift+S
+- audio: true
+  $name: Gravar o som do PC nos vídeos (padrão)
+  $name:en: Record the PC's sound in videos (default)
+- videoFps: 60
+  $name: Quadros por segundo do vídeo
+  $name:en: Video frames per second
+- gifFps: 15
+  $name: Quadros por segundo do GIF
+  $name:en: GIF frames per second
+- gifMaxSeconds: 20
+  $name: Duração máxima do GIF (s)
+  $name:en: Longest GIF (s)
+- gifMaxWidth: 960
+  $name: Largura máxima do GIF (px)
+  $name:en: Widest GIF (px)
+*/
+// ==/WindhawkModSettings==
+
+#include <windhawk_utils.h>
+
+#include <windows.h>
+#include <windowsx.h>
+#include <d2d1_1.h>
+#include <d2d1effects.h>
+#include <d3d11.h>
+#include <dcomp.h>
+#include <dwmapi.h>
+#include <dwrite.h>
+#include <dxgi.h>
+#include <inspectable.h>
+#include <wrl/client.h>
+
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <cmath>
+#include <mutex>
+#include <string>
+#include <vector>
+
+#ifdef GetCurrentTime
+#undef GetCurrentTime
+#endif
+#include <winrt/base.h>
+#include <winrt/Windows.Foundation.h>
+#include <winrt/Windows.Graphics.h>
+#include <winrt/Windows.Graphics.Capture.h>
+#include <winrt/Windows.Graphics.DirectX.h>
+#include <winrt/Windows.Graphics.DirectX.Direct3D11.h>
+#include <winrt/Windows.Security.Authorization.AppCapabilityAccess.h>
+
+// ==lv-shared lv-base== (tools/shared.py copia shared/lv-base.h; editar lá, não aqui)
+// lv: an exception that would reach XAML (and make it end Explorer with
+// 0xc000027b) is caught and written here instead: the Windhawk log and
+// %LOCALAPPDATA%\lv-erros.log (tools/saude.py shows that file).
+static void LvHandlerFailed(const wchar_t* name, int line, unsigned hr) {
+    Wh_Log(L"lv: %s falhou (linha %d): 0x%08X", name, line, hr);
+    wchar_t path[MAX_PATH];
+    if (!ExpandEnvironmentStringsW(L"%LOCALAPPDATA%\\lv-erros.log", path, MAX_PATH)) return;
+    HANDLE file = CreateFileW(path, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                              nullptr, OPEN_ALWAYS, 0, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return;
+    SYSTEMTIME t;
+    GetLocalTime(&t);
+    wchar_t text[400];
+    int n = wsprintfW(text, L"%04u-%02u-%02u %02u:%02u:%02u %s %s linha %d 0x%08X\r\n",
+                       t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond,
+                       WH_MOD_ID, name, line, hr);
+    if (n > 0) {
+        char utf8[1200];
+        int bytes = WideCharToMultiByte(CP_UTF8, 0, text, n, utf8, sizeof(utf8), nullptr, nullptr);
+        DWORD written;
+        if (bytes > 0) WriteFile(file, utf8, bytes, &written, nullptr);
+    }
+    CloseHandle(file);
+}
+
+// lv: a thread of the mod's own that can't end the process. An exception
+// escaping a thread is std::terminate (0x40000015 in libc++.whl); here it is
+// written by LvHandlerFailed instead. Use for every new thread:
+//   HANDLE h = LvThread(L"Busca", [] { ... });   // close or wait on h as usual
+template <class Fn>
+struct LvThreadJob {
+    const wchar_t* name;
+    Fn fn;
+};
+
+template <class Fn>
+static DWORD WINAPI LvThreadStart(LPVOID param) {
+    LvThreadJob<Fn>* job = static_cast<LvThreadJob<Fn>*>(param);
+    try {
+        job->fn();
+    } catch (...) {
+#ifdef WINRT_BASE_H
+        LvHandlerFailed(job->name, __LINE__, static_cast<unsigned>(winrt::to_hresult().value));
+#else
+        LvHandlerFailed(job->name, __LINE__, 0xE06D7363u);  // C++ exception
+#endif
+    }
+    delete job;
+    return 0;
+}
+
+template <class Fn>
+static HANDLE LvThread(const wchar_t* name, Fn fn, DWORD* threadId = nullptr) {
+    auto* job = new LvThreadJob<Fn>{name, static_cast<Fn&&>(fn)};
+    HANDLE thread = CreateThread(nullptr, 0, LvThreadStart<Fn>, job, 0, threadId);
+    if (!thread) delete job;
+    return thread;
+}
+// ==/lv-shared lv-base==
+
+#ifndef WDA_EXCLUDEFROMCAPTURE
+#define WDA_EXCLUDEFROMCAPTURE 0x00000011
+#endif
+
+using Microsoft::WRL::ComPtr;
+namespace capture = winrt::Windows::Graphics::Capture;
+namespace directx = winrt::Windows::Graphics::DirectX;
+namespace direct3d11 = winrt::Windows::Graphics::DirectX::Direct3D11;
+
+
+#include <audioclient.h>
+#include <codecapi.h>
+#include <d3d11_4.h>
+#include <mfapi.h>
+#include <mferror.h>
+#include <mfidl.h>
+#include <mfreadwrite.h>
+#include <mmdeviceapi.h>
+#include <shellapi.h>
+#include <shlobj.h>
+#include <wincodec.h>
+#include <deque>
+#include <functional>
+#include <memory>
+#include <optional>
+
+struct {
+    bool ctrlShiftS = false;
+    int videoFps = 60;
+    int gifFps = 15;
+    int gifMaxSeconds = 20;
+    int gifMaxWidth = 960;
+    bool audio = true;
+} g_settings;
+
+void LoadSettings() {
+    PCWSTR hotkey = Wh_GetStringSetting(L"hotkey");
+    g_settings.ctrlShiftS = hotkey && wcscmp(hotkey, L"ctrlShiftS") == 0;
+    Wh_FreeStringSetting(hotkey);
+    g_settings.videoFps = std::clamp(Wh_GetIntSetting(L"videoFps"), 15, 120);
+    g_settings.gifFps = std::clamp(Wh_GetIntSetting(L"gifFps"), 5, 30);
+    g_settings.gifMaxSeconds = std::clamp(Wh_GetIntSetting(L"gifMaxSeconds"), 3, 60);
+    g_settings.gifMaxWidth = std::clamp(Wh_GetIntSetting(L"gifMaxWidth"), 240, 3840);
+    g_settings.audio = Wh_GetIntSetting(L"audio") != 0;
+}
+
+constexpr UINT WM_CB_HOTKEY = WM_APP + 0x801;   // The shortcut.
+constexpr UINT WM_CB_ESC = WM_APP + 0x802;      // Esc while the bar is open.
+constexpr UINT WM_LV_FRAME = WM_APP + 0x803;    // A new capture frame.
+constexpr UINT WM_CB_SAVED = WM_APP + 0x804;    // lParam: Saved* (owned by the receiver).
+constexpr UINT WM_CB_RECSTOP = WM_APP + 0x805;  // A GIF reached its longest length.
+constexpr wchar_t kOverlayClass[] = L"CaptureBarLv";
+constexpr wchar_t kPillClass[] = L"CaptureBarLv.Pill";
+
+std::atomic<HWND> g_osdWnd{nullptr};  // The overlay (the capture code posts frames here).
+std::atomic<bool> g_overlayOpen{false}, g_recording{false};
+HANDLE g_uiThread = nullptr, g_keysThread = nullptr, g_quit = nullptr;
+DWORD g_keysThreadId = 0;
+
+////////////////////////////////////////////////////////////////////////////////
+// Graphics: D3D11 + D2D + DirectComposition, on the card's thread only.
+
+// ==lv-shared lv-quadros== (tools/shared.py copia shared/lv-quadros.h; editar lá, não aqui)
+// lv: frame meter. Begin() when a frame's work starts, End() after its
+// Commit/Present, Report() when the animation or the card ends. Report writes
+// one line to %LOCALAPPDATA%\lv-quadros.log (tools/verify.sh and saude.py show it):
+//   <date> <time> <mod> <what>: N quadros, ritmo X ms (Y fps), pior Z ms, K acima de 1,5 quadro;
+//   trabalho X ms, pior Z ms
+// The pace counts only frames that follow one another (a gap under 100 ms): a
+// glass card redraws when the screen behind it changes, not on a fixed clock
+// (a live wallpaper at 50 fps gives 50 fps), so for glass the number that says
+// "180 Hz safe" is the work: under one frame (5.6 ms).
+// "acima de 1,5 quadro" are the drops; "trabalho" is what the frame cost the
+// thread (a slow Commit shows here: the DWM takes 30 frames/s from a process
+// without the foreground window).
+struct LvFrameMeter {
+    LARGE_INTEGER freq{}, last{}, begin{};
+    int frames = 0, paced = 0, slow = 0;
+    double sumGap = 0, worstGap = 0, sumWork = 0, worstWork = 0;
+
+    static double Now(LARGE_INTEGER f) {
+        LARGE_INTEGER t;
+        QueryPerformanceCounter(&t);
+        return t.QuadPart * 1000.0 / f.QuadPart;
+    }
+    void Begin() {
+        if (!freq.QuadPart) QueryPerformanceFrequency(&freq);
+        QueryPerformanceCounter(&begin);
+    }
+    void End() {
+        if (!begin.QuadPart) return;
+        LARGE_INTEGER now;
+        QueryPerformanceCounter(&now);
+        const double work = (now.QuadPart - begin.QuadPart) * 1000.0 / freq.QuadPart;
+        sumWork += work;
+        if (work > worstWork) worstWork = work;
+        if (last.QuadPart) {
+            const double gap = (begin.QuadPart - last.QuadPart) * 1000.0 / freq.QuadPart;
+            if (gap < 100.0) {
+                paced++;
+                sumGap += gap;
+                if (gap > worstGap) worstGap = gap;
+                if (gap > 1.5 * Period()) slow++;
+            }
+        }
+        last = begin;
+        begin.QuadPart = 0;
+        frames++;
+    }
+    static double Period() {
+        static double period = [] {
+            DWM_TIMING_INFO info{sizeof(info)};
+            LARGE_INTEGER f;
+            QueryPerformanceFrequency(&f);
+            if (SUCCEEDED(DwmGetCompositionTimingInfo(nullptr, &info)) && info.qpcRefreshPeriod)
+                return info.qpcRefreshPeriod * 1000.0 / f.QuadPart;
+            return 1000.0 / 180.0;
+        }();
+        return period;
+    }
+    void Report(const wchar_t* what) {
+        if (frames >= 10) {
+            wchar_t path[MAX_PATH];
+            if (ExpandEnvironmentStringsW(L"%LOCALAPPDATA%\\lv-quadros.log", path, MAX_PATH)) {
+                HANDLE file = CreateFileW(path, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
+                                          OPEN_ALWAYS, 0, nullptr);
+                if (file != INVALID_HANDLE_VALUE) {
+                    SYSTEMTIME t;
+                    GetLocalTime(&t);
+                    const double gap = paced ? sumGap / paced : 0, work = sumWork / frames;
+                    wchar_t text[400];
+                    int n = swprintf(text, 400,
+                                     L"%04u-%02u-%02u %02u:%02u:%02u %s %s: %d quadros, ritmo %.2f ms (%.0f fps), "
+                                     L"pior %.2f ms, %d acima de 1,5 quadro; trabalho %.2f ms, pior %.2f ms\r\n",
+                                     t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond, WH_MOD_ID, what,
+                                     frames, gap, gap > 0 ? 1000.0 / gap : 0.0, worstGap, slow, work, worstWork);
+                    char utf8[1200];
+                    int bytes = n > 0 ? WideCharToMultiByte(CP_UTF8, 0, text, n, utf8, sizeof(utf8), nullptr, nullptr)
+                                      : 0;
+                    DWORD written;
+                    if (bytes > 0) WriteFile(file, utf8, bytes, &written, nullptr);
+                    CloseHandle(file);
+                }
+            }
+            Wh_Log(L"%s: %d quadros, pior ritmo %.2f ms, %d acima de 1,5 quadro, pior trabalho %.2f ms", what, frames,
+                   worstGap, slow, worstWork);
+        }
+        *this = LvFrameMeter{};
+    }
+};
+// ==/lv-shared lv-quadros==
+[[clang::no_destroy]] LvFrameMeter g_meter;  // A barra: cada quadro desenhado, até sumir.
+
+// Para a peça lv-vidro (shared/lv-vidro.h).
+constexpr wchar_t kLvGlassThread[] = L"Captura: acesso";
+constexpr wchar_t kLvGlassLog[] = L"Captura: a captura falhou";
+constexpr bool kLvCaptureWithFrame = true;  // a barra precisa dos pixels mesmo com a moldura.
+
+// ==lv-shared lv-vidro== (tools/shared.py copia shared/lv-vidro.h; editar lá, não aqui)
+// Vidro ao vivo: D3D11 + D2D + DirectComposition e a captura WGC do monitor, desfocada pelo D2D.
+// O mod define antes: g_osdWnd (std::atomic<HWND>, a janela que recebe WM_LV_FRAME a cada quadro),
+// WM_LV_FRAME, kLvGlassThread e kLvGlassLog (nomes), kLvCaptureWithFrame (capturar sem a permissão
+// "sem borda"). Travas: sempre g_cap.mutex antes do ID2D1Multithread, nunca o contrário.
+
+
+static constexpr GUID kIID_IGraphicsCaptureItemInterop{
+    0x3628E81B, 0x3CAC, 0x4C60, {0xB7, 0xF4, 0x23, 0xCE, 0x0E, 0x0C, 0x33, 0x56}};
+static constexpr GUID kIID_IGraphicsCaptureItem{
+    0x79C3F95B, 0x31F7, 0x4EC2, {0xA4, 0x64, 0x63, 0x2E, 0xF5, 0xD3, 0x07, 0x60}};
+static constexpr GUID kIID_IDirect3DDxgiInterfaceAccess{
+    0xA9B3D012, 0x3DF2, 0x4EE3, {0xB8, 0xD1, 0x86, 0x95, 0xF4, 0x57, 0xD3, 0xC1}};
+
+struct IGraphicsCaptureItemInterop : ::IUnknown {
+    virtual HRESULT __stdcall CreateForWindow(HWND window, REFIID riid, void** result) = 0;
+    virtual HRESULT __stdcall CreateForMonitor(HMONITOR monitor, REFIID riid, void** result) = 0;
+};
+struct IDirect3DDxgiInterfaceAccess : ::IUnknown {
+    virtual HRESULT __stdcall GetInterface(REFIID iid, void** p) = 0;
+};
+extern "C" HRESULT __stdcall CreateDirect3D11DeviceFromDXGIDevice(IDXGIDevice* dxgiDevice,
+                                                                  ::IInspectable** graphicsDevice);
+
+struct Gfx {
+    ComPtr<ID3D11Device> d3d;
+    ComPtr<ID2D1Factory1> d2dFactory;
+    ComPtr<ID2D1Device> d2d;
+    ComPtr<ID2D1DeviceContext> res;
+    ComPtr<IDCompositionDesktopDevice> dcomp;
+    ComPtr<IDWriteFactory> dwrite;
+    ComPtr<ID2D1Effect> crop, blur, saturate, shadowWide, shadowNear;
+    std::wstring textFamily = L"Segoe UI";
+    std::wstring iconFamily = L"Segoe Fluent Icons";
+    bool ok = false;
+};
+[[clang::no_destroy]] Gfx g_gfx;
+
+bool FamilyExists(const wchar_t* name) {
+    ComPtr<IDWriteFontCollection> fonts;
+    if (FAILED(g_gfx.dwrite->GetSystemFontCollection(&fonts, FALSE))) return false;
+    UINT32 index;
+    BOOL exists = FALSE;
+    fonts->FindFamilyName(name, &index, &exists);
+    return exists;
+}
+
+void StopCapture();
+
+bool EnsureGfx() {
+    if (g_gfx.ok) {
+        if (g_gfx.d3d && g_gfx.d3d->GetDeviceRemovedReason() == S_OK) return true;
+        StopCapture();
+        g_gfx = Gfx{};
+    }
+    const D3D_FEATURE_LEVEL levels[] = {D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0,
+                                        D3D_FEATURE_LEVEL_10_1, D3D_FEATURE_LEVEL_10_0};
+    if (FAILED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT,
+                                 levels, 4, D3D11_SDK_VERSION, &g_gfx.d3d, nullptr, nullptr))) {
+        return false;
+    }
+    ComPtr<IDXGIDevice> dxgi;
+    if (FAILED(g_gfx.d3d.As(&dxgi))) return false;
+    D2D1_FACTORY_OPTIONS options{};
+    if (FAILED(D2D1CreateFactory(D2D1_FACTORY_TYPE_MULTI_THREADED, __uuidof(ID2D1Factory1), &options,
+                                 reinterpret_cast<void**>(g_gfx.d2dFactory.GetAddressOf()))) ||
+        FAILED(g_gfx.d2dFactory->CreateDevice(dxgi.Get(), &g_gfx.d2d)) ||
+        FAILED(g_gfx.d2d->CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE, &g_gfx.res)) ||
+        FAILED(DCompositionCreateDevice2(g_gfx.d2d.Get(), __uuidof(IDCompositionDesktopDevice),
+                                         reinterpret_cast<void**>(g_gfx.dcomp.GetAddressOf()))) ||
+        FAILED(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory),
+                                   reinterpret_cast<IUnknown**>(g_gfx.dwrite.GetAddressOf())))) {
+        g_gfx = Gfx{};
+        return false;
+    }
+    g_gfx.textFamily = FamilyExists(L"Segoe UI Variable Text") ? L"Segoe UI Variable Text" : L"Segoe UI";
+    g_gfx.iconFamily = FamilyExists(L"Segoe Fluent Icons") ? L"Segoe Fluent Icons" : L"Segoe MDL2 Assets";
+    auto& r = g_gfx.res;
+    if (SUCCEEDED(r->CreateEffect(CLSID_D2D1Crop, &g_gfx.crop)) &&
+        SUCCEEDED(r->CreateEffect(CLSID_D2D1GaussianBlur, &g_gfx.blur)) &&
+        SUCCEEDED(r->CreateEffect(CLSID_D2D1Saturation, &g_gfx.saturate))) {
+        g_gfx.crop->SetValue(D2D1_CROP_PROP_BORDER_MODE, D2D1_BORDER_MODE_HARD);
+        g_gfx.blur->SetInputEffect(0, g_gfx.crop.Get());
+        g_gfx.blur->SetValue(D2D1_GAUSSIANBLUR_PROP_BORDER_MODE, D2D1_BORDER_MODE_HARD);
+        g_gfx.blur->SetValue(D2D1_GAUSSIANBLUR_PROP_OPTIMIZATION, static_cast<UINT32>(2));  // Quality.
+        g_gfx.saturate->SetInputEffect(0, g_gfx.blur.Get());
+        g_gfx.saturate->SetValue(0u, 1.15f);
+    } else {
+        g_gfx.crop.Reset();
+        g_gfx.blur.Reset();
+        g_gfx.saturate.Reset();
+    }
+    for (ComPtr<ID2D1Effect>* fx : {std::addressof(g_gfx.shadowWide), std::addressof(g_gfx.shadowNear)}) {
+        if (SUCCEEDED(r->CreateEffect(CLSID_D2D1Shadow, fx->GetAddressOf()))) {
+            (*fx)->SetValue(D2D1_SHADOW_PROP_OPTIMIZATION, static_cast<UINT32>(2));
+        }
+    }
+    g_gfx.ok = true;
+    return true;
+}
+
+D2D1_COLOR_F Rgba(UINT32 rgb, float a = 1.0f) {
+    return {((rgb >> 16) & 0xFF) / 255.0f, ((rgb >> 8) & 0xFF) / 255.0f, (rgb & 0xFF) / 255.0f, a};
+}
+
+// Tema (lv): HKCU\Software\Lovama\Tema (docs/CONEXOES.md).
+DWORD LvThemeValue(const wchar_t* name, DWORD fallback) {
+    DWORD value = 0, size = sizeof(value);
+    return RegGetValueW(HKEY_CURRENT_USER, L"Software\\Lovama\\Tema", name, RRF_RT_REG_DWORD, nullptr, &value,
+                        &size) == ERROR_SUCCESS
+               ? value
+               : fallback;
+}
+
+struct ThemeGlass {
+    UINT32 tint = 0x161616, accent = 0x680081;
+    float veil = 0.74f, blur = 40.0f;
+} g_glass;
+
+void RefreshTheme() {
+    if (const DWORD theme = LvThemeValue(L"Accent", 0xFFFFFFFF); theme != 0xFFFFFFFF) {
+        g_glass.accent = theme & 0xFFFFFF;
+    } else {
+        DWORD color = 0;
+        BOOL opaque = FALSE;
+        g_glass.accent = SUCCEEDED(DwmGetColorizationColor(&color, &opaque)) ? color & 0xFFFFFF : 0x680081;
+    }
+    g_glass.tint = LvThemeValue(L"GlassTint", 0x161616) & 0xFFFFFF;
+    g_glass.veil = std::min<DWORD>(LvThemeValue(L"GlassVeil", 74), 100) / 100.0f;
+    g_glass.blur = float(std::min<DWORD>(LvThemeValue(L"GlassBlur", 40), 120));
+}
+
+struct Capture {
+    std::mutex mutex;
+    capture::GraphicsCaptureItem item{nullptr};
+    capture::Direct3D11CaptureFramePool pool{nullptr};
+    capture::GraphicsCaptureSession session{nullptr};
+    winrt::event_token token{};
+    HMONITOR monitor = nullptr;
+    RECT monRect{};
+    ComPtr<ID3D11Texture2D> last;
+    ComPtr<ID2D1Bitmap1> lastBitmap;
+    bool running = false;
+    std::atomic<bool> valid{false};
+    std::atomic<bool> pending{false};
+    std::atomic<int> inFlight{0};
+};
+[[clang::no_destroy]] Capture g_cap;
+
+// 0 not asked, 1 asking, 2 allowed, 3 denied (without it Windows draws a
+// yellow frame around the captured monitor, so then there is no glass).
+std::atomic<int> g_borderless{0};
+
+void RequestBorderless() {
+    int expected = 0;
+    if (!g_borderless.compare_exchange_strong(expected, 1)) return;
+    HANDLE thread = LvThread(kLvGlassThread, [] {
+        winrt::init_apartment(winrt::apartment_type::multi_threaded);
+        bool allowed = false;
+        try {
+            auto op = capture::GraphicsCaptureAccess::RequestAccessAsync(capture::GraphicsCaptureAccessKind::Borderless);
+            if (op.wait_for(std::chrono::seconds(5)) == winrt::Windows::Foundation::AsyncStatus::Completed) {
+                allowed = op.GetResults() ==
+                          winrt::Windows::Security::Authorization::AppCapabilityAccess::AppCapabilityAccessStatus::Allowed;
+            } else {
+                op.Cancel();
+            }
+        } catch (...) {
+        }
+        g_borderless = allowed ? 2 : 3;
+        winrt::uninit_apartment();
+    });
+    if (thread) CloseHandle(thread);
+    else g_borderless = 3;
+}
+
+void OnFrame(capture::Direct3D11CaptureFramePool const& sender, winrt::Windows::Foundation::IInspectable const&) {
+    g_cap.inFlight++;
+    try {
+        auto frame = sender.TryGetNextFrame();
+        if (frame) {
+            auto surface = frame.Surface();
+            winrt::com_ptr<IDirect3DDxgiInterfaceAccess> access;
+            reinterpret_cast<::IUnknown*>(winrt::get_abi(surface))
+                ->QueryInterface(kIID_IDirect3DDxgiInterfaceAccess, access.put_void());
+            ComPtr<ID3D11Texture2D> tex;
+            if (access && SUCCEEDED(access->GetInterface(__uuidof(ID3D11Texture2D),
+                                                         reinterpret_cast<void**>(tex.GetAddressOf())))) {
+                std::lock_guard lock(g_cap.mutex);
+                if (g_cap.running && g_cap.last && g_gfx.d3d) {
+                    D3D11_TEXTURE2D_DESC a{}, b{};
+                    tex->GetDesc(&a);
+                    g_cap.last->GetDesc(&b);
+                    if (a.Width == b.Width && a.Height == b.Height && a.Format == b.Format) {
+                        ComPtr<ID2D1Multithread> mt;
+                        g_gfx.d2dFactory.As(&mt);
+                        ComPtr<ID3D11DeviceContext> ctx;
+                        g_gfx.d3d->GetImmediateContext(&ctx);
+                        if (mt) mt->Enter();
+                        ctx->CopyResource(g_cap.last.Get(), tex.Get());
+                        if (mt) mt->Leave();
+                        g_cap.valid = true;
+                        HWND h = g_osdWnd;
+                        if (h && !g_cap.pending.exchange(true)) PostMessageW(h, WM_LV_FRAME, 0, 0);
+                    }
+                }
+            }
+            frame.Close();
+        }
+    } catch (...) {
+    }
+    g_cap.inFlight--;
+}
+
+void StopCapture() {
+    capture::GraphicsCaptureSession session{nullptr};
+    capture::Direct3D11CaptureFramePool pool{nullptr};
+    winrt::event_token token{};
+    {
+        std::lock_guard lock(g_cap.mutex);
+        g_cap.running = false;
+        g_cap.valid = false;
+        session = std::move(g_cap.session);
+        pool = std::move(g_cap.pool);
+        token = g_cap.token;
+        g_cap.session = nullptr;
+        g_cap.pool = nullptr;
+        g_cap.token = {};
+    }
+    try { if (pool) pool.FrameArrived(token); } catch (...) {}
+    try { if (session) session.Close(); } catch (...) {}
+    try { if (pool) pool.Close(); } catch (...) {}
+    while (g_cap.inFlight > 0) Sleep(1);
+    g_cap.last.Reset();
+    g_cap.lastBitmap.Reset();
+    g_cap.item = nullptr;
+    g_cap.monitor = nullptr;
+}
+
+bool StartCapture(HMONITOR monitor) {
+    // Sem a permissão "sem borda" o Windows desenha uma moldura amarela: sem vidro, a não ser
+    // num mod que precisa da captura mesmo assim (kLvCaptureWithFrame).
+    if ((kLvCaptureWithFrame ? g_borderless < 2 : g_borderless != 2) || !monitor || !g_gfx.ok) return false;
+    if (g_cap.running && g_cap.monitor == monitor) return true;
+    StopCapture();
+    MONITORINFO mi{sizeof(mi)};
+    if (!GetMonitorInfoW(monitor, &mi)) return false;
+    try {
+        auto factory = winrt::get_activation_factory<capture::GraphicsCaptureItem>();
+        winrt::com_ptr<IGraphicsCaptureItemInterop> interop;
+        winrt::check_hresult(reinterpret_cast<::IUnknown*>(winrt::get_abi(factory))
+                                 ->QueryInterface(kIID_IGraphicsCaptureItemInterop, interop.put_void()));
+        void* raw = nullptr;
+        winrt::check_hresult(interop->CreateForMonitor(monitor, kIID_IGraphicsCaptureItem, &raw));
+        capture::GraphicsCaptureItem item{raw, winrt::take_ownership_from_abi};
+        auto size = item.Size();
+        if (size.Width <= 0 || size.Height <= 0) return false;
+        ComPtr<IDXGIDevice> dxgi;
+        winrt::check_hresult(g_gfx.d3d.As(&dxgi));
+        winrt::com_ptr<::IInspectable> inspectable;
+        winrt::check_hresult(CreateDirect3D11DeviceFromDXGIDevice(dxgi.Get(), inspectable.put()));
+        auto device = inspectable.as<direct3d11::IDirect3DDevice>();
+        D3D11_TEXTURE2D_DESC desc{};
+        desc.Width = static_cast<UINT>(size.Width);
+        desc.Height = static_cast<UINT>(size.Height);
+        desc.MipLevels = 1;
+        desc.ArraySize = 1;
+        desc.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+        desc.SampleDesc.Count = 1;
+        desc.Usage = D3D11_USAGE_DEFAULT;
+        desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+        ComPtr<ID3D11Texture2D> last;
+        winrt::check_hresult(g_gfx.d3d->CreateTexture2D(&desc, nullptr, &last));
+        ComPtr<IDXGISurface> lastSurface;
+        winrt::check_hresult(last.As(&lastSurface));
+        ComPtr<ID2D1Bitmap1> lastBitmap;
+        D2D1_BITMAP_PROPERTIES1 props = D2D1::BitmapProperties1(
+            D2D1_BITMAP_OPTIONS_NONE, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED));
+        winrt::check_hresult(g_gfx.res->CreateBitmapFromDxgiSurface(lastSurface.Get(), &props, &lastBitmap));
+        auto pool = capture::Direct3D11CaptureFramePool::CreateFreeThreaded(
+            device, directx::DirectXPixelFormat::B8G8R8A8UIntNormalized, 2, size);
+        auto session = pool.CreateCaptureSession(item);
+        try { session.IsBorderRequired(false); } catch (...) {}
+        try { session.IsCursorCaptureEnabled(false); } catch (...) {}
+        {
+            std::lock_guard lock(g_cap.mutex);
+            g_cap.item = item;
+            g_cap.pool = pool;
+            g_cap.session = session;
+            g_cap.monitor = monitor;
+            g_cap.monRect = mi.rcMonitor;
+            g_cap.last = last;
+            g_cap.lastBitmap = lastBitmap;
+            g_cap.valid = false;
+            g_cap.running = true;
+            g_cap.token = pool.FrameArrived(OnFrame);
+        }
+        session.StartCapture();
+        return true;
+    } catch (...) {
+        Wh_Log(L"%s", kLvGlassLog);
+    }
+    StopCapture();
+    return false;
+}
+
+double NowMs() {
+    static LARGE_INTEGER freq = [] {
+        LARGE_INTEGER f;
+        QueryPerformanceFrequency(&f);
+        return f;
+    }();
+    LARGE_INTEGER t;
+    QueryPerformanceCounter(&t);
+    return t.QuadPart * 1000.0 / freq.QuadPart;
+}
+
+double SinceMs(LARGE_INTEGER start) {
+    static LARGE_INTEGER freq = [] {
+        LARGE_INTEGER f;
+        QueryPerformanceFrequency(&f);
+        return f;
+    }();
+    LARGE_INTEGER t;
+    QueryPerformanceCounter(&t);
+    return (t.QuadPart - start.QuadPart) * 1000.0 / freq.QuadPart;
+}
+
+double EaseInOut(double t) {
+    t = std::clamp(t, 0.0, 1.0);
+    return t < 0.5 ? 4 * t * t * t : 1 - std::pow(-2 * t + 2, 3) / 2;
+}
+
+// Cubic ease in-out (slow-fast-slow, no overshoot) as a compositor animation:
+// it runs on the DWM's clock, at the monitor's rate.
+ComPtr<IDCompositionAnimation> Ease(double from, double to, double ms) {
+    ComPtr<IDCompositionAnimation> a;
+    if (FAILED(g_gfx.dcomp->CreateAnimation(&a))) return nullptr;
+    const double d = std::max(ms, 1.0) / 1000.0, h = d / 2, delta = to - from;
+    a->AddCubic(0.0, float(from), 0.0f, 0.0f, float(4 * delta / (d * d * d)));
+    a->AddCubic(h, float(from + delta * 0.5), float(delta * 3 / d), float(-delta * 6 / (d * d)),
+                float(delta * 4 / (d * d * d)));
+    a->End(d, float(to));
+    return a;
+}
+
+ComPtr<ID2D1Bitmap1> TargetBitmap(int w, int h) {
+    ComPtr<ID2D1Bitmap1> b;
+    D2D1_BITMAP_PROPERTIES1 props = D2D1::BitmapProperties1(
+        D2D1_BITMAP_OPTIONS_TARGET, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED));
+    g_gfx.res->CreateBitmap({static_cast<UINT32>(std::max(w, 1)), static_cast<UINT32>(std::max(h, 1))}, nullptr, 0,
+                            props, &b);
+    return b;
+}
+
+void Present(IDCompositionSurface* surface, ID2D1Bitmap1* bitmap) {
+    if (!surface || !bitmap) return;
+    ComPtr<ID2D1DeviceContext> dc;
+    POINT off{};
+    if (FAILED(surface->BeginDraw(nullptr, __uuidof(ID2D1DeviceContext), reinterpret_cast<void**>(dc.GetAddressOf()),
+                                  &off))) {
+        return;
+    }
+    dc->SetDpi(96, 96);
+    dc->SetTransform(D2D1::Matrix3x2F::Translation(float(off.x), float(off.y)));
+    dc->Clear(D2D1::ColorF(0, 0, 0, 0));
+    dc->DrawBitmap(bitmap, nullptr, 1.0f, D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR);
+    surface->EndDraw();
+}
+// ==/lv-shared lv-vidro==
+
+
+////////////////////////////////////////////////////////////////////////////////
+// Live glass: a WGC capture of the monitor (the card's window is excluded
+// from capture), blurred by D2D on each new frame while the card shows.
+
+
+////////////////////////////////////////////////////////////////////////////////
+// Files and the clipboard.
+
+std::wstring KnownFolder(REFKNOWNFOLDERID id) {
+    PWSTR path = nullptr;
+    std::wstring out;
+    if (SUCCEEDED(SHGetKnownFolderPath(id, KF_FLAG_CREATE, nullptr, &path)) && path) out = path;
+    CoTaskMemFree(path);
+    return out;
+}
+
+// Imagens\Capturas or Vídeos\Capturas, with the date and time in the name.
+std::wstring NewFilePath(bool video, const wchar_t* stem, const wchar_t* ext) {
+    std::wstring folder = KnownFolder(video ? FOLDERID_Videos : FOLDERID_Pictures);
+    if (folder.empty()) return {};
+    folder += L"\\Capturas";
+    CreateDirectoryW(folder.c_str(), nullptr);
+    SYSTEMTIME t;
+    GetLocalTime(&t);
+    wchar_t base[128];
+    swprintf_s(base, L"%s %04d-%02d-%02d %02d-%02d-%02d", stem, t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute,
+               t.wSecond);
+    std::wstring path = folder + L"\\" + base + ext;
+    for (int i = 2; GetFileAttributesW(path.c_str()) != INVALID_FILE_ATTRIBUTES && i < 100; i++) {
+        path = folder + L"\\" + base + L" (" + std::to_wstring(i) + L")" + ext;
+    }
+    return path;
+}
+
+struct Saved {
+    std::wstring path;        // The file (empty: nothing saved).
+    std::wstring text;        // What the pill says.
+    std::vector<BYTE> png;    // An image: its PNG...
+    std::vector<BYTE> dib;    // ...and a DIB for the apps that only read that.
+    std::wstring clipText;    // Or text (the color).
+    bool fileOnClipboard = false;  // A recording: the file itself is copied.
+    UINT32 swatch = 0xFFFFFFFF;    // The color, for the pill.
+};
+
+bool PutOnClipboard(HWND owner, const Saved& saved) {
+    if (!OpenClipboard(owner)) return false;
+    EmptyClipboard();
+    auto put = [](UINT format, const void* data, size_t size) {
+        HGLOBAL mem = GlobalAlloc(GMEM_MOVEABLE, size);
+        if (!mem) return;
+        if (void* p = GlobalLock(mem)) {
+            memcpy(p, data, size);
+            GlobalUnlock(mem);
+            if (SetClipboardData(format, mem)) return;
+        }
+        GlobalFree(mem);
+    };
+    if (!saved.dib.empty()) put(CF_DIB, saved.dib.data(), saved.dib.size());
+    if (!saved.png.empty()) put(RegisterClipboardFormatW(L"PNG"), saved.png.data(), saved.png.size());
+    if (!saved.clipText.empty()) {
+        put(CF_UNICODETEXT, saved.clipText.c_str(), (saved.clipText.size() + 1) * sizeof(wchar_t));
+    }
+    if (saved.fileOnClipboard && !saved.path.empty()) {
+        std::vector<BYTE> drop(sizeof(DROPFILES) + (saved.path.size() + 2) * sizeof(wchar_t));
+        auto* files = reinterpret_cast<DROPFILES*>(drop.data());
+        files->pFiles = sizeof(DROPFILES);
+        files->fWide = TRUE;
+        memcpy(drop.data() + sizeof(DROPFILES), saved.path.c_str(), saved.path.size() * sizeof(wchar_t));
+        put(CF_HDROP, drop.data(), drop.size());
+        DWORD effect = DROPEFFECT_COPY;
+        put(RegisterClipboardFormatW(CFSTR_PREFERREDDROPEFFECT), &effect, sizeof(effect));
+    }
+    CloseClipboard();
+    return true;
+}
+
+// BGRA pixels (top-down) → a PNG on disk and in memory, and a DIB.
+void SavePhoto(std::vector<BYTE> pixels, int w, int h) {
+    HANDLE thread = LvThread(L"Captura: salvar", [pixels = std::move(pixels), w, h]() mutable {
+        auto saved = std::make_unique<Saved>();
+        if (SUCCEEDED(CoInitializeEx(nullptr, COINIT_MULTITHREADED))) {
+            ComPtr<IWICImagingFactory> wic;
+            if (SUCCEEDED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER,
+                                           IID_PPV_ARGS(&wic)))) {
+                auto encode = [&](IStream* stream) {
+                    ComPtr<IWICBitmapEncoder> encoder;
+                    ComPtr<IWICBitmapFrameEncode> frame;
+                    ComPtr<IPropertyBag2> props;
+                    ComPtr<IWICBitmap> bitmap;
+                    // The encoder may pick another pixel format (24 bits):
+                    // WriteSource converts, WritePixels would not.
+                    WICPixelFormatGUID format = GUID_WICPixelFormat32bppBGR;
+                    return SUCCEEDED(wic->CreateBitmapFromMemory(w, h, GUID_WICPixelFormat32bppBGR, w * 4,
+                                                                 static_cast<UINT>(pixels.size()), pixels.data(),
+                                                                 &bitmap)) &&
+                           SUCCEEDED(wic->CreateEncoder(GUID_ContainerFormatPng, nullptr, &encoder)) &&
+                           SUCCEEDED(encoder->Initialize(stream, WICBitmapEncoderNoCache)) &&
+                           SUCCEEDED(encoder->CreateNewFrame(&frame, &props)) &&
+                           SUCCEEDED(frame->Initialize(props.Get())) && SUCCEEDED(frame->SetSize(w, h)) &&
+                           SUCCEEDED(frame->SetPixelFormat(&format)) &&
+                           SUCCEEDED(frame->WriteSource(bitmap.Get(), nullptr)) && SUCCEEDED(frame->Commit()) &&
+                           SUCCEEDED(encoder->Commit());
+                };
+                ComPtr<IStream> memory;
+                if (SUCCEEDED(CreateStreamOnHGlobal(nullptr, TRUE, &memory)) && encode(memory.Get())) {
+                    HGLOBAL global = nullptr;
+                    STATSTG stat{};
+                    if (SUCCEEDED(GetHGlobalFromStream(memory.Get(), &global)) &&
+                        SUCCEEDED(memory->Stat(&stat, STATFLAG_NONAME))) {
+                        if (void* p = GlobalLock(global)) {
+                            saved->png.assign(static_cast<BYTE*>(p), static_cast<BYTE*>(p) + stat.cbSize.QuadPart);
+                            GlobalUnlock(global);
+                        }
+                    }
+                }
+                std::wstring path = NewFilePath(false, L"Captura", L".png");
+                if (!path.empty() && !saved->png.empty()) {
+                    HANDLE file = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW,
+                                              FILE_ATTRIBUTE_NORMAL, nullptr);
+                    if (file != INVALID_HANDLE_VALUE) {
+                        DWORD written = 0;
+                        if (WriteFile(file, saved->png.data(), static_cast<DWORD>(saved->png.size()), &written,
+                                      nullptr) &&
+                            written == saved->png.size()) {
+                            saved->path = path;
+                        }
+                        CloseHandle(file);
+                    }
+                }
+            }
+            CoUninitialize();
+        }
+        // The DIB: bottom-up, 32 bits, opaque.
+        BITMAPINFOHEADER header{sizeof(header)};
+        header.biWidth = w;
+        header.biHeight = h;
+        header.biPlanes = 1;
+        header.biBitCount = 32;
+        header.biCompression = BI_RGB;
+        header.biSizeImage = static_cast<DWORD>(w) * h * 4;
+        saved->dib.resize(sizeof(header) + header.biSizeImage);
+        memcpy(saved->dib.data(), &header, sizeof(header));
+        for (int y = 0; y < h; y++) {
+            BYTE* dst = saved->dib.data() + sizeof(header) + static_cast<size_t>(h - 1 - y) * w * 4;
+            const BYTE* src = pixels.data() + static_cast<size_t>(y) * w * 4;
+            memcpy(dst, src, static_cast<size_t>(w) * 4);
+            for (int x = 0; x < w; x++) dst[x * 4 + 3] = 0xFF;
+        }
+        saved->text = saved->path.empty() ? L"Captura copiada (não foi salva)" : L"Captura copiada e salva";
+        HWND owner = g_osdWnd;
+        if (!owner || !PostMessageW(owner, WM_CB_SAVED, 0, reinterpret_cast<LPARAM>(saved.get()))) return;
+        saved.release();
+    });
+    if (thread) CloseHandle(thread);
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// Recording: its own D3D11 device and WGC session (with the pointer), so the
+// encoder never shares a device with the glass. MP4: H.264 by the GPU's
+// encoder through Media Foundation (+ AAC of what the PC plays). GIF: frames
+// read back and written by WIC on a thread of its own.
+
+struct GifFrame {
+    std::vector<BYTE> pixels;
+    LONGLONG time = 0;  // 100 ns since the start.
+};
+
+struct Recorder {
+    bool gif = false, audio = false;
+    std::wstring path;
+    RECT crop{};  // In the monitor's pixels.
+    int w = 0, h = 0;
+    LARGE_INTEGER start{};
+    LONGLONG interval = 0;  // 100 ns between frames.
+    LONGLONG lastVideo = -1;
+    ComPtr<ID3D11Device> device;
+    ComPtr<ID3D11DeviceContext> context;
+    ComPtr<IMFDXGIDeviceManager> manager;
+    ComPtr<IMFSinkWriter> writer;
+    DWORD videoStream = 0, audioStream = 0;
+    std::mutex writeMutex;
+    ComPtr<ID3D11Texture2D> lastTexture, staging;
+    capture::GraphicsCaptureItem item{nullptr};
+    capture::Direct3D11CaptureFramePool pool{nullptr};
+    capture::GraphicsCaptureSession session{nullptr};
+    winrt::event_token token{};
+    std::atomic<bool> running{false};
+    std::atomic<int> inFlight{0};
+    // Audio.
+    ComPtr<IAudioClient> audioClient;
+    ComPtr<IAudioCaptureClient> audioCapture;
+    UINT32 rate = 48000, channels = 2;
+    bool floatInput = true;
+    WORD inBits = 32;
+    HANDLE audioThread = nullptr, audioStop = nullptr;
+    // GIF.
+    std::mutex gifMutex;
+    std::deque<GifFrame> gifQueue;
+    HANDLE gifThread = nullptr, gifWake = nullptr;
+    bool gifEnd = false;
+    LONGLONG endTime = 0;
+};
+[[clang::no_destroy]] std::unique_ptr<Recorder> g_rec;
+constexpr GUID kSubtypeFloat{0x00000003, 0x0000, 0x0010, {0x80, 0x00, 0x00, 0xAA, 0x00, 0x38, 0x9B, 0x71}};
+bool g_mfStarted = false;
+
+LONGLONG Since100ns(LARGE_INTEGER start) {
+    static LARGE_INTEGER freq = [] {
+        LARGE_INTEGER f;
+        QueryPerformanceFrequency(&f);
+        return f;
+    }();
+    LARGE_INTEGER now;
+    QueryPerformanceCounter(&now);
+    return (now.QuadPart - start.QuadPart) * 10000000LL / freq.QuadPart;
+}
+
+HRESULT WriteVideo(Recorder& r, ID3D11Texture2D* texture, LONGLONG time) {
+    ComPtr<IMFMediaBuffer> buffer;
+    ComPtr<IMFSample> sample;
+    HRESULT hr = MFCreateDXGISurfaceBuffer(__uuidof(ID3D11Texture2D), texture, 0, FALSE, &buffer);
+    if (FAILED(hr)) return hr;
+    ComPtr<IMF2DBuffer> buffer2d;
+    DWORD length = 0;
+    if (SUCCEEDED(buffer.As(&buffer2d)) && SUCCEEDED(buffer2d->GetContiguousLength(&length))) {
+        buffer->SetCurrentLength(length);
+    }
+    if (FAILED(hr = MFCreateSample(&sample)) || FAILED(hr = sample->AddBuffer(buffer.Get()))) return hr;
+    sample->SetSampleTime(time);
+    sample->SetSampleDuration(r.interval);
+    std::lock_guard lock(r.writeMutex);
+    return r.writer ? r.writer->WriteSample(r.videoStream, sample.Get()) : E_FAIL;
+}
+
+void OnRecFrame(capture::Direct3D11CaptureFramePool const& sender, winrt::Windows::Foundation::IInspectable const&) {
+    Recorder* r = g_rec.get();
+    if (!r) return;
+    r->inFlight++;
+    try {
+        auto frame = sender.TryGetNextFrame();
+        if (frame && r->running) {
+            const LONGLONG now = Since100ns(r->start);
+            // The frame rate's ceiling (a still screen sends nothing: the
+            // last frame lasts until the next).
+            if (r->lastVideo < 0 || now - r->lastVideo >= r->interval - r->interval / 8) {
+                winrt::com_ptr<IDirect3DDxgiInterfaceAccess> access;
+                reinterpret_cast<::IUnknown*>(winrt::get_abi(frame.Surface()))
+                    ->QueryInterface(kIID_IDirect3DDxgiInterfaceAccess, access.put_void());
+                ComPtr<ID3D11Texture2D> source;
+                if (access && SUCCEEDED(access->GetInterface(__uuidof(ID3D11Texture2D),
+                                                             reinterpret_cast<void**>(source.GetAddressOf())))) {
+                    D3D11_BOX box{static_cast<UINT>(r->crop.left), static_cast<UINT>(r->crop.top), 0,
+                                  static_cast<UINT>(r->crop.left + r->w), static_cast<UINT>(r->crop.top + r->h), 1};
+                    if (!r->gif) {
+                        D3D11_TEXTURE2D_DESC desc{};
+                        desc.Width = r->w;
+                        desc.Height = r->h;
+                        desc.MipLevels = 1;
+                        desc.ArraySize = 1;
+                        desc.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+                        desc.SampleDesc.Count = 1;
+                        desc.Usage = D3D11_USAGE_DEFAULT;
+                        desc.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
+                        ComPtr<ID3D11Texture2D> texture;
+                        if (SUCCEEDED(r->device->CreateTexture2D(&desc, nullptr, &texture))) {
+                            r->context->CopySubresourceRegion(texture.Get(), 0, 0, 0, 0, source.Get(), 0, &box);
+                            if (SUCCEEDED(WriteVideo(*r, texture.Get(), now))) {
+                                r->lastVideo = now;
+                                r->lastTexture = texture;
+                            }
+                        }
+                    } else {
+                        r->context->CopySubresourceRegion(r->staging.Get(), 0, 0, 0, 0, source.Get(), 0, &box);
+                        D3D11_MAPPED_SUBRESOURCE map{};
+                        if (SUCCEEDED(r->context->Map(r->staging.Get(), 0, D3D11_MAP_READ, 0, &map))) {
+                            GifFrame f;
+                            f.time = now;
+                            f.pixels.resize(static_cast<size_t>(r->w) * r->h * 4);
+                            for (int y = 0; y < r->h; y++) {
+                                memcpy(f.pixels.data() + static_cast<size_t>(y) * r->w * 4,
+                                       static_cast<BYTE*>(map.pData) + static_cast<size_t>(y) * map.RowPitch,
+                                       static_cast<size_t>(r->w) * 4);
+                            }
+                            r->context->Unmap(r->staging.Get(), 0);
+                            {
+                                std::lock_guard lock(r->gifMutex);
+                                r->gifQueue.push_back(std::move(f));
+                            }
+                            SetEvent(r->gifWake);
+                            r->lastVideo = now;
+                            if (now >= g_settings.gifMaxSeconds * 10000000LL) {
+                                if (HWND h = g_osdWnd) PostMessageW(h, WM_CB_RECSTOP, 0, 0);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (frame) frame.Close();
+    } catch (...) {
+    }
+    r->inFlight--;
+}
+
+// What the PC plays (loopback of the default output), as 16-bit PCM.
+void AudioLoop(Recorder* r) {
+    if (FAILED(CoInitializeEx(nullptr, COINIT_MULTITHREADED))) return;
+    const UINT32 frameBytes = 2 * 2;  // Out: 2 channels, 16 bits.
+    LONGLONG written = 0;            // Frames written.
+    std::vector<BYTE> out;
+    auto write = [&](const BYTE* data, UINT32 frames) {
+        if (!frames) return;
+        ComPtr<IMFMediaBuffer> buffer;
+        ComPtr<IMFSample> sample;
+        const DWORD bytes = frames * frameBytes;
+        if (FAILED(MFCreateMemoryBuffer(bytes, &buffer))) return;
+        BYTE* p = nullptr;
+        if (FAILED(buffer->Lock(&p, nullptr, nullptr))) return;
+        if (data) memcpy(p, data, bytes);
+        else memset(p, 0, bytes);
+        buffer->Unlock();
+        buffer->SetCurrentLength(bytes);
+        if (FAILED(MFCreateSample(&sample)) || FAILED(sample->AddBuffer(buffer.Get()))) return;
+        sample->SetSampleTime(written * 10000000LL / r->rate);
+        sample->SetSampleDuration(static_cast<LONGLONG>(frames) * 10000000LL / r->rate);
+        {
+            std::lock_guard lock(r->writeMutex);
+            if (r->writer) r->writer->WriteSample(r->audioStream, sample.Get());
+        }
+        written += frames;
+    };
+    r->audioClient->Start();
+    while (WaitForSingleObject(r->audioStop, 10) == WAIT_TIMEOUT) {
+        UINT32 packet = 0;
+        bool got = false;
+        while (SUCCEEDED(r->audioCapture->GetNextPacketSize(&packet)) && packet) {
+            BYTE* data = nullptr;
+            UINT32 frames = 0;
+            DWORD flags = 0;
+            UINT64 qpcPosition = 0;
+            if (FAILED(r->audioCapture->GetBuffer(&data, &frames, &flags, nullptr, &qpcPosition))) break;
+            got = true;
+            // Where this packet belongs on the recording's clock.
+            LARGE_INTEGER freq;
+            QueryPerformanceFrequency(&freq);
+            const LONGLONG startHns = r->start.QuadPart * 10000000LL / freq.QuadPart;
+            const LONGLONG packetTime = static_cast<LONGLONG>(qpcPosition) - startHns;
+            const LONGLONG expected = written * 10000000LL / r->rate;
+            UINT32 skip = 0;
+            if (packetTime > expected + 200000) {
+                write(nullptr, static_cast<UINT32>((packetTime - expected) * r->rate / 10000000LL));
+            } else if (packetTime < expected - 200000) {
+                skip = static_cast<UINT32>(std::min<LONGLONG>(frames, (expected - packetTime) * r->rate / 10000000LL));
+            }
+            if (packetTime + static_cast<LONGLONG>(frames) * 10000000LL / r->rate > 0 && frames > skip) {
+                const UINT32 n = frames - skip;
+                out.resize(static_cast<size_t>(n) * frameBytes);
+                auto* dst = reinterpret_cast<int16_t*>(out.data());
+                const bool silent = (flags & AUDCLNT_BUFFERFLAGS_SILENT) || !data;
+                for (UINT32 i = 0; i < n; i++) {
+                    for (UINT32 c = 0; c < 2; c++) {
+                        const UINT32 from = std::min(c, r->channels - 1);
+                        float v = 0;
+                        if (!silent) {
+                            const size_t index = static_cast<size_t>(i + skip) * r->channels + from;
+                            if (r->floatInput) v = reinterpret_cast<const float*>(data)[index];
+                            else if (r->inBits == 16) v = reinterpret_cast<const int16_t*>(data)[index] / 32768.0f;
+                            else if (r->inBits == 32) v = reinterpret_cast<const int32_t*>(data)[index] / 2147483648.0f;
+                        }
+                        dst[i * 2 + c] = static_cast<int16_t>(std::clamp(v, -1.0f, 1.0f) * 32767.0f);
+                    }
+                }
+                write(out.data(), n);
+            }
+            r->audioCapture->ReleaseBuffer(frames);
+        }
+        // Nothing playing sends nothing: silence keeps the sound in step.
+        if (!got) {
+            const LONGLONG now = Since100ns(r->start), expected = written * 10000000LL / r->rate;
+            if (now - expected > 1000000) write(nullptr, static_cast<UINT32>((now - 500000 - expected) * r->rate / 10000000LL));
+        }
+    }
+    r->audioClient->Stop();
+    CoUninitialize();
+}
+
+void GifLoop(Recorder* r) {
+    if (FAILED(CoInitializeEx(nullptr, COINIT_MULTITHREADED))) return;
+    ComPtr<IWICImagingFactory> wic;
+    ComPtr<IWICStream> stream;
+    ComPtr<IWICBitmapEncoder> encoder;
+    bool ok = SUCCEEDED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&wic))) &&
+              SUCCEEDED(wic->CreateStream(&stream)) &&
+              SUCCEEDED(stream->InitializeFromFilename(r->path.c_str(), GENERIC_WRITE)) &&
+              SUCCEEDED(wic->CreateEncoder(GUID_ContainerFormatGif, nullptr, &encoder)) &&
+              SUCCEEDED(encoder->Initialize(stream.Get(), WICBitmapEncoderNoCache));
+    if (ok) {
+        // Loops forever.
+        ComPtr<IWICMetadataQueryWriter> meta;
+        if (SUCCEEDED(encoder->GetMetadataQueryWriter(&meta))) {
+            PROPVARIANT v;
+            PropVariantInit(&v);
+            static BYTE app[] = "NETSCAPE2.0";
+            v.vt = VT_UI1 | VT_VECTOR;
+            v.caub.cElems = 11;
+            v.caub.pElems = app;
+            meta->SetMetadataByName(L"/appext/Application", &v);
+            static BYTE loop[] = {3, 1, 0, 0, 0};
+            v.caub.cElems = 5;
+            v.caub.pElems = loop;
+            meta->SetMetadataByName(L"/appext/Data", &v);
+        }
+    }
+    const double scale = std::min(1.0, double(g_settings.gifMaxWidth) / r->w);
+    const UINT ow = std::max(1, static_cast<int>(r->w * scale)), oh = std::max(1, static_cast<int>(r->h * scale));
+    std::optional<GifFrame> previous;
+    auto writeFrame = [&](const GifFrame& f, LONGLONG until) {
+        if (!ok) return;
+        ComPtr<IWICBitmap> bitmap;
+        ComPtr<IWICBitmapSource> source;
+        ComPtr<IWICBitmapScaler> scaler;
+        ComPtr<IWICPalette> palette;
+        ComPtr<IWICFormatConverter> converter;
+        ComPtr<IWICBitmapFrameEncode> frame;
+        ComPtr<IPropertyBag2> props;
+        if (FAILED(wic->CreateBitmapFromMemory(r->w, r->h, GUID_WICPixelFormat32bppBGR, r->w * 4,
+                                               static_cast<UINT>(f.pixels.size()), const_cast<BYTE*>(f.pixels.data()),
+                                               &bitmap))) {
+            return;
+        }
+        source = bitmap;
+        if (scale < 1.0 && SUCCEEDED(wic->CreateBitmapScaler(&scaler)) &&
+            SUCCEEDED(scaler->Initialize(bitmap.Get(), ow, oh, WICBitmapInterpolationModeFant))) {
+            source = scaler;
+        }
+        WICPixelFormatGUID format = GUID_WICPixelFormat8bppIndexed;
+        if (FAILED(wic->CreatePalette(&palette)) || FAILED(palette->InitializeFromBitmap(source.Get(), 256, FALSE)) ||
+            FAILED(wic->CreateFormatConverter(&converter)) ||
+            FAILED(converter->Initialize(source.Get(), format, WICBitmapDitherTypeErrorDiffusion, palette.Get(), 0,
+                                         WICBitmapPaletteTypeCustom)) ||
+            FAILED(encoder->CreateNewFrame(&frame, &props)) || FAILED(frame->Initialize(props.Get())) ||
+            FAILED(frame->SetSize(ow, oh)) || FAILED(frame->SetPixelFormat(&format)) ||
+            FAILED(frame->SetPalette(palette.Get()))) {
+            return;
+        }
+        ComPtr<IWICMetadataQueryWriter> meta;
+        if (SUCCEEDED(frame->GetMetadataQueryWriter(&meta))) {
+            PROPVARIANT v;
+            PropVariantInit(&v);
+            v.vt = VT_UI2;
+            v.uiVal = static_cast<USHORT>(std::clamp<LONGLONG>((until - f.time) / 100000, 2, 65535));  // 1/100 s.
+            meta->SetMetadataByName(L"/grctlext/Delay", &v);
+        }
+        if (SUCCEEDED(frame->WriteSource(converter.Get(), nullptr))) frame->Commit();
+    };
+    for (;;) {
+        WaitForSingleObject(r->gifWake, INFINITE);
+        for (;;) {
+            std::optional<GifFrame> next;
+            bool end = false;
+            {
+                std::lock_guard lock(r->gifMutex);
+                if (!r->gifQueue.empty()) {
+                    next = std::move(r->gifQueue.front());
+                    r->gifQueue.pop_front();
+                } else {
+                    end = r->gifEnd;
+                }
+            }
+            if (next) {
+                if (previous) writeFrame(*previous, next->time);
+                previous = std::move(next);
+                continue;
+            }
+            if (end) {
+                if (previous) writeFrame(*previous, std::max(r->endTime, previous->time + 100000));
+                if (ok) encoder->Commit();
+                encoder.Reset();
+                stream.Reset();
+                wic.Reset();
+                CoUninitialize();
+                return;
+            }
+            break;
+        }
+    }
+}
+
+bool StartRecorder(bool gif, RECT area /* screen */, HMONITOR monitor, bool audio) {
+    MONITORINFO mi{sizeof(mi)};
+    if (!GetMonitorInfoW(monitor, &mi)) return false;
+    auto r = std::make_unique<Recorder>();
+    r->gif = gif;
+    r->audio = audio && !gif;
+    RECT crop{area.left - mi.rcMonitor.left, area.top - mi.rcMonitor.top, area.right - mi.rcMonitor.left,
+              area.bottom - mi.rcMonitor.top};
+    crop.left = std::max(0L, crop.left);
+    crop.top = std::max(0L, crop.top);
+    crop.right = std::min(mi.rcMonitor.right - mi.rcMonitor.left, crop.right);
+    crop.bottom = std::min(mi.rcMonitor.bottom - mi.rcMonitor.top, crop.bottom);
+    r->w = (crop.right - crop.left) & ~1;  // H.264: even sizes.
+    r->h = (crop.bottom - crop.top) & ~1;
+    if (r->w < 16 || r->h < 16) return false;
+    r->crop = crop;
+    r->interval = 10000000LL / (gif ? g_settings.gifFps : g_settings.videoFps);
+    r->path = NewFilePath(true, L"Gravação", gif ? L".gif" : L".mp4");
+    if (r->path.empty()) return false;
+    const D3D_FEATURE_LEVEL levels[] = {D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0};
+    if (FAILED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr,
+                                 D3D11_CREATE_DEVICE_BGRA_SUPPORT | D3D11_CREATE_DEVICE_VIDEO_SUPPORT, levels, 2,
+                                 D3D11_SDK_VERSION, &r->device, nullptr, &r->context))) {
+        return false;
+    }
+    ComPtr<ID3D11Multithread> mt;
+    if (SUCCEEDED(r->device.As(&mt))) mt->SetMultithreadProtected(TRUE);
+    try {
+        auto factory = winrt::get_activation_factory<capture::GraphicsCaptureItem>();
+        winrt::com_ptr<IGraphicsCaptureItemInterop> interop;
+        winrt::check_hresult(reinterpret_cast<::IUnknown*>(winrt::get_abi(factory))
+                                 ->QueryInterface(kIID_IGraphicsCaptureItemInterop, interop.put_void()));
+        void* raw = nullptr;
+        winrt::check_hresult(interop->CreateForMonitor(monitor, kIID_IGraphicsCaptureItem, &raw));
+        r->item = capture::GraphicsCaptureItem{raw, winrt::take_ownership_from_abi};
+    } catch (...) {
+        return false;
+    }
+    if (gif) {
+        D3D11_TEXTURE2D_DESC desc{};
+        desc.Width = r->w;
+        desc.Height = r->h;
+        desc.MipLevels = 1;
+        desc.ArraySize = 1;
+        desc.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+        desc.SampleDesc.Count = 1;
+        desc.Usage = D3D11_USAGE_STAGING;
+        desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+        if (FAILED(r->device->CreateTexture2D(&desc, nullptr, &r->staging))) return false;
+        r->gifWake = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    } else {
+        if (!g_mfStarted) g_mfStarted = SUCCEEDED(MFStartup(MF_VERSION, MFSTARTUP_FULL));
+        if (!g_mfStarted) return false;
+        UINT token = 0;
+        ComPtr<IMFAttributes> attributes;
+        if (FAILED(MFCreateDXGIDeviceManager(&token, &r->manager)) ||
+            FAILED(r->manager->ResetDevice(r->device.Get(), token)) || FAILED(MFCreateAttributes(&attributes, 4))) {
+            return false;
+        }
+        attributes->SetUINT32(MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS, TRUE);
+        attributes->SetUnknown(MF_SINK_WRITER_D3D_MANAGER, r->manager.Get());
+        attributes->SetUINT32(MF_SINK_WRITER_DISABLE_THROTTLING, TRUE);
+        if (FAILED(MFCreateSinkWriterFromURL(r->path.c_str(), nullptr, attributes.Get(), &r->writer))) return false;
+        const UINT32 fps = g_settings.videoFps;
+        ComPtr<IMFMediaType> out, in;
+        MFCreateMediaType(&out);
+        out->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video);
+        out->SetGUID(MF_MT_SUBTYPE, MFVideoFormat_H264);
+        // About 0.12 bits per pixel per frame: sharp text, sane files.
+        out->SetUINT32(MF_MT_AVG_BITRATE,
+                       static_cast<UINT32>(std::clamp(double(r->w) * r->h * fps * 0.12, 4e6, 80e6)));
+        out->SetUINT32(MF_MT_INTERLACE_MODE, MFVideoInterlace_Progressive);
+        out->SetUINT32(MF_MT_MPEG2_PROFILE, eAVEncH264VProfile_High);
+        MFSetAttributeSize(out.Get(), MF_MT_FRAME_SIZE, r->w, r->h);
+        MFSetAttributeRatio(out.Get(), MF_MT_FRAME_RATE, fps, 1);
+        MFSetAttributeRatio(out.Get(), MF_MT_PIXEL_ASPECT_RATIO, 1, 1);
+        if (FAILED(r->writer->AddStream(out.Get(), &r->videoStream))) return false;
+        MFCreateMediaType(&in);
+        in->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video);
+        in->SetGUID(MF_MT_SUBTYPE, MFVideoFormat_ARGB32);
+        in->SetUINT32(MF_MT_INTERLACE_MODE, MFVideoInterlace_Progressive);
+        MFSetAttributeSize(in.Get(), MF_MT_FRAME_SIZE, r->w, r->h);
+        MFSetAttributeRatio(in.Get(), MF_MT_FRAME_RATE, fps, 1);
+        MFSetAttributeRatio(in.Get(), MF_MT_PIXEL_ASPECT_RATIO, 1, 1);
+        if (FAILED(r->writer->SetInputMediaType(r->videoStream, in.Get(), nullptr))) {
+            in->SetGUID(MF_MT_SUBTYPE, MFVideoFormat_RGB32);
+            if (FAILED(r->writer->SetInputMediaType(r->videoStream, in.Get(), nullptr))) return false;
+        }
+        if (r->audio) {
+            // The default output, captured as it plays.
+            ComPtr<IMMDeviceEnumerator> enumerator;
+            ComPtr<IMMDevice> endpoint;
+            WAVEFORMATEX* mix = nullptr;
+            bool audioOk =
+                SUCCEEDED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&enumerator))) &&
+                SUCCEEDED(enumerator->GetDefaultAudioEndpoint(eRender, eConsole, &endpoint)) &&
+                SUCCEEDED(endpoint->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr,
+                                             reinterpret_cast<void**>(r->audioClient.GetAddressOf()))) &&
+                SUCCEEDED(r->audioClient->GetMixFormat(&mix)) && mix;
+            if (audioOk) {
+                r->rate = mix->nSamplesPerSec;
+                r->channels = std::max<WORD>(1, mix->nChannels);
+                r->inBits = mix->wBitsPerSample;
+                r->floatInput = mix->wFormatTag == WAVE_FORMAT_IEEE_FLOAT;
+                if (mix->wFormatTag == WAVE_FORMAT_EXTENSIBLE) {
+                    r->floatInput = reinterpret_cast<WAVEFORMATEXTENSIBLE*>(mix)->SubFormat ==
+                                    kSubtypeFloat;
+                }
+                audioOk = (r->rate == 48000 || r->rate == 44100) &&
+                          SUCCEEDED(r->audioClient->Initialize(AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_LOOPBACK,
+                                                               2000000, 0, mix, nullptr)) &&
+                          SUCCEEDED(r->audioClient->GetService(IID_PPV_ARGS(&r->audioCapture)));
+            }
+            if (mix) CoTaskMemFree(mix);
+            ComPtr<IMFMediaType> aout, ain;
+            if (audioOk) {
+                MFCreateMediaType(&aout);
+                aout->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Audio);
+                aout->SetGUID(MF_MT_SUBTYPE, MFAudioFormat_AAC);
+                aout->SetUINT32(MF_MT_AUDIO_BITS_PER_SAMPLE, 16);
+                aout->SetUINT32(MF_MT_AUDIO_SAMPLES_PER_SECOND, r->rate);
+                aout->SetUINT32(MF_MT_AUDIO_NUM_CHANNELS, 2);
+                aout->SetUINT32(MF_MT_AUDIO_AVG_BYTES_PER_SECOND, 24000);  // 192 kbit/s.
+                MFCreateMediaType(&ain);
+                ain->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Audio);
+                ain->SetGUID(MF_MT_SUBTYPE, MFAudioFormat_PCM);
+                ain->SetUINT32(MF_MT_AUDIO_BITS_PER_SAMPLE, 16);
+                ain->SetUINT32(MF_MT_AUDIO_SAMPLES_PER_SECOND, r->rate);
+                ain->SetUINT32(MF_MT_AUDIO_NUM_CHANNELS, 2);
+                ain->SetUINT32(MF_MT_AUDIO_BLOCK_ALIGNMENT, 4);
+                ain->SetUINT32(MF_MT_AUDIO_AVG_BYTES_PER_SECOND, r->rate * 4);
+                audioOk = SUCCEEDED(r->writer->AddStream(aout.Get(), &r->audioStream)) &&
+                          SUCCEEDED(r->writer->SetInputMediaType(r->audioStream, ain.Get(), nullptr));
+            }
+            if (!audioOk) {
+                // No sound (or an output the AAC encoder does not take): the
+                // video alone. The stream may already be half added, so the
+                // writer starts over.
+                r->audio = false;
+                r->audioCapture.Reset();
+                r->audioClient.Reset();
+                r->writer.Reset();
+                DeleteFileW(r->path.c_str());
+                if (FAILED(MFCreateSinkWriterFromURL(r->path.c_str(), nullptr, attributes.Get(), &r->writer)) ||
+                    FAILED(r->writer->AddStream(out.Get(), &r->videoStream)) ||
+                    FAILED(r->writer->SetInputMediaType(r->videoStream, in.Get(), nullptr))) {
+                    return false;
+                }
+            }
+        }
+        if (FAILED(r->writer->BeginWriting())) return false;
+    }
+    try {
+        winrt::com_ptr<::IInspectable> inspectable;
+        ComPtr<IDXGIDevice> dxgi;
+        winrt::check_hresult(r->device.As(&dxgi));
+        winrt::check_hresult(CreateDirect3D11DeviceFromDXGIDevice(dxgi.Get(), inspectable.put()));
+        auto device = inspectable.as<direct3d11::IDirect3DDevice>();
+        r->pool = capture::Direct3D11CaptureFramePool::CreateFreeThreaded(
+            device, directx::DirectXPixelFormat::B8G8R8A8UIntNormalized, 2, r->item.Size());
+        r->session = r->pool.CreateCaptureSession(r->item);
+        try { r->session.IsBorderRequired(false); } catch (...) {}
+        try { r->session.IsCursorCaptureEnabled(true); } catch (...) {}
+        r->token = r->pool.FrameArrived(OnRecFrame);
+    } catch (...) {
+        if (r->writer) r->writer->Finalize();
+        r->writer.Reset();
+        DeleteFileW(r->path.c_str());
+        return false;
+    }
+    QueryPerformanceCounter(&r->start);
+    r->running = true;
+    Recorder* raw = r.get();
+    g_rec = std::move(r);
+    if (raw->gif) {
+        raw->gifThread = LvThread(L"Captura: GIF", [raw] { GifLoop(raw); });
+    }
+    if (raw->audio) {
+        raw->audioStop = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+        raw->audioThread = LvThread(L"Captura: áudio", [raw] { AudioLoop(raw); });
+    }
+    try {
+        raw->session.StartCapture();
+    } catch (...) {
+    }
+    g_recording = true;
+    return true;
+}
+
+// Stops and finishes the file on a thread of its own; the pill says when.
+void StopRecorder(bool wait) {
+    std::unique_ptr<Recorder> r = std::move(g_rec);
+    g_recording = false;
+    if (!r) return;
+    r->running = false;
+    try { if (r->pool) r->pool.FrameArrived(r->token); } catch (...) {}
+    try { if (r->session) r->session.Close(); } catch (...) {}
+    try { if (r->pool) r->pool.Close(); } catch (...) {}
+    while (r->inFlight > 0) Sleep(1);
+    Recorder* raw = r.release();
+    auto finish = [raw] {
+        std::unique_ptr<Recorder> r(raw);
+        const LONGLONG end = Since100ns(r->start);
+        if (r->audioThread) {
+            SetEvent(r->audioStop);
+            WaitForSingleObject(r->audioThread, 5000);
+            CloseHandle(r->audioThread);
+            CloseHandle(r->audioStop);
+        }
+        bool ok = false;
+        if (r->gif) {
+            {
+                std::lock_guard lock(r->gifMutex);
+                r->gifEnd = true;
+                r->endTime = end;
+            }
+            SetEvent(r->gifWake);
+            if (r->gifThread) {
+                WaitForSingleObject(r->gifThread, INFINITE);
+                CloseHandle(r->gifThread);
+            }
+            CloseHandle(r->gifWake);
+            ok = r->lastVideo >= 0;
+        } else if (r->writer) {
+            // The last picture lasts until the end.
+            if (r->lastTexture && end > r->lastVideo + r->interval) WriteVideo(*r, r->lastTexture.Get(), end - r->interval);
+            ok = r->lastVideo >= 0 && SUCCEEDED(r->writer->Finalize());
+            std::lock_guard lock(r->writeMutex);
+            r->writer.Reset();
+        }
+        auto saved = std::make_unique<Saved>();
+        if (ok) {
+            saved->path = r->path;
+            saved->fileOnClipboard = true;
+            saved->text = r->gif ? L"GIF copiado e salvo" : L"Vídeo copiado e salvo";
+        } else {
+            DeleteFileW(r->path.c_str());
+            saved->text = L"A gravação falhou";
+        }
+        r.reset();
+        HWND owner = g_osdWnd;
+        if (owner && PostMessageW(owner, WM_CB_SAVED, 0, reinterpret_cast<LPARAM>(saved.get()))) saved.release();
+    };
+    if (wait) {
+        finish();
+    } else {
+        HANDLE thread = LvThread(L"Captura: salvar", finish);
+        if (thread) CloseHandle(thread);
+    }
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// The overlay: the whole monitor, a dim veil with the glass bar on top.
+
+enum class Mode { Rect, Window, Picker, Ruler };
+enum class Kind { Photo, Video, Gif };
+enum class Pill { None, Countdown, Recording, Toast };
+
+enum ButtonId {
+    kPhoto, kVideo, kGif, kRect, kWindow, kFull, kDelay, kAudio, kPicker, kRuler, kClose, kButtonCount
+};
+struct ButtonDef {
+    ButtonId id;
+    const wchar_t* glyph;
+    const wchar_t* name;
+    bool separatorBefore;
+};
+const ButtonDef kButtons[] = {
+    {kPhoto, L"\xE722", L"Foto", false},
+    {kVideo, L"\xE714", L"Gravar vídeo (H.264 pela GPU)", false},
+    {kGif, L"GIF", L"Gravar um GIF curto", false},
+    {kRect, L"\xF407", L"Recorte retangular", true},
+    {kWindow, L"\xE7C4", L"Janela", false},
+    {kFull, L"\xE740", L"Tela inteira", false},
+    {kDelay, L"\xE916", L"Atraso de 3 s", true},
+    {kAudio, L"\xE767", L"Gravar o som do PC", false},
+    {kPicker, L"\xEF3C", L"Conta-gotas: copia a cor", true},
+    {kRuler, L"\xED5E", L"Régua: arraste entre dois pontos", false},
+    {kClose, L"\xE711", L"Fechar (Esc)", true},
+};
+
+struct WindowRect {
+    HWND hwnd;
+    RECT rect;  // Screen.
+};
+
+struct PillUi {
+    HWND hwnd = nullptr;
+    Pill state = Pill::None;
+    int w = 0, h = 0;
+    D2D1_RECT_F card{};
+    bool backShown = false, closing = false;
+    int hover = -1;  // 0 the main area, 1 the side button.
+    ComPtr<IDCompositionTarget> target;
+    ComPtr<IDCompositionVisual2> root, back, content;
+    ComPtr<IDCompositionEffectGroup> rootFx, backFx;
+    ComPtr<IDCompositionTranslateTransform> slide;
+    ComPtr<IDCompositionRectangleClip> backClip;
+    ComPtr<IDCompositionSurface> backSurface, contentSurface;
+    ComPtr<ID2D1Bitmap1> blurTarget;
+    std::wstring text, path;
+    UINT32 swatch = 0xFFFFFFFF;
+    int countdown = 0;
+    LARGE_INTEGER recStart{};
+    HANDLE tick = nullptr, hide = nullptr;
+};
+
+struct Ui {
+    HWND hwnd = nullptr;
+    HWND before = nullptr;  // The foreground window before the bar opened.
+    HMONITOR monitor = nullptr;
+    RECT mon{};
+    float s = 1.0f;
+    int w = 0, h = 0;
+    bool open = false, closing = false;
+    Mode mode = Mode::Rect;
+    Kind kind = Kind::Photo;
+    bool delay = false, audio = true;
+    POINT cursor{-1, -1};
+    bool dragging = false, rulerShown = false;
+    POINT a{}, b{};
+    int hoverButton = -1;
+    std::vector<WindowRect> windows;
+    int hoverWindow = -1;
+    D2D1_RECT_F bar{};
+    std::vector<D2D1_RECT_F> buttonRects;
+    ComPtr<IDCompositionTarget> target;
+    ComPtr<IDCompositionVisual2> root;
+    ComPtr<IDCompositionEffectGroup> rootFx;
+    ComPtr<IDCompositionSurface> surface;
+    ComPtr<ID2D1Bitmap1> frame;  // The whole overlay, drawn here, then shown.
+    ComPtr<ID3D11Texture2D> pixels[3];  // 1×1, for the color under the pointer.
+    bool pixelFilled[3] = {};
+    int pixelNext = 0;
+    ComPtr<IDWriteTextFormat> text, label, icon, iconBig, gifText;
+    UINT32 pickedColor = 0;
+    HANDLE closeTimer = nullptr;
+    // What waits for the countdown.
+    std::function<void()> pending;
+    PillUi pill;
+};
+[[clang::no_destroy]] Ui g_ui;
+
+bool Glass() { return g_borderless == 2 && g_gfx.blur; }
+
+bool MakeFormat(const wchar_t* family, DWRITE_FONT_WEIGHT weight, float size, DWRITE_TEXT_ALIGNMENT align,
+                ComPtr<IDWriteTextFormat>& out) {
+    if (FAILED(g_gfx.dwrite->CreateTextFormat(family, nullptr, weight, DWRITE_FONT_STYLE_NORMAL,
+                                              DWRITE_FONT_STRETCH_NORMAL, size, L"", &out))) {
+        return false;
+    }
+    out->SetTextAlignment(align);
+    out->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+    out->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+    return true;
+}
+
+void DrawGlassShape(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, D2D1_ROUNDED_RECT shape, int w, int h,
+                    float s, HWND window) {
+    auto shapeBmp = TargetBitmap(w, h);
+    ComPtr<ID2D1RectangleGeometry> whole;
+    ComPtr<ID2D1RoundedRectangleGeometry> inner;
+    ComPtr<ID2D1PathGeometry> outside;
+    ComPtr<ID2D1GeometrySink> sink;
+    g_gfx.d2dFactory->CreateRectangleGeometry({0, 0, float(w), float(h)}, &whole);
+    g_gfx.d2dFactory->CreateRoundedRectangleGeometry(shape, &inner);
+    g_gfx.d2dFactory->CreatePathGeometry(&outside);
+    if (whole && inner && outside && SUCCEEDED(outside->Open(&sink))) {
+        whole->CombineWithGeometry(inner.Get(), D2D1_COMBINE_MODE_EXCLUDE, nullptr, sink.Get());
+        sink->Close();
+    }
+    if (shapeBmp && outside && g_gfx.shadowWide && g_gfx.shadowNear) {
+        ComPtr<ID2D1Image> previous;
+        dc->GetTarget(&previous);
+        dc->EndDraw();
+        dc->SetTarget(shapeBmp.Get());
+        dc->BeginDraw();
+        dc->Clear(D2D1::ColorF(0, 0, 0, 0));
+        brush->SetColor(Rgba(0));
+        dc->FillRoundedRectangle(shape, brush);
+        dc->EndDraw();
+        dc->SetTarget(previous.Get());
+        dc->BeginDraw();
+        dc->PushLayer(D2D1::LayerParameters1(D2D1::InfiniteRect(), outside.Get()), nullptr);
+        g_gfx.shadowWide->SetInput(0, shapeBmp.Get());
+        g_gfx.shadowWide->SetValue(D2D1_SHADOW_PROP_BLUR_STANDARD_DEVIATION, 9.0f * s);
+        g_gfx.shadowWide->SetValue(D2D1_SHADOW_PROP_COLOR, D2D1::Vector4F(0, 0, 0, 0.46f));
+        dc->DrawImage(g_gfx.shadowWide.Get(), D2D1::Point2F(0, 6 * s));
+        g_gfx.shadowNear->SetInput(0, shapeBmp.Get());
+        g_gfx.shadowNear->SetValue(D2D1_SHADOW_PROP_BLUR_STANDARD_DEVIATION, 1.5f * s);
+        g_gfx.shadowNear->SetValue(D2D1_SHADOW_PROP_COLOR, D2D1::Vector4F(0, 0, 0, 0.30f));
+        dc->DrawImage(g_gfx.shadowNear.Get(), D2D1::Point2F(0, 1 * s));
+        dc->PopLayer();
+        g_gfx.shadowWide->SetInput(0, nullptr);
+        g_gfx.shadowNear->SetInput(0, nullptr);
+    }
+    const auto& c = shape.rect;
+    // The live glass under the shape.
+    if (Glass() && g_cap.valid && g_cap.lastBitmap) {
+        ComPtr<ID2D1RoundedRectangleGeometry> clip;
+        g_gfx.d2dFactory->CreateRoundedRectangleGeometry(shape, &clip);
+        RECT wr{};
+        GetWindowRect(window, &wr);
+        const RECT& mon = g_cap.monRect;
+        const float sigma = g_glass.blur * s, pad = 3 * sigma;
+        const float left = float(wr.left - mon.left), top = float(wr.top - mon.top);
+        const float monW = float(mon.right - mon.left), monH = float(mon.bottom - mon.top);
+        D2D1_RECT_F crop = {std::max(0.0f, left + c.left - pad), std::max(0.0f, top + c.top - pad),
+                            std::min(monW, left + c.right + pad), std::min(monH, top + c.bottom + pad)};
+        g_gfx.crop->SetInput(0, g_cap.lastBitmap.Get());
+        g_gfx.crop->SetValue(D2D1_CROP_PROP_RECT, crop);
+        g_gfx.blur->SetValue(D2D1_GAUSSIANBLUR_PROP_STANDARD_DEVIATION, sigma);
+        dc->PushLayer(D2D1::LayerParameters1(D2D1::InfiniteRect(), clip.Get()), nullptr);
+        dc->DrawImage(g_gfx.saturate.Get(), D2D1::Point2F(-left, -top));
+        dc->PopLayer();
+        g_gfx.crop->SetInput(0, nullptr);
+    }
+    brush->SetColor(Glass() ? Rgba(g_glass.tint, g_glass.veil) : Rgba(0x1C1C1C, 0.97f));
+    dc->FillRoundedRectangle(shape, brush);
+    brush->SetColor(Rgba(0, 0.55f));
+    dc->DrawRoundedRectangle({{c.left + 0.5f, c.top + 0.5f, c.right - 0.5f, c.bottom - 0.5f}, shape.radiusX, shape.radiusY},
+                             brush, 1.0f);
+    brush->SetColor(Rgba(0xFFFFFF, 0.10f));
+    dc->DrawRoundedRectangle(
+        {{c.left + 1.5f, c.top + 1.5f, c.right - 1.5f, c.bottom - 1.5f}, shape.radiusX - 1, shape.radiusY - 1}, brush,
+        1.0f);
+}
+
+void LayoutBar() {
+    const float s = g_ui.s, size = 36 * s, height = 32 * s, gap = 2 * s, sep = 13 * s, pad = 6 * s;
+    float width = pad * 2;
+    for (const auto& b : kButtons) width += size + gap + (b.separatorBefore ? sep : 0);
+    width -= gap;
+    const float left = std::round((g_ui.w - width) / 2), top = std::round(24 * s);
+    g_ui.bar = {left, top, left + width, top + height + pad * 2};
+    g_ui.buttonRects.clear();
+    float x = left + pad;
+    for (const auto& b : kButtons) {
+        if (b.separatorBefore) x += sep;
+        g_ui.buttonRects.push_back({x, top + pad, x + size, top + pad + height});
+        x += size + gap;
+    }
+}
+
+int HitBar(POINT pt) {
+    for (size_t i = 0; i < g_ui.buttonRects.size(); i++) {
+        const auto& r = g_ui.buttonRects[i];
+        if (pt.x >= r.left && pt.x < r.right && pt.y >= r.top && pt.y < r.bottom) return static_cast<int>(i);
+    }
+    return -1;
+}
+
+bool InBar(POINT pt) {
+    return pt.x >= g_ui.bar.left && pt.x < g_ui.bar.right && pt.y >= g_ui.bar.top && pt.y < g_ui.bar.bottom;
+}
+
+bool Selected(ButtonId id) {
+    switch (id) {
+        case kPhoto: return g_ui.kind == Kind::Photo;
+        case kVideo: return g_ui.kind == Kind::Video;
+        case kGif: return g_ui.kind == Kind::Gif;
+        case kRect: return g_ui.mode == Mode::Rect;
+        case kWindow: return g_ui.mode == Mode::Window;
+        case kDelay: return g_ui.delay;
+        case kAudio: return g_ui.audio && g_ui.kind == Kind::Video;
+        case kPicker: return g_ui.mode == Mode::Picker;
+        case kRuler: return g_ui.mode == Mode::Ruler;
+        default: return false;
+    }
+}
+
+RECT NormalRect(POINT a, POINT b) {
+    return {std::min(a.x, b.x), std::min(a.y, b.y), std::max(a.x, b.x) + 1, std::max(a.y, b.y) + 1};
+}
+
+// The color under the pointer, from the live capture. While the pointer moves
+// the read never waits for the GPU: each call copies into the next of 3 small
+// textures and takes the color from the one copied 2 calls ago (ready by
+// then). `wait` (the click) reads this very pixel. (GDI's GetPixel on the
+// screen costs about 500 ms here: not an option.)
+UINT32 ReadPixel(POINT pt, bool wait = false) {
+    if (!g_cap.valid || !g_cap.last || !g_gfx.d3d) return g_ui.pickedColor;
+    for (auto& texture : g_ui.pixels) {
+        if (texture) continue;
+        D3D11_TEXTURE2D_DESC desc{};
+        desc.Width = desc.Height = 1;
+        desc.MipLevels = desc.ArraySize = 1;
+        desc.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+        desc.SampleDesc.Count = 1;
+        desc.Usage = D3D11_USAGE_STAGING;
+        desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+        if (FAILED(g_gfx.d3d->CreateTexture2D(&desc, nullptr, &texture))) return g_ui.pickedColor;
+    }
+    D3D11_TEXTURE2D_DESC last{};
+    g_cap.last->GetDesc(&last);
+    if (pt.x < 0 || pt.y < 0 || pt.x >= static_cast<LONG>(last.Width) || pt.y >= static_cast<LONG>(last.Height)) {
+        return g_ui.pickedColor;
+    }
+    ComPtr<ID2D1Multithread> mt;
+    g_gfx.d2dFactory.As(&mt);
+    ComPtr<ID3D11DeviceContext> ctx;
+    g_gfx.d3d->GetImmediateContext(&ctx);
+    UINT32 color = g_ui.pickedColor;
+    const int slot = g_ui.pixelNext;
+    g_ui.pixelNext = (slot + 1) % 3;
+    D3D11_BOX box{static_cast<UINT>(pt.x), static_cast<UINT>(pt.y), 0, static_cast<UINT>(pt.x + 1),
+                  static_cast<UINT>(pt.y + 1), 1};
+    // The same order as OnFrame (g_cap.mutex, then the D2D lock): the other
+    // order lets a frame arriving now and this wait on each other forever.
+    {
+        std::lock_guard lock(g_cap.mutex);
+        if (mt) mt->Enter();
+        ctx->CopySubresourceRegion(g_ui.pixels[slot].Get(), 0, 0, 0, 0, g_cap.last.Get(), 0, &box);
+        if (mt) mt->Leave();
+    }
+    g_ui.pixelFilled[slot] = true;
+    const int read = wait ? slot : (slot + 1) % 3;  // The oldest copy.
+    if (!g_ui.pixelFilled[read]) return color;
+    if (mt) mt->Enter();
+    D3D11_MAPPED_SUBRESOURCE map{};
+    if (SUCCEEDED(ctx->Map(g_ui.pixels[read].Get(), 0, D3D11_MAP_READ, wait ? 0 : D3D11_MAP_FLAG_DO_NOT_WAIT,
+                           &map))) {
+        color = *static_cast<UINT32*>(map.pData) & 0xFFFFFF;  // BGRA in memory = 0xAARRGGBB.
+        ctx->Unmap(g_ui.pixels[read].Get(), 0);
+    }
+    if (mt) mt->Leave();
+    return color;
+}
+
+std::wstring Hex(UINT32 rgb) {
+    wchar_t text[16];
+    swprintf_s(text, L"#%06X", rgb & 0xFFFFFF);
+    return text;
+}
+
+void DrawLabel(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, const std::wstring& text, float x, float y,
+               bool rightAlign = false) {
+    const float s = g_ui.s;
+    ComPtr<IDWriteTextLayout> layout;
+    if (FAILED(g_gfx.dwrite->CreateTextLayout(text.c_str(), static_cast<UINT32>(text.size()), g_ui.label.Get(), 2000,
+                                              24 * s, &layout))) {
+        return;
+    }
+    DWRITE_TEXT_METRICS m{};
+    layout->GetMetrics(&m);
+    const float w = std::ceil(m.widthIncludingTrailingWhitespace) + 16 * s, h = 24 * s;
+    if (rightAlign) x -= w;
+    x = std::clamp(x, 4 * s, g_ui.w - w - 4 * s);
+    y = std::clamp(y, 4 * s, g_ui.h - h - 4 * s);
+    brush->SetColor(Rgba(0x1C1C1C, 0.92f));
+    dc->FillRoundedRectangle({{x, y, x + w, y + h}, 4 * s, 4 * s}, brush);
+    brush->SetColor(Rgba(0xFFFFFF, 0.95f));
+    dc->DrawTextLayout({x + 8 * s, y}, layout.Get(), brush);
+}
+
+void RenderOverlay() {
+    if (!g_ui.frame || !g_ui.surface) return;
+    auto& dc = g_gfx.res;
+    const float s = g_ui.s, W = float(g_ui.w), H = float(g_ui.h);
+    ComPtr<ID2D1SolidColorBrush> brush;
+    dc->SetTarget(g_ui.frame.Get());
+    dc->BeginDraw();
+    dc->SetTransform(D2D1::Matrix3x2F::Identity());
+    dc->Clear(D2D1::ColorF(0, 0, 0, 0));
+    dc->CreateSolidColorBrush(Rgba(0xFFFFFF), &brush);
+    const POINT c = g_ui.cursor;
+    const bool onBar = InBar(c);
+    // The veil, with a hole where the capture goes.
+    std::optional<RECT> hole;
+    if (g_ui.mode == Mode::Rect && g_ui.dragging) hole = NormalRect(g_ui.a, g_ui.b);
+    if (g_ui.mode == Mode::Window && g_ui.hoverWindow >= 0) {
+        RECT r = g_ui.windows[g_ui.hoverWindow].rect;
+        OffsetRect(&r, -g_ui.mon.left, -g_ui.mon.top);
+        hole = r;
+    }
+    const float veil = g_ui.mode == Mode::Picker ? 0.0f : g_ui.mode == Mode::Ruler ? 0.18f : 0.38f;
+    if (veil > 0) {
+        brush->SetColor(Rgba(0, veil));
+        if (hole) {
+            const RECT& r = *hole;
+            dc->FillRectangle({0, 0, W, float(r.top)}, brush.Get());
+            dc->FillRectangle({0, float(r.bottom), W, H}, brush.Get());
+            dc->FillRectangle({0, float(r.top), float(r.left), float(r.bottom)}, brush.Get());
+            dc->FillRectangle({float(r.right), float(r.top), W, float(r.bottom)}, brush.Get());
+        } else {
+            dc->FillRectangle({0, 0, W, H}, brush.Get());
+        }
+    }
+    if (hole) {
+        const RECT& r = *hole;
+        brush->SetColor(Rgba(g_glass.accent));
+        dc->DrawRectangle({r.left + 1.0f, r.top + 1.0f, r.right - 1.0f, r.bottom - 1.0f}, brush.Get(), 2.0f);
+        DrawLabel(dc.Get(), brush.Get(),
+                  std::to_wstring(r.right - r.left) + L" × " + std::to_wstring(r.bottom - r.top),
+                  float(r.right), float(r.bottom) + 6 * s, true);
+    }
+    // A crosshair while choosing where to start.
+    if (g_ui.mode == Mode::Rect && !g_ui.dragging && c.x >= 0 && !onBar) {
+        brush->SetColor(Rgba(0xFFFFFF, 0.55f));
+        dc->FillRectangle({float(c.x), 0, float(c.x) + 1, H}, brush.Get());
+        dc->FillRectangle({0, float(c.y), W, float(c.y) + 1}, brush.Get());
+    }
+    if (g_ui.mode == Mode::Ruler && (g_ui.dragging || g_ui.rulerShown)) {
+        const D2D1_POINT_2F p1{g_ui.a.x + 0.5f, g_ui.a.y + 0.5f}, p2{g_ui.b.x + 0.5f, g_ui.b.y + 0.5f};
+        brush->SetColor(Rgba(0, 0.6f));
+        dc->DrawLine(p1, p2, brush.Get(), 3.0f);
+        brush->SetColor(Rgba(g_glass.accent));
+        dc->DrawLine(p1, p2, brush.Get(), 1.0f);
+        for (auto p : {p1, p2}) {
+            brush->SetColor(Rgba(0xFFFFFF));
+            dc->FillEllipse({p, 3 * s, 3 * s}, brush.Get());
+            brush->SetColor(Rgba(g_glass.accent));
+            dc->DrawEllipse({p, 3 * s, 3 * s}, brush.Get(), 1.0f);
+        }
+        const int dx = std::abs(g_ui.b.x - g_ui.a.x), dy = std::abs(g_ui.b.y - g_ui.a.y);
+        wchar_t text[96];
+        swprintf_s(text, L"%.1f px   ·   %d × %d", std::sqrt(double(dx) * dx + double(dy) * dy), dx, dy);
+        DrawLabel(dc.Get(), brush.Get(), text, p2.x + 12 * s, p2.y + 12 * s);
+    } else if (g_ui.mode == Mode::Ruler && c.x >= 0 && !onBar) {
+        brush->SetColor(Rgba(0xFFFFFF, 0.55f));
+        dc->FillRectangle({float(c.x), 0, float(c.x) + 1, H}, brush.Get());
+        dc->FillRectangle({0, float(c.y), W, float(c.y) + 1}, brush.Get());
+    }
+    // The magnifier: 15×15 pixels, 8 times bigger, and the color.
+    if (g_ui.mode == Mode::Picker && c.x >= 0 && !onBar && g_cap.valid && g_cap.lastBitmap) {
+        constexpr int kCells = 15;
+        const float zoom = 8 * s, size = kCells * zoom;
+        float x = c.x + 20 * s, y = c.y + 20 * s;
+        if (x + size > W - 8 * s) x = c.x - 20 * s - size;
+        if (y + size + 30 * s > H - 8 * s) y = c.y - 20 * s - size - 30 * s;
+        const D2D1_RECT_F box{x, y, x + size, y + size};
+        brush->SetColor(Rgba(0, 0.5f));
+        dc->FillRoundedRectangle({{box.left - 2 * s, box.top - 2 * s, box.right + 2 * s, box.bottom + 30 * s},
+                                  8 * s, 8 * s},
+                                 brush.Get());
+        ComPtr<ID2D1RoundedRectangleGeometry> clip;
+        g_gfx.d2dFactory->CreateRoundedRectangleGeometry({box, 6 * s, 6 * s}, &clip);
+        dc->PushLayer(D2D1::LayerParameters1(D2D1::InfiniteRect(), clip.Get()), nullptr);
+        const D2D1_RECT_F src{float(c.x - kCells / 2), float(c.y - kCells / 2), float(c.x + kCells / 2 + 1),
+                              float(c.y + kCells / 2 + 1)};
+        dc->DrawBitmap(g_cap.lastBitmap.Get(), box, 1.0f, D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR, src);
+        dc->PopLayer();
+        const float cx = box.left + (kCells / 2) * zoom, cy = box.top + (kCells / 2) * zoom;
+        brush->SetColor(Rgba(0));
+        dc->DrawRectangle({cx - 1, cy - 1, cx + zoom + 1, cy + zoom + 1}, brush.Get(), 1.0f);
+        brush->SetColor(Rgba(0xFFFFFF));
+        dc->DrawRectangle({cx, cy, cx + zoom, cy + zoom}, brush.Get(), 1.0f);
+        brush->SetColor(Rgba(0xFFFFFF, 0.35f));
+        dc->DrawRoundedRectangle({box, 6 * s, 6 * s}, brush.Get(), 1.0f);
+        const D2D1_RECT_F sw{box.left + 4 * s, box.bottom + 8 * s, box.left + 18 * s, box.bottom + 22 * s};
+        brush->SetColor(Rgba(g_ui.pickedColor));
+        dc->FillRoundedRectangle({sw, 3 * s, 3 * s}, brush.Get());
+        brush->SetColor(Rgba(0xFFFFFF, 0.5f));
+        dc->DrawRoundedRectangle({sw, 3 * s, 3 * s}, brush.Get(), 1.0f);
+        const std::wstring hex = Hex(g_ui.pickedColor);
+        brush->SetColor(Rgba(0xFFFFFF, 0.95f));
+        dc->DrawText(hex.c_str(), static_cast<UINT32>(hex.size()), g_ui.label.Get(),
+                     {sw.right + 8 * s, box.bottom + 3 * s, box.right, box.bottom + 27 * s}, brush.Get());
+    }
+    // The bar.
+    DrawGlassShape(dc.Get(), brush.Get(), {g_ui.bar, 8 * s, 8 * s}, g_ui.w, g_ui.h, s, g_ui.hwnd);
+    for (size_t i = 0; i < std::size(kButtons); i++) {
+        const auto& def = kButtons[i];
+        const auto& r = g_ui.buttonRects[i];
+        if (def.separatorBefore) {
+            const float x = std::round(r.left - 7 * s);
+            brush->SetColor(Rgba(0xFFFFFF, 0.14f));
+            dc->FillRectangle({x, r.top + 6 * s, x + std::max(1.0f, s), r.bottom - 6 * s}, brush.Get());
+        }
+        const bool selected = Selected(def.id);
+        const bool hover = g_ui.hoverButton == static_cast<int>(i);
+        if (selected || hover) {
+            brush->SetColor(Rgba(0xFFFFFF, selected ? (hover ? 0.18f : 0.13f) : 0.08f));
+            dc->FillRoundedRectangle({r, 4 * s, 4 * s}, brush.Get());
+        }
+        if (selected) {
+            const float mid = (r.left + r.right) / 2;
+            brush->SetColor(Rgba(g_glass.accent));
+            dc->FillRoundedRectangle({{mid - 8 * s, r.bottom - 3 * s, mid + 8 * s, r.bottom - 1 * s}, 1 * s, 1 * s},
+                                     brush.Get());
+        }
+        const bool dim = def.id == kAudio && g_ui.kind != Kind::Video;
+        brush->SetColor(Rgba(def.id == kClose && hover ? 0xFF5A5F : 0xFFFFFF, dim ? 0.35f : 0.92f));
+        const wchar_t* glyph = def.id == kAudio && !g_ui.audio ? L"\xE74F" : def.glyph;
+        IDWriteTextFormat* format = def.id == kGif ? g_ui.gifText.Get() : g_ui.icon.Get();
+        dc->DrawText(glyph, static_cast<UINT32>(wcslen(glyph)), format, r, brush.Get());
+    }
+    // What the pointed button does, under the bar.
+    if (g_ui.hoverButton >= 0) {
+        const auto& r = g_ui.buttonRects[g_ui.hoverButton];
+        std::wstring name = kButtons[g_ui.hoverButton].name;
+        if (kButtons[g_ui.hoverButton].id == kAudio) name += g_ui.audio ? L": ligado" : L": desligado";
+        if (kButtons[g_ui.hoverButton].id == kDelay) name += g_ui.delay ? L": ligado" : L": desligado";
+        ComPtr<IDWriteTextLayout> layout;
+        if (SUCCEEDED(g_gfx.dwrite->CreateTextLayout(name.c_str(), static_cast<UINT32>(name.size()), g_ui.label.Get(),
+                                                     2000, 24 * s, &layout))) {
+            DWRITE_TEXT_METRICS m{};
+            layout->GetMetrics(&m);
+            const float w = std::ceil(m.widthIncludingTrailingWhitespace) + 16 * s;
+            DrawLabel(dc.Get(), brush.Get(), name, (r.left + r.right) / 2 - w / 2, g_ui.bar.bottom + 8 * s);
+        }
+    } else if (!onBar) {
+        const wchar_t* hint = g_ui.mode == Mode::Picker   ? L"Clique para copiar a cor"
+                              : g_ui.mode == Mode::Ruler  ? L"Arraste entre dois pontos"
+                              : g_ui.mode == Mode::Window ? L"Clique numa janela"
+                              : g_ui.kind == Kind::Photo  ? L"Arraste para recortar"
+                                                          : L"Arraste a área a gravar";
+        ComPtr<IDWriteTextLayout> layout;
+        if (SUCCEEDED(g_gfx.dwrite->CreateTextLayout(hint, static_cast<UINT32>(wcslen(hint)), g_ui.label.Get(), 2000,
+                                                     24 * s, &layout))) {
+            DWRITE_TEXT_METRICS m{};
+            layout->GetMetrics(&m);
+            const float w = std::ceil(m.widthIncludingTrailingWhitespace) + 16 * s;
+            DrawLabel(dc.Get(), brush.Get(), hint, (g_ui.bar.left + g_ui.bar.right) / 2 - w / 2,
+                      g_ui.bar.bottom + 8 * s);
+        }
+    }
+    dc->EndDraw();
+    dc->SetTarget(nullptr);
+    Present(g_ui.surface.Get(), g_ui.frame.Get());
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// The pill: countdown, recording clock, "saved". Bottom center, above the bar.
+
+constexpr double kInMs = 170.0, kOutMs = 220.0;
+
+void SetWaitable(HANDLE timer, double ms, LONG periodMs = 0) {
+    LARGE_INTEGER due;
+    due.QuadPart = -static_cast<LONGLONG>(std::max(ms, 1.0) * 10000.0);
+    SetWaitableTimer(timer, &due, periodMs, nullptr, nullptr, FALSE);
+}
+
+std::wstring PillText() {
+    auto& p = g_ui.pill;
+    switch (p.state) {
+        case Pill::Countdown: return L"Capturando em " + std::to_wstring(p.countdown);
+        case Pill::Recording: {
+            const int sec = static_cast<int>(SinceMs(p.recStart) / 1000);
+            wchar_t text[64];
+            swprintf_s(text, L"%s  %02d:%02d", g_rec && g_rec->gif ? L"GIF" : L"Gravando", sec / 60, sec % 60);
+            return text;
+        }
+        case Pill::Toast: return p.text;
+        default: return {};
+    }
+}
+
+void RenderPill() {
+    auto& p = g_ui.pill;
+    if (!p.contentSurface || p.state == Pill::None) return;
+    auto& dc = g_gfx.res;
+    const float s = g_ui.s;
+    auto bmp = TargetBitmap(p.w, p.h);
+    if (!bmp) return;
+    ComPtr<ID2D1SolidColorBrush> brush;
+    dc->SetTarget(bmp.Get());
+    dc->BeginDraw();
+    dc->SetTransform(D2D1::Matrix3x2F::Identity());
+    dc->Clear(D2D1::ColorF(0, 0, 0, 0));
+    dc->CreateSolidColorBrush(Rgba(0xFFFFFF), &brush);
+    const float radius = (p.card.bottom - p.card.top) / 2;
+    DrawGlassShape(dc.Get(), brush.Get(), {p.card, radius, radius}, p.w, p.h, s, p.hwnd);
+    const auto& c = p.card;
+    float x = c.left + 16 * s;
+    const float midY = (c.top + c.bottom) / 2;
+    if (p.state == Pill::Recording) {
+        brush->SetColor(Rgba(0xE81123));
+        dc->FillEllipse({{x + 5 * s, midY}, 5 * s, 5 * s}, brush.Get());
+        x += 18 * s;
+    } else if (p.state == Pill::Toast && p.swatch != 0xFFFFFFFF) {
+        brush->SetColor(Rgba(p.swatch));
+        dc->FillRoundedRectangle({{x, midY - 7 * s, x + 14 * s, midY + 7 * s}, 3 * s, 3 * s}, brush.Get());
+        brush->SetColor(Rgba(0xFFFFFF, 0.5f));
+        dc->DrawRoundedRectangle({{x, midY - 7 * s, x + 14 * s, midY + 7 * s}, 3 * s, 3 * s}, brush.Get(), 1.0f);
+        x += 22 * s;
+    } else {
+        const wchar_t* glyph = p.state == Pill::Countdown ? L"\xE916" : L"\xE73E";
+        brush->SetColor(Rgba(p.state == Pill::Toast ? g_glass.accent : 0xFFFFFF, 0.95f));
+        dc->DrawText(glyph, 1, g_ui.icon.Get(), {x - 4 * s, c.top, x + 20 * s, c.bottom}, brush.Get());
+        x += 24 * s;
+    }
+    const std::wstring text = PillText();
+    const bool side = p.state == Pill::Recording || (p.state == Pill::Toast && !p.path.empty());
+    const float sideLeft = c.right - 40 * s;
+    if (p.hover == 0 && p.state == Pill::Toast && !p.path.empty()) {
+        brush->SetColor(Rgba(0xFFFFFF, 0.08f));
+        dc->FillRoundedRectangle({{c.left + 4 * s, c.top + 4 * s, sideLeft - 2 * s, c.bottom - 4 * s}, radius - 4 * s,
+                                  radius - 4 * s},
+                                 brush.Get());
+    }
+    brush->SetColor(Rgba(0xFFFFFF, 0.95f));
+    dc->DrawText(text.c_str(), static_cast<UINT32>(text.size()), g_ui.text.Get(),
+                 {x, c.top, side ? sideLeft - 4 * s : c.right - 16 * s, c.bottom}, brush.Get());
+    if (side) {
+        const D2D1_RECT_F b{sideLeft, c.top + 4 * s, c.right - 4 * s, c.bottom - 4 * s};
+        if (p.hover == 1) {
+            brush->SetColor(Rgba(0xFFFFFF, 0.10f));
+            dc->FillRoundedRectangle({b, radius - 4 * s, radius - 4 * s}, brush.Get());
+        }
+        brush->SetColor(Rgba(0xFFFFFF, 0.92f));
+        const wchar_t* glyph = p.state == Pill::Recording ? L"\xE71A" : L"\xE838";  // Stop / folder.
+        dc->DrawText(glyph, 1, g_ui.icon.Get(), b, brush.Get());
+    }
+    dc->EndDraw();
+    dc->SetTarget(nullptr);
+    Present(p.contentSurface.Get(), bmp.Get());
+}
+
+void ReleasePillVisuals() {
+    auto& p = g_ui.pill;
+    p.target.Reset();
+    p.root.Reset();
+    p.back.Reset();
+    p.content.Reset();
+    p.rootFx.Reset();
+    p.backFx.Reset();
+    p.slide.Reset();
+    p.backClip.Reset();
+    p.backSurface.Reset();
+    p.contentSurface.Reset();
+    p.blurTarget.Reset();
+}
+
+bool EnsureFormats() {
+    if (g_ui.text) return true;
+    const float s = g_ui.s;
+    return MakeFormat(g_gfx.textFamily.c_str(), DWRITE_FONT_WEIGHT_NORMAL, 12.0f * s, DWRITE_TEXT_ALIGNMENT_LEADING,
+                      g_ui.text) &&
+           MakeFormat(g_gfx.textFamily.c_str(), DWRITE_FONT_WEIGHT_NORMAL, 12.0f * s, DWRITE_TEXT_ALIGNMENT_LEADING,
+                      g_ui.label) &&
+           MakeFormat(g_gfx.iconFamily.c_str(), DWRITE_FONT_WEIGHT_NORMAL, 16.0f * s, DWRITE_TEXT_ALIGNMENT_CENTER,
+                      g_ui.icon) &&
+           MakeFormat(g_gfx.textFamily.c_str(), DWRITE_FONT_WEIGHT_BOLD, 12.0f * s, DWRITE_TEXT_ALIGNMENT_CENTER,
+                      g_ui.gifText);
+}
+
+float ScaleFor(HMONITOR monitor) {
+    UINT dpiX = 96, dpiY = 96;
+    using GetDpiForMonitor_t = HRESULT(WINAPI*)(HMONITOR, int, UINT*, UINT*);
+    static auto getDpi = reinterpret_cast<GetDpiForMonitor_t>(
+        GetProcAddress(LoadLibraryExW(L"shcore.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32), "GetDpiForMonitor"));
+    if (getDpi) getDpi(monitor, 0, &dpiX, &dpiY);
+    return dpiX / 96.0f;
+}
+
+void ShowPill(Pill state) {
+    auto& p = g_ui.pill;
+    if (!EnsureGfx()) return;
+    const bool appearing = p.state == Pill::None || p.closing;
+    p.state = state;
+    p.closing = false;
+    p.hover = -1;
+    if (!g_ui.monitor) {
+        POINT pt{};
+        GetCursorPos(&pt);
+        g_ui.monitor = MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST);
+        g_ui.s = ScaleFor(g_ui.monitor);
+    }
+    if (!EnsureFormats()) return;
+    StartCapture(g_ui.monitor);
+    const float s = g_ui.s, m = 28 * s;
+    const std::wstring text = PillText();
+    ComPtr<IDWriteTextLayout> layout;
+    float textW = 120 * s;
+    if (SUCCEEDED(g_gfx.dwrite->CreateTextLayout(text.c_str(), static_cast<UINT32>(text.size()), g_ui.text.Get(), 2000,
+                                                 40 * s, &layout))) {
+        DWRITE_TEXT_METRICS metrics{};
+        layout->GetMetrics(&metrics);
+        textW = std::ceil(metrics.widthIncludingTrailingWhitespace);
+    }
+    const bool side = state == Pill::Recording || (state == Pill::Toast && !p.path.empty());
+    const float cw = std::round(16 * s + 24 * s + textW + (side ? 48 * s : 16 * s)), ch = std::round(40 * s);
+    const int w = static_cast<int>(cw + 2 * m), h = static_cast<int>(ch + 2 * m);
+    if (w != p.w || h != p.h || !p.root) {
+        ReleasePillVisuals();
+        p.w = w;
+        p.h = h;
+        p.card = {m, m, m + cw, m + ch};
+        auto& dcomp = g_gfx.dcomp;
+        if (FAILED(dcomp->CreateTargetForHwnd(p.hwnd, TRUE, &p.target)) || FAILED(dcomp->CreateVisual(&p.root)) ||
+            FAILED(dcomp->CreateVisual(&p.content)) || FAILED(dcomp->CreateEffectGroup(&p.rootFx)) ||
+            FAILED(dcomp->CreateTranslateTransform(&p.slide)) ||
+            FAILED(dcomp->CreateSurface(w, h, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_ALPHA_MODE_PREMULTIPLIED,
+                                        &p.contentSurface))) {
+            ReleasePillVisuals();
+            return;
+        }
+        p.content->SetContent(p.contentSurface.Get());
+        p.root->SetEffect(p.rootFx.Get());
+        p.root->SetTransform(p.slide.Get());
+        p.root->AddVisual(p.content.Get(), FALSE, nullptr);
+        p.target->SetRoot(p.root.Get());
+        if (!appearing) p.rootFx->SetOpacity(1.0f);
+    }
+    MONITORINFO mi{sizeof(mi)};
+    GetMonitorInfoW(g_ui.monitor, &mi);
+    float taskbar = 48 * s;
+    if (HWND tray = FindWindowW(L"Shell_TrayWnd", nullptr)) {
+        RECT tr{};
+        if (GetWindowRect(tray, &tr) && MonitorFromWindow(tray, MONITOR_DEFAULTTONEAREST) == g_ui.monitor &&
+            tr.right - tr.left > tr.bottom - tr.top) {
+            taskbar = float(tr.bottom - tr.top);
+        }
+    }
+    const int x = (mi.rcMonitor.left + mi.rcMonitor.right) / 2 - w / 2;
+    const int y = static_cast<int>(mi.rcMonitor.bottom - taskbar - 14 * s - p.card.bottom);
+    SetWindowPos(p.hwnd, HWND_TOPMOST, x, y, w, h, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    RenderPill();
+    if (appearing) {
+        if (auto a = Ease(0, 1, kInMs)) p.rootFx->SetOpacity(a.Get());
+        if (auto a = Ease(10 * s, 0, kInMs)) p.slide->SetOffsetY(a.Get());
+    }
+    g_gfx.dcomp->Commit();
+}
+
+void HidePill() {
+    auto& p = g_ui.pill;
+    if (p.state == Pill::None || p.closing || !p.rootFx) {
+        p.state = Pill::None;
+        return;
+    }
+    p.closing = true;
+    CancelWaitableTimer(p.tick);
+    if (auto a = Ease(1, 0, kOutMs)) p.rootFx->SetOpacity(a.Get());
+    if (auto a = Ease(0, 10 * g_ui.s, kOutMs)) p.slide->SetOffsetY(a.Get());
+    g_gfx.dcomp->Commit();
+    SetWaitable(p.hide, kOutMs + 20);
+}
+
+void Toast(std::unique_ptr<Saved> saved) {
+    auto& p = g_ui.pill;
+    p.text = saved->text;
+    p.path = saved->path;
+    p.swatch = saved->swatch;
+    ShowPill(Pill::Toast);
+    SetWaitable(p.tick, 3500);
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// Open, act, close.
+
+void CollectWindows() {
+    g_ui.windows.clear();
+    EnumWindows(
+        [](HWND hwnd, LPARAM) -> BOOL {
+            if (hwnd == g_ui.hwnd || hwnd == g_ui.pill.hwnd || !IsWindowVisible(hwnd) || IsIconic(hwnd)) return TRUE;
+            const LONG_PTR ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+            if (ex & (WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW)) return TRUE;
+            BOOL cloaked = FALSE;
+            DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, &cloaked, sizeof(cloaked));
+            if (cloaked) return TRUE;
+            wchar_t name[64];
+            GetClassNameW(hwnd, name, ARRAYSIZE(name));
+            if (!wcscmp(name, L"Progman") || !wcscmp(name, L"WorkerW")) return TRUE;
+            RECT r{};
+            if (FAILED(DwmGetWindowAttribute(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, &r, sizeof(r)))) GetWindowRect(hwnd, &r);
+            RECT clipped{};
+            if (!IntersectRect(&clipped, &r, &g_ui.mon) || clipped.right - clipped.left < 8 ||
+                clipped.bottom - clipped.top < 8) {
+                return TRUE;
+            }
+            g_ui.windows.push_back({hwnd, clipped});
+            return TRUE;
+        },
+        0);
+}
+
+void UpdateHoverWindow() {
+    g_ui.hoverWindow = -1;
+    if (g_ui.mode != Mode::Window || InBar(g_ui.cursor)) return;
+    const POINT screen{g_ui.cursor.x + g_ui.mon.left, g_ui.cursor.y + g_ui.mon.top};
+    for (size_t i = 0; i < g_ui.windows.size(); i++) {  // Top to bottom.
+        if (PtInRect(&g_ui.windows[i].rect, screen)) {
+            g_ui.hoverWindow = static_cast<int>(i);
+            return;
+        }
+    }
+}
+
+void CloseOverlay(bool now = false) {
+    if (!g_ui.open) return;
+    g_meter.Report(L"barra");
+    g_ui.open = false;
+    g_overlayOpen = false;
+    g_ui.dragging = false;
+    ReleaseCapture();
+    if (GetForegroundWindow() == g_ui.hwnd && g_ui.before && IsWindow(g_ui.before)) SetForegroundWindow(g_ui.before);
+    g_ui.before = nullptr;
+    if (now || !g_ui.rootFx) {
+        ShowWindow(g_ui.hwnd, SW_HIDE);
+        g_ui.closing = false;
+    } else {
+        g_ui.closing = true;
+        if (auto a = Ease(1, 0, 120)) g_ui.rootFx->SetOpacity(a.Get());
+        g_gfx.dcomp->Commit();
+        SetWaitable(g_ui.closeTimer, 140);
+    }
+    if (g_ui.pill.state == Pill::None && !g_recording) StopCapture();
+}
+
+void OpenOverlay() {
+    if (!EnsureGfx()) return;
+    RefreshTheme();
+    POINT pt{};
+    GetCursorPos(&pt);
+    HMONITOR monitor = MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST);
+    MONITORINFO mi{sizeof(mi)};
+    if (!GetMonitorInfoW(monitor, &mi)) return;
+    const float s = ScaleFor(monitor);
+    const bool rebuild = monitor != g_ui.monitor || s != g_ui.s || !g_ui.root;
+    if (s != g_ui.s) {
+        g_ui.text.Reset();
+        g_ui.label.Reset();
+        g_ui.icon.Reset();
+        g_ui.gifText.Reset();
+        ReleasePillVisuals();
+    }
+    g_ui.monitor = monitor;
+    g_ui.mon = mi.rcMonitor;
+    g_ui.s = s;
+    g_ui.w = mi.rcMonitor.right - mi.rcMonitor.left;
+    g_ui.h = mi.rcMonitor.bottom - mi.rcMonitor.top;
+    if (!EnsureFormats()) return;
+    if (rebuild) {
+        g_ui.target.Reset();
+        g_ui.root.Reset();
+        g_ui.rootFx.Reset();
+        g_ui.surface.Reset();
+        g_ui.frame.Reset();
+        auto& dcomp = g_gfx.dcomp;
+        if (FAILED(dcomp->CreateTargetForHwnd(g_ui.hwnd, TRUE, &g_ui.target)) || FAILED(dcomp->CreateVisual(&g_ui.root)) ||
+            FAILED(dcomp->CreateEffectGroup(&g_ui.rootFx)) ||
+            FAILED(dcomp->CreateSurface(g_ui.w, g_ui.h, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_ALPHA_MODE_PREMULTIPLIED,
+                                        &g_ui.surface))) {
+            g_ui.root.Reset();
+            return;
+        }
+        g_ui.frame = TargetBitmap(g_ui.w, g_ui.h);
+        g_ui.root->SetContent(g_ui.surface.Get());
+        g_ui.root->SetEffect(g_ui.rootFx.Get());
+        g_ui.target->SetRoot(g_ui.root.Get());
+    }
+    LayoutBar();
+    // Always opens on a photo of a rectangle (the delay and the sound stay as they were).
+    g_ui.mode = Mode::Rect;
+    g_ui.kind = Kind::Photo;
+    g_ui.dragging = g_ui.rulerShown = false;
+    g_ui.hoverButton = -1;
+    g_ui.cursor = {pt.x - mi.rcMonitor.left, pt.y - mi.rcMonitor.top};
+    g_ui.hoverButton = HitBar(g_ui.cursor);
+    CollectWindows();
+    StartCapture(monitor);
+    g_ui.open = true;
+    g_ui.closing = false;
+    g_overlayOpen = true;
+    CancelWaitableTimer(g_ui.closeTimer);
+    SetWindowPos(g_ui.hwnd, HWND_TOPMOST, mi.rcMonitor.left, mi.rcMonitor.top, g_ui.w, g_ui.h,
+                 SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    // In the foreground while open (as the Snipping Tool): the DWM takes only
+    // 30 frames/s from a process without the foreground window, and the bar
+    // redraws on every pointer move. The app before it gets it back on close.
+    g_ui.before = GetForegroundWindow();
+    if (g_ui.before == g_ui.hwnd) g_ui.before = nullptr;
+    if (!SetForegroundWindow(g_ui.hwnd) || GetForegroundWindow() != g_ui.hwnd) {
+        // The foreground lock: only the process that got the last input may
+        // take the foreground. A tap of an unused key (vk E8) makes it ours.
+        INPUT in[2]{};
+        in[0].type = in[1].type = INPUT_KEYBOARD;
+        in[0].ki.wVk = in[1].ki.wVk = 0xE8;
+        in[1].ki.dwFlags = KEYEVENTF_KEYUP;
+        SendInput(2, in, sizeof(INPUT));
+        SetForegroundWindow(g_ui.hwnd);
+    }
+    RenderOverlay();
+    if (auto a = Ease(0, 1, 150)) g_ui.rootFx->SetOpacity(a.Get());
+    g_gfx.dcomp->Commit();
+}
+
+// BGRA pixels of a screen rectangle, from the live capture.
+bool GrabPixels(RECT screen, std::vector<BYTE>& pixels, int& w, int& h) {
+    if (!g_cap.valid || !g_cap.last) return false;
+    RECT r{screen.left - g_cap.monRect.left, screen.top - g_cap.monRect.top, screen.right - g_cap.monRect.left,
+           screen.bottom - g_cap.monRect.top};
+    D3D11_TEXTURE2D_DESC last{};
+    g_cap.last->GetDesc(&last);
+    r.left = std::max(0L, r.left);
+    r.top = std::max(0L, r.top);
+    r.right = std::min(static_cast<LONG>(last.Width), r.right);
+    r.bottom = std::min(static_cast<LONG>(last.Height), r.bottom);
+    w = r.right - r.left;
+    h = r.bottom - r.top;
+    if (w <= 0 || h <= 0) return false;
+    D3D11_TEXTURE2D_DESC desc{};
+    desc.Width = w;
+    desc.Height = h;
+    desc.MipLevels = desc.ArraySize = 1;
+    desc.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+    desc.SampleDesc.Count = 1;
+    desc.Usage = D3D11_USAGE_STAGING;
+    desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+    ComPtr<ID3D11Texture2D> staging;
+    if (FAILED(g_gfx.d3d->CreateTexture2D(&desc, nullptr, &staging))) return false;
+    ComPtr<ID2D1Multithread> mt;
+    g_gfx.d2dFactory.As(&mt);
+    ComPtr<ID3D11DeviceContext> ctx;
+    g_gfx.d3d->GetImmediateContext(&ctx);
+    bool ok = false;
+    D3D11_BOX box{static_cast<UINT>(r.left), static_cast<UINT>(r.top), 0, static_cast<UINT>(r.right),
+                  static_cast<UINT>(r.bottom), 1};
+    // The same order as OnFrame (g_cap.mutex, then the D2D lock): the other
+    // order lets a frame arriving now and this wait on each other forever.
+    {
+        std::lock_guard lock(g_cap.mutex);
+        if (mt) mt->Enter();
+        ctx->CopySubresourceRegion(staging.Get(), 0, 0, 0, 0, g_cap.last.Get(), 0, &box);
+        if (mt) mt->Leave();
+    }
+    if (mt) mt->Enter();
+    D3D11_MAPPED_SUBRESOURCE map{};
+    if (SUCCEEDED(ctx->Map(staging.Get(), 0, D3D11_MAP_READ, 0, &map))) {
+        pixels.resize(static_cast<size_t>(w) * h * 4);
+        for (int y = 0; y < h; y++) {
+            memcpy(pixels.data() + static_cast<size_t>(y) * w * 4,
+                   static_cast<BYTE*>(map.pData) + static_cast<size_t>(y) * map.RowPitch, static_cast<size_t>(w) * 4);
+        }
+        ctx->Unmap(staging.Get(), 0);
+        ok = true;
+    }
+    if (mt) mt->Leave();
+    return ok;
+}
+
+void StartRecording(RECT screen, Kind kind) {
+    if (!StartRecorder(kind == Kind::Gif, screen, g_ui.monitor, g_ui.audio)) {
+        auto saved = std::make_unique<Saved>();
+        saved->text = L"Não deu para gravar";
+        Toast(std::move(saved));
+        return;
+    }
+    QueryPerformanceCounter(&g_ui.pill.recStart);
+    g_ui.pill.path.clear();
+    ShowPill(Pill::Recording);
+    SetWaitable(g_ui.pill.tick, 1000, 1000);
+}
+
+// The capture itself, after the countdown if there is one.
+void Act(RECT screen) {
+    const Kind kind = g_ui.kind;
+    auto run = [screen, kind] {
+        if (kind == Kind::Photo) {
+            std::vector<BYTE> pixels;
+            int w = 0, h = 0;
+            const bool ok = GrabPixels(screen, pixels, w, h);
+            CloseOverlay();
+            if (ok) {
+                SavePhoto(std::move(pixels), w, h);
+            } else {
+                auto saved = std::make_unique<Saved>();
+                saved->text = L"Não deu para capturar";
+                Toast(std::move(saved));
+            }
+        } else {
+            CloseOverlay();
+            StartRecording(screen, kind);
+        }
+    };
+    if (!g_ui.delay) {
+        run();
+        return;
+    }
+    // Out of the way for 3 s (to open a menu, say), then the capture.
+    g_ui.pending = run;
+    g_ui.open = false;
+    g_overlayOpen = false;
+    ReleaseCapture();
+    ShowWindow(g_ui.hwnd, SW_HIDE);
+    g_ui.pill.countdown = 3;
+    g_ui.pill.path.clear();
+    ShowPill(Pill::Countdown);
+    SetWaitable(g_ui.pill.tick, 1000, 1000);
+}
+
+void OnButton(ButtonId id) {
+    switch (id) {
+        case kPhoto: g_ui.kind = Kind::Photo; break;
+        case kVideo: g_ui.kind = Kind::Video; break;
+        case kGif: g_ui.kind = Kind::Gif; break;
+        case kRect:
+        case kWindow:
+            g_ui.mode = id == kRect ? Mode::Rect : Mode::Window;
+            break;
+        case kFull: Act(g_ui.mon); return;
+        case kDelay: g_ui.delay = !g_ui.delay; break;
+        case kAudio:
+            g_ui.audio = !g_ui.audio;
+            g_ui.kind = Kind::Video;
+            break;
+        case kPicker:
+            g_ui.mode = Mode::Picker;
+            g_ui.kind = Kind::Photo;
+            break;
+        case kRuler:
+            g_ui.mode = Mode::Ruler;
+            g_ui.rulerShown = false;
+            break;
+        case kClose: CloseOverlay(); return;
+        default: break;
+    }
+    // Video and GIF only go with an area.
+    if (g_ui.kind != Kind::Photo && (g_ui.mode == Mode::Picker || g_ui.mode == Mode::Ruler)) g_ui.mode = Mode::Rect;
+    UpdateHoverWindow();
+    RenderOverlay();
+    g_gfx.dcomp->Commit();
+}
+
+void OnPillTick() {
+    auto& p = g_ui.pill;
+    if (p.state == Pill::Countdown) {
+        if (--p.countdown <= 0) {
+            CancelWaitableTimer(p.tick);
+            HidePill();
+            auto run = std::move(g_ui.pending);
+            g_ui.pending = nullptr;
+            g_ui.open = true;  // run() closes what is left.
+            if (run) run();
+            return;
+        }
+        ShowPill(Pill::Countdown);
+    } else if (p.state == Pill::Recording) {
+        ShowPill(Pill::Recording);
+    } else if (p.state == Pill::Toast) {
+        HidePill();
+    }
+}
+
+void StopRecordingNow() {
+    if (!g_recording) return;
+    CancelWaitableTimer(g_ui.pill.tick);
+    g_ui.pill.text = L"Salvando…";
+    g_ui.pill.path.clear();
+    g_ui.pill.swatch = 0xFFFFFFFF;
+    ShowPill(Pill::Toast);
+    StopRecorder(false);
+}
+
+LRESULT CALLBACK OverlayWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
+    try {
+        switch (msg) {
+            case WM_CB_HOTKEY:
+                if (g_recording) StopRecordingNow();
+                else if (g_ui.open) CloseOverlay();
+                else if (g_ui.pill.state != Pill::Countdown) OpenOverlay();
+                return 0;
+            case WM_CB_ESC:
+                if (g_ui.open) CloseOverlay();
+                return 0;
+            case WM_CB_RECSTOP:
+                StopRecordingNow();
+                return 0;
+            case WM_CB_SAVED: {
+                std::unique_ptr<Saved> saved(reinterpret_cast<Saved*>(lParam));
+                PutOnClipboard(hwnd, *saved);
+                Toast(std::move(saved));
+                return 0;
+            }
+            case WM_LV_FRAME:
+                g_cap.pending = false;
+                if (g_ui.open) {
+                    g_meter.Begin();
+                    if (g_ui.mode == Mode::Picker) g_ui.pickedColor = ReadPixel(g_ui.cursor);
+                    RenderOverlay();
+                }
+                if (g_ui.pill.state != Pill::None && !g_ui.pill.closing) RenderPill();
+                if (g_ui.open || g_ui.pill.state != Pill::None) g_gfx.dcomp->Commit();
+                if (g_ui.open) g_meter.End();
+                return 0;
+            case WM_SETCURSOR:
+                SetCursor(LoadCursorW(nullptr, InBar(g_ui.cursor) ? IDC_ARROW : IDC_CROSS));
+                return TRUE;
+            case WM_MOUSEMOVE: {
+                if (!g_ui.open) return 0;
+                g_ui.cursor = {GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
+                g_ui.hoverButton = g_ui.dragging ? -1 : HitBar(g_ui.cursor);
+                if (g_ui.dragging) g_ui.b = g_ui.cursor;
+                UpdateHoverWindow();
+                g_meter.Begin();
+                if (g_ui.mode == Mode::Picker) g_ui.pickedColor = ReadPixel(g_ui.cursor);
+                RenderOverlay();  // Instant: the pointer never waits.
+                g_gfx.dcomp->Commit();
+                g_meter.End();
+                return 0;
+            }
+            case WM_LBUTTONDOWN: {
+                if (!g_ui.open) return 0;
+                POINT pt{GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
+                if (InBar(pt)) return 0;
+                if (g_ui.mode == Mode::Rect || g_ui.mode == Mode::Ruler) {
+                    g_ui.dragging = true;
+                    g_ui.rulerShown = false;
+                    g_ui.a = g_ui.b = pt;
+                    SetCapture(hwnd);
+                    RenderOverlay();
+                    g_gfx.dcomp->Commit();
+                }
+                return 0;
+            }
+            case WM_LBUTTONUP: {
+                if (!g_ui.open) return 0;
+                POINT pt{GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
+                if (g_ui.dragging) {
+                    g_ui.dragging = false;
+                    ReleaseCapture();
+                    g_ui.b = pt;
+                    if (g_ui.mode == Mode::Ruler) {
+                        g_ui.rulerShown = true;
+                        RenderOverlay();
+                        g_gfx.dcomp->Commit();
+                        return 0;
+                    }
+                    RECT r = NormalRect(g_ui.a, g_ui.b);
+                    if (r.right - r.left < 4 || r.bottom - r.top < 4) {
+                        RenderOverlay();
+                        g_gfx.dcomp->Commit();
+                        return 0;
+                    }
+                    OffsetRect(&r, g_ui.mon.left, g_ui.mon.top);
+                    Act(r);
+                    return 0;
+                }
+                const int hit = HitBar(pt);
+                if (hit >= 0) {
+                    OnButton(kButtons[hit].id);
+                    return 0;
+                }
+                if (g_ui.mode == Mode::Window && g_ui.hoverWindow >= 0) {
+                    Act(g_ui.windows[g_ui.hoverWindow].rect);
+                } else if (g_ui.mode == Mode::Picker && !InBar(pt)) {
+                    const UINT32 color = ReadPixel(pt, true);
+                    CloseOverlay();
+                    auto saved = std::make_unique<Saved>();
+                    saved->clipText = Hex(color);
+                    saved->swatch = color;
+                    saved->text = L"Copiado " + saved->clipText;
+                    PutOnClipboard(hwnd, *saved);
+                    Toast(std::move(saved));
+                }
+                return 0;
+            }
+            case WM_RBUTTONUP:
+                CloseOverlay();
+                return 0;
+            case WM_MOUSEACTIVATE:
+                return MA_NOACTIVATE;
+        }
+    } catch (...) {
+        LvHandlerFailed(L"Captura: barra", __LINE__, static_cast<unsigned>(winrt::to_hresult().value));
+    }
+    return DefWindowProcW(hwnd, msg, wParam, lParam);
+}
+
+LRESULT CALLBACK PillWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
+    try {
+        auto& p = g_ui.pill;
+        auto hitOf = [&](POINT pt) {
+            const auto& c = p.card;
+            if (p.state == Pill::None || p.closing || pt.x < c.left || pt.x >= c.right || pt.y < c.top ||
+                pt.y >= c.bottom) {
+                return -1;
+            }
+            const bool side = p.state == Pill::Recording || (p.state == Pill::Toast && !p.path.empty());
+            return side && pt.x >= c.right - 40 * g_ui.s ? 1 : 0;
+        };
+        switch (msg) {
+            case WM_NCHITTEST: {
+                POINT pt{GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
+                ScreenToClient(hwnd, &pt);
+                return hitOf(pt) >= 0 ? HTCLIENT : HTTRANSPARENT;
+            }
+            case WM_MOUSEMOVE: {
+                const int hit = hitOf({GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)});
+                if (hit != p.hover) {
+                    p.hover = hit;
+                    RenderPill();
+                    g_gfx.dcomp->Commit();
+                }
+                TRACKMOUSEEVENT tme{sizeof(tme), TME_LEAVE, hwnd, 0};
+                TrackMouseEvent(&tme);
+                return 0;
+            }
+            case WM_MOUSELEAVE:
+                if (p.hover != -1) {
+                    p.hover = -1;
+                    RenderPill();
+                    g_gfx.dcomp->Commit();
+                }
+                return 0;
+            case WM_LBUTTONUP: {
+                const int hit = hitOf({GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)});
+                if (hit < 0) return 0;
+                if (p.state == Pill::Recording) {
+                    if (hit == 1) StopRecordingNow();
+                } else if (p.state == Pill::Toast && !p.path.empty()) {
+                    const std::wstring path = p.path;
+                    if (hit == 0) {
+                        ShellExecuteW(nullptr, L"open", path.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+                    } else if (PIDLIST_ABSOLUTE pidl = ILCreateFromPathW(path.c_str())) {
+                        SHOpenFolderAndSelectItems(pidl, 0, nullptr, 0);
+                        ILFree(pidl);
+                    }
+                    HidePill();
+                } else if (p.state == Pill::Countdown) {
+                    // A click cancels the countdown.
+                    CancelWaitableTimer(p.tick);
+                    g_ui.pending = nullptr;
+                    HidePill();
+                }
+                return 0;
+            }
+            case WM_MOUSEACTIVATE:
+                return MA_NOACTIVATE;
+        }
+    } catch (...) {
+        LvHandlerFailed(L"Captura: aviso", __LINE__, static_cast<unsigned>(winrt::to_hresult().value));
+    }
+    return DefWindowProcW(hwnd, msg, wParam, lParam);
+}
+
+HWND MakeWindow(const wchar_t* cls, WNDPROC proc, DWORD exStyle) {
+    WNDCLASSEXW wc{sizeof(wc)};
+    wc.lpfnWndProc = proc;
+    wc.hInstance = GetModuleHandleW(nullptr);
+    wc.lpszClassName = cls;
+    wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+    RegisterClassExW(&wc);
+    HWND hwnd = CreateWindowExW(exStyle | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_NOREDIRECTIONBITMAP,
+                                cls, L"Captura", WS_POPUP, 0, 0, 1, 1, nullptr, nullptr, wc.hInstance, nullptr);
+    if (!hwnd) return nullptr;
+    SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE);
+    SetPropW(hwnd, L"LvOwnGlass", reinterpret_cast<HANDLE>(1));
+    SetPropW(hwnd, L"LvMotionSkip", reinterpret_cast<HANDLE>(1));
+    BOOL noTransitions = TRUE;
+    DwmSetWindowAttribute(hwnd, DWMWA_TRANSITIONS_FORCEDISABLED, &noTransitions, sizeof(noTransitions));
+    return hwnd;
+}
+
+void UiThread() {
+    winrt::init_apartment(winrt::apartment_type::multi_threaded);
+    g_ui.hwnd = MakeWindow(kOverlayClass, OverlayWndProc, 0);
+    g_ui.pill.hwnd = MakeWindow(kPillClass, PillWndProc, 0);
+    if (!g_ui.hwnd || !g_ui.pill.hwnd) {
+        winrt::uninit_apartment();
+        return;
+    }
+    g_ui.audio = g_settings.audio;
+    g_ui.closeTimer = CreateWaitableTimerW(nullptr, FALSE, nullptr);
+    g_ui.pill.tick = CreateWaitableTimerW(nullptr, FALSE, nullptr);
+    g_ui.pill.hide = CreateWaitableTimerW(nullptr, FALSE, nullptr);
+    g_osdWnd = g_ui.hwnd;
+    RequestBorderless();
+    HANDLE waits[4] = {g_quit, g_ui.closeTimer, g_ui.pill.tick, g_ui.pill.hide};
+    for (;;) {
+        DWORD r = MsgWaitForMultipleObjectsEx(4, waits, INFINITE, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+        if (r == WAIT_OBJECT_0) break;
+        try {
+            if (r == WAIT_OBJECT_0 + 1 && g_ui.closing) {
+                g_ui.closing = false;
+                ShowWindow(g_ui.hwnd, SW_HIDE);
+            } else if (r == WAIT_OBJECT_0 + 2) {
+                OnPillTick();
+            } else if (r == WAIT_OBJECT_0 + 3 && g_ui.pill.closing) {
+                g_ui.pill.closing = false;
+                g_ui.pill.state = Pill::None;
+                ShowWindow(g_ui.pill.hwnd, SW_HIDE);
+                if (!g_ui.open && !g_recording) StopCapture();
+            }
+        } catch (...) {
+            LvHandlerFailed(L"Captura: tempo", __LINE__, static_cast<unsigned>(winrt::to_hresult().value));
+        }
+        MSG msg;
+        // Leaves between messages too: a long queue (moves posted faster than
+        // drawn) must not hold the unload past its 10 s wait, after which
+        // the code of these windows is gone.
+        while (WaitForSingleObject(g_quit, 0) != WAIT_OBJECT_0 && PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
+            TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+        }
+        if (WaitForSingleObject(g_quit, 0) == WAIT_OBJECT_0) break;
+    }
+    g_osdWnd = nullptr;
+    StopRecorder(true);
+    StopCapture();
+    ReleasePillVisuals();
+    g_ui.target.Reset();
+    g_ui.root.Reset();
+    g_ui.rootFx.Reset();
+    g_ui.surface.Reset();
+    g_ui.frame.Reset();
+    for (auto& texture : g_ui.pixels) texture.Reset();
+    g_ui.pixelFilled[0] = g_ui.pixelFilled[1] = g_ui.pixelFilled[2] = false;
+    g_ui.text.Reset();
+    g_ui.label.Reset();
+    g_ui.icon.Reset();
+    g_ui.gifText.Reset();
+    g_gfx = Gfx{};
+    DestroyWindow(g_ui.hwnd);
+    DestroyWindow(g_ui.pill.hwnd);
+    for (HANDLE h : {g_ui.closeTimer, g_ui.pill.tick, g_ui.pill.hide}) CloseHandle(h);
+    UnregisterClassW(kOverlayClass, GetModuleHandleW(nullptr));
+    UnregisterClassW(kPillClass, GetModuleHandleW(nullptr));
+    if (g_mfStarted) MFShutdown();
+    g_mfStarted = false;
+    winrt::uninit_apartment();
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// The shortcut: Win+Shift+S (in place of the Windows one) or Ctrl+Shift+S.
+
+HHOOK g_keyHook = nullptr;
+bool g_swallowS = false;
+
+void TapUnusedKey() {
+    // Win went down and comes up with nothing the system saw in between:
+    // that would open Start. An unused key in between stops it.
+    INPUT in[2]{};
+    in[0].type = in[1].type = INPUT_KEYBOARD;
+    in[0].ki.wVk = in[1].ki.wVk = 0xE8;
+    in[1].ki.dwFlags = KEYEVENTF_KEYUP;
+    SendInput(2, in, sizeof(INPUT));
+}
+
+LRESULT CALLBACK KeyProc(int code, WPARAM wParam, LPARAM lParam) {
+    if (code == HC_ACTION) {
+        const auto* k = reinterpret_cast<KBDLLHOOKSTRUCT*>(lParam);
+        const bool down = wParam == WM_KEYDOWN || wParam == WM_SYSKEYDOWN;
+        if (!(k->flags & LLKHF_INJECTED)) {
+            if (k->vkCode == 'S') {
+                if (down) {
+                    const bool win = (GetAsyncKeyState(VK_LWIN) | GetAsyncKeyState(VK_RWIN)) < 0;
+                    const bool shift = GetAsyncKeyState(VK_SHIFT) < 0;
+                    const bool ctrl = GetAsyncKeyState(VK_CONTROL) < 0;
+                    const bool alt = GetAsyncKeyState(VK_MENU) < 0;
+                    const bool match = g_settings.ctrlShiftS ? (ctrl && shift && !win && !alt)
+                                                             : (win && shift && !ctrl && !alt);
+                    if (match || g_swallowS) {
+                        if (!g_swallowS) {
+                            if (win) TapUnusedKey();
+                            if (HWND h = g_osdWnd) PostMessageW(h, WM_CB_HOTKEY, 0, 0);
+                        }
+                        g_swallowS = true;
+                        return 1;
+                    }
+                } else if (g_swallowS) {
+                    g_swallowS = false;
+                    return 1;
+                }
+            } else if (k->vkCode == VK_ESCAPE && down && g_overlayOpen) {
+                if (HWND h = g_osdWnd) PostMessageW(h, WM_CB_ESC, 0, 0);
+                return 1;
+            }
+        }
+    }
+    return CallNextHookEx(nullptr, code, wParam, lParam);
+}
+
+void KeysThread() {
+    g_keyHook = SetWindowsHookExW(WH_KEYBOARD_LL, KeyProc, GetModuleHandleW(nullptr), 0);
+    MSG msg;
+    while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
+        TranslateMessage(&msg);
+        DispatchMessageW(&msg);
+    }
+    if (g_keyHook) UnhookWindowsHookEx(g_keyHook);
+    g_keyHook = nullptr;
+}
+
+BOOL Wh_ModInit() {
+    LoadSettings();
+    g_quit = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    g_uiThread = LvThread(L"Captura", [] { UiThread(); });
+    g_keysThread = LvThread(L"Captura: teclas", [] {
+        g_keysThreadId = GetCurrentThreadId();
+        KeysThread();
+    });
+    return TRUE;
+}
+
+void Wh_ModUninit() {
+    if (g_keysThreadId) PostThreadMessageW(g_keysThreadId, WM_QUIT, 0, 0);
+    if (g_quit) SetEvent(g_quit);
+    for (HANDLE* t : {&g_keysThread, &g_uiThread}) {
+        if (*t) {
+            WaitForSingleObject(*t, 10000);
+            CloseHandle(*t);
+            *t = nullptr;
+        }
+    }
+    if (g_quit) CloseHandle(g_quit);
+    g_quit = nullptr;
+}
+
+void Wh_ModSettingsChanged() {
+    LoadSettings();
+}

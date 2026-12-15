@@ -1,0 +1,1594 @@
+// ==WindhawkMod==
+// @id              copy-card-lv
+// @name            Cartão de cópia (lv)
+// @description     As cópias e movimentações do Explorador aparecem num cartão de vidro ao vivo (velocidade, tempo que falta, pausar e cancelar) no lugar da janela do Windows, que continua fazendo o trabalho
+// @version         1.1
+// @author          Lovama
+// @github          https://github.com/Lovama
+// @include         explorer.exe
+// @architecture    x86-64
+// @compilerOptions -ld2d1 -ldwrite -ldcomp -ld3d11 -ldxgi -ldwmapi -lgdi32 -luser32 -lole32 -loleaut32 -luuid -lruntimeobject -lwindowsapp
+// @license         MIT
+// ==/WindhawkMod==
+
+// ==WindhawkModReadme==
+/*
+# Cartão de cópia (lv)
+
+Quando o Explorador copia, move ou apaga, a janela de progresso do Windows
+fica escondida e um cartão de vidro ao vivo aparece no canto, acima da barra:
+o que está sendo feito, o arquivo, a barra, a velocidade, o tempo que falta e
+os itens restantes, com **pausar**, **cancelar** e **mostrar a janela do
+Windows**.
+
+O trabalho continua sendo do Windows: Ctrl+Z na pasta, conflitos ("substituir
+ou ignorar") e o progresso na barra de tarefas são os de sempre. Quando o
+Windows precisa de uma resposta, a janela dele volta sozinha.
+*/
+// ==/WindhawkModReadme==
+
+// ==WindhawkModSettings==
+/*
+- enabled: true
+  $name: Trocar a janela de progresso pelo cartão
+  $name:en: Replace the progress window with the card
+*/
+// ==/WindhawkModSettings==
+
+#include <windhawk_utils.h>
+
+#include <windows.h>
+#include <windowsx.h>
+#include <d2d1_1.h>
+#include <d2d1effects.h>
+#include <d3d11.h>
+#include <dcomp.h>
+#include <dwmapi.h>
+#include <dwrite.h>
+#include <dxgi.h>
+#include <inspectable.h>
+#include <wrl/client.h>
+
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <cmath>
+#include <mutex>
+#include <string>
+#include <vector>
+
+#ifdef GetCurrentTime
+#undef GetCurrentTime
+#endif
+#include <winrt/base.h>
+#include <winrt/Windows.Foundation.h>
+#include <winrt/Windows.Graphics.h>
+#include <winrt/Windows.Graphics.Capture.h>
+#include <winrt/Windows.Graphics.DirectX.h>
+#include <winrt/Windows.Graphics.DirectX.Direct3D11.h>
+#include <winrt/Windows.Security.Authorization.AppCapabilityAccess.h>
+
+// ==lv-shared lv-base== (tools/shared.py copia shared/lv-base.h; editar lá, não aqui)
+// lv: an exception that would reach XAML (and make it end Explorer with
+// 0xc000027b) is caught and written here instead: the Windhawk log and
+// %LOCALAPPDATA%\lv-erros.log (tools/saude.py shows that file).
+static void LvHandlerFailed(const wchar_t* name, int line, unsigned hr) {
+    Wh_Log(L"lv: %s falhou (linha %d): 0x%08X", name, line, hr);
+    wchar_t path[MAX_PATH];
+    if (!ExpandEnvironmentStringsW(L"%LOCALAPPDATA%\\lv-erros.log", path, MAX_PATH)) return;
+    HANDLE file = CreateFileW(path, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                              nullptr, OPEN_ALWAYS, 0, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return;
+    SYSTEMTIME t;
+    GetLocalTime(&t);
+    wchar_t text[400];
+    int n = wsprintfW(text, L"%04u-%02u-%02u %02u:%02u:%02u %s %s linha %d 0x%08X\r\n",
+                       t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond,
+                       WH_MOD_ID, name, line, hr);
+    if (n > 0) {
+        char utf8[1200];
+        int bytes = WideCharToMultiByte(CP_UTF8, 0, text, n, utf8, sizeof(utf8), nullptr, nullptr);
+        DWORD written;
+        if (bytes > 0) WriteFile(file, utf8, bytes, &written, nullptr);
+    }
+    CloseHandle(file);
+}
+
+// lv: a thread of the mod's own that can't end the process. An exception
+// escaping a thread is std::terminate (0x40000015 in libc++.whl); here it is
+// written by LvHandlerFailed instead. Use for every new thread:
+//   HANDLE h = LvThread(L"Busca", [] { ... });   // close or wait on h as usual
+template <class Fn>
+struct LvThreadJob {
+    const wchar_t* name;
+    Fn fn;
+};
+
+template <class Fn>
+static DWORD WINAPI LvThreadStart(LPVOID param) {
+    LvThreadJob<Fn>* job = static_cast<LvThreadJob<Fn>*>(param);
+    try {
+        job->fn();
+    } catch (...) {
+#ifdef WINRT_BASE_H
+        LvHandlerFailed(job->name, __LINE__, static_cast<unsigned>(winrt::to_hresult().value));
+#else
+        LvHandlerFailed(job->name, __LINE__, 0xE06D7363u);  // C++ exception
+#endif
+    }
+    delete job;
+    return 0;
+}
+
+template <class Fn>
+static HANDLE LvThread(const wchar_t* name, Fn fn, DWORD* threadId = nullptr) {
+    auto* job = new LvThreadJob<Fn>{name, static_cast<Fn&&>(fn)};
+    HANDLE thread = CreateThread(nullptr, 0, LvThreadStart<Fn>, job, 0, threadId);
+    if (!thread) delete job;
+    return thread;
+}
+// ==/lv-shared lv-base==
+
+#ifndef WDA_EXCLUDEFROMCAPTURE
+#define WDA_EXCLUDEFROMCAPTURE 0x00000011
+#endif
+
+using Microsoft::WRL::ComPtr;
+namespace capture = winrt::Windows::Graphics::Capture;
+namespace directx = winrt::Windows::Graphics::DirectX;
+namespace direct3d11 = winrt::Windows::Graphics::DirectX::Direct3D11;
+
+
+#include <uiautomation.h>
+
+struct {
+    bool enabled = true;
+} g_settings;
+
+void LoadSettings() {
+    g_settings.enabled = Wh_GetIntSetting(L"enabled") != 0;
+}
+
+constexpr UINT WM_LV_FRAME = WM_APP + 0x703;   // A new capture frame.
+constexpr UINT WM_CC_UPDATE = WM_APP + 0x701;  // The reader has a new snapshot.
+constexpr UINT WM_CC_WATCH = WM_APP + 0x702;   // lParam: a new OperationStatusWindow.
+constexpr wchar_t kWindowClass[] = L"CopyCardLv";
+
+std::atomic<HWND> g_osdWnd{nullptr};  // The card's window (the capture code posts frames here).
+HANDLE g_uiThread = nullptr, g_readerThread = nullptr;
+HANDLE g_quit = nullptr, g_readerWake = nullptr;
+
+////////////////////////////////////////////////////////////////////////////////
+// Graphics: D3D11 + D2D + DirectComposition, on the card's thread only.
+
+// ==lv-shared lv-quadros== (tools/shared.py copia shared/lv-quadros.h; editar lá, não aqui)
+// lv: frame meter. Begin() when a frame's work starts, End() after its
+// Commit/Present, Report() when the animation or the card ends. Report writes
+// one line to %LOCALAPPDATA%\lv-quadros.log (tools/verify.sh and saude.py show it):
+//   <date> <time> <mod> <what>: N quadros, ritmo X ms (Y fps), pior Z ms, K acima de 1,5 quadro;
+//   trabalho X ms, pior Z ms
+// The pace counts only frames that follow one another (a gap under 100 ms): a
+// glass card redraws when the screen behind it changes, not on a fixed clock
+// (a live wallpaper at 50 fps gives 50 fps), so for glass the number that says
+// "180 Hz safe" is the work: under one frame (5.6 ms).
+// "acima de 1,5 quadro" are the drops; "trabalho" is what the frame cost the
+// thread (a slow Commit shows here: the DWM takes 30 frames/s from a process
+// without the foreground window).
+struct LvFrameMeter {
+    LARGE_INTEGER freq{}, last{}, begin{};
+    int frames = 0, paced = 0, slow = 0;
+    double sumGap = 0, worstGap = 0, sumWork = 0, worstWork = 0;
+
+    static double Now(LARGE_INTEGER f) {
+        LARGE_INTEGER t;
+        QueryPerformanceCounter(&t);
+        return t.QuadPart * 1000.0 / f.QuadPart;
+    }
+    void Begin() {
+        if (!freq.QuadPart) QueryPerformanceFrequency(&freq);
+        QueryPerformanceCounter(&begin);
+    }
+    void End() {
+        if (!begin.QuadPart) return;
+        LARGE_INTEGER now;
+        QueryPerformanceCounter(&now);
+        const double work = (now.QuadPart - begin.QuadPart) * 1000.0 / freq.QuadPart;
+        sumWork += work;
+        if (work > worstWork) worstWork = work;
+        if (last.QuadPart) {
+            const double gap = (begin.QuadPart - last.QuadPart) * 1000.0 / freq.QuadPart;
+            if (gap < 100.0) {
+                paced++;
+                sumGap += gap;
+                if (gap > worstGap) worstGap = gap;
+                if (gap > 1.5 * Period()) slow++;
+            }
+        }
+        last = begin;
+        begin.QuadPart = 0;
+        frames++;
+    }
+    static double Period() {
+        static double period = [] {
+            DWM_TIMING_INFO info{sizeof(info)};
+            LARGE_INTEGER f;
+            QueryPerformanceFrequency(&f);
+            if (SUCCEEDED(DwmGetCompositionTimingInfo(nullptr, &info)) && info.qpcRefreshPeriod)
+                return info.qpcRefreshPeriod * 1000.0 / f.QuadPart;
+            return 1000.0 / 180.0;
+        }();
+        return period;
+    }
+    void Report(const wchar_t* what) {
+        if (frames >= 10) {
+            wchar_t path[MAX_PATH];
+            if (ExpandEnvironmentStringsW(L"%LOCALAPPDATA%\\lv-quadros.log", path, MAX_PATH)) {
+                HANDLE file = CreateFileW(path, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
+                                          OPEN_ALWAYS, 0, nullptr);
+                if (file != INVALID_HANDLE_VALUE) {
+                    SYSTEMTIME t;
+                    GetLocalTime(&t);
+                    const double gap = paced ? sumGap / paced : 0, work = sumWork / frames;
+                    wchar_t text[400];
+                    int n = swprintf(text, 400,
+                                     L"%04u-%02u-%02u %02u:%02u:%02u %s %s: %d quadros, ritmo %.2f ms (%.0f fps), "
+                                     L"pior %.2f ms, %d acima de 1,5 quadro; trabalho %.2f ms, pior %.2f ms\r\n",
+                                     t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond, WH_MOD_ID, what,
+                                     frames, gap, gap > 0 ? 1000.0 / gap : 0.0, worstGap, slow, work, worstWork);
+                    char utf8[1200];
+                    int bytes = n > 0 ? WideCharToMultiByte(CP_UTF8, 0, text, n, utf8, sizeof(utf8), nullptr, nullptr)
+                                      : 0;
+                    DWORD written;
+                    if (bytes > 0) WriteFile(file, utf8, bytes, &written, nullptr);
+                    CloseHandle(file);
+                }
+            }
+            Wh_Log(L"%s: %d quadros, pior ritmo %.2f ms, %d acima de 1,5 quadro, pior trabalho %.2f ms", what, frames,
+                   worstGap, slow, worstWork);
+        }
+        *this = LvFrameMeter{};
+    }
+};
+// ==/lv-shared lv-quadros==
+[[clang::no_destroy]] LvFrameMeter g_meter;  // O cartão: cada quadro desenhado, até sumir.
+
+// Para a peça lv-vidro (shared/lv-vidro.h).
+constexpr wchar_t kLvGlassThread[] = L"Cópia: acesso";
+constexpr wchar_t kLvGlassLog[] = L"Cópia: a captura falhou";
+constexpr bool kLvCaptureWithFrame = false;  // sem a permissão, sem vidro.
+
+// ==lv-shared lv-vidro== (tools/shared.py copia shared/lv-vidro.h; editar lá, não aqui)
+// Vidro ao vivo: D3D11 + D2D + DirectComposition e a captura WGC do monitor, desfocada pelo D2D.
+// O mod define antes: g_osdWnd (std::atomic<HWND>, a janela que recebe WM_LV_FRAME a cada quadro),
+// WM_LV_FRAME, kLvGlassThread e kLvGlassLog (nomes), kLvCaptureWithFrame (capturar sem a permissão
+// "sem borda"). Travas: sempre g_cap.mutex antes do ID2D1Multithread, nunca o contrário.
+
+
+static constexpr GUID kIID_IGraphicsCaptureItemInterop{
+    0x3628E81B, 0x3CAC, 0x4C60, {0xB7, 0xF4, 0x23, 0xCE, 0x0E, 0x0C, 0x33, 0x56}};
+static constexpr GUID kIID_IGraphicsCaptureItem{
+    0x79C3F95B, 0x31F7, 0x4EC2, {0xA4, 0x64, 0x63, 0x2E, 0xF5, 0xD3, 0x07, 0x60}};
+static constexpr GUID kIID_IDirect3DDxgiInterfaceAccess{
+    0xA9B3D012, 0x3DF2, 0x4EE3, {0xB8, 0xD1, 0x86, 0x95, 0xF4, 0x57, 0xD3, 0xC1}};
+
+struct IGraphicsCaptureItemInterop : ::IUnknown {
+    virtual HRESULT __stdcall CreateForWindow(HWND window, REFIID riid, void** result) = 0;
+    virtual HRESULT __stdcall CreateForMonitor(HMONITOR monitor, REFIID riid, void** result) = 0;
+};
+struct IDirect3DDxgiInterfaceAccess : ::IUnknown {
+    virtual HRESULT __stdcall GetInterface(REFIID iid, void** p) = 0;
+};
+extern "C" HRESULT __stdcall CreateDirect3D11DeviceFromDXGIDevice(IDXGIDevice* dxgiDevice,
+                                                                  ::IInspectable** graphicsDevice);
+
+struct Gfx {
+    ComPtr<ID3D11Device> d3d;
+    ComPtr<ID2D1Factory1> d2dFactory;
+    ComPtr<ID2D1Device> d2d;
+    ComPtr<ID2D1DeviceContext> res;
+    ComPtr<IDCompositionDesktopDevice> dcomp;
+    ComPtr<IDWriteFactory> dwrite;
+    ComPtr<ID2D1Effect> crop, blur, saturate, shadowWide, shadowNear;
+    std::wstring textFamily = L"Segoe UI";
+    std::wstring iconFamily = L"Segoe Fluent Icons";
+    bool ok = false;
+};
+[[clang::no_destroy]] Gfx g_gfx;
+
+bool FamilyExists(const wchar_t* name) {
+    ComPtr<IDWriteFontCollection> fonts;
+    if (FAILED(g_gfx.dwrite->GetSystemFontCollection(&fonts, FALSE))) return false;
+    UINT32 index;
+    BOOL exists = FALSE;
+    fonts->FindFamilyName(name, &index, &exists);
+    return exists;
+}
+
+void StopCapture();
+
+bool EnsureGfx() {
+    if (g_gfx.ok) {
+        if (g_gfx.d3d && g_gfx.d3d->GetDeviceRemovedReason() == S_OK) return true;
+        StopCapture();
+        g_gfx = Gfx{};
+    }
+    const D3D_FEATURE_LEVEL levels[] = {D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0,
+                                        D3D_FEATURE_LEVEL_10_1, D3D_FEATURE_LEVEL_10_0};
+    if (FAILED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT,
+                                 levels, 4, D3D11_SDK_VERSION, &g_gfx.d3d, nullptr, nullptr))) {
+        return false;
+    }
+    ComPtr<IDXGIDevice> dxgi;
+    if (FAILED(g_gfx.d3d.As(&dxgi))) return false;
+    D2D1_FACTORY_OPTIONS options{};
+    if (FAILED(D2D1CreateFactory(D2D1_FACTORY_TYPE_MULTI_THREADED, __uuidof(ID2D1Factory1), &options,
+                                 reinterpret_cast<void**>(g_gfx.d2dFactory.GetAddressOf()))) ||
+        FAILED(g_gfx.d2dFactory->CreateDevice(dxgi.Get(), &g_gfx.d2d)) ||
+        FAILED(g_gfx.d2d->CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE, &g_gfx.res)) ||
+        FAILED(DCompositionCreateDevice2(g_gfx.d2d.Get(), __uuidof(IDCompositionDesktopDevice),
+                                         reinterpret_cast<void**>(g_gfx.dcomp.GetAddressOf()))) ||
+        FAILED(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory),
+                                   reinterpret_cast<IUnknown**>(g_gfx.dwrite.GetAddressOf())))) {
+        g_gfx = Gfx{};
+        return false;
+    }
+    g_gfx.textFamily = FamilyExists(L"Segoe UI Variable Text") ? L"Segoe UI Variable Text" : L"Segoe UI";
+    g_gfx.iconFamily = FamilyExists(L"Segoe Fluent Icons") ? L"Segoe Fluent Icons" : L"Segoe MDL2 Assets";
+    auto& r = g_gfx.res;
+    if (SUCCEEDED(r->CreateEffect(CLSID_D2D1Crop, &g_gfx.crop)) &&
+        SUCCEEDED(r->CreateEffect(CLSID_D2D1GaussianBlur, &g_gfx.blur)) &&
+        SUCCEEDED(r->CreateEffect(CLSID_D2D1Saturation, &g_gfx.saturate))) {
+        g_gfx.crop->SetValue(D2D1_CROP_PROP_BORDER_MODE, D2D1_BORDER_MODE_HARD);
+        g_gfx.blur->SetInputEffect(0, g_gfx.crop.Get());
+        g_gfx.blur->SetValue(D2D1_GAUSSIANBLUR_PROP_BORDER_MODE, D2D1_BORDER_MODE_HARD);
+        g_gfx.blur->SetValue(D2D1_GAUSSIANBLUR_PROP_OPTIMIZATION, static_cast<UINT32>(2));  // Quality.
+        g_gfx.saturate->SetInputEffect(0, g_gfx.blur.Get());
+        g_gfx.saturate->SetValue(0u, 1.15f);
+    } else {
+        g_gfx.crop.Reset();
+        g_gfx.blur.Reset();
+        g_gfx.saturate.Reset();
+    }
+    for (ComPtr<ID2D1Effect>* fx : {std::addressof(g_gfx.shadowWide), std::addressof(g_gfx.shadowNear)}) {
+        if (SUCCEEDED(r->CreateEffect(CLSID_D2D1Shadow, fx->GetAddressOf()))) {
+            (*fx)->SetValue(D2D1_SHADOW_PROP_OPTIMIZATION, static_cast<UINT32>(2));
+        }
+    }
+    g_gfx.ok = true;
+    return true;
+}
+
+D2D1_COLOR_F Rgba(UINT32 rgb, float a = 1.0f) {
+    return {((rgb >> 16) & 0xFF) / 255.0f, ((rgb >> 8) & 0xFF) / 255.0f, (rgb & 0xFF) / 255.0f, a};
+}
+
+// Tema (lv): HKCU\Software\Lovama\Tema (docs/CONEXOES.md).
+DWORD LvThemeValue(const wchar_t* name, DWORD fallback) {
+    DWORD value = 0, size = sizeof(value);
+    return RegGetValueW(HKEY_CURRENT_USER, L"Software\\Lovama\\Tema", name, RRF_RT_REG_DWORD, nullptr, &value,
+                        &size) == ERROR_SUCCESS
+               ? value
+               : fallback;
+}
+
+struct ThemeGlass {
+    UINT32 tint = 0x161616, accent = 0x680081;
+    float veil = 0.74f, blur = 40.0f;
+} g_glass;
+
+void RefreshTheme() {
+    if (const DWORD theme = LvThemeValue(L"Accent", 0xFFFFFFFF); theme != 0xFFFFFFFF) {
+        g_glass.accent = theme & 0xFFFFFF;
+    } else {
+        DWORD color = 0;
+        BOOL opaque = FALSE;
+        g_glass.accent = SUCCEEDED(DwmGetColorizationColor(&color, &opaque)) ? color & 0xFFFFFF : 0x680081;
+    }
+    g_glass.tint = LvThemeValue(L"GlassTint", 0x161616) & 0xFFFFFF;
+    g_glass.veil = std::min<DWORD>(LvThemeValue(L"GlassVeil", 74), 100) / 100.0f;
+    g_glass.blur = float(std::min<DWORD>(LvThemeValue(L"GlassBlur", 40), 120));
+}
+
+struct Capture {
+    std::mutex mutex;
+    capture::GraphicsCaptureItem item{nullptr};
+    capture::Direct3D11CaptureFramePool pool{nullptr};
+    capture::GraphicsCaptureSession session{nullptr};
+    winrt::event_token token{};
+    HMONITOR monitor = nullptr;
+    RECT monRect{};
+    ComPtr<ID3D11Texture2D> last;
+    ComPtr<ID2D1Bitmap1> lastBitmap;
+    bool running = false;
+    std::atomic<bool> valid{false};
+    std::atomic<bool> pending{false};
+    std::atomic<int> inFlight{0};
+};
+[[clang::no_destroy]] Capture g_cap;
+
+// 0 not asked, 1 asking, 2 allowed, 3 denied (without it Windows draws a
+// yellow frame around the captured monitor, so then there is no glass).
+std::atomic<int> g_borderless{0};
+
+void RequestBorderless() {
+    int expected = 0;
+    if (!g_borderless.compare_exchange_strong(expected, 1)) return;
+    HANDLE thread = LvThread(kLvGlassThread, [] {
+        winrt::init_apartment(winrt::apartment_type::multi_threaded);
+        bool allowed = false;
+        try {
+            auto op = capture::GraphicsCaptureAccess::RequestAccessAsync(capture::GraphicsCaptureAccessKind::Borderless);
+            if (op.wait_for(std::chrono::seconds(5)) == winrt::Windows::Foundation::AsyncStatus::Completed) {
+                allowed = op.GetResults() ==
+                          winrt::Windows::Security::Authorization::AppCapabilityAccess::AppCapabilityAccessStatus::Allowed;
+            } else {
+                op.Cancel();
+            }
+        } catch (...) {
+        }
+        g_borderless = allowed ? 2 : 3;
+        winrt::uninit_apartment();
+    });
+    if (thread) CloseHandle(thread);
+    else g_borderless = 3;
+}
+
+void OnFrame(capture::Direct3D11CaptureFramePool const& sender, winrt::Windows::Foundation::IInspectable const&) {
+    g_cap.inFlight++;
+    try {
+        auto frame = sender.TryGetNextFrame();
+        if (frame) {
+            auto surface = frame.Surface();
+            winrt::com_ptr<IDirect3DDxgiInterfaceAccess> access;
+            reinterpret_cast<::IUnknown*>(winrt::get_abi(surface))
+                ->QueryInterface(kIID_IDirect3DDxgiInterfaceAccess, access.put_void());
+            ComPtr<ID3D11Texture2D> tex;
+            if (access && SUCCEEDED(access->GetInterface(__uuidof(ID3D11Texture2D),
+                                                         reinterpret_cast<void**>(tex.GetAddressOf())))) {
+                std::lock_guard lock(g_cap.mutex);
+                if (g_cap.running && g_cap.last && g_gfx.d3d) {
+                    D3D11_TEXTURE2D_DESC a{}, b{};
+                    tex->GetDesc(&a);
+                    g_cap.last->GetDesc(&b);
+                    if (a.Width == b.Width && a.Height == b.Height && a.Format == b.Format) {
+                        ComPtr<ID2D1Multithread> mt;
+                        g_gfx.d2dFactory.As(&mt);
+                        ComPtr<ID3D11DeviceContext> ctx;
+                        g_gfx.d3d->GetImmediateContext(&ctx);
+                        if (mt) mt->Enter();
+                        ctx->CopyResource(g_cap.last.Get(), tex.Get());
+                        if (mt) mt->Leave();
+                        g_cap.valid = true;
+                        HWND h = g_osdWnd;
+                        if (h && !g_cap.pending.exchange(true)) PostMessageW(h, WM_LV_FRAME, 0, 0);
+                    }
+                }
+            }
+            frame.Close();
+        }
+    } catch (...) {
+    }
+    g_cap.inFlight--;
+}
+
+void StopCapture() {
+    capture::GraphicsCaptureSession session{nullptr};
+    capture::Direct3D11CaptureFramePool pool{nullptr};
+    winrt::event_token token{};
+    {
+        std::lock_guard lock(g_cap.mutex);
+        g_cap.running = false;
+        g_cap.valid = false;
+        session = std::move(g_cap.session);
+        pool = std::move(g_cap.pool);
+        token = g_cap.token;
+        g_cap.session = nullptr;
+        g_cap.pool = nullptr;
+        g_cap.token = {};
+    }
+    try { if (pool) pool.FrameArrived(token); } catch (...) {}
+    try { if (session) session.Close(); } catch (...) {}
+    try { if (pool) pool.Close(); } catch (...) {}
+    while (g_cap.inFlight > 0) Sleep(1);
+    g_cap.last.Reset();
+    g_cap.lastBitmap.Reset();
+    g_cap.item = nullptr;
+    g_cap.monitor = nullptr;
+}
+
+bool StartCapture(HMONITOR monitor) {
+    // Sem a permissão "sem borda" o Windows desenha uma moldura amarela: sem vidro, a não ser
+    // num mod que precisa da captura mesmo assim (kLvCaptureWithFrame).
+    if ((kLvCaptureWithFrame ? g_borderless < 2 : g_borderless != 2) || !monitor || !g_gfx.ok) return false;
+    if (g_cap.running && g_cap.monitor == monitor) return true;
+    StopCapture();
+    MONITORINFO mi{sizeof(mi)};
+    if (!GetMonitorInfoW(monitor, &mi)) return false;
+    try {
+        auto factory = winrt::get_activation_factory<capture::GraphicsCaptureItem>();
+        winrt::com_ptr<IGraphicsCaptureItemInterop> interop;
+        winrt::check_hresult(reinterpret_cast<::IUnknown*>(winrt::get_abi(factory))
+                                 ->QueryInterface(kIID_IGraphicsCaptureItemInterop, interop.put_void()));
+        void* raw = nullptr;
+        winrt::check_hresult(interop->CreateForMonitor(monitor, kIID_IGraphicsCaptureItem, &raw));
+        capture::GraphicsCaptureItem item{raw, winrt::take_ownership_from_abi};
+        auto size = item.Size();
+        if (size.Width <= 0 || size.Height <= 0) return false;
+        ComPtr<IDXGIDevice> dxgi;
+        winrt::check_hresult(g_gfx.d3d.As(&dxgi));
+        winrt::com_ptr<::IInspectable> inspectable;
+        winrt::check_hresult(CreateDirect3D11DeviceFromDXGIDevice(dxgi.Get(), inspectable.put()));
+        auto device = inspectable.as<direct3d11::IDirect3DDevice>();
+        D3D11_TEXTURE2D_DESC desc{};
+        desc.Width = static_cast<UINT>(size.Width);
+        desc.Height = static_cast<UINT>(size.Height);
+        desc.MipLevels = 1;
+        desc.ArraySize = 1;
+        desc.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+        desc.SampleDesc.Count = 1;
+        desc.Usage = D3D11_USAGE_DEFAULT;
+        desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+        ComPtr<ID3D11Texture2D> last;
+        winrt::check_hresult(g_gfx.d3d->CreateTexture2D(&desc, nullptr, &last));
+        ComPtr<IDXGISurface> lastSurface;
+        winrt::check_hresult(last.As(&lastSurface));
+        ComPtr<ID2D1Bitmap1> lastBitmap;
+        D2D1_BITMAP_PROPERTIES1 props = D2D1::BitmapProperties1(
+            D2D1_BITMAP_OPTIONS_NONE, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED));
+        winrt::check_hresult(g_gfx.res->CreateBitmapFromDxgiSurface(lastSurface.Get(), &props, &lastBitmap));
+        auto pool = capture::Direct3D11CaptureFramePool::CreateFreeThreaded(
+            device, directx::DirectXPixelFormat::B8G8R8A8UIntNormalized, 2, size);
+        auto session = pool.CreateCaptureSession(item);
+        try { session.IsBorderRequired(false); } catch (...) {}
+        try { session.IsCursorCaptureEnabled(false); } catch (...) {}
+        {
+            std::lock_guard lock(g_cap.mutex);
+            g_cap.item = item;
+            g_cap.pool = pool;
+            g_cap.session = session;
+            g_cap.monitor = monitor;
+            g_cap.monRect = mi.rcMonitor;
+            g_cap.last = last;
+            g_cap.lastBitmap = lastBitmap;
+            g_cap.valid = false;
+            g_cap.running = true;
+            g_cap.token = pool.FrameArrived(OnFrame);
+        }
+        session.StartCapture();
+        return true;
+    } catch (...) {
+        Wh_Log(L"%s", kLvGlassLog);
+    }
+    StopCapture();
+    return false;
+}
+
+double NowMs() {
+    static LARGE_INTEGER freq = [] {
+        LARGE_INTEGER f;
+        QueryPerformanceFrequency(&f);
+        return f;
+    }();
+    LARGE_INTEGER t;
+    QueryPerformanceCounter(&t);
+    return t.QuadPart * 1000.0 / freq.QuadPart;
+}
+
+double SinceMs(LARGE_INTEGER start) {
+    static LARGE_INTEGER freq = [] {
+        LARGE_INTEGER f;
+        QueryPerformanceFrequency(&f);
+        return f;
+    }();
+    LARGE_INTEGER t;
+    QueryPerformanceCounter(&t);
+    return (t.QuadPart - start.QuadPart) * 1000.0 / freq.QuadPart;
+}
+
+double EaseInOut(double t) {
+    t = std::clamp(t, 0.0, 1.0);
+    return t < 0.5 ? 4 * t * t * t : 1 - std::pow(-2 * t + 2, 3) / 2;
+}
+
+// Cubic ease in-out (slow-fast-slow, no overshoot) as a compositor animation:
+// it runs on the DWM's clock, at the monitor's rate.
+ComPtr<IDCompositionAnimation> Ease(double from, double to, double ms) {
+    ComPtr<IDCompositionAnimation> a;
+    if (FAILED(g_gfx.dcomp->CreateAnimation(&a))) return nullptr;
+    const double d = std::max(ms, 1.0) / 1000.0, h = d / 2, delta = to - from;
+    a->AddCubic(0.0, float(from), 0.0f, 0.0f, float(4 * delta / (d * d * d)));
+    a->AddCubic(h, float(from + delta * 0.5), float(delta * 3 / d), float(-delta * 6 / (d * d)),
+                float(delta * 4 / (d * d * d)));
+    a->End(d, float(to));
+    return a;
+}
+
+ComPtr<ID2D1Bitmap1> TargetBitmap(int w, int h) {
+    ComPtr<ID2D1Bitmap1> b;
+    D2D1_BITMAP_PROPERTIES1 props = D2D1::BitmapProperties1(
+        D2D1_BITMAP_OPTIONS_TARGET, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED));
+    g_gfx.res->CreateBitmap({static_cast<UINT32>(std::max(w, 1)), static_cast<UINT32>(std::max(h, 1))}, nullptr, 0,
+                            props, &b);
+    return b;
+}
+
+void Present(IDCompositionSurface* surface, ID2D1Bitmap1* bitmap) {
+    if (!surface || !bitmap) return;
+    ComPtr<ID2D1DeviceContext> dc;
+    POINT off{};
+    if (FAILED(surface->BeginDraw(nullptr, __uuidof(ID2D1DeviceContext), reinterpret_cast<void**>(dc.GetAddressOf()),
+                                  &off))) {
+        return;
+    }
+    dc->SetDpi(96, 96);
+    dc->SetTransform(D2D1::Matrix3x2F::Translation(float(off.x), float(off.y)));
+    dc->Clear(D2D1::ColorF(0, 0, 0, 0));
+    dc->DrawBitmap(bitmap, nullptr, 1.0f, D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR);
+    surface->EndDraw();
+}
+// ==/lv-shared lv-vidro==
+
+
+////////////////////////////////////////////////////////////////////////////////
+// Live glass: a WGC capture of the monitor (the card's window is excluded
+// from capture), blurred by D2D on each new frame while the card shows.
+
+
+////////////////////////////////////////////////////////////////////////////////
+// What the copy window shows, read by UI Automation on a thread of its own.
+// The window itself stays alive (Windows keeps copying, with its Ctrl+Z,
+// conflicts and taskbar progress); it is only hidden (cloaked).
+
+struct OpInfo {
+    std::wstring title, file, speed, remaining, items;
+    int percent = -1;
+    bool paused = false;
+};
+
+struct Watched {
+    HWND hwnd = nullptr;
+    bool shownByUs = false;  // Uncloaked: Windows asks something, or the user asked for it.
+    bool expanded = false;   // "Mais detalhes" pressed once.
+    std::vector<OpInfo> ops;
+};
+
+std::mutex g_dataMutex;
+[[clang::no_destroy]] std::vector<Watched> g_watched;
+struct Command {
+    HWND hwnd;
+    int op;
+    int action;  // 0 pause/resume, 1 cancel, 2 show the Windows window.
+};
+[[clang::no_destroy]] std::vector<Command> g_commands;
+
+// Hides the Windows window without cloaking it: a cloaked copy window stops
+// building its contents (nothing to read). It stays "shown", fully
+// transparent, click-through and out of the taskbar and Alt+Tab.
+void SetCloak(HWND hwnd, bool hide) {
+    constexpr wchar_t kProp[] = L"LvCopyCardEx";
+    const LONG_PTR ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+    if (hide) {
+        if (GetPropW(hwnd, kProp)) return;
+        SetPropW(hwnd, kProp, reinterpret_cast<HANDLE>(ex | 0x80000000LL << 1));
+        SetWindowLongPtrW(hwnd, GWL_EXSTYLE,
+                          (ex | WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW) & ~WS_EX_APPWINDOW);
+        SetLayeredWindowAttributes(hwnd, 0, 0, LWA_ALPHA);
+    } else {
+        HANDLE saved = GetPropW(hwnd, kProp);
+        if (!saved) return;
+        RemovePropW(hwnd, kProp);
+        const LONG_PTR original = reinterpret_cast<LONG_PTR>(saved) & 0xFFFFFFFFLL;
+        if (!(original & WS_EX_LAYERED)) {
+            SetLayeredWindowAttributes(hwnd, 0, 255, LWA_ALPHA);
+        }
+        SetWindowLongPtrW(hwnd, GWL_EXSTYLE, original);
+        // Out of the taskbar and back: hide and show so the taskbar sees it.
+        if (IsWindowVisible(hwnd)) {
+            ShowWindow(hwnd, SW_HIDE);
+            ShowWindow(hwnd, SW_SHOWNA);
+        }
+        SetWindowPos(hwnd, nullptr, 0, 0, 0, 0,
+                     SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+    }
+}
+
+std::wstring Name(IUIAutomationElement* e) {
+    BSTR name = nullptr;
+    std::wstring out;
+    if (SUCCEEDED(e->get_CurrentName(&name)) && name) out = name;
+    SysFreeString(name);
+    return out;
+}
+
+std::wstring Id(IUIAutomationElement* e) {
+    BSTR id = nullptr;
+    std::wstring out;
+    if (SUCCEEDED(e->get_CurrentAutomationId(&id)) && id) out = id;
+    SysFreeString(id);
+    return out;
+}
+
+bool Invoke(IUIAutomationElement* e) {
+    ComPtr<IUIAutomationInvokePattern> invoke;
+    if (FAILED(e->GetCurrentPatternAs(UIA_InvokePatternId, IID_PPV_ARGS(&invoke))) || !invoke) return false;
+    return SUCCEEDED(invoke->Invoke());
+}
+
+std::wstring Trim(std::wstring s) {
+    while (!s.empty() && iswspace(s.back())) s.pop_back();
+    size_t i = 0;
+    while (i < s.size() && iswspace(s[i])) i++;
+    return s.substr(i);
+}
+
+// The parts of a tile the card knows. Anything else (a conflict, a question)
+// means Windows needs the user: its own window comes back.
+bool KnownId(const std::wstring& id) {
+    static const wchar_t* known[] = {L"eltStartText",     L"eltFirstLocation",      L"eltMiddleText",
+                                     L"eltSecondLocation", L"eltEndText",            L"eltPauseButton",
+                                     L"eltCancelButton",   L"eltSummary",            L"eltRateChart_New",
+                                     L"eltRateChart",      L"eltItemNameLabel",      L"eltItemName",
+                                     L"eltTimeRemainingLabel", L"eltTimeRemaining",  L"eltItemsRemainingLabel",
+                                     L"eltItemsRemaining", L"eltDisplayModeBtn"};
+    if (id.rfind(L"elt", 0) != 0) return true;  // The title bar, the window's frame.
+    for (auto* k : known) {
+        if (id == k) return true;
+    }
+    return false;
+}
+
+void ReaderThread() {
+    if (FAILED(CoInitializeEx(nullptr, COINIT_MULTITHREADED))) return;
+    ComPtr<IUIAutomation> uia;
+    if (FAILED(CoCreateInstance(__uuidof(CUIAutomation), nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&uia)))) {
+        CoUninitialize();
+        return;
+    }
+    ComPtr<IUIAutomationCondition> all;
+    uia->CreateTrueCondition(&all);
+    HANDLE waits[2] = {g_quit, g_readerWake};
+    for (;;) {
+        bool any;
+        {
+            std::lock_guard lock(g_dataMutex);
+            any = !g_watched.empty();
+        }
+        // While a copy runs the window's text is read 4 times a second (text,
+        // not motion: the bar moves on the compositor between readings).
+        DWORD r = WaitForMultipleObjects(2, waits, FALSE, any ? 250 : INFINITE);
+        if (r == WAIT_OBJECT_0) break;
+
+        std::vector<HWND> windows;
+        std::vector<Command> commands;
+        {
+            std::lock_guard lock(g_dataMutex);
+            for (auto& w : g_watched) windows.push_back(w.hwnd);
+            commands.swap(g_commands);
+        }
+        bool changed = false;
+        for (HWND hwnd : windows) {
+            if (!IsWindow(hwnd)) {
+                std::lock_guard lock(g_dataMutex);
+                std::erase_if(g_watched, [&](const Watched& w) { return w.hwnd == hwnd; });
+                changed = true;
+                continue;
+            }
+            ComPtr<IUIAutomationElement> window;
+            if (FAILED(uia->ElementFromHandle(hwnd, &window)) || !window) continue;
+            ComPtr<IUIAutomationElementArray> children;
+            if (FAILED(window->FindAll(TreeScope_Descendants, all.Get(), &children)) || !children) continue;
+            int count = 0;
+            children->get_Length(&count);
+            std::vector<OpInfo> ops;
+            bool needsUser = false;
+            ComPtr<IUIAutomationElement> modeButton;
+            std::vector<std::pair<ComPtr<IUIAutomationElement>, ComPtr<IUIAutomationElement>>> buttons;  // pause, cancel
+            for (int i = 0; i < count; i++) {
+                ComPtr<IUIAutomationElement> child;
+                children->GetElement(i, &child);
+                if (!child) continue;
+                std::wstring id = Id(child.Get());
+                if (id == L"eltDisplayModeBtn") {
+                    modeButton = child;
+                    continue;
+                }
+                if (id.rfind(L"eltTile", 0) != 0) {
+                    if (!KnownId(id)) needsUser = true;
+                    continue;
+                }
+                ComPtr<IUIAutomationElementArray> parts;
+                if (FAILED(child->FindAll(TreeScope_Descendants, all.Get(), &parts)) || !parts) continue;
+                int n = 0;
+                parts->get_Length(&n);
+                OpInfo op;
+                std::wstring start, first, middle, second, end;
+                ComPtr<IUIAutomationElement> pause, cancel;
+                for (int j = 0; j < n; j++) {
+                    ComPtr<IUIAutomationElement> part;
+                    parts->GetElement(j, &part);
+                    if (!part) continue;
+                    std::wstring pid = Id(part.Get());
+                    if (!KnownId(pid)) {
+                        needsUser = true;
+                        continue;
+                    }
+                    std::wstring name = Name(part.Get());
+                    if (pid == L"eltStartText") start = name;
+                    else if (pid == L"eltFirstLocation") first = name;
+                    else if (pid == L"eltMiddleText") middle = name;
+                    else if (pid == L"eltSecondLocation") second = name;
+                    else if (pid == L"eltEndText") end = name;
+                    else if (pid == L"eltSummary") op.percent = !name.empty() && iswdigit(name[0]) ? _wtoi(name.c_str()) : -1;
+                    else if (pid == L"eltItemName") op.file = name;
+                    else if (pid == L"eltTimeRemaining") op.remaining = name;
+                    else if (pid == L"eltItemsRemaining") op.items = name;
+                    else if (pid == L"eltRateChart_New" || pid == L"eltRateChart") {
+                        size_t at = name.find(L"Velocidade: ");
+                        if (at == std::wstring::npos) at = name.find(L"Speed: ");
+                        if (at != std::wstring::npos) {
+                            op.speed = name.substr(name.find(L": ", at) + 2);
+                            size_t per = op.speed.find(L" por segundo");
+                            if (per != std::wstring::npos) op.speed = op.speed.substr(0, per) + L"/s";
+                            per = op.speed.find(L" per second");
+                            if (per != std::wstring::npos) op.speed = op.speed.substr(0, per) + L"/s";
+                        }
+                    } else if (pid == L"eltPauseButton") {
+                        pause = part;
+                        std::wstring lower = name;
+                        for (auto& c : lower) c = static_cast<wchar_t>(towlower(c));
+                        op.paused = lower.find(L"retomar") != std::wstring::npos ||
+                                    lower.find(L"resume") != std::wstring::npos ||
+                                    lower.find(L"continuar") != std::wstring::npos;
+                    } else if (pid == L"eltCancelButton") {
+                        cancel = part;
+                    }
+                }
+                op.title = Trim(start + first + middle + second + end);
+                if (op.title.empty()) op.title = Name(child.Get());
+                ops.push_back(std::move(op));
+                buttons.emplace_back(pause, cancel);
+            }
+            // The details (speed, time) only show in the bigger view.
+            // Never a call into the copy window with g_dataMutex held: the
+            // window's thread takes it too (Watch), and both would wait forever.
+            bool expandNow = false;
+            const std::wstring modeName = modeButton ? Name(modeButton.Get()) : std::wstring();
+            {
+                std::lock_guard lock(g_dataMutex);
+                for (auto& w : g_watched) {
+                    if (w.hwnd == hwnd && !w.expanded && modeButton) {
+                        w.expanded = true;
+                        expandNow = modeName.find(L"Mais") != std::wstring::npos ||
+                                    modeName.find(L"More") != std::wstring::npos;
+                    }
+                }
+            }
+            if (expandNow) Invoke(modeButton.Get());
+            for (const Command& c : commands) {
+                if (c.hwnd != hwnd) continue;
+                if (c.action == 2) {
+                    needsUser = true;
+                } else if (c.op >= 0 && c.op < static_cast<int>(buttons.size())) {
+                    auto& b = c.action == 0 ? buttons[c.op].first : buttons[c.op].second;
+                    if (b) Invoke(b.Get());
+                }
+            }
+            bool showNow = false;
+            {
+                std::lock_guard lock(g_dataMutex);
+                for (auto& w : g_watched) {
+                    if (w.hwnd != hwnd) continue;
+                    if (needsUser && !w.shownByUs) {
+                        w.shownByUs = true;
+                        showNow = true;
+                    }
+                    w.ops = std::move(ops);
+                    changed = true;
+                }
+            }
+            if (showNow) {
+                SetCloak(hwnd, false);
+                if (std::any_of(commands.begin(), commands.end(),
+                                [&](const Command& c) { return c.hwnd == hwnd && c.action == 2; })) {
+                    SetForegroundWindow(hwnd);
+                }
+            }
+        }
+        if (changed) {
+            if (HWND card = g_osdWnd) PostMessageW(card, WM_CC_UPDATE, 0, 0);
+        }
+    }
+    uia.Reset();
+    all.Reset();
+    CoUninitialize();
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// The card: bottom right, above the taskbar; one section per running copy.
+
+enum class Phase { Hidden, Shown, Closing };
+constexpr double kInMs = 200.0, kOutMs = 220.0, kBarMs = 240.0, kGlassMs = 160.0;
+constexpr float kCardW = 400.0f, kOpH = 92.0f, kMargin = 28.0f, kGap = 12.0f;
+constexpr int kMaxOps = 3;
+
+struct Section {
+    OpInfo info;
+    HWND hwnd = nullptr;
+    int op = 0;
+    double barFrom = 0, barTo = 0;
+    LARGE_INTEGER barStart{};
+    ComPtr<IDCompositionVisual2> fill;
+    ComPtr<IDCompositionRectangleClip> clip;
+    ComPtr<IDCompositionSurface> surface;
+};
+
+struct Card {
+    HWND hwnd = nullptr;
+    float s = 1.0f;
+    int w = 0, h = 0, count = 0;
+    D2D1_RECT_F card{};
+    HMONITOR monitor = nullptr;
+    Phase phase = Phase::Hidden;
+    bool backShown = false;
+    int hover = -1;  // Section * 3 + button.
+    std::vector<Section> sections;
+    double opFrom = 0, opTo = 0, opMs = 1;
+    LARGE_INTEGER opStart{};
+    ComPtr<IDCompositionTarget> target;
+    ComPtr<IDCompositionVisual2> root, back, content;
+    ComPtr<IDCompositionEffectGroup> rootFx, backFx;
+    ComPtr<IDCompositionTranslateTransform> slide;
+    ComPtr<IDCompositionRectangleClip> backClip;
+    ComPtr<IDCompositionSurface> backSurface, contentSurface;
+    ComPtr<ID2D1Bitmap1> blurTarget;
+    ComPtr<IDWriteTextFormat> title, text, icon;
+    HANDLE closeTimer = nullptr;
+};
+[[clang::no_destroy]] Card g_card;
+
+bool Glass() { return g_borderless == 2 && g_gfx.blur; }
+
+D2D1_RECT_F SectionRect(int i) {
+    const float s = g_card.s;
+    return {g_card.card.left, g_card.card.top + i * kOpH * s, g_card.card.right, g_card.card.top + (i + 1) * kOpH * s};
+}
+
+// Buttons of a section: 0 pause/resume, 1 cancel, 2 the Windows window.
+D2D1_RECT_F ButtonRect(int i, int b) {
+    const float s = g_card.s;
+    D2D1_RECT_F r = SectionRect(i);
+    const float size = 28 * s, right = r.right - 10 * s - (2 - b) * (size + 2 * s);
+    return {right - size, r.top + 8 * s, right, r.top + 8 * s + size};
+}
+
+D2D1_RECT_F BarRect(int i) {
+    const float s = g_card.s;
+    D2D1_RECT_F r = SectionRect(i);
+    const float top = std::round(r.top + 58 * s);
+    return {r.left + 16 * s, top, r.right - 16 * s, top + std::round(4 * s)};
+}
+
+void DrawShadowAndVeil(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, D2D1_ROUNDED_RECT shape, int w, int h) {
+    const float s = g_card.s;
+    auto shapeBmp = TargetBitmap(w, h);
+    ComPtr<ID2D1RectangleGeometry> whole;
+    ComPtr<ID2D1RoundedRectangleGeometry> inner;
+    ComPtr<ID2D1PathGeometry> outside;
+    ComPtr<ID2D1GeometrySink> sink;
+    g_gfx.d2dFactory->CreateRectangleGeometry({0, 0, float(w), float(h)}, &whole);
+    g_gfx.d2dFactory->CreateRoundedRectangleGeometry(shape, &inner);
+    g_gfx.d2dFactory->CreatePathGeometry(&outside);
+    if (whole && inner && outside && SUCCEEDED(outside->Open(&sink))) {
+        whole->CombineWithGeometry(inner.Get(), D2D1_COMBINE_MODE_EXCLUDE, nullptr, sink.Get());
+        sink->Close();
+    }
+    if (shapeBmp && outside && g_gfx.shadowWide && g_gfx.shadowNear) {
+        ComPtr<ID2D1Image> previous;
+        dc->GetTarget(&previous);
+        dc->EndDraw();
+        dc->SetTarget(shapeBmp.Get());
+        dc->BeginDraw();
+        dc->Clear(D2D1::ColorF(0, 0, 0, 0));
+        brush->SetColor(Rgba(0));
+        dc->FillRoundedRectangle(shape, brush);
+        dc->EndDraw();
+        dc->SetTarget(previous.Get());
+        dc->BeginDraw();
+        dc->PushLayer(D2D1::LayerParameters1(D2D1::InfiniteRect(), outside.Get()), nullptr);
+        g_gfx.shadowWide->SetInput(0, shapeBmp.Get());
+        g_gfx.shadowWide->SetValue(D2D1_SHADOW_PROP_BLUR_STANDARD_DEVIATION, 9.0f * s);
+        g_gfx.shadowWide->SetValue(D2D1_SHADOW_PROP_COLOR, D2D1::Vector4F(0, 0, 0, 0.46f));
+        dc->DrawImage(g_gfx.shadowWide.Get(), D2D1::Point2F(0, 6 * s));
+        g_gfx.shadowNear->SetInput(0, shapeBmp.Get());
+        g_gfx.shadowNear->SetValue(D2D1_SHADOW_PROP_BLUR_STANDARD_DEVIATION, 1.5f * s);
+        g_gfx.shadowNear->SetValue(D2D1_SHADOW_PROP_COLOR, D2D1::Vector4F(0, 0, 0, 0.30f));
+        dc->DrawImage(g_gfx.shadowNear.Get(), D2D1::Point2F(0, 1 * s));
+        dc->PopLayer();
+        g_gfx.shadowWide->SetInput(0, nullptr);
+        g_gfx.shadowNear->SetInput(0, nullptr);
+    }
+    brush->SetColor(Glass() ? Rgba(g_glass.tint, g_glass.veil) : Rgba(0x1C1C1C, 0.97f));
+    dc->FillRoundedRectangle(shape, brush);
+    const auto& c = shape.rect;
+    brush->SetColor(Rgba(0, 0.55f));
+    dc->DrawRoundedRectangle({{c.left + 0.5f, c.top + 0.5f, c.right - 0.5f, c.bottom - 0.5f}, shape.radiusX, shape.radiusY},
+                             brush, 1.0f);
+    brush->SetColor(Rgba(0xFFFFFF, 0.10f));
+    dc->DrawRoundedRectangle(
+        {{c.left + 1.5f, c.top + 1.5f, c.right - 1.5f, c.bottom - 1.5f}, shape.radiusX - 1, shape.radiusY - 1}, brush,
+        1.0f);
+}
+
+void RenderContent() {
+    auto& dc = g_gfx.res;
+    const float s = g_card.s;
+    auto bmp = TargetBitmap(g_card.w, g_card.h);
+    if (!bmp) return;
+    ComPtr<ID2D1SolidColorBrush> brush;
+    dc->SetTarget(bmp.Get());
+    dc->BeginDraw();
+    dc->SetTransform(D2D1::Matrix3x2F::Identity());
+    dc->Clear(D2D1::ColorF(0, 0, 0, 0));
+    dc->CreateSolidColorBrush(Rgba(0xFFFFFF), &brush);
+    DrawShadowAndVeil(dc.Get(), brush.Get(), {g_card.card, 8 * s, 8 * s}, g_card.w, g_card.h);
+    for (int i = 0; i < static_cast<int>(g_card.sections.size()); i++) {
+        const OpInfo& op = g_card.sections[i].info;
+        D2D1_RECT_F r = SectionRect(i);
+        if (i > 0) {
+            brush->SetColor(Rgba(0xFFFFFF, 0.08f));
+            dc->FillRectangle({r.left + 12 * s, r.top, r.right - 12 * s, r.top + std::max(1.0f, s)}, brush.Get());
+        }
+        const float textRight = ButtonRect(i, 0).left - 8 * s;
+        brush->SetColor(Rgba(0xFFFFFF, 0.95f));
+        dc->DrawText(op.title.c_str(), static_cast<UINT32>(op.title.size()), g_card.title.Get(),
+                     {r.left + 16 * s, r.top + 10 * s, textRight, r.top + 28 * s}, brush.Get());
+        if (!op.file.empty()) {
+            brush->SetColor(Rgba(0xFFFFFF, 0.60f));
+            dc->DrawText(op.file.c_str(), static_cast<UINT32>(op.file.size()), g_card.text.Get(),
+                         {r.left + 16 * s, r.top + 30 * s, textRight, r.top + 48 * s}, brush.Get());
+        }
+        D2D1_RECT_F bar = BarRect(i);
+        const float br = (bar.bottom - bar.top) / 2;
+        brush->SetColor(Rgba(0xFFFFFF, 0.18f));
+        dc->FillRoundedRectangle({bar, br, br}, brush.Get());
+        std::wstring line;
+        auto add = [&](const std::wstring& part) {
+            if (part.empty()) return;
+            if (!line.empty()) line += L"  ·  ";
+            line += part;
+        };
+        if (op.percent >= 0) add(std::to_wstring(op.percent) + L"%");
+        add(op.paused ? L"Pausado" : op.speed);
+        if (!op.paused && !op.remaining.empty()) add(op.remaining);
+        if (!op.items.empty()) add(op.items + L" restantes");
+        brush->SetColor(Rgba(0xFFFFFF, 0.70f));
+        dc->DrawText(line.c_str(), static_cast<UINT32>(line.size()), g_card.text.Get(),
+                     {r.left + 16 * s, bar.bottom + 6 * s, r.right - 16 * s, bar.bottom + 24 * s}, brush.Get());
+        const wchar_t* glyphs[3] = {op.paused ? L"\xE768" : L"\xE769", L"\xE711", L"\xE8A7"};
+        for (int b = 0; b < 3; b++) {
+            D2D1_RECT_F br2 = ButtonRect(i, b);
+            if (g_card.hover == i * 3 + b) {
+                brush->SetColor(Rgba(0xFFFFFF, 0.10f));
+                dc->FillRoundedRectangle({br2, 4 * s, 4 * s}, brush.Get());
+            }
+            brush->SetColor(Rgba(b == 1 && g_card.hover == i * 3 + b ? 0xFF5A5F : 0xFFFFFF, 0.9f));
+            dc->DrawText(glyphs[b], 1, g_card.icon.Get(), br2, brush.Get());
+        }
+    }
+    dc->EndDraw();
+    dc->SetTarget(nullptr);
+    Present(g_card.contentSurface.Get(), bmp.Get());
+}
+
+void RenderBack() {
+    if (!Glass() || !g_card.backSurface || !g_cap.valid || !g_cap.lastBitmap) return;
+    const auto& c = g_card.card;
+    const int cw = static_cast<int>(c.right - c.left), ch = static_cast<int>(c.bottom - c.top);
+    if (!g_card.blurTarget) g_card.blurTarget = TargetBitmap(cw, ch);
+    if (!g_card.blurTarget) return;
+    RECT wr{};
+    GetWindowRect(g_card.hwnd, &wr);
+    const RECT& mon = g_cap.monRect;
+    const float sigma = g_glass.blur * g_card.s, pad = 3 * sigma;
+    float left = float(wr.left + c.left - mon.left), top = float(wr.top + c.top - mon.top);
+    float monW = float(mon.right - mon.left), monH = float(mon.bottom - mon.top);
+    D2D1_RECT_F crop = {std::max(0.0f, left - pad), std::max(0.0f, top - pad), std::min(monW, left + cw + pad),
+                        std::min(monH, top + ch + pad)};
+    auto& dc = g_gfx.res;
+    g_gfx.crop->SetInput(0, g_cap.lastBitmap.Get());
+    g_gfx.crop->SetValue(D2D1_CROP_PROP_RECT, crop);
+    g_gfx.blur->SetValue(D2D1_GAUSSIANBLUR_PROP_STANDARD_DEVIATION, sigma);
+    dc->SetTarget(g_card.blurTarget.Get());
+    dc->BeginDraw();
+    dc->SetTransform(D2D1::Matrix3x2F::Identity());
+    dc->Clear(D2D1::ColorF(0x121212));
+    dc->DrawImage(g_gfx.saturate.Get(), D2D1::Point2F(-left, -top));
+    dc->EndDraw();
+    dc->SetTarget(nullptr);
+    g_gfx.crop->SetInput(0, nullptr);
+    Present(g_card.backSurface.Get(), g_card.blurTarget.Get());
+    if (!g_card.backShown) {
+        g_card.backShown = true;
+        if (auto a = Ease(0, 1, kGlassMs)) g_card.backFx->SetOpacity(a.Get());
+    }
+}
+
+void RenderFill(Section& sec) {
+    D2D1_RECT_F bar = BarRect(0);
+    const int fw = static_cast<int>(std::ceil(bar.right - bar.left)), fh = static_cast<int>(std::ceil(bar.bottom - bar.top));
+    auto bmp = TargetBitmap(fw, fh);
+    if (!bmp) return;
+    auto& dc = g_gfx.res;
+    ComPtr<ID2D1SolidColorBrush> brush;
+    dc->SetTarget(bmp.Get());
+    dc->BeginDraw();
+    dc->SetTransform(D2D1::Matrix3x2F::Identity());
+    dc->Clear(D2D1::ColorF(0, 0, 0, 0));
+    dc->CreateSolidColorBrush(sec.info.paused ? Rgba(0xE0B040) : Rgba(g_glass.accent), &brush);
+    dc->FillRoundedRectangle({{0, 0, float(fw), float(fh)}, fh / 2.0f, fh / 2.0f}, brush.Get());
+    dc->EndDraw();
+    dc->SetTarget(nullptr);
+    Present(sec.surface.Get(), bmp.Get());
+}
+
+void AnimateBar(Section& sec, double to, bool jump) {
+    const D2D1_RECT_F bar = BarRect(0);
+    const double w = bar.right - bar.left;
+    double from = sec.barTo;
+    double t = SinceMs(sec.barStart) / kBarMs;
+    if (t < 1) from = sec.barFrom + (sec.barTo - sec.barFrom) * EaseInOut(t);
+    if (jump) from = to;
+    sec.barFrom = from;
+    sec.barTo = to;
+    QueryPerformanceCounter(&sec.barStart);
+    if (std::abs(to - from) < 0.0001) sec.clip->SetRight(float(to * w));
+    else if (auto a = Ease(from * w, to * w, kBarMs)) sec.clip->SetRight(a.Get());
+}
+
+void ReleaseVisuals() {
+    Card fresh;
+    fresh.hwnd = g_card.hwnd;
+    fresh.closeTimer = g_card.closeTimer;
+    g_card = std::move(fresh);
+}
+
+// (Re)builds the tree for `count` sections, keeping the bars where they are.
+bool BuildVisuals(HMONITOR monitor, int count) {
+    UINT dpiX = 96, dpiY = 96;
+    using GetDpiForMonitor_t = HRESULT(WINAPI*)(HMONITOR, int, UINT*, UINT*);
+    static auto getDpi = reinterpret_cast<GetDpiForMonitor_t>(
+        GetProcAddress(LoadLibraryExW(L"shcore.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32), "GetDpiForMonitor"));
+    if (getDpi) getDpi(monitor, 0, &dpiX, &dpiY);
+    const float s = dpiX / 96.0f;
+    std::vector<std::pair<double, double>> bars;
+    for (auto& sec : g_card.sections) bars.emplace_back(sec.barTo, sec.barTo);
+    const Phase phase = g_card.phase;
+    const double opFrom = g_card.opFrom, opTo = g_card.opTo, opMs = g_card.opMs;
+    const LARGE_INTEGER opStart = g_card.opStart;
+    const bool backShown = g_card.backShown;
+    ReleaseVisuals();
+    g_card.phase = phase;
+    g_card.opFrom = opFrom;
+    g_card.opTo = opTo;
+    g_card.opMs = opMs;
+    g_card.opStart = opStart;
+    g_card.s = s;
+    g_card.monitor = monitor;
+    g_card.count = count;
+    const float m = kMargin * s, cw = std::round(kCardW * s), ch = std::round(count * kOpH * s);
+    g_card.w = static_cast<int>(cw + 2 * m);
+    g_card.h = static_cast<int>(ch + 2 * m);
+    g_card.card = {m, m, m + cw, m + ch};
+    auto& dcomp = g_gfx.dcomp;
+    if (FAILED(dcomp->CreateTargetForHwnd(g_card.hwnd, TRUE, &g_card.target)) ||
+        FAILED(dcomp->CreateVisual(&g_card.root)) || FAILED(dcomp->CreateVisual(&g_card.back)) ||
+        FAILED(dcomp->CreateVisual(&g_card.content)) || FAILED(dcomp->CreateEffectGroup(&g_card.rootFx)) ||
+        FAILED(dcomp->CreateEffectGroup(&g_card.backFx)) || FAILED(dcomp->CreateTranslateTransform(&g_card.slide)) ||
+        FAILED(dcomp->CreateRectangleClip(&g_card.backClip)) ||
+        FAILED(dcomp->CreateSurface(g_card.w, g_card.h, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_ALPHA_MODE_PREMULTIPLIED,
+                                    &g_card.contentSurface)) ||
+        FAILED(dcomp->CreateSurface(static_cast<UINT>(cw), static_cast<UINT>(ch), DXGI_FORMAT_B8G8R8A8_UNORM,
+                                    DXGI_ALPHA_MODE_PREMULTIPLIED, &g_card.backSurface))) {
+        ReleaseVisuals();
+        return false;
+    }
+    auto make = [&](const wchar_t* family, DWRITE_FONT_WEIGHT weight, float size, DWRITE_TEXT_ALIGNMENT align,
+                    ComPtr<IDWriteTextFormat>& out) {
+        if (FAILED(g_gfx.dwrite->CreateTextFormat(family, nullptr, weight, DWRITE_FONT_STYLE_NORMAL,
+                                                  DWRITE_FONT_STRETCH_NORMAL, size, L"", &out))) {
+            return false;
+        }
+        out->SetTextAlignment(align);
+        out->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+        out->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+        DWRITE_TRIMMING trim{DWRITE_TRIMMING_GRANULARITY_CHARACTER, 0, 0};
+        ComPtr<IDWriteInlineObject> ellipsis;
+        g_gfx.dwrite->CreateEllipsisTrimmingSign(out.Get(), &ellipsis);
+        out->SetTrimming(&trim, ellipsis.Get());
+        return true;
+    };
+    if (!make(g_gfx.textFamily.c_str(), DWRITE_FONT_WEIGHT_SEMI_BOLD, 12.0f * s, DWRITE_TEXT_ALIGNMENT_LEADING,
+              g_card.title) ||
+        !make(g_gfx.textFamily.c_str(), DWRITE_FONT_WEIGHT_NORMAL, 12.0f * s, DWRITE_TEXT_ALIGNMENT_LEADING,
+              g_card.text) ||
+        !make(g_gfx.iconFamily.c_str(), DWRITE_FONT_WEIGHT_NORMAL, 12.0f * s, DWRITE_TEXT_ALIGNMENT_CENTER,
+              g_card.icon)) {
+        ReleaseVisuals();
+        return false;
+    }
+    const float radius = 8 * s;
+    auto* clip = g_card.backClip.Get();
+    clip->SetLeft(0.0f);
+    clip->SetTop(0.0f);
+    clip->SetRight(cw);
+    clip->SetBottom(ch);
+    clip->SetTopLeftRadiusX(radius);
+    clip->SetTopLeftRadiusY(radius);
+    clip->SetTopRightRadiusX(radius);
+    clip->SetTopRightRadiusY(radius);
+    clip->SetBottomLeftRadiusX(radius);
+    clip->SetBottomLeftRadiusY(radius);
+    clip->SetBottomRightRadiusX(radius);
+    clip->SetBottomRightRadiusY(radius);
+    g_card.back->SetOffsetX(g_card.card.left);
+    g_card.back->SetOffsetY(g_card.card.top);
+    g_card.back->SetContent(g_card.backSurface.Get());
+    g_card.back->SetClip(clip);
+    g_card.backFx->SetOpacity(backShown ? 1.0f : 0.0f);
+    g_card.backShown = false;
+    g_card.back->SetEffect(g_card.backFx.Get());
+    g_card.content->SetContent(g_card.contentSurface.Get());
+    g_card.rootFx->SetOpacity(phase == Phase::Shown ? 1.0f : 0.0f);
+    g_card.root->SetEffect(g_card.rootFx.Get());
+    g_card.root->SetTransform(g_card.slide.Get());
+    g_card.root->AddVisual(g_card.back.Get(), FALSE, nullptr);
+    g_card.root->AddVisual(g_card.content.Get(), TRUE, g_card.back.Get());
+    IDCompositionVisual2* above = g_card.content.Get();
+    D2D1_RECT_F bar0 = BarRect(0);
+    for (int i = 0; i < count; i++) {
+        Section sec;
+        if (i < static_cast<int>(bars.size())) sec.barFrom = sec.barTo = bars[i].second;
+        D2D1_RECT_F bar = BarRect(i);
+        if (FAILED(dcomp->CreateVisual(&sec.fill)) || FAILED(dcomp->CreateRectangleClip(&sec.clip)) ||
+            FAILED(dcomp->CreateSurface(static_cast<UINT>(std::ceil(bar0.right - bar0.left)),
+                                        static_cast<UINT>(std::ceil(bar0.bottom - bar0.top)), DXGI_FORMAT_B8G8R8A8_UNORM,
+                                        DXGI_ALPHA_MODE_PREMULTIPLIED, &sec.surface))) {
+            continue;
+        }
+        sec.fill->SetOffsetX(bar.left);
+        sec.fill->SetOffsetY(bar.top);
+        sec.fill->SetContent(sec.surface.Get());
+        sec.clip->SetLeft(0.0f);
+        sec.clip->SetTop(0.0f);
+        sec.clip->SetBottom(bar.bottom - bar.top);
+        sec.clip->SetRight(float(sec.barTo * (bar.right - bar.left)));
+        sec.fill->SetClip(sec.clip.Get());
+        g_card.root->AddVisual(sec.fill.Get(), TRUE, above);
+        above = sec.fill.Get();
+        g_card.sections.push_back(std::move(sec));
+    }
+    g_card.target->SetRoot(g_card.root.Get());
+    return true;
+}
+
+double CurrentOpacity() {
+    if (g_card.phase == Phase::Hidden) return 0;
+    double t = SinceMs(g_card.opStart) / g_card.opMs;
+    return g_card.opFrom + (g_card.opTo - g_card.opFrom) * EaseInOut(t);
+}
+
+void AnimateOpacity(double to, double ms) {
+    const double from = CurrentOpacity();
+    g_card.opFrom = from;
+    g_card.opTo = to;
+    g_card.opMs = ms * std::max(0.25, std::abs(to - from));
+    QueryPerformanceCounter(&g_card.opStart);
+    if (auto a = Ease(from, to, g_card.opMs)) g_card.rootFx->SetOpacity(a.Get());
+    // A short rise into place (and back down when it leaves).
+    const double dy = 10 * g_card.s;
+    if (auto a = Ease(dy * (1 - from), dy * (1 - to), g_card.opMs)) g_card.slide->SetOffsetY(a.Get());
+}
+
+void PlaceWindow() {
+    MONITORINFO mi{sizeof(mi)};
+    GetMonitorInfoW(g_card.monitor, &mi);
+    float taskbar = 48 * g_card.s;
+    if (HWND tray = FindWindowW(L"Shell_TrayWnd", nullptr)) {
+        RECT tr{};
+        if (GetWindowRect(tray, &tr) && MonitorFromWindow(tray, MONITOR_DEFAULTTONEAREST) == g_card.monitor &&
+            tr.right - tr.left > tr.bottom - tr.top) {
+            taskbar = float(tr.bottom - tr.top);
+        }
+    }
+    const int x = static_cast<int>(mi.rcMonitor.right - kGap * g_card.s - g_card.card.right);
+    const int y = static_cast<int>(mi.rcMonitor.bottom - taskbar - kGap * g_card.s - g_card.card.bottom);
+    SetWindowPos(g_card.hwnd, HWND_TOPMOST, x, y, g_card.w, g_card.h, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+}
+
+void SetWaitable(HANDLE timer, double ms) {
+    LARGE_INTEGER due;
+    due.QuadPart = -static_cast<LONGLONG>(std::max(ms, 1.0) * 10000.0);
+    SetWaitableTimer(timer, &due, 0, nullptr, nullptr, FALSE);
+}
+
+// A new snapshot from the reader.
+void OnUpdate() {
+    std::vector<std::pair<HWND, std::pair<int, OpInfo>>> shown;
+    {
+        std::lock_guard lock(g_dataMutex);
+        for (auto& w : g_watched) {
+            if (w.shownByUs) continue;
+            for (int i = 0; i < static_cast<int>(w.ops.size()); i++) shown.push_back({w.hwnd, {i, w.ops[i]}});
+        }
+    }
+    if (shown.size() > kMaxOps) shown.resize(kMaxOps);
+    if (shown.empty()) {
+        if (g_card.phase == Phase::Shown) {
+            g_card.phase = Phase::Closing;
+            AnimateOpacity(0.0, kOutMs);
+            g_gfx.dcomp->Commit();
+            SetWaitable(g_card.closeTimer, g_card.opMs + 20);
+        }
+        return;
+    }
+    if (!EnsureGfx()) {
+        // No card: the Windows window comes back.
+        std::vector<HWND> show;
+        {
+            std::lock_guard lock(g_dataMutex);
+            for (auto& w : g_watched) {
+                if (!w.shownByUs) show.push_back(w.hwnd);
+                w.shownByUs = true;
+            }
+        }
+        for (HWND h : show) SetCloak(h, false);
+        return;
+    }
+    RequestBorderless();
+    const bool appearing = g_card.phase != Phase::Shown;
+    if (g_card.phase == Phase::Hidden) RefreshTheme();
+    const int count = static_cast<int>(shown.size());
+    if (appearing || count != g_card.count || !g_card.root) {
+        POINT pt{};
+        GetCursorPos(&pt);
+        HMONITOR monitor = g_card.phase == Phase::Hidden || !g_card.monitor
+                               ? MonitorFromWindow(FindWindowW(L"Shell_TrayWnd", nullptr), MONITOR_DEFAULTTOPRIMARY)
+                               : g_card.monitor;
+        if (!BuildVisuals(monitor, count)) return;
+        PlaceWindow();
+        StartCapture(monitor);
+    }
+    bool repaint = false;
+    for (int i = 0; i < count; i++) {
+        Section& sec = g_card.sections[i];
+        const bool pausedChanged = sec.info.paused != shown[i].second.second.paused || !sec.hwnd;
+        sec.hwnd = shown[i].first;
+        sec.op = shown[i].second.first;
+        const int lastPercent = sec.info.percent;
+        sec.info = shown[i].second.second;
+        if (sec.info.percent < 0) sec.info.percent = lastPercent;
+        if (pausedChanged) RenderFill(sec);
+        if (sec.info.percent >= 0) AnimateBar(sec, sec.info.percent / 100.0, appearing && sec.barTo == 0);
+        repaint = true;
+    }
+    if (repaint) RenderContent();
+    RenderBack();
+    if (appearing) {
+        if (g_card.phase == Phase::Hidden) {
+            g_card.opFrom = g_card.opTo = 0;
+            g_card.opMs = 1;
+        }
+        g_card.phase = Phase::Shown;
+        AnimateOpacity(1.0, kInMs);
+    }
+    g_gfx.dcomp->Commit();
+}
+
+int HitButton(POINT pt) {
+    for (int i = 0; i < static_cast<int>(g_card.sections.size()); i++) {
+        for (int b = 0; b < 3; b++) {
+            D2D1_RECT_F r = ButtonRect(i, b);
+            if (pt.x >= r.left && pt.x < r.right && pt.y >= r.top && pt.y < r.bottom) return i * 3 + b;
+        }
+    }
+    return -1;
+}
+
+LRESULT CALLBACK CardWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
+    try {
+        switch (msg) {
+            case WM_CC_UPDATE:
+                OnUpdate();
+                return 0;
+            case WM_LV_FRAME:
+                g_cap.pending = false;
+                if (g_card.phase != Phase::Hidden) {
+                    g_meter.Begin();
+                    RenderBack();
+                    g_gfx.dcomp->Commit();
+                    g_meter.End();
+                }
+                return 0;
+            case WM_MOUSEMOVE: {
+                POINT pt{GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
+                int hit = HitButton(pt);
+                if (hit != g_card.hover) {
+                    g_card.hover = hit;  // Instant.
+                    RenderContent();
+                    g_gfx.dcomp->Commit();
+                }
+                TRACKMOUSEEVENT tme{sizeof(tme), TME_LEAVE, hwnd, 0};
+                TrackMouseEvent(&tme);
+                return 0;
+            }
+            case WM_MOUSELEAVE:
+                if (g_card.hover != -1) {
+                    g_card.hover = -1;
+                    RenderContent();
+                    g_gfx.dcomp->Commit();
+                }
+                return 0;
+            case WM_LBUTTONUP: {
+                POINT pt{GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
+                int hit = HitButton(pt);
+                if (hit >= 0 && hit / 3 < static_cast<int>(g_card.sections.size())) {
+                    const Section& sec = g_card.sections[hit / 3];
+                    {
+                        std::lock_guard lock(g_dataMutex);
+                        g_commands.push_back({sec.hwnd, sec.op, hit % 3});
+                    }
+                    SetEvent(g_readerWake);
+                }
+                return 0;
+            }
+            case WM_NCHITTEST: {
+                POINT pt{GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
+                ScreenToClient(hwnd, &pt);
+                const auto& c = g_card.card;
+                return (g_card.phase == Phase::Shown && pt.x >= c.left && pt.x < c.right && pt.y >= c.top &&
+                        pt.y < c.bottom)
+                           ? HTCLIENT
+                           : HTTRANSPARENT;
+            }
+            case WM_MOUSEACTIVATE:
+                return MA_NOACTIVATE;
+        }
+    } catch (...) {
+        LvHandlerFailed(L"Cópia: janela", __LINE__, static_cast<unsigned>(winrt::to_hresult().value));
+    }
+    return DefWindowProcW(hwnd, msg, wParam, lParam);
+}
+
+void UiThread() {
+    winrt::init_apartment(winrt::apartment_type::multi_threaded);
+    WNDCLASSEXW wc{sizeof(wc)};
+    wc.lpfnWndProc = CardWndProc;
+    wc.hInstance = GetModuleHandleW(nullptr);
+    wc.lpszClassName = kWindowClass;
+    wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+    RegisterClassExW(&wc);
+    HWND hwnd = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_NOREDIRECTIONBITMAP,
+                                kWindowClass, L"Cópia", WS_POPUP, 0, 0, 1, 1, nullptr, nullptr, wc.hInstance, nullptr);
+    if (!hwnd) {
+        winrt::uninit_apartment();
+        return;
+    }
+    SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE);
+    SetPropW(hwnd, L"LvOwnGlass", reinterpret_cast<HANDLE>(1));
+    SetPropW(hwnd, L"LvMotionSkip", reinterpret_cast<HANDLE>(1));
+    BOOL noTransitions = TRUE;
+    DwmSetWindowAttribute(hwnd, DWMWA_TRANSITIONS_FORCEDISABLED, &noTransitions, sizeof(noTransitions));
+    g_card.hwnd = hwnd;
+    g_card.closeTimer = CreateWaitableTimerW(nullptr, FALSE, nullptr);
+    g_osdWnd = hwnd;
+    HANDLE waits[2] = {g_quit, g_card.closeTimer};
+    for (;;) {
+        DWORD r = MsgWaitForMultipleObjectsEx(2, waits, INFINITE, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+        if (r == WAIT_OBJECT_0) break;
+        if (r == WAIT_OBJECT_0 + 1 && g_card.phase == Phase::Closing) {
+            ShowWindow(hwnd, SW_HIDE);
+            g_card.phase = Phase::Hidden;
+            g_meter.Report(L"cartão");
+            StopCapture();
+        }
+        MSG msg;
+        while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
+            TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+        }
+    }
+    g_osdWnd = nullptr;
+    StopCapture();
+    ReleaseVisuals();
+    g_gfx = Gfx{};
+    DestroyWindow(hwnd);
+    CloseHandle(g_card.closeTimer);
+    UnregisterClassW(kWindowClass, wc.hInstance);
+    winrt::uninit_apartment();
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// The copy window: hidden from the moment it is created.
+
+void Watch(HWND hwnd) {
+    if (!g_settings.enabled || !g_osdWnd) return;
+    SetPropW(hwnd, L"LvMotionSkip", reinterpret_cast<HANDLE>(1));
+    SetCloak(hwnd, true);
+    {
+        std::lock_guard lock(g_dataMutex);
+        for (auto& w : g_watched) {
+            if (w.hwnd == hwnd) return;
+        }
+        Watched w;
+        w.hwnd = hwnd;
+        g_watched.push_back(std::move(w));
+    }
+    SetEvent(g_readerWake);
+}
+
+using CreateWindowExW_t = decltype(&CreateWindowExW);
+CreateWindowExW_t CreateWindowExW_Original;
+HWND WINAPI CreateWindowExW_Hook(DWORD exStyle, LPCWSTR className, LPCWSTR windowName, DWORD style, int x, int y,
+                                 int width, int height, HWND parent, HMENU menu, HINSTANCE instance, LPVOID param) {
+    HWND hwnd = CreateWindowExW_Original(exStyle, className, windowName, style, x, y, width, height, parent, menu,
+                                         instance, param);
+    if (hwnd && (reinterpret_cast<ULONG_PTR>(className) & ~static_cast<ULONG_PTR>(0xFFFF)) &&
+        _wcsicmp(className, L"OperationStatusWindow") == 0) {
+        Watch(hwnd);
+    }
+    return hwnd;
+}
+
+BOOL CALLBACK FindCopyWindows(HWND hwnd, LPARAM) {
+    wchar_t name[64];
+    DWORD pid = 0;
+    GetWindowThreadProcessId(hwnd, &pid);
+    if (pid == GetCurrentProcessId() && GetClassNameW(hwnd, name, ARRAYSIZE(name)) &&
+        _wcsicmp(name, L"OperationStatusWindow") == 0) {
+        Watch(hwnd);
+    }
+    return TRUE;
+}
+
+BOOL Wh_ModInit() {
+    LoadSettings();
+    g_quit = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    g_readerWake = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    g_uiThread = LvThread(L"Cópia", [] { UiThread(); });
+    g_readerThread = LvThread(L"Cópia: leitura", [] { ReaderThread(); });
+    WindhawkUtils::SetFunctionHook(CreateWindowExW, CreateWindowExW_Hook, &CreateWindowExW_Original);
+    return TRUE;
+}
+
+void Wh_ModAfterInit() {
+    for (int i = 0; i < 50 && !g_osdWnd; i++) Sleep(5);
+    EnumWindows(FindCopyWindows, 0);
+}
+
+void Wh_ModUninit() {
+    if (g_quit) SetEvent(g_quit);
+    for (HANDLE* t : {&g_readerThread, &g_uiThread}) {
+        if (*t) {
+            WaitForSingleObject(*t, 5000);
+            CloseHandle(*t);
+            *t = nullptr;
+        }
+    }
+    // Every copy window shows again.
+    std::vector<HWND> show;
+    {
+        std::lock_guard lock(g_dataMutex);
+        for (auto& w : g_watched) show.push_back(w.hwnd);
+        g_watched.clear();
+    }
+    for (HWND h : show) {
+        if (IsWindow(h)) SetCloak(h, false);
+    }
+    if (g_quit) CloseHandle(g_quit);
+    if (g_readerWake) CloseHandle(g_readerWake);
+    g_quit = g_readerWake = nullptr;
+}
+
+void Wh_ModSettingsChanged() {
+    LoadSettings();
+}

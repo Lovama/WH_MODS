@@ -1,0 +1,72 @@
+# Barra de captura (lv) (`capture-bar-lv`)
+
+<!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
+
+- **Arquivo:** `mods/capture-bar/capture-bar-lv.wh.cpp` (2779 linhas) · versão 1.2 · roda em `explorer.exe` · x86-64
+- **O que faz:** Win+Shift+S abre uma barra de vidro: recorte, janela, tela inteira, atraso de 3 s, conta-gotas, régua, gravar vídeo (H.264 pela GPU, com o som do PC) e GIF; salva em Capturas e copia
+- **Configurações** (8): `hotkey`, `winShiftS`, `ctrlShiftS`, `audio`, `videoFps`, `gifFps`, `gifMaxSeconds`, `gifMaxWidth`
+- **Ganchos e escutas** (1):
+  - 2742: `g_keyHook = SetWindowsHookExW(WH_KEYBOARD_LL, KeyProc, GetModuleHandleW(nullptr), 0);`
+- **Mapa** (76 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/capture-bar/capture-bar-lv.wh.cpp`): 101 LvHandlerFailed · 134 LvThreadStart · 150 LvThread · 422 LvThemeValue · 2752 Wh_ModInit · 2763 Wh_ModUninit · 2777 Wh_ModSettingsChanged
+
+<!-- /auto -->
+
+## Notas
+
+- **Por que existe:** ideia 34 (com 19, conta-gotas, e 20, régua), 14/12. Decisão do dono:
+  Win+Shift+S no lugar do atalho do Windows se não der conflito (não deu: o gancho de teclado
+  engole o S e toca a tecla vk `E8` para o Win solto não abrir o Iniciar); opção Ctrl+Shift+S
+  nas configurações. Salva em Imagens\Capturas e Vídeos\Capturas e sempre copia.
+- **Tela:** uma janela do tamanho do monitor (excluída das capturas) com o véu escuro, a mira,
+  a seleção e a barra de vidro (desenhados juntos numa superfície; o vidro sai da captura WGC
+  ao vivo, como nos outros cartões). O aviso ("pílula") é outra janela, embaixo no meio:
+  contagem do atraso, relógio da gravação com ■, e "copiada e salva" (clique abre o arquivo,
+  o botão da pasta mostra na pasta). A barra abre sempre em Foto + Recorte; atraso e som
+  ficam lembrados enquanto o Explorer roda.
+- **Foto:** os pixels saem da captura WGC (a janela da barra não aparece nela), viram PNG
+  pelo WIC numa linha à parte ("Captura: salvar"); a área de transferência recebe `CF_DIB` e
+  `PNG`. Armadilha: o codificador PNG escolhe 24 bits; com `WritePixels` em 32 as cores saem
+  listradas: usar `WriteSource` com um bitmap do WIC (converte).
+- **Vídeo:** um dispositivo D3D11 e uma sessão WGC só da gravação (com o ponteiro), para o
+  codificador nunca dividir o dispositivo com o vidro. Media Foundation com
+  `MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS` + gerenciador DXGI: H.264 pelo NVENC (conferido:
+  `nvidia-smi` mostra 1 sessão a ~55 fps), até 60 quadros/s (tela parada não manda quadro; o
+  último dura até o próximo). Som: loopback da saída padrão (WASAPI), 16 bits para o AAC,
+  com silêncio inserido quando nada toca (senão o som adianta). Só 44,1/48 kHz.
+- **GIF:** quadros lidos de volta da GPU (15/s), fila para a linha "Captura: GIF", WIC com
+  paleta de 256 cores por quadro e difusão de erro, laço infinito (NETSCAPE2.0), até 20 s e
+  960 px de largura.
+- **Teste sem teclado:** `PostMessage(FindWindow("CaptureBarLv"), WM_APP+0x801)` abre/fecha
+  (e para a gravação); cliques e arrastes por `WM_LBUTTONDOWN/WM_MOUSEMOVE/WM_LBUTTONUP` na mesma
+  janela; a barra fica no alto, centralizada. Para ver a barra numa foto, um build de teste sem
+  `WDA_EXCLUDEFROMCAPTURE`.
+- **Armadilha (1.1, travamento de 14/12 22:09):** o `OnFrame` pega `g_cap.mutex` e depois o
+  `ID2D1Multithread`; o conta-gotas e a foto pegavam na ordem inversa. Um quadro chegando
+  durante uma leitura travava as duas linhas, com a barra congelada cobrindo a tela (o
+  Windows fecha o Explorer como "não respondendo"). Agora a cópia pega as duas na mesma
+  ordem e o `Map` vem depois, só com o lock do D2D. Teste: 4000 movimentos no conta-gotas
+  com quadros chegando, a janela respondendo sempre (`SendMessageTimeout`).
+- **1.2 (14/12, à noite):**
+  - **Primeiro plano.** Aberta por atalho sobre outro app, a barra ficava presa a 30 quadros/s:
+    o DWM aceita só isso de um processo sem a janela em primeiro plano, e cada movimento do
+    ponteiro levava 30 ms no `Commit`. Agora ela pega o primeiro plano ao abrir (como a
+    Ferramenta de Captura) e o devolve ao app de antes ao fechar. O `Commit` caiu para 0,14 ms.
+    Teste: Bloco de notas na frente → barra → Bloco de notas de volta.
+  - Se o Windows recusar o primeiro plano (a trava: só o processo que recebeu a última entrada
+    pode tomá-lo), a barra toca a tecla vazia E8 e tenta de novo. Sem isso, falhava às vezes.
+  - **Conta-gotas.** Lê a cor sem esperar a GPU: 3 texturas 1×1 em rodízio, e a cor vem da
+    cópia de 2 leituras atrás. O clique lê o próprio pixel, esperando. O `GetPixel` da GDI na
+    tela custa ~500 ms aqui: não usar.
+  - **Descarregar.** O laço da linha da interface sai entre uma mensagem e outra quando o mod
+    é descarregado. Antes, uma fila longa (1500 movimentos postados por teste) passava dos 10 s
+    de espera do `Wh_ModUninit`, a DLL saía com as janelas vivas e o Explorer caía em
+    `PillWndProc` (14/12 23:18, dump completo).
+  - **Aberto:** cada recarga do mod (instalar) deixa o dispositivo D3D vivo, com ~20 linhas do
+    driver da NVIDIA e memória junto. Ao soltar tudo, a contagem de referências do dispositivo
+    fica em 255. O uso normal não vaza (abrir e fechar mantém a contagem); só instalar muitas
+    vezes sem reiniciar o Explorer. O Aviso de vidro, com o mesmo código de vidro, não tem isso.
+- **Vidro compartilhado (15/12):** o núcleo de vidro (D3D11/D2D/DComp, captura WGC, `OnFrame`,
+  `Ease`, `Present`) vem da peça `shared/lv-vidro.h`, igual nos 4 mods de vidro novos. Corrigir lá
+  (`tools/shared.py` copia); o mod só define antes os nomes e `kLvCaptureWithFrame`.
+- **Quadros (15/12):** peça `shared/lv-quadros.h`; cada aparição grava uma linha em
+  `%LOCALAPPDATA%\lv-quadros.log` (o `verify.sh` mostra a última).
