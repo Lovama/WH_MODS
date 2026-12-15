@@ -62,8 +62,8 @@ tamanhos nativos, vidro ao vivo, nada apagado sem volta, pt-BR).
   `tools/test/clique-barra.ps1`. **Falta o dono:** reiniciar o PC e clicar na barra logo que ela
   aparece; ver se o ícone ainda cresce um pouco ao passar o mouse.
   Dumps do Explorer agora **pequenos** (`DumpType=1`, cópia da chave em
-  `backups/LocalDumps-explorer-20261215.reg`); os completos antigos (~830 MB cada) continuam em
-  `%LOCALAPPDATA%\CrashDumps`: mandar para a Lixeira com o OK do dono.
+  `backups/LocalDumps-explorer-20261215.reg`); o Windows guarda só os últimos (3 agora, 122 MB
+  em `%LOCALAPPDATA%\CrashDumps`).
 - [ ] **Vazamento do Explorer (14/12)**: ~1 GB privados e 267 linhas do driver da NVIDIA
   (`nvwgf2umx.dll`) depois de umas 40 instalações de mods. Medido com
   `tools/test/alcas.py --linhas`: a origem é a Barra de captura, que a cada recarga do mod
