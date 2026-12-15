@@ -1,8 +1,8 @@
 // ==WindhawkMod==
 // @id              clock-meter-click-lv
 // @name            Clique no medidor (lv)
-// @description     Clicar nos números de CPU, GPU e RAM ao lado do relógio abre o Gerenciador de Tarefas na aba Desempenho
-// @version         1.0
+// @description     Clicar nos números de CPU, GPU e RAM ao lado do relógio, ou no cantinho da barra, abre o Gerenciador de Tarefas
+// @version         1.1
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
@@ -27,13 +27,18 @@ O medidor em si vem de dois mods:
 - **Taskbar Styler (lv)**: deixa o relógio em duas colunas
   (`StackPanel` com `Orientation=Horizontal`); os números ficam à esquerda.
 
-Com o relógio numa coluna só (sem o estilo do Styler), este mod não faz nada.
+Com o relógio numa coluna só (sem o estilo do Styler), o clique nos números não
+faz nada.
 
-**Aba Desempenho:** o Gerenciador não aceita uma aba na linha de comando. O mod
-grava a página inicial `Desempenho` no `settings.json` do Gerenciador, abre o
-Gerenciador e, quando ele fecha, devolve a página inicial de antes (o
-Ctrl+Shift+Esc continua abrindo onde abria). Com o Gerenciador já aberto, o
-clique só o traz para a frente.
+**O cantinho** (os últimos pixels da barra, no canto direito da tela):
+
+- clique esquerdo: Gerenciador na aba **Processos**;
+- clique direito: aba **Desempenho**;
+- clique do meio: aba **Detalhes**.
+
+Se o "Mostrar área de trabalho" do Windows estiver ligado, o cantinho deixa de
+mostrar a área de trabalho (Win+D continua). Com o Gerenciador já aberto, o
+clique só o traz para a frente, na aba em que estava.
 */
 // ==/WindhawkModReadme==
 
@@ -232,17 +237,18 @@ static void WaitAndRestore(HANDLE process) {
     if (HANDLE prev = g_waiter.exchange(thread)) CloseHandle(prev);
 }
 
-static void OpenTaskManagerOnPerformance() {
+// page: 0 Processes, 1 Performance, 5 Details.
+static void OpenTaskManager(int page) {
     if (HANDLE busy = g_opener.load(); busy && WaitForSingleObject(busy, 0) == WAIT_TIMEOUT) return;
-    HANDLE thread = LvThread(L"AbrirGerenciador", [] {
+    HANDLE thread = LvThread(L"AbrirGerenciador", [page] {
         HRESULT co = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
         if (FindTaskManager()) {
             // Already open: it only comes to the front (one instance).
             ShellExecuteW(nullptr, nullptr, L"taskmgr.exe", nullptr, nullptr, SW_SHOWNORMAL);
         } else {
             int old = 0;
-            bool set = SetStartPage(1, &old);
-            if (set && old != 1 && !Wh_GetIntValue(L"restore", 0)) Wh_SetIntValue(L"restore", old + 2);
+            bool set = SetStartPage(page, &old);
+            if (set && old != page && !Wh_GetIntValue(L"restore", 0)) Wh_SetIntValue(L"restore", old + 2);
             SHELLEXECUTEINFOW sei{sizeof(sei)};
             sei.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_FLAG_NO_UI;
             sei.lpFile = L"taskmgr.exe";
@@ -314,11 +320,84 @@ bool WINAPI IconView_OnClicked_Hook(void* pThis, winrt::Windows::Foundation::Poi
     if (g_pressOnMeter && GetTickCount64() - g_pressTime < 1500) {
         g_pressOnMeter = false;
         Wh_Log(L"clique no medidor: Gerenciador de Tarefas");
-        OpenTaskManagerOnPerformance();
+        OpenTaskManager(1);
         return true;
     }
     g_pressOnMeter = false;
     return IconView_OnClicked_Original(pThis, p, a, b, type);
+}
+
+// ---------------------------------------------------------------------------
+// The corner (the last pixels of the taskbar, at the screen's edge)
+// ---------------------------------------------------------------------------
+// The taskbar's input goes through the XAML island's input site, not window
+// messages, and Windows' own "show desktop" strip takes its clicks before any
+// IconView hook sees them. So a low-level mouse hook, on a thread of its own,
+// looks only at where the button went down: in the corner the press and the
+// release are swallowed (no "show desktop", no menu) and the release opens Task
+// Manager on that button's page. Outside the corner it only compares numbers.
+
+static DWORD g_hookThreadId;
+static HANDLE g_hookThread;
+static int g_cornerPage = -1;  // hook thread only; -1: no press in the corner
+
+static bool InCorner(POINT pt) {
+    HWND tray = FindWindowW(L"Shell_TrayWnd", nullptr);
+    RECT rc;
+    if (!tray || !GetWindowRect(tray, &rc)) return false;
+    const int width = MulDiv(8, GetDpiForWindow(tray), 96);
+    return pt.y >= rc.top && pt.y < rc.bottom && pt.x >= rc.right - width && pt.x < rc.right;
+}
+
+static LRESULT CALLBACK CornerMouseProc(int code, WPARAM wp, LPARAM lp) {
+    if (code == HC_ACTION) {
+        const auto* m = reinterpret_cast<const MSLLHOOKSTRUCT*>(lp);
+        int page = -1;
+        bool down = false;
+        switch (wp) {
+            case WM_LBUTTONDOWN: down = true; [[fallthrough]];
+            case WM_LBUTTONUP: page = 0; break;
+            case WM_RBUTTONDOWN: down = true; [[fallthrough]];
+            case WM_RBUTTONUP: page = 1; break;
+            case WM_MBUTTONDOWN: down = true; [[fallthrough]];
+            case WM_MBUTTONUP: page = 5; break;
+        }
+        if (page >= 0) {
+            if (down) {
+                g_cornerPage = InCorner(m->pt) ? page : -1;
+                if (g_cornerPage >= 0) return 1;
+            } else if (g_cornerPage == page) {
+                g_cornerPage = -1;
+                if (InCorner(m->pt)) {
+                    Wh_Log(L"clique no cantinho: Gerenciador na página %d", page);
+                    OpenTaskManager(page);
+                }
+                return 1;
+            }
+        }
+    }
+    return CallNextHookEx(nullptr, code, wp, lp);
+}
+
+static void StartCornerHook() {
+    g_hookThread = LvThread(L"Cantinho", [] {
+        HHOOK hook = SetWindowsHookExW(WH_MOUSE_LL, CornerMouseProc, GetModuleHandleW(nullptr), 0);
+        if (!hook) {
+            Wh_Log(L"gancho do mouse falhou (%u)", GetLastError());
+            return;
+        }
+        MSG msg;
+        while (GetMessageW(&msg, nullptr, 0, 0) > 0) DispatchMessageW(&msg);
+        UnhookWindowsHookEx(hook);
+    }, &g_hookThreadId);
+}
+
+static void StopCornerHook() {
+    if (!g_hookThread) return;
+    PostThreadMessageW(g_hookThreadId, WM_QUIT, 0, 0);
+    WaitForSingleObject(g_hookThread, 3000);
+    CloseHandle(g_hookThread);
+    g_hookThread = nullptr;
 }
 
 BOOL Wh_ModInit() {
@@ -338,6 +417,7 @@ BOOL Wh_ModInit() {
         return FALSE;
     }
     g_stop = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    StartCornerHook();
     return TRUE;
 }
 
@@ -356,6 +436,7 @@ void Wh_ModAfterInit() {
 }
 
 void Wh_ModUninit() {
+    StopCornerHook();
     if (g_stop) SetEvent(g_stop);
     if (HANDLE thread = g_opener.exchange(nullptr)) {
         WaitForSingleObject(thread, 5000);

@@ -2,15 +2,16 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **Arquivo:** `mods/clock-meter-click/clock-meter-click-lv.wh.cpp` (369 linhas) · versão 1.0 · roda em `explorer.exe` · x86-64
-- **O que faz:** Clicar nos números de CPU, GPU e RAM ao lado do relógio abre o Gerenciador de Tarefas na aba Desempenho
-- **Ganchos e escutas** (4):
-  - 331: `public: void __cdecl winrt::SystemTray::implementation::OmniButton::HandlePointerPressed(struct winr`
-  - 333: `protected: bool __cdecl winrt::SystemTray::implementation::IconView::OnClicked(struct winrt::Windows`
-  - 336: `if (!WindhawkUtils::HookSymbols(module, hooks, ARRAYSIZE(hooks))) {`
-  - 337: `Wh_Log(L"HookSymbols falhou");`
-- **Mapa** (18 funções): 50 LvHandlerFailed · 77 LvThreadJob · 83 LvThreadStart · 99 LvThread · 134 TmSettingsPath · 141 ReadAll · 159 WriteAll · 176 SetStartPage · 204 RestoreStartPage · 216 FindTaskManager · 221 WaitAndRestore · 235 OpenTaskManagerOnPerformance · 275 FindByName · 287 PressIsOnMeter · 300 HandlePointerPressed_Hook · 313 IconView_OnClicked_Hook · 324 Wh_ModInit · 344 Wh_ModAfterInit · 358 Wh_ModUninit
-- **Citado em:** `docs/CONEXOES.md`: 213 (Medidor na barra — relógio oficial + Sty) · `docs/TESTES.md`: 458 (Medidor na barra (2026-12-14): Taskbar C) · `docs/HISTORICO.md`: 284 (Ideia 1: Medidor do sistema na barra (20)
+- **Arquivo:** `mods/clock-meter-click/clock-meter-click-lv.wh.cpp` (450 linhas) · versão 1.1 · roda em `explorer.exe` · x86-64
+- **O que faz:** Clicar nos números de CPU, GPU e RAM ao lado do relógio, ou no cantinho da barra, abre o Gerenciador de Tarefas
+- **Ganchos e escutas** (5):
+  - 384: `HHOOK hook = SetWindowsHookExW(WH_MOUSE_LL, CornerMouseProc, GetModuleHandleW(nullptr), 0);`
+  - 410: `public: void __cdecl winrt::SystemTray::implementation::OmniButton::HandlePointerPressed(struct winr`
+  - 412: `protected: bool __cdecl winrt::SystemTray::implementation::IconView::OnClicked(struct winrt::Windows`
+  - 415: `if (!WindhawkUtils::HookSymbols(module, hooks, ARRAYSIZE(hooks))) {`
+  - 416: `Wh_Log(L"HookSymbols falhou");`
+- **Mapa** (22 funções): 55 LvHandlerFailed · 82 LvThreadJob · 88 LvThreadStart · 104 LvThread · 139 TmSettingsPath · 146 ReadAll · 164 WriteAll · 181 SetStartPage · 209 RestoreStartPage · 221 FindTaskManager · 226 WaitAndRestore · 241 OpenTaskManager · 281 FindByName · 293 PressIsOnMeter · 306 HandlePointerPressed_Hook · 319 IconView_OnClicked_Hook · 344 InCorner · 352 CornerMouseProc · 382 StartCornerHook · 395 StopCornerHook · 403 Wh_ModInit · 424 Wh_ModAfterInit · 438 Wh_ModUninit
+- **Citado em:** `docs/CONEXOES.md`: 213 (Medidor na barra — relógio oficial + Sty) · `docs/TESTES.md`: 458 (Medidor na barra (2026-12-14): Taskbar C), 528 (Clique no medidor (lv) 1.1 (2026-12-15):) · `docs/HISTORICO.md`: 284 (Ideia 1: Medidor do sistema na barra (20)
 
 <!-- /auto -->
 
@@ -21,16 +22,20 @@
   1. **Taskbar Clock Customization 1.8.1** (oficial, m417z, instalado com
      `tools/install.sh --oficial <arquivo>`, recebe as atualizações do autor). Configurações
      (registro `HKLM\SOFTWARE\Windhawk\Engine\Mods\taskbar-clock-customization\Settings`):
-     `TopLine` = `CPU %cpu%  GPU %gpu%%newline%RAM %ram%  %gpu_temp%`,
+     `TopLine` = `CPU %cpu%%  GPU %gpu%%%newline%RAM %ram%%  MOB %gpu_temp%` (15/12: o dono quer grade fixa, 3 letras + espaço + valor + 2 espaços; por isso `TimeStyle.FontFamily` = `Cascadia Mono` só nessa coluna e `DataCollection.PercentageFormat` = `singleSpacePadding`, com o `%` escrito à mão: um `%` solto que não forma marcador passa como texto. O oficial só reserva 2 dígitos: 100% empurra a coluna da direita em 1),
      `BottomLine` = `%time%%newline%%date%`, `ShowSeconds` 0, `TimeFormat`/`DateFormat` vazios
      (formato do Windows), `TooltipLine` vazio, `TextSpacing` 12 (vira o vão entre as colunas),
      `TimeStyle.TextAlignment` Left, `DateStyle.TextAlignment` Right.
+     Hierarquia (15/12): números menores e mais leves que a hora: `TimeStyle.FontSize` 12,
+     `FontWeight` SemiLight, `TextColor` `#B3FFFFFF`.
   2. **Taskbar Styler (lv)**, `controlStyles` 0–2: o `StackPanel` do relógio com
-     `Orientation=Horizontal` (duas colunas); `TimeInnerTextBlock` (números) com `MinWidth=118`
+     `Orientation=Horizontal` (duas colunas); `TimeInnerTextBlock` (números) com `MinWidth=130` (Cascadia Mono 12)
      e `TextAlignment=Left`; `DateInnerTextBlock` (hora e data) com `TextAlignment=Right` e
-     `HorizontalAlignment=Right`. Backup da chave em `backups/` antes da mudança.
+     `HorizontalAlignment=Right`. As duas com `VerticalAlignment=Center`,
+     `LineStackingStrategy=BlockLineHeight`, `LineHeight=16` (15/12: fontes diferentes tinham alturas de
+     linha diferentes e a hora ficava mais baixa). Backup da chave em `backups/` antes da mudança.
   3. **Este mod:** o clique nos números abre o Gerenciador de Tarefas na aba Desempenho.
-- **Decisões do dono:** o oficial no relógio (não um mod próprio nem a ilha); números em duas
+- **Decisões do dono:** cantinho com três cliques (esquerdo Processos, direito Desempenho, meio Detalhes); sem cor de alerta (15/12: recusou os números em vermelho acima de um limite); o oficial no relógio (não um mod próprio nem a ilha); números em duas
   linhas à esquerda da hora e da data; a coluna dos números alinhada à esquerda e a da hora e
   data à direita (com a hora centralizada ficava um buraco); clicar só nos números abre o
   Gerenciador (hora e data continuam no calendário); Desempenho só quando vem do medidor
@@ -46,6 +51,19 @@
   `Wh_SetIntValue("restore")`, para sobreviver a um reinício do Explorer; `Wh_ModAfterInit`
   termina o serviço). O arquivo anterior fica em `settings.json.lv-anterior`; a troca é atômica
   (`.lv-novo` + `MoveFileEx`). Com o Gerenciador já aberto, só o traz para a frente.
+- **O cantinho (1.1, 15/12):** os últimos 8 px (×DPI) da barra no canto direito, na altura da
+  `Shell_TrayWnd`: esquerdo → Processos (0), direito → Desempenho (1), meio → Detalhes (5) (o 5 conferido
+  numa foto do Gerenciador). Um `WH_MOUSE_LL` numa linha de execução própria (`Cantinho`) segura a descida
+  e a subida do botão no canto e, na subida, chama `OpenTaskManager(page)`; fora do canto só compara
+  números. O `TaskbarSd` do dono continua 0 (o "Mostrar área de trabalho" do Windows desligado), como
+  antes. Teste: `canto.py` (no scratchpad desta sessão; cliques simulados com `mouse_event` no pixel
+  W-1,H-1 e leitura de `DefaultStartPage`): os três abriram em 0,1 s e a página voltou a 0 ao fechar.
+- **Caminhos que não funcionaram para o cantinho** (não repetir): ganchos XAML em
+  `IconView::OnPointerPressed/Released`, `IconView::OnContextRequested` e
+  `SystemTrayFrame::OnPointerPressed` não recebem nada do cantinho, nem com `TaskbarSd`=1 (aí ele vira o
+  `SystemTray.ShowDesktopButton` de 7 px na automação); uma subclasse da `TrayNotifyWnd` (que o
+  `WindowFromPoint` devolve ali) também não recebe mensagens de mouse: a entrada da barra vem pelo
+  `InputSite` do XAML.
 - **Armadilhas:**
   - O Gerenciador roda elevado: o Explorer não consegue trocar a aba por automação nem por
     teclas (UIPI). Por isso o `settings.json`.
