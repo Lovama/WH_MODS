@@ -467,3 +467,70 @@ Antes: religar o Windhawk (estava parado desde 13/12 22:48).
 | 6 | Clicar nos números com o Gerenciador aberto | Ele só vem para a frente |
 | 7 | Comparar GPU e temperatura com o Gerenciador | Valores parecidos |
 | 8 | Primeiro clique na barra depois de fechar o Gerenciador | Funciona (nos testes simulados às vezes se perdia, também sem o mod) |
+
+## Vidro compartilhado e Barra de captura 1.2 (2026-12-15): Aviso de vidro, Atalhos ao segurar Win, Cartão de cópia, Barra de captura
+
+Automático (já passou): `python tools/test/mods-novos.py` 19/19 e `--copia` 6/6. O que só se vê na tela:
+
+| # | Cenário | Esperado |
+|---|---|---|
+| 1 | Win+Shift+S com o Chrome (ou outro app) na frente; mexer o ponteiro | A barra abre, a mira e a lupa acompanham sem tranco (180 Hz, não 30) |
+| 2 | Esc na barra | Fecha, e o app que estava na frente volta a ter o foco (dá para digitar nele direto) |
+| 3 | Conta-gotas: passar a lupa rápido por cima de cores diferentes | A cor do quadradinho acompanha; o clique copia o hex do pixel |
+| 4 | Segurar Win até o cartão de atalhos aparecer e soltar | O Iniciar **não** abre; o cartão fica com o foco |
+| 5 | Volume pelo teclado e Shift + roda na barra | O aviso de vidro aparece e some como antes (vidro ao vivo atrás) |
+| 6 | Copiar uma pasta grande para o HDD | O cartão de cópia aparece com o vidro, como antes |
+| 7 | Depois de usar cada um | `%LOCALAPPDATA%\lv-quadros.log` ganhou uma linha com "trabalho" abaixo de 5,6 ms |
+
+## Desktop Marquee Fade (lv) 1.0.0-lv.5 (2026-12-15): o gancho do mouse numa linha só dele
+
+Automático (já passou): o cursor segue o movimento em 0,1–0,3 ms; um arraste na área de trabalho mostra o fade 2 ms depois de soltar.
+
+| # | Cenário | Esperado |
+|---|---|---|
+| 1 | Arrastar uma seleção na área de trabalho | O retângulo roxo e o fade ao soltar, como antes |
+| 2 | Começar o arraste em cima de um ícone | Move o ícone, sem fade |
+| 3 | Logo depois de ligar o PC, mexer o mouse | Sem trancos (se ainda houver, com as Miniaturas desligadas, o culpado é outro: avisar) |
+| 4 | Trocar a cor de destaque e arrastar | O retângulo já sai na cor nova |
+
+## Fundo animado (lv) 1.0 (2026-12-15): `lv-fundo` + `lv-fundo.exe`
+
+Automático (já passou): `python tools/test/fundo.py`: 180,0 fps na tela (a foto), 0 batidas sem quadro
+novo, ~17% de CPU de um núcleo; coberto, 0 ms de CPU; matar o exe → o mod liga de novo em ~2 s; Aviso de
+vidro por cima: 0,60 ms de trabalho por quadro.
+
+| # | Cenário | Esperado |
+|---|---|---|
+| 1 | Win+D (ou minimizar tudo) e olhar ~1 min | A Via Láctea atrás dos ícones, quase parada: de relance parece a foto; olhando, as estrelas perdem um pouco de brilho e voltam, e o centro respira. O preto continua preto, nada fica mais claro que a foto, nada pisca; ícones e seleção por cima, normais |
+| 2 | Olhar um giro inteiro (60 s) | Sem tranco; o movimento contínuo (180 Hz), sem pular |
+| 3 | Abrir uma janela maximizada e voltar | Ao cobrir, para (Gerenciador de Tarefas: 0% de CPU no `lv-fundo.exe`); ao mostrar, continua de onde estava |
+| 4 | Jogo em tela cheia | Nenhum custo do fundo enquanto o jogo roda |
+| 5 | Windhawk › Fundo animado (lv) › mudar Estrelas, Núcleo ou Velocidade (0 a 300%) | Muda em ~0,6 s, devagar-rápido-devagar, sem piscar; 0 desliga aquele efeito |
+| 5b | Trocar a Imagem (outro caminho; depois vazio) | Troca na hora; vazio usa o papel de parede do Windows |
+| 6 | Reiniciar o Explorer (Gerenciador de Tarefas) | O fundo volta sozinho atrás dos ícones |
+| 7 | Bloquear (Win+L) e voltar | Para no bloqueio, volta sem tela preta |
+| 8 | Desligar o mod | O fundo some e volta o papel de parede normal |
+| 9 | Aviso de volume e Barra de captura com o fundo aparecendo | O vidro mostra a galáxia ao vivo atrás |
+
+## Luzes RGB (lv) 1.0 (2026-12-15): `rgb-lights-lv`
+
+| # | O que fazer | O que deve acontecer |
+|---|---|---|
+| 1 | Olhar o PC agora (mod já instalado, modo Desligado) | Memórias e RTX apagadas ✔ (dono, 15/12) |
+| 2 | Reiniciar o PC | Depois do logon, em poucos segundos, as luzes apagam sozinhas |
+| 3 | Windhawk › Luzes RGB (lv) › Modo: Cor fixa, Cor `#FF0000` | Memórias e RTX vermelhas em ~3 s |
+| 4 | Modo: Respirar (Devagar, Médio, Rápido) | Acende e apaga devagar; a RTX segue o mesmo ritmo, sem pular |
+| 5 | Modo: Arco-íris | As cores passam devagar nas memórias e na RTX |
+| 6 | Modo: Escurecido (10%) | A cor bem fraca |
+| 7 | Suspender e acordar o PC | O modo escolhido volta |
+| 8 | Desligar só "Placa de vídeo" e trocar o modo | Só as memórias mudam |
+
+## Clique no medidor (lv) 1.1 (2026-12-15): o cantinho
+
+| # | O que fazer | O que deve acontecer |
+|---|---|---|
+| 1 | Clique esquerdo no canto inferior direito da tela (mouse encostado no canto) | Gerenciador na aba Processos |
+| 2 | Fechar; clique direito no canto | Aba Desempenho, sem menu |
+| 3 | Fechar; clique do meio no canto | Aba Detalhes |
+| 4 | Ctrl+Shift+Esc depois de fechar | Abre em Processos, como sempre |
+| 5 | Clicar no sino de notificações e nos números do medidor | Continuam como antes |

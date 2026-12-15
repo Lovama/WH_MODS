@@ -214,3 +214,13 @@ Styler (lv)** põe as duas em colunas (`controlStyles` 0–2). O **Clique no med
 o `TimeInnerTextBlock` dentro do botão do relógio e só age com o `StackPanel` na horizontal:
 mudar o nome dos blocos, a ordem ou tirar o estilo do Styler desliga o clique (o relógio volta
 a abrir o calendário). Detalhes: `docs/ai/clock-meter-click-lv.md`.
+
+## Fundo animado — o mod grava, o `lv-fundo.exe` desenha
+
+O mod **Fundo animado (lv)** (`lv-fundo`, em `windhawk.exe`) grava as configurações em
+`HKCU\Software\Lovama\Fundo` (`Image`, texto: o caminho da foto, vazio = papel de parede do Windows; DWORDs em %: `Twinkle`,
+`Breath`, `Speed`; `Marcador` = 1 só durante o `tools/test/fundo.py`) e manda a mensagem registrada `LvFundoChanged` para a janela de
+mensagens `LvFundoMsg` do `lv-fundo.exe` (que relê e muda em 600 ms). `WM_CLOSE` nessa janela fecha o
+programa (é o que `lv-fundo.exe --sair` faz). Sem o mod, o exe roda com os valores do registro ou os
+padrões. O vidro dos cartões (`shared/lv-vidro.h`) captura a tela ao vivo, então mostra o fundo animado
+atrás sem nada a mais.

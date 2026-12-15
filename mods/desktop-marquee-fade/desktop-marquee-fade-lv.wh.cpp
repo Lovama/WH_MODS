@@ -2,7 +2,7 @@
 // @id              desktop-marquee-fade-lv
 // @name            Desktop Marquee (lv)
 // @description     Retângulo de seleção da área de trabalho na sua cor de destaque, com fade suave ao soltar
-// @version         1.0.0-lv.4
+// @version         1.0.0-lv.5
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
@@ -87,6 +87,14 @@ HWND   g_hManagerWnd = NULL;
 HHOOK  g_hMouseHook  = NULL;
 HANDLE g_hThread     = NULL;
 DWORD  g_dwThreadId  = 0;
+// lv.5: the hook has a thread of its own that does nothing else. While a
+// low-level hook's thread doesn't answer, Windows holds every mouse event of
+// the whole system (up to its timeout, ~300-500 ms each): the pre-check below
+// (WindowFromPoint sends WM_NCHITTEST to the window under the pointer and
+// waits for its thread) ran on the hook's thread, so a hung window there made
+// the mouse crawl. Now only the windows' thread waits.
+HANDLE g_hHookThread   = NULL;
+DWORD  g_dwHookThreadId = 0;
 
 POINT g_dragStart = {0};
 std::atomic<bool> g_isDragging{false};
@@ -655,7 +663,8 @@ LRESULT CALLBACK ManagerWndProc(HWND hwnd, UINT msg,
 }
 
 // ---------------------------------------------------------------------------
-// Low-level mouse hook — runs in the worker thread's message loop
+// Low-level mouse hook — runs in its own thread (HookThreadProc); it only
+// notes the point and posts to the manager window, never waits.
 // ---------------------------------------------------------------------------
 
 LRESULT CALLBACK MouseHookProc(int nCode, WPARAM wParam, LPARAM lParam) {
@@ -694,6 +703,18 @@ LRESULT CALLBACK MouseHookProc(int nCode, WPARAM wParam, LPARAM lParam) {
     return CallNextHookEx(g_hMouseHook, nCode, wParam, lParam);
 }
 
+DWORD WINAPI HookThreadProc(LPVOID) {
+    g_hMouseHook = SetWindowsHookExW(WH_MOUSE_LL, MouseHookProc,
+                                     GetModuleHandle(NULL), 0);
+    MSG msg;
+    while (GetMessage(&msg, NULL, 0, 0)) {
+        DispatchMessage(&msg);
+    }
+    if (g_hMouseHook) UnhookWindowsHookEx(g_hMouseHook);
+    g_hMouseHook = NULL;
+    return 0;
+}
+
 // ---------------------------------------------------------------------------
 // Worker thread — owns the message loop, the hook, and the overlay windows
 // ---------------------------------------------------------------------------
@@ -710,12 +731,25 @@ DWORD WINAPI WorkerThreadProc(LPVOID) {
     g_hManagerWnd = CreateWindowExW(0, L"FadeMarqueeManagerClass", NULL, 0,
                                     0, 0, 0, 0, HWND_MESSAGE, NULL,
                                     GetModuleHandle(NULL), NULL);
-    g_hMouseHook  = SetWindowsHookExW(WH_MOUSE_LL, MouseHookProc,
-                                      GetModuleHandle(NULL), 0);
+    // The hook starts once the manager window exists (it posts there).
+    g_hHookThread = CreateThread(NULL, 0, HookThreadProc, NULL, 0,
+                                 &g_dwHookThreadId);
 
     MSG msg;
     while (GetMessage(&msg, NULL, 0, 0)) {
         DispatchMessage(&msg);
+    }
+
+    // The hook stops first (it posts here), then the queue is drained. Its
+    // thread may not have a message queue yet right after starting: the
+    // WM_QUIT is posted again until it takes.
+    if (g_hHookThread) {
+        while (!PostThreadMessageW(g_dwHookThreadId, WM_QUIT, 0, 0) &&
+               WaitForSingleObject(g_hHookThread, 10) == WAIT_TIMEOUT) {
+        }
+        WaitForSingleObject(g_hHookThread, INFINITE);
+        CloseHandle(g_hHookThread);
+        g_hHookThread = NULL;
     }
 
     // Drain any unprocessed posted messages to free their heap payloads.
@@ -733,7 +767,6 @@ DWORD WINAPI WorkerThreadProc(LPVOID) {
     }
     g_animations.clear();
 
-    if (g_hMouseHook)  UnhookWindowsHookEx(g_hMouseHook);
     if (g_hManagerWnd) DestroyWindow(g_hManagerWnd);
 
     UnregisterClassW(L"FadeMarqueeManagerClass", GetModuleHandle(NULL));

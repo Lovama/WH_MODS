@@ -32,7 +32,9 @@ instantâneo. Tamanhos de texto e linhas iguais aos do Windows.
 | [Área de transferência](mods/clipboard/clipboard-lv.wh.cpp) | Win+V abre o histórico num cartão de vidro perto do cursor de texto: busca, imagens, arquivos, itens fixados | próprio |
 | [Progresso na ilha](mods/taskbar-progress/taskbar-progress-lv.wh.cpp) | Cópias do Explorer e downloads do navegador aparecem na Media Island, com a barra e o tempo que falta | próprio |
 | [Tema](mods/lv-theme/lv-theme.wh.cpp) | Uma cor de destaque e um vidro para todos os mods | próprio |
-| [Clique no medidor](mods/clock-meter-click/clock-meter-click-lv.wh.cpp) | Os números de CPU, GPU e RAM ao lado do relógio (do Taskbar Clock Customization) abrem o Gerenciador de Tarefas na aba Desempenho | próprio |
+| [Fundo animado](mods/lv-fundo/lv-fundo.wh.cpp) | A sua foto atrás dos ícones, quase parada (estrelas cintilando, núcleo respirando, nunca mais clara que a foto); a 180 Hz, num programa à parte ([fundo/](fundo)), e parado quando a área de trabalho está coberta | próprio |
+| [Luzes RGB](mods/rgb-lights/rgb-lights-lv.wh.cpp) | Apaga as luzes das memórias e da placa de vídeo ao ligar o PC; Cor fixa, Respirar, Arco-íris e Escurecido nas configurações, pelo motor do OpenRGB escondido | próprio |
+| [Clique no medidor](mods/clock-meter-click/clock-meter-click-lv.wh.cpp) | Os números de CPU, GPU e RAM ao lado do relógio (do Taskbar Clock Customization) abrem o Gerenciador de Tarefas na aba Desempenho; o cantinho da barra também (esquerdo Processos, direito Desempenho, meio Detalhes) | próprio |
 
 O [lv-convert](converter/lv-convert.cpp) é o conversor por trás do Context
 Menu. Imagens, PDF e áudio são convertidos no processador; vídeo é

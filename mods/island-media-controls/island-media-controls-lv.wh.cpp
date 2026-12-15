@@ -2,13 +2,13 @@
 // @id              island-media-controls-lv
 // @name            Media Island (lv)
 // @description     Ilha de mídia na barra de tarefas: capa, título e controles, com cartão de vidro ao vivo
-// @version         1.0.15-lv.16
+// @version         1.0.15-lv.17
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @license         MIT
 // @include         explorer.exe
 // @architecture    x86-64
-// @compilerOptions -lole32 -loleaut32 -lruntimeobject -lwindowsapp -luuid -luser32 -lgdi32 -lmsimg32 -lshlwapi -lwindowscodecs -ldwmapi -ld3d11 -ld2d1 -ldcomp -lcomctl32 -lshell32
+// @compilerOptions -lole32 -loleaut32 -lruntimeobject -lwindowsapp -luuid -luser32 -lgdi32 -lmsimg32 -lshlwapi -lwindowscodecs -ldwmapi -ld3d11 -ld2d1 -ldcomp -lcomctl32 -lshell32 -lversion -ladvapi32
 // ==/WindhawkMod==
 
 // ==WindhawkModReadme==
@@ -129,6 +129,9 @@ Baseado no Island Media Controls, de usho.
 - Behavior:
   - HideWhenNoMedia: true
     $name: Hide when no media
+  - ShowMicrophone: true
+    $name: Microfone em uso
+    $description: Quando um app usa o microfone, um selo de microfone aparece na ilha (sozinho, sem mídia). O clique deixa o microfone mudo; o ícone acende com a voz; passar o mouse mostra os apps.
   - PopupExpansionAlignment: "auto"
     $name: Expanded player direction
     $description: Automatic follows taskbar placement. Left/right bias anchors the player to the corresponding edge of the island; centered opens directly toward the desktop. On vertical taskbars, left/right bias means upper/lower bias. Screen edges can limit the final position.
@@ -325,6 +328,9 @@ static HANDLE LvThread(const wchar_t* name, Fn fn, DWORD* threadId = nullptr) {
 #include <shellapi.h>
 #include <propsys.h>
 #include <appmodel.h>
+#include <mmdeviceapi.h>
+#include <endpointvolume.h>
+#include <audiopolicy.h>
 #include <windows.ui.xaml.hosting.desktopwindowxamlsource.h>
 
 
@@ -397,6 +403,8 @@ extern "C" HRESULT __stdcall CreateDirect3D11DeviceFromDXGIDevice(
 #include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.Foundation.Numerics.h>
 #include <winrt/Windows.Media.Control.h>
+#include <winrt/Windows.ApplicationModel.h>
+#include <winrt/Windows.Management.Deployment.h>
 #include <winrt/Windows.Storage.Streams.h>
 
 #include <winrt/Windows.UI.h>
@@ -508,6 +516,7 @@ struct Settings {
     int marginLeft = 4;
     int marginRight = 4;
     bool hideWhenNoMedia = false;
+    bool lvShowMicrophone = true;
     bool compactIslandTint = false;
     bool feedbackLighting = true;
     bool feedbackAnimation = false;
@@ -3257,6 +3266,7 @@ Settings ReadSettings() {
     settings.marginLeft = Clamp(GetGroupedIntSetting(L"Main.MarginLeft"), 0, 48);
     settings.marginRight = Clamp(GetGroupedIntSetting(L"Main.MarginRight"), 0, 48);
     settings.hideWhenNoMedia = GetGroupedIntSetting(L"Main.HideWhenNoMedia") != 0;
+    settings.lvShowMicrophone = Wh_GetIntSetting(L"Behavior.ShowMicrophone") != 0;
     settings.feedbackLighting = GetGroupedIntSetting(L"Main.FeedbackLighting") != 0;
     settings.feedbackAnimation = GetGroupedIntSetting(L"Main.FeedbackAnimation") != 0;
     settings.compactIslandTint =
@@ -13956,6 +13966,12 @@ void ReleaseIslandAnchorSpace() {
 void LvReserveIslandAnchorSpaceFull();
 void LvApplyReservationScale();
 
+// lv: o microfone na ilha (ver "microfone na ilha" mais abaixo).
+std::atomic<bool> g_lvMicUiPending{false};
+bool g_lvMicOnly = false;  // sem mídia: a ilha mostra só o microfone
+double LvMicPillWidth();
+void LvFinishMicOnlyOpen();
+
 // lv: the island's slot follows its reservation scale (see
 // LvSetReservationTarget), also when it's made again (the taskbar was
 // rebuilt, settings changed).
@@ -14071,7 +14087,8 @@ void OnLvReservationRendering(
             g_lvReservationScale = g_lvReservationTarget;
             LvApplyReservationScale();
             LvStopReservationRenderLoop();
-            if (g_lvReservationTarget >= 1.0) LvFinishReservationOpen();
+            if (g_lvMicOnly) LvFinishMicOnlyOpen();
+            else if (g_lvReservationTarget >= 1.0) LvFinishReservationOpen();
             else LvRemoveClosedReservation();
         }
     } catch (...) {
@@ -14245,6 +14262,12 @@ void UpdateIslandAnchorExtent() {
     double compact = vertical ? g_layout.compactHeight : g_layout.compactWidth;
     double reserve = std::max(1.0, std::max(compact, extent) + 4.0 +
         g_settings.marginLeft + g_settings.marginRight);
+    // lv: while the slot eases or holds only the microphone, its size is the
+    // eased one (see LvApplyReservationScale), not the full island.
+    if (g_lvReservationScale < 0.999 || g_lvReservationTarget < 0.999) {
+        LvApplyReservationScale();
+        return;
+    }
     bool changed = false;
     if (g_islandReservationSpacer) {
         if (g_islandReservationRow) {
@@ -14297,7 +14320,7 @@ void UpdateIslandPlacement(bool refreshAnchor) {
     AlignIslandReservationToReveal();
     if (!g_islandPlacementHost || !g_playerGrid) return;
     bool vertical = IsVerticalTaskbar();
-    double width = g_layout.compactWidth, height = g_layout.compactHeight;
+    double width = g_lvMicOnly ? LvMicPillWidth() : g_layout.compactWidth, height = g_layout.compactHeight;
     double x = 0.0, y = 0.0;
     double hostWidth = g_islandPlacementHost.ActualWidth();
     double hostHeight = g_islandPlacementHost.ActualHeight();
@@ -21948,7 +21971,8 @@ void MediaThreadProc() {
             mediaRefreshFailed = !RefreshMediaState(manager);
             lastFallbackPoll = std::chrono::steady_clock::now();
             uiRefreshPending = uiRefreshPending || !mediaTaskbarWnd ||
-                g_mediaUiRevision.load() != previousRevision;
+                g_mediaUiRevision.load() != previousRevision ||
+                g_lvMicUiPending.exchange(false);
         }
 
         if (uiRefreshPending && (shouldRefresh || now >= nextUiRetry)) {
@@ -23052,6 +23076,978 @@ void UpdateRuntimeLayout(HWND hwnd,
     g_layout.progressMarginLeft = Clamp(8.0 * scale, 4.0, 10.0);
 }
 
+// ==== lv: microfone na ilha (ideia 2, 14/12) ====
+// Quando um app usa o microfone, a ilha mostra um selo de microfone: dentro
+// dela, na ponta, com mídia tocando; sozinho, numa ilha redonda do tamanho da
+// altura, sem mídia ("Ocultar sem mídia"). O clique no selo deixa mudo (ou
+// tira o mudo) de todos os microfones em uso e dos padrões; o ícone acende
+// com o nível da voz; passar o mouse mostra os apps que estão usando.
+//
+// Quem usa: as sessões de captura ativas de cada microfone (WASAPI), as
+// mesmas que acendem o ícone de microfone da bandeja. (O registro de
+// privacidade do Windows não anota todo app: um ffmpeg gravando não aparece
+// lá.) Avisos pelas notificações do áudio (sessão nova, sessão começou ou
+// parou, microfone trocado, mudo): nada de consulta periódica. O nível é
+// lido a cada quadro (CompositionTarget::Rendering) só enquanto o selo
+// aparece sem mudo.
+
+constexpr double kLvMicBadgeWidth = 24.0;
+constexpr double kLvMicRevealSeconds = 0.26;
+constexpr double kLvMicFadeSeconds = 0.18;
+
+// IAudioMeterInformation (o endpointvolume.h do compilador só o declara).
+struct LvAudioMeter : ::IUnknown {
+    virtual HRESULT STDMETHODCALLTYPE GetPeakValue(float* peak) = 0;
+    virtual HRESULT STDMETHODCALLTYPE GetMeteringChannelCount(UINT* count) = 0;
+    virtual HRESULT STDMETHODCALLTYPE GetChannelsPeakValues(UINT32 count, float* peaks) = 0;
+    virtual HRESULT STDMETHODCALLTYPE QueryHardwareSupport(DWORD* mask) = 0;
+};
+constexpr GUID kLvIidAudioMeter = {0xC02216F6, 0x8C67, 0x4B5B, {0x9D, 0x00, 0xD0, 0x08, 0xE7, 0x3E, 0x00, 0x64}};
+
+struct LvMicState {
+    bool inUse = false;
+    bool muted = false;
+    std::vector<std::wstring> apps;
+    std::wstring deviceId;  // o microfone do nível e do mudo mostrado
+    bool operator==(LvMicState const&) const = default;
+};
+[[clang::no_destroy]] std::mutex g_lvMicMutex;
+[[clang::no_destroy]] LvMicState g_lvMicState;
+std::atomic<bool> g_lvMicToggleRequested{false};
+std::atomic<bool> g_lvMicDeviceChanged{false};
+std::atomic<bool> g_lvMicSessionsChanged{false};
+HANDLE g_lvMicWake = nullptr;
+HANDLE g_lvMicStop = nullptr;
+HANDLE g_lvMicThread = nullptr;
+
+// Avisos do áudio: microfones, sessões de captura e mudo.
+struct LvMicNotifier final : IMMNotificationClient, IAudioEndpointVolumeCallback,
+                             IAudioSessionNotification, IAudioSessionEvents {
+    std::atomic<ULONG> refs{1};
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** out) override {
+        if (!out) return E_POINTER;
+        if (riid == __uuidof(IUnknown) || riid == __uuidof(IMMNotificationClient)) {
+            *out = static_cast<IMMNotificationClient*>(this);
+        } else if (riid == __uuidof(IAudioEndpointVolumeCallback)) {
+            *out = static_cast<IAudioEndpointVolumeCallback*>(this);
+        } else if (riid == __uuidof(IAudioSessionNotification)) {
+            *out = static_cast<IAudioSessionNotification*>(this);
+        } else if (riid == __uuidof(IAudioSessionEvents)) {
+            *out = static_cast<IAudioSessionEvents*>(this);
+        } else {
+            *out = nullptr;
+            return E_NOINTERFACE;
+        }
+        AddRef();
+        return S_OK;
+    }
+    ULONG STDMETHODCALLTYPE AddRef() override { return ++refs; }
+    ULONG STDMETHODCALLTYPE Release() override {
+        ULONG left = --refs;
+        if (!left) delete this;
+        return left;
+    }
+    static void Wake(std::atomic<bool>* flag) {
+        if (flag) *flag = true;
+        if (g_lvMicWake) SetEvent(g_lvMicWake);
+    }
+    // IMMNotificationClient
+    HRESULT STDMETHODCALLTYPE OnDeviceStateChanged(LPCWSTR, DWORD) override { Wake(&g_lvMicDeviceChanged); return S_OK; }
+    HRESULT STDMETHODCALLTYPE OnDeviceAdded(LPCWSTR) override { Wake(&g_lvMicDeviceChanged); return S_OK; }
+    HRESULT STDMETHODCALLTYPE OnDeviceRemoved(LPCWSTR) override { Wake(&g_lvMicDeviceChanged); return S_OK; }
+    HRESULT STDMETHODCALLTYPE OnDefaultDeviceChanged(EDataFlow flow, ERole, LPCWSTR) override {
+        if (flow == eCapture) Wake(&g_lvMicDeviceChanged);
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE OnPropertyValueChanged(LPCWSTR, const PROPERTYKEY) override { return S_OK; }
+    // IAudioEndpointVolumeCallback
+    HRESULT STDMETHODCALLTYPE OnNotify(PAUDIO_VOLUME_NOTIFICATION_DATA) override { Wake(nullptr); return S_OK; }
+    // IAudioSessionNotification
+    HRESULT STDMETHODCALLTYPE OnSessionCreated(IAudioSessionControl*) override { Wake(&g_lvMicSessionsChanged); return S_OK; }
+    // IAudioSessionEvents
+    HRESULT STDMETHODCALLTYPE OnDisplayNameChanged(LPCWSTR, LPCGUID) override { return S_OK; }
+    HRESULT STDMETHODCALLTYPE OnIconPathChanged(LPCWSTR, LPCGUID) override { return S_OK; }
+    HRESULT STDMETHODCALLTYPE OnSimpleVolumeChanged(float, BOOL, LPCGUID) override { return S_OK; }
+    HRESULT STDMETHODCALLTYPE OnChannelVolumeChanged(DWORD, float*, DWORD, LPCGUID) override { return S_OK; }
+    HRESULT STDMETHODCALLTYPE OnGroupingParamChanged(LPCGUID, LPCGUID) override { return S_OK; }
+    HRESULT STDMETHODCALLTYPE OnStateChanged(AudioSessionState) override { Wake(&g_lvMicSessionsChanged); return S_OK; }
+    HRESULT STDMETHODCALLTYPE OnSessionDisconnected(AudioSessionDisconnectReason) override { Wake(&g_lvMicSessionsChanged); return S_OK; }
+};
+
+// "Discord", "Google Chrome": a descrição do executável, ou o nome dele.
+std::wstring LvMicExeName(std::wstring const& path) {
+    std::wstring fallback = path.substr(path.find_last_of(L"\\/") + 1);
+    if (fallback.size() > 4 && LvLower(fallback.substr(fallback.size() - 4)) == L".exe") {
+        fallback.resize(fallback.size() - 4);
+    }
+    DWORD ignored = 0;
+    DWORD size = GetFileVersionInfoSizeW(path.c_str(), &ignored);
+    if (!size) return fallback;
+    std::vector<BYTE> data(size);
+    if (!GetFileVersionInfoW(path.c_str(), 0, size, data.data())) return fallback;
+    struct Translation { WORD language, codePage; }* translations = nullptr;
+    UINT bytes = 0;
+    if (!VerQueryValueW(data.data(), L"\\VarFileInfo\\Translation",
+                        reinterpret_cast<void**>(&translations), &bytes) ||
+        bytes < sizeof(Translation)) {
+        return fallback;
+    }
+    wchar_t query[64];
+    std::swprintf(query, 64, L"\\StringFileInfo\\%04x%04x\\FileDescription",
+                  translations[0].language, translations[0].codePage);
+    wchar_t* text = nullptr;
+    UINT length = 0;
+    if (!VerQueryValueW(data.data(), query, reinterpret_cast<void**>(&text), &length) ||
+        !text || length <= 1) {
+        return fallback;
+    }
+    std::wstring description(text);
+    while (!description.empty() && iswspace(description.back())) description.pop_back();
+    return description.empty() ? fallback : description;
+}
+
+// Nome de um app da Loja pela família do pacote ("WhatsApp").
+std::wstring LvMicPackageName(std::wstring const& family) {
+    [[clang::no_destroy]] static std::map<std::wstring, std::wstring> cache;
+    if (auto it = cache.find(family); it != cache.end()) return it->second;
+    std::wstring name = family.substr(0, family.find(L'_'));
+    if (auto dot = name.find_last_of(L'.'); dot != std::wstring::npos) name = name.substr(dot + 1);
+    try {
+        winrt::Windows::Management::Deployment::PackageManager manager;
+        for (auto const& package : manager.FindPackagesForUser(L"", family)) {
+            auto display = package.DisplayName();
+            if (!display.empty()) {
+                name = std::wstring(display);
+                break;
+            }
+        }
+    } catch (...) {
+    }
+    cache[family] = name;
+    return name;
+}
+
+// O nome de um processo para a lista do hover.
+std::wstring LvMicProcessName(DWORD pid) {
+    HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    if (!process) return L"";
+    std::wstring name;
+    wchar_t family[256];
+    UINT32 familyLength = ARRAYSIZE(family);
+    if (GetPackageFamilyName(process, &familyLength, family) == ERROR_SUCCESS) {
+        name = LvMicPackageName(family);
+    } else {
+        wchar_t path[MAX_PATH * 2];
+        DWORD length = ARRAYSIZE(path);
+        if (QueryFullProcessImageNameW(process, 0, path, &length)) name = LvMicExeName(path);
+    }
+    CloseHandle(process);
+    return name;
+}
+
+// Tudo o que o laço do microfone acompanha (só na linha "Microfone").
+struct LvMicEngine {
+    winrt::com_ptr<IMMDeviceEnumerator> enumerator;
+    LvMicNotifier* notifier = nullptr;
+    bool notifierRegistered = false;
+    struct Device {
+        std::wstring id;
+        winrt::com_ptr<IAudioSessionManager2> sessions;
+    };
+    std::vector<Device> devices;
+    std::vector<winrt::com_ptr<IAudioSessionControl>> watched;
+    std::wstring defaultId;
+    std::wstring primaryId;
+    winrt::com_ptr<IAudioEndpointVolume> primaryVolume;
+    std::vector<std::wstring> activeIds;  // microfones com uma sessão ativa
+    std::vector<std::wstring> apps;
+    std::map<DWORD, std::wstring> names;
+
+    void UnwatchSessions() {
+        for (auto& session : watched) session->UnregisterAudioSessionNotification(notifier);
+        watched.clear();
+    }
+
+    void UnbindDevices() {
+        UnwatchSessions();
+        for (auto& device : devices) device.sessions->UnregisterSessionNotification(notifier);
+        devices.clear();
+    }
+
+    void BindDevices() {
+        UnbindDevices();
+        defaultId.clear();
+        if (!enumerator) return;
+        winrt::com_ptr<IMMDevice> fallback;
+        if (SUCCEEDED(enumerator->GetDefaultAudioEndpoint(eCapture, eConsole, fallback.put()))) {
+            LPWSTR id = nullptr;
+            if (SUCCEEDED(fallback->GetId(&id)) && id) {
+                defaultId = id;
+                CoTaskMemFree(id);
+            }
+        }
+        winrt::com_ptr<IMMDeviceCollection> collection;
+        if (FAILED(enumerator->EnumAudioEndpoints(eCapture, DEVICE_STATE_ACTIVE, collection.put()))) return;
+        UINT count = 0;
+        collection->GetCount(&count);
+        for (UINT i = 0; i < count; ++i) {
+            winrt::com_ptr<IMMDevice> device;
+            if (FAILED(collection->Item(i, device.put()))) continue;
+            Device entry;
+            LPWSTR id = nullptr;
+            if (SUCCEEDED(device->GetId(&id)) && id) {
+                entry.id = id;
+                CoTaskMemFree(id);
+            }
+            if (FAILED(device->Activate(__uuidof(IAudioSessionManager2), CLSCTX_ALL, nullptr,
+                                        entry.sessions.put_void()))) {
+                continue;
+            }
+            if (SUCCEEDED(entry.sessions->RegisterSessionNotification(notifier))) {
+                devices.push_back(std::move(entry));
+            }
+        }
+    }
+
+    // Quem está gravando agora (e passa a ouvir cada sessão).
+    void ScanSessions() {
+        UnwatchSessions();
+        activeIds.clear();
+        std::vector<DWORD> pids;
+        DWORD self = GetCurrentProcessId();
+        for (auto& device : devices) {
+            winrt::com_ptr<IAudioSessionEnumerator> list;
+            if (FAILED(device.sessions->GetSessionEnumerator(list.put()))) continue;
+            int count = 0;
+            list->GetCount(&count);
+            bool active = false;
+            for (int i = 0; i < count; ++i) {
+                winrt::com_ptr<IAudioSessionControl> session;
+                if (FAILED(list->GetSession(i, session.put()))) continue;
+                auto session2 = session.try_as<IAudioSessionControl2>();
+                if (!session2 || session2->IsSystemSoundsSession() == S_OK) continue;
+                if (SUCCEEDED(session->RegisterAudioSessionNotification(notifier))) watched.push_back(session);
+                AudioSessionState state = AudioSessionStateInactive;
+                DWORD pid = 0;
+                if (FAILED(session->GetState(&state)) || state != AudioSessionStateActive ||
+                    FAILED(session2->GetProcessId(&pid)) || !pid || pid == self) {
+                    continue;
+                }
+                active = true;
+                if (std::find(pids.begin(), pids.end(), pid) == pids.end()) pids.push_back(pid);
+            }
+            if (active) activeIds.push_back(device.id);
+        }
+        apps.clear();
+        std::map<DWORD, std::wstring> kept;
+        for (DWORD pid : pids) {
+            auto it = names.find(pid);
+            std::wstring name = it != names.end() ? it->second : LvMicProcessName(pid);
+            kept[pid] = name;
+            if (name.empty()) name = L"Processo " + std::to_wstring(pid);
+            if (std::find(apps.begin(), apps.end(), name) == apps.end()) apps.push_back(name);
+        }
+        names.swap(kept);
+    }
+
+    // O microfone mostrado: o padrão, se está gravando; senão o primeiro
+    // que está; senão o padrão.
+    void BindPrimary() {
+        std::wstring want = defaultId;
+        if (!activeIds.empty() &&
+            std::find(activeIds.begin(), activeIds.end(), defaultId) == activeIds.end()) {
+            want = activeIds.front();
+        }
+        if (want == primaryId && (primaryVolume || want.empty())) return;
+        if (primaryVolume) primaryVolume->UnregisterControlChangeNotify(notifier);
+        primaryVolume = nullptr;
+        primaryId = want;
+        winrt::com_ptr<IMMDevice> device;
+        if (enumerator && !want.empty() && SUCCEEDED(enumerator->GetDevice(want.c_str(), device.put())) &&
+            SUCCEEDED(device->Activate(__uuidof(IAudioEndpointVolume), CLSCTX_ALL, nullptr,
+                                       primaryVolume.put_void()))) {
+            primaryVolume->RegisterControlChangeNotify(notifier);
+        }
+    }
+
+    // Mudo: todos os microfones gravando e os padrões (comum e comunicação).
+    void ToggleMute() {
+        if (!enumerator || !primaryVolume) return;
+        BOOL muted = FALSE;
+        if (FAILED(primaryVolume->GetMute(&muted))) return;
+        BOOL next = muted ? FALSE : TRUE;
+        std::vector<std::wstring> ids = activeIds;
+        ids.push_back(primaryId);
+        for (ERole role : {eConsole, eCommunications}) {
+            winrt::com_ptr<IMMDevice> device;
+            LPWSTR id = nullptr;
+            if (SUCCEEDED(enumerator->GetDefaultAudioEndpoint(eCapture, role, device.put())) &&
+                SUCCEEDED(device->GetId(&id)) && id) {
+                ids.push_back(id);
+                CoTaskMemFree(id);
+            }
+        }
+        std::sort(ids.begin(), ids.end());
+        ids.erase(std::unique(ids.begin(), ids.end()), ids.end());
+        for (auto const& id : ids) {
+            winrt::com_ptr<IMMDevice> device;
+            winrt::com_ptr<IAudioEndpointVolume> volume;
+            if (!id.empty() && SUCCEEDED(enumerator->GetDevice(id.c_str(), device.put())) &&
+                SUCCEEDED(device->Activate(__uuidof(IAudioEndpointVolume), CLSCTX_ALL, nullptr,
+                                           volume.put_void()))) {
+                volume->SetMute(next, nullptr);
+            }
+        }
+        Wh_Log(L"microfone: %s", next ? L"mudo" : L"ligado");
+    }
+
+    void Shutdown() {
+        UnbindDevices();
+        if (primaryVolume) primaryVolume->UnregisterControlChangeNotify(notifier);
+        primaryVolume = nullptr;
+        if (notifierRegistered) enumerator->UnregisterEndpointNotificationCallback(notifier);
+        notifierRegistered = false;
+        enumerator = nullptr;
+    }
+};
+
+void LvMicThreadProc() {
+    HRESULT coInit = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    LvMicEngine engine;
+    engine.notifier = new LvMicNotifier();
+    CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, __uuidof(IMMDeviceEnumerator),
+                     engine.enumerator.put_void());
+    engine.notifierRegistered = engine.enumerator &&
+        SUCCEEDED(engine.enumerator->RegisterEndpointNotificationCallback(engine.notifier));
+    g_lvMicDeviceChanged = true;
+
+    bool first = true;
+    LvMicState last;
+    for (;;) {
+        bool rescan = false;
+        if (g_lvMicDeviceChanged.exchange(false)) {
+            engine.BindDevices();
+            rescan = true;
+        }
+        if (g_lvMicSessionsChanged.exchange(false)) rescan = true;
+        if (rescan) {
+            engine.ScanSessions();
+            engine.BindPrimary();
+        }
+        if (g_lvMicToggleRequested.exchange(false)) engine.ToggleMute();
+        LvMicState now;
+        now.apps = engine.apps;
+        now.inUse = !engine.apps.empty();
+        now.deviceId = engine.primaryId;
+        BOOL muted = FALSE;
+        now.muted = engine.primaryVolume && SUCCEEDED(engine.primaryVolume->GetMute(&muted)) && muted;
+        if (first || !(now == last)) {
+            {
+                std::lock_guard lock(g_lvMicMutex);
+                g_lvMicState = now;
+            }
+            if (first || now.apps != last.apps) {
+                Wh_Log(L"microfone: %d app(s) gravando", static_cast<int>(now.apps.size()));
+            }
+            last = std::move(now);
+            first = false;
+            g_lvMicUiPending = true;
+            RequestMediaRefreshFromEvent(false);
+        }
+        HANDLE waits[] = {g_lvMicStop, g_lvMicWake};
+        if (WaitForMultipleObjects(2, waits, FALSE, INFINITE) != WAIT_OBJECT_0 + 1) break;
+    }
+
+    engine.Shutdown();
+    engine.notifier->Release();
+    if (SUCCEEDED(coInit)) CoUninitialize();
+}
+
+void LvMicStartThread() {
+    if (g_lvMicThread) return;
+    g_lvMicStop = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    g_lvMicWake = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    if (!g_lvMicStop || !g_lvMicWake) return;
+    g_lvMicThread = LvThread(L"Microfone", [] { LvMicThreadProc(); });
+}
+
+void LvMicStopThread() {
+    if (g_lvMicStop) SetEvent(g_lvMicStop);
+    if (g_lvMicThread) {
+        WaitForSingleObject(g_lvMicThread, 5000);
+        CloseHandle(g_lvMicThread);
+        g_lvMicThread = nullptr;
+    }
+    if (g_lvMicWake) CloseHandle(g_lvMicWake);
+    if (g_lvMicStop) CloseHandle(g_lvMicStop);
+    g_lvMicWake = g_lvMicStop = nullptr;
+}
+
+// ---- a parte que aparece (linha da barra) ----
+
+struct LvMicVisual {
+    Grid root{nullptr};
+    shapes::Ellipse glow{nullptr};
+    ScaleTransform glowScale{nullptr};
+    TextBlock glyph{nullptr};
+};
+struct LvMicHandlers {
+    UIElement::PointerPressed_revoker pressed;
+    UIElement::PointerReleased_revoker released;
+    UIElement::PointerCanceled_revoker canceled;
+    UIElement::PointerCaptureLost_revoker captureLost;
+    UIElement::PointerEntered_revoker entered;
+    UIElement::PointerExited_revoker exited;
+};
+[[clang::no_destroy]] LvMicVisual g_lvMicBadge, g_lvMicPillVisual;
+[[clang::no_destroy]] Grid g_lvMicBadgeHost{nullptr};
+[[clang::no_destroy]] Grid g_lvMicPill{nullptr};
+[[clang::no_destroy]] Border g_lvMicHit{nullptr};
+[[clang::no_destroy]] Border g_lvMicTrigger{nullptr};
+[[clang::no_destroy]] LvMicHandlers g_lvMicHitHandlers, g_lvMicPillHandlers;
+[[clang::no_destroy]] controls::Primitives::Popup g_lvMicTip{nullptr};
+[[clang::no_destroy]] Border g_lvMicTipCard{nullptr};
+[[clang::no_destroy]] TextBlock g_lvMicTipTitle{nullptr};
+[[clang::no_destroy]] TextBlock g_lvMicTipApps{nullptr};
+[[clang::no_destroy]] FrameworkElement g_lvMicTipAnchor{nullptr};
+bool g_lvMicInUseUi = false;
+bool g_lvMicMutedUi = false;
+bool g_lvMicPressed = false;
+bool g_lvMicPillShown = false;
+[[clang::no_destroy]] std::vector<std::wstring> g_lvMicAppsUi;
+double g_lvMicReveal = 0.0, g_lvMicRevealFrom = 0.0, g_lvMicRevealTarget = 0.0, g_lvMicRevealProgress = 1.0;
+double g_lvMicPillFade = 1.0;
+double g_lvMicLevel = 0.0;
+double g_lvMicAppliedLevel = -1.0;
+bool g_lvMicRenderingHooked = false;
+winrt::event_token g_lvMicRenderingToken{};
+std::chrono::steady_clock::time_point g_lvMicLastFrame{};
+[[clang::no_destroy]] winrt::com_ptr<LvAudioMeter> g_lvMicMeter;
+[[clang::no_destroy]] std::wstring g_lvMicMeterDevice;
+
+double LvMicPillWidth() { return g_layout.compactHeight; }
+
+double LvMicOnlyReservationScale() {
+    double pill = (IsVerticalTaskbar() ? g_layout.compactHeight : LvMicPillWidth()) + 4.0 +
+                  g_settings.marginLeft + g_settings.marginRight;
+    return Clamp(pill / LvFullReservationExtent(), 0.01, 1.0);
+}
+
+// devagar-rápido-devagar (cúbico)
+double LvMicEase(double t) {
+    t = Clamp(t, 0.0, 1.0);
+    return t < 0.5 ? 4.0 * t * t * t : 1.0 - std::pow(-2.0 * t + 2.0, 3.0) / 2.0;
+}
+
+DWORD LvMicReadDword(HKEY root, wchar_t const* key, wchar_t const* value, DWORD fallback) {
+    DWORD data = 0, size = sizeof(data);
+    return RegGetValueW(root, key, value, RRF_RT_REG_DWORD, nullptr, &data, &size) == ERROR_SUCCESS
+               ? data : fallback;
+}
+
+// A cor de destaque do Tema (lv); sem ele, a do Windows.
+winrt::Windows::UI::Color LvMicAccent() {
+    DWORD rgb = LvMicReadDword(HKEY_CURRENT_USER, L"Software\\Lovama\\Tema", L"Accent", 0xFFFFFFFF);
+    if (rgb != 0xFFFFFFFF) {
+        return Color(0xFF, BYTE(rgb >> 16), BYTE(rgb >> 8), BYTE(rgb));
+    }
+    DWORD abgr = LvMicReadDword(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\DWM", L"AccentColor", 0);
+    if (abgr) return Color(0xFF, BYTE(abgr), BYTE(abgr >> 8), BYTE(abgr >> 16));
+    return Color(0xFF, 0x4F, 0x7D, 0xE8);
+}
+
+LvMicVisual LvMakeMicVisual(double size) {
+    LvMicVisual v;
+    v.root = Grid();
+    v.root.Width(size);
+    v.root.Height(size);
+    v.root.IsHitTestVisible(false);
+    v.glow = shapes::Ellipse();
+    double glowSize = std::min(size, 22.0);
+    v.glow.Width(glowSize);
+    v.glow.Height(glowSize);
+    v.glow.HorizontalAlignment(HorizontalAlignment::Center);
+    v.glow.VerticalAlignment(VerticalAlignment::Center);
+    v.glow.Opacity(0.0);
+    v.glow.RenderTransformOrigin({0.5, 0.5});
+    v.glowScale = ScaleTransform();
+    v.glow.RenderTransform(v.glowScale);
+    v.glyph = TextBlock();
+    v.glyph.FontFamily(mediax::FontFamily(L"Segoe Fluent Icons"));
+    v.glyph.FontSize(14);
+    v.glyph.HorizontalAlignment(HorizontalAlignment::Center);
+    v.glyph.VerticalAlignment(VerticalAlignment::Center);
+    v.glyph.TextAlignment(xaml::TextAlignment::Center);
+    v.root.Children().Append(v.glow);
+    v.root.Children().Append(v.glyph);
+    return v;
+}
+
+void LvMicPaintVisual(LvMicVisual const& v) {
+    if (!v.root) return;
+    if (g_lvMicMutedUi) {
+        v.glyph.Text(L"");  // microfone riscado
+        v.glyph.Foreground(Brush(Color(0xFF, 0xFF, 0x5A, 0x5F)));
+        v.glyph.Opacity(1.0);
+        v.glow.Opacity(0.0);
+    } else {
+        auto accent = LvMicAccent();
+        v.glyph.Text(L"");
+        v.glyph.Foreground(Brush(accent));
+        v.glow.Fill(Brush(accent));
+    }
+}
+
+void LvMicApplyLevel(LvMicVisual const& v, double level) {
+    if (!v.root || g_lvMicMutedUi) return;
+    v.glyph.Opacity(0.62 + 0.38 * level);
+    v.glow.Opacity(0.40 * level);
+    double scale = 0.55 + 0.45 * level;
+    v.glowScale.ScaleX(scale);
+    v.glowScale.ScaleY(scale);
+}
+
+void LvMicApplyReveal() {
+    if (g_lvMicBadgeHost) {
+        g_lvMicBadgeHost.Width(kLvMicBadgeWidth * g_lvMicReveal);
+        g_lvMicBadgeHost.Opacity(g_lvMicReveal);
+        g_lvMicBadgeHost.Visibility(g_lvMicReveal > 0.001 ? Visibility::Visible : Visibility::Collapsed);
+    }
+    if (g_lvMicHit) {
+        g_lvMicHit.Visibility(g_lvMicRevealTarget > 0.5 && !g_lvMicOnly ? Visibility::Visible
+                                                                         : Visibility::Collapsed);
+    }
+}
+
+void LvMicStopRendering() {
+    if (g_lvMicRenderingHooked) {
+        try {
+            mediax::CompositionTarget::Rendering(g_lvMicRenderingToken);
+        } catch (...) {
+        }
+        g_lvMicRenderingHooked = false;
+    }
+    g_lvMicLastFrame = {};
+}
+
+LvAudioMeter* LvMicMeter() {
+    std::wstring id;
+    {
+        std::lock_guard lock(g_lvMicMutex);
+        id = g_lvMicState.deviceId;
+    }
+    if (id != g_lvMicMeterDevice) {
+        g_lvMicMeter = nullptr;
+        g_lvMicMeterDevice = id;
+        if (!id.empty()) {
+            winrt::com_ptr<IMMDeviceEnumerator> enumerator;
+            winrt::com_ptr<IMMDevice> device;
+            if (SUCCEEDED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL,
+                                           __uuidof(IMMDeviceEnumerator), enumerator.put_void())) &&
+                SUCCEEDED(enumerator->GetDevice(id.c_str(), device.put()))) {
+                device->Activate(kLvIidAudioMeter, CLSCTX_ALL, nullptr, g_lvMicMeter.put_void());
+            }
+        }
+    }
+    return g_lvMicMeter.get();
+}
+
+bool LvMicLevelLive() {
+    if (!g_lvMicInUseUi || g_lvMicMutedUi || !g_playerGrid ||
+        g_playerGrid.Visibility() != Visibility::Visible) {
+        return false;
+    }
+    return g_lvMicOnly ? g_lvMicPillShown : g_lvMicReveal > 0.001;
+}
+
+void OnLvMicRendering(winrt::Windows::Foundation::IInspectable const&,
+                      winrt::Windows::Foundation::IInspectable const& lvFrameArgs) {
+    try {
+        if (g_unloading || !g_playerGrid) {
+            LvMicStopRendering();
+            return;
+        }
+        auto now = LvFrameNow(lvFrameArgs);
+        double dt = 0.0;
+        if (g_lvMicLastFrame.time_since_epoch().count() != 0) {
+            dt = Clamp(std::chrono::duration<double>(now - g_lvMicLastFrame).count(), 0.0, 0.05);
+        }
+        g_lvMicLastFrame = now;
+        bool busy = false;
+        if (g_lvMicRevealProgress < 1.0) {
+            g_lvMicRevealProgress = Clamp(g_lvMicRevealProgress + dt / kLvMicRevealSeconds, 0.0, 1.0);
+            g_lvMicReveal = g_lvMicRevealFrom +
+                (g_lvMicRevealTarget - g_lvMicRevealFrom) * LvMicEase(g_lvMicRevealProgress);
+            LvMicApplyReveal();
+            RefreshCompactTextHostClip(g_lvMicRevealProgress >= 1.0);
+            busy = true;
+        }
+        if (g_lvMicPillFade < 1.0) {
+            g_lvMicPillFade = Clamp(g_lvMicPillFade + dt / kLvMicFadeSeconds, 0.0, 1.0);
+            if (g_lvMicPill) g_lvMicPill.Opacity(LvMicEase(g_lvMicPillFade));
+            busy = true;
+        }
+        bool live = LvMicLevelLive();
+        double target = 0.0;
+        if (live) {
+            float peak = 0.0f;
+            if (auto* meter = LvMicMeter(); meter && SUCCEEDED(meter->GetPeakValue(&peak))) {
+                double db = 20.0 * std::log10(std::max(double(peak), 1e-5));
+                target = Clamp((db + 54.0) / 42.0, 0.0, 1.0);
+            }
+        }
+        // sobe rápido e desce devagar, sem passar do valor (média exponencial pelo tempo do quadro)
+        double tau = target > g_lvMicLevel ? 0.035 : 0.20;
+        g_lvMicLevel += (target - g_lvMicLevel) * (1.0 - std::exp(-dt / tau));
+        if (std::abs(g_lvMicLevel - g_lvMicAppliedLevel) > 0.002) {
+            g_lvMicAppliedLevel = g_lvMicLevel;
+            LvMicApplyLevel(g_lvMicBadge, g_lvMicLevel);
+            LvMicApplyLevel(g_lvMicPillVisual, g_lvMicLevel);
+        }
+        if (live || g_lvMicLevel > 0.003) busy = true;
+        if (!busy) LvMicStopRendering();
+    } catch (...) {
+        LvHandlerFailed(L"MicRendering", __LINE__, (unsigned)winrt::to_hresult().value);
+        LvMicStopRendering();
+    }
+}
+
+void LvMicEnsureRendering() {
+    if (g_lvMicRenderingHooked || g_unloading) return;
+    bool needed = g_lvMicRevealProgress < 1.0 || g_lvMicPillFade < 1.0 || LvMicLevelLive() ||
+                  g_lvMicLevel > 0.003;
+    if (!needed) return;
+    g_lvMicLastFrame = {};
+    g_lvMicRenderingToken = mediax::CompositionTarget::Rendering(OnLvMicRendering);
+    g_lvMicRenderingHooked = true;
+}
+
+void LvMicBeginPillFade() {
+    if (g_lvMicPillShown || !g_lvMicPill) return;
+    g_lvMicPillShown = true;
+    g_lvMicPillFade = 0.0;
+    g_lvMicPill.Opacity(0.0);
+    LvMicEnsureRendering();
+}
+
+void LvMicSetRevealTarget(double target) {
+    if (target == g_lvMicRevealTarget) return;
+    g_lvMicRevealFrom = g_lvMicReveal;
+    g_lvMicRevealTarget = target;
+    g_lvMicRevealProgress = 0.0;
+    // Fora da tela, sem animação.
+    if (!g_playerGrid || g_playerGrid.Visibility() != Visibility::Visible) {
+        g_lvMicReveal = target;
+        g_lvMicRevealProgress = 1.0;
+    }
+    LvMicApplyReveal();
+    if (g_lvMicRevealProgress >= 1.0) RefreshCompactTextHostClip(false);
+}
+
+void LvMicHideTip() {
+    g_lvMicTipAnchor = nullptr;
+    if (g_lvMicTip) g_lvMicTip.IsOpen(false);
+}
+
+void LvMicFillTip() {
+    if (!g_lvMicTipTitle) return;
+    g_lvMicTipTitle.Text(g_lvMicMutedUi ? L"Microfone mudo" : L"Microfone ligado");
+    std::wstring apps;
+    for (auto const& app : g_lvMicAppsUi) {
+        if (!apps.empty()) apps += L"\n";
+        apps += app;
+    }
+    g_lvMicTipApps.Text(apps);
+    g_lvMicTipApps.Visibility(apps.empty() ? Visibility::Collapsed : Visibility::Visible);
+}
+
+// Os apps que estão usando, num cartão de vidro acima do selo; aparece e
+// some no mesmo quadro do ponteiro.
+void LvMicShowTip(FrameworkElement const& anchor) {
+    if (!anchor || !g_playerGrid) return;
+    auto root = g_playerGrid.XamlRoot();
+    if (!root) return;
+    if (!g_lvMicTip) {
+        DWORD tint = LvMicReadDword(HKEY_CURRENT_USER, L"Software\\Lovama\\Tema", L"GlassTint", 0x161616);
+        DWORD veil = std::min<DWORD>(100, LvMicReadDword(HKEY_CURRENT_USER, L"Software\\Lovama\\Tema",
+                                                         L"GlassVeil", 74));
+        auto tintColor = Color(0xFF, BYTE(tint >> 16), BYTE(tint >> 8), BYTE(tint));
+        bool lightText = PerceivedLuma(tintColor) < 140.0;
+        mediax::AcrylicBrush glass;
+        glass.BackgroundSource(mediax::AcrylicBackgroundSource::HostBackdrop);
+        glass.TintColor(tintColor);
+        glass.TintOpacity(veil / 100.0);
+        glass.FallbackColor(Color(0xF2, tintColor.R, tintColor.G, tintColor.B));
+        auto text = lightText ? Color(0xFF, 0xFF, 0xFF, 0xFF) : Color(0xFF, 0x1A, 0x1A, 0x1A);
+        auto soft = lightText ? Color(0xC8, 0xFF, 0xFF, 0xFF) : Color(0xC8, 0x1A, 0x1A, 0x1A);
+
+        g_lvMicTipTitle = TextBlock();
+        g_lvMicTipTitle.FontFamily(mediax::FontFamily(L"Segoe UI Variable Text"));
+        g_lvMicTipTitle.FontSize(12);
+        g_lvMicTipTitle.FontWeight(winrt::Windows::UI::Text::FontWeights::SemiBold());
+        g_lvMicTipTitle.Foreground(Brush(text));
+        g_lvMicTipApps = TextBlock();
+        g_lvMicTipApps.FontFamily(mediax::FontFamily(L"Segoe UI Variable Text"));
+        g_lvMicTipApps.FontSize(12);
+        g_lvMicTipApps.Foreground(Brush(soft));
+        g_lvMicTipApps.Margin({0, 2, 0, 0});
+        StackPanel lines;
+        lines.Children().Append(g_lvMicTipTitle);
+        lines.Children().Append(g_lvMicTipApps);
+        g_lvMicTipCard = Border();
+        g_lvMicTipCard.Background(glass);
+        g_lvMicTipCard.BorderBrush(Brush(lightText ? Color(0x30, 0xFF, 0xFF, 0xFF) : Color(0x24, 0, 0, 0)));
+        g_lvMicTipCard.BorderThickness({1, 1, 1, 1});
+        g_lvMicTipCard.CornerRadius({8, 8, 8, 8});
+        g_lvMicTipCard.Padding({10, 6, 10, 7});
+        g_lvMicTipCard.IsHitTestVisible(false);
+        g_lvMicTipCard.Child(lines);
+        g_lvMicTip = controls::Primitives::Popup();
+        g_lvMicTip.ShouldConstrainToRootBounds(false);
+        g_lvMicTip.IsHitTestVisible(false);
+        g_lvMicTip.Child(g_lvMicTipCard);
+    }
+    if (g_lvMicTip.XamlRoot() != root) g_lvMicTip.XamlRoot(root);
+    LvMicFillTip();
+    g_lvMicTipCard.Measure({INFINITY, INFINITY});
+    auto size = g_lvMicTipCard.DesiredSize();
+    auto origin = anchor.TransformToVisual(nullptr).TransformPoint({0, 0});
+    double w = anchor.ActualWidth(), h = anchor.ActualHeight(), gap = 10.0;
+    double x = origin.X + (w - size.Width) * 0.5, y = origin.Y - size.Height - gap;
+    switch (g_taskbarEdge) {
+        case TaskbarEdge::Top: y = origin.Y + h + gap; break;
+        case TaskbarEdge::Left: x = origin.X + w + gap; y = origin.Y + (h - size.Height) * 0.5; break;
+        case TaskbarEdge::Right: x = origin.X - size.Width - gap; y = origin.Y + (h - size.Height) * 0.5; break;
+        default: break;
+    }
+    g_lvMicTip.HorizontalOffset(std::round(x));
+    g_lvMicTip.VerticalOffset(std::round(y));
+    g_lvMicTipAnchor = anchor;
+    g_lvMicTip.IsOpen(true);
+}
+
+void LvMicToggle() {
+    g_lvMicMutedUi = !g_lvMicMutedUi;  // na tela já; o áudio confirma em seguida
+    LvMicPaintVisual(g_lvMicBadge);
+    LvMicPaintVisual(g_lvMicPillVisual);
+    g_lvMicAppliedLevel = -1.0;
+    if (g_lvMicTipAnchor) LvMicFillTip();
+    g_lvMicToggleRequested = true;
+    if (g_lvMicWake) SetEvent(g_lvMicWake);
+    LvMicEnsureRendering();
+}
+
+void LvMicAttachHandlers(UIElement const& element, LvMicHandlers& handlers) {
+    handlers.pressed = element.PointerPressed(winrt::auto_revoke, [](auto const& sender, input::PointerRoutedEventArgs const& e) {
+        try {
+            auto source = sender.template try_as<UIElement>();
+            if (!source || !e.GetCurrentPoint(source).Properties().IsLeftButtonPressed()) return;
+            e.Handled(true);
+            source.CapturePointer(e.Pointer());
+            g_lvMicPressed = true;
+        } catch (...) { LvHandlerFailed(L"MicPressed", __LINE__, (unsigned)winrt::to_hresult().value); }
+    });
+    handlers.released = element.PointerReleased(winrt::auto_revoke, [](auto const& sender, input::PointerRoutedEventArgs const& e) {
+        try {
+            if (!g_lvMicPressed) return;
+            g_lvMicPressed = false;
+            e.Handled(true);
+            auto source = sender.template try_as<FrameworkElement>();
+            if (!source) return;
+            source.ReleasePointerCapture(e.Pointer());
+            auto p = e.GetCurrentPoint(source).Position();
+            if (p.X >= 0 && p.Y >= 0 && p.X <= source.ActualWidth() && p.Y <= source.ActualHeight()) LvMicToggle();
+        } catch (...) { LvHandlerFailed(L"MicReleased", __LINE__, (unsigned)winrt::to_hresult().value); }
+    });
+    handlers.canceled = element.PointerCanceled(winrt::auto_revoke, [](auto const&, auto const&) {
+        try { g_lvMicPressed = false; } catch (...) { LvHandlerFailed(L"MicCanceled", __LINE__, 0); }
+    });
+    handlers.captureLost = element.PointerCaptureLost(winrt::auto_revoke, [](auto const&, auto const&) {
+        try { g_lvMicPressed = false; } catch (...) { LvHandlerFailed(L"MicCaptureLost", __LINE__, 0); }
+    });
+    handlers.entered = element.PointerEntered(winrt::auto_revoke, [](auto const& sender, auto const&) {
+        try {
+            if (auto anchor = sender.template try_as<FrameworkElement>()) LvMicShowTip(anchor);
+        } catch (...) { LvHandlerFailed(L"MicEntered", __LINE__, (unsigned)winrt::to_hresult().value); }
+    });
+    handlers.exited = element.PointerExited(winrt::auto_revoke, [](auto const&, auto const&) {
+        try { LvMicHideTip(); } catch (...) { LvHandlerFailed(L"MicExited", __LINE__, (unsigned)winrt::to_hresult().value); }
+    });
+}
+
+// Monta o selo (dentro da ilha), a área de clique e a ilha só com o
+// microfone. Chamada no fim do BuildIslandGrid.
+void LvMicBuild(Grid const& wrapper, Grid const& mainIsland, Grid const& content) {
+    g_lvMicBadge = {};
+    g_lvMicPillVisual = {};
+    g_lvMicBadgeHost = nullptr;
+    g_lvMicPill = nullptr;
+    g_lvMicHit = nullptr;
+    g_lvMicTrigger = nullptr;
+    g_lvMicPillShown = false;
+    g_lvMicPillFade = 1.0;
+    g_lvMicAppliedLevel = -1.0;
+    if (!g_settings.lvShowMicrophone) return;
+    try {
+        for (auto const& child : wrapper.Children()) {
+            if (auto border = child.try_as<Border>(); border && border.Name() == L"Island_ExpandedPlayerTrigger") {
+                g_lvMicTrigger = border;
+            }
+        }
+        if (!HideCompactTrackInfo()) {
+            ColumnDefinition micColumn;
+            micColumn.Width({1, GridUnitType::Auto});
+            content.ColumnDefinitions().Append(micColumn);
+            g_lvMicBadgeHost = Grid();
+            g_lvMicBadgeHost.Name(L"Island_MicBadge");
+            g_lvMicBadgeHost.IsHitTestVisible(false);
+            g_lvMicBadgeHost.HorizontalAlignment(HorizontalAlignment::Right);
+            g_lvMicBadgeHost.VerticalAlignment(VerticalAlignment::Center);
+            controls::Grid::SetColumn(g_lvMicBadgeHost, 3);
+            g_lvMicBadge = LvMakeMicVisual(kLvMicBadgeWidth);
+            g_lvMicBadge.root.HorizontalAlignment(HorizontalAlignment::Right);
+            g_lvMicBadgeHost.Children().Append(g_lvMicBadge.root);
+            content.Children().Append(g_lvMicBadgeHost);
+
+            g_lvMicHit = Border();
+            g_lvMicHit.Name(L"Island_MicHit");
+            g_lvMicHit.Background(Brush(Color(0x01, 0, 0, 0)));
+            g_lvMicHit.Width(kLvMicBadgeWidth + g_layout.contentMarginX);
+            g_lvMicHit.HorizontalAlignment(HorizontalAlignment::Right);
+            g_lvMicHit.VerticalAlignment(VerticalAlignment::Stretch);
+            g_lvMicHit.Visibility(Visibility::Collapsed);
+            if (IsDynamicCompactMode()) {
+                controls::Canvas::SetZIndex(g_lvMicHit, 10);
+                mainIsland.Children().Append(g_lvMicHit);
+            } else {
+                controls::Canvas::SetZIndex(g_lvMicHit, 101);
+                wrapper.Children().Append(g_lvMicHit);
+            }
+            LvMicAttachHandlers(g_lvMicHit, g_lvMicHitHandlers);
+        }
+        if (!IsDynamicCompactMode()) {
+            double size = LvMicPillWidth();
+            g_lvMicPill = Grid();
+            g_lvMicPill.Name(L"Island_MicOnly");
+            g_lvMicPill.Width(size);
+            g_lvMicPill.Height(g_layout.compactHeight);
+            g_lvMicPill.HorizontalAlignment(IsVerticalTaskbar() ? HorizontalAlignment::Center
+                                                                : HorizontalAlignment::Left);
+            g_lvMicPill.VerticalAlignment(VerticalAlignment::Center);
+            g_lvMicPill.CornerRadius({g_layout.cornerRadius, g_layout.cornerRadius,
+                                      g_layout.cornerRadius, g_layout.cornerRadius});
+            if (IsTransparentMaterial()) {
+                SolidColorBrush tint;
+                tint.Color(DesiredCompactTintColor());
+                tint.Opacity(std::max(0.55, DesiredCompactMainTintOpacity()));
+                g_lvMicPill.Background(tint);
+            } else {
+                g_lvMicPill.Background(IslandBackgroundBrush());
+            }
+            g_lvMicPill.BorderBrush(IslandBorderBrush());
+            g_lvMicPill.BorderThickness({1, 1, 1, 1});
+            g_lvMicPill.Visibility(Visibility::Collapsed);
+            controls::Canvas::SetZIndex(g_lvMicPill, 102);
+            g_lvMicPillVisual = LvMakeMicVisual(size);
+            g_lvMicPill.Children().Append(g_lvMicPillVisual.root);
+            wrapper.Children().Append(g_lvMicPill);
+            LvMicAttachHandlers(g_lvMicPill, g_lvMicPillHandlers);
+        }
+        // A ilha refeita já nasce no estado atual, sem animação.
+        g_lvMicReveal = g_lvMicRevealFrom = g_lvMicRevealTarget;
+        g_lvMicRevealProgress = 1.0;
+        LvMicPaintVisual(g_lvMicBadge);
+        LvMicPaintVisual(g_lvMicPillVisual);
+        LvMicApplyReveal();
+    } catch (...) {
+        LvHandlerFailed(L"MicBuild", __LINE__, (unsigned)winrt::to_hresult().value);
+    }
+}
+
+// Mostra só o microfone (sem mídia) ou a ilha inteira.
+void LvMicApplyMode(bool micOnly) {
+    bool changed = micOnly != g_lvMicOnly;
+    g_lvMicOnly = micOnly;
+    if (!g_playerGrid) return;
+    if (!IsDynamicCompactMode()) {
+        double width = micOnly ? LvMicPillWidth() : g_layout.compactWidth;
+        if (std::abs(g_playerGrid.Width() - width) > 0.01) g_playerGrid.Width(width);
+        if (g_dynamicMainIsland) {
+            g_dynamicMainIsland.Visibility(micOnly ? Visibility::Collapsed : Visibility::Visible);
+        }
+        if (g_lvMicTrigger) g_lvMicTrigger.Visibility(micOnly ? Visibility::Collapsed : Visibility::Visible);
+    }
+    if (g_lvMicPill) {
+        g_lvMicPill.Visibility(micOnly ? Visibility::Visible : Visibility::Collapsed);
+        if (!micOnly) g_lvMicPillShown = false;
+    }
+    if (changed) {
+        g_islandBasePositionValid = false;
+        LvMicHideTip();
+    }
+    LvMicApplyReveal();
+}
+
+// O espaço da ilha terminou de se ajustar ao microfone sozinho.
+void LvFinishMicOnlyOpen() {
+    if (!g_playerGrid) return;
+    g_islandBasePositionValid = false;
+    UpdateIslandPlacement(true);
+    g_playerGrid.Visibility(Visibility::Visible);
+    LvMicBeginPillFade();
+}
+
+// Na linha da barra, a cada atualização da ilha. Devolve se a ilha mostra só
+// o microfone.
+bool LvMicRefreshUi(bool noMediaHidden) {
+    LvMicState state;
+    {
+        std::lock_guard lock(g_lvMicMutex);
+        state = g_lvMicState;
+    }
+    bool inUse = g_settings.lvShowMicrophone && state.inUse;
+    bool paint = state.muted != g_lvMicMutedUi || inUse != g_lvMicInUseUi;
+    g_lvMicInUseUi = inUse;
+    g_lvMicMutedUi = state.muted;
+    g_lvMicAppsUi = state.apps;
+    bool micOnly = inUse && noMediaHidden && g_lvMicPill;
+    LvMicSetRevealTarget(inUse && !micOnly && g_lvMicBadgeHost ? 1.0 : 0.0);
+    LvMicApplyMode(micOnly);
+    if (paint) {
+        LvMicPaintVisual(g_lvMicBadge);
+        LvMicPaintVisual(g_lvMicPillVisual);
+        g_lvMicAppliedLevel = -1.0;
+    }
+    if (!inUse) LvMicHideTip();
+    else if (g_lvMicTipAnchor) LvMicFillTip();
+    LvMicEnsureRendering();
+    return micOnly;
+}
+
+void LvMicTeardownUi() noexcept {
+    try { LvMicStopRendering(); } catch (...) {}
+    try { if (g_lvMicTip) g_lvMicTip.IsOpen(false); } catch (...) {}
+    g_lvMicHitHandlers = {};
+    g_lvMicPillHandlers = {};
+    g_lvMicTip = nullptr;
+    g_lvMicTipCard = nullptr;
+    g_lvMicTipTitle = nullptr;
+    g_lvMicTipApps = nullptr;
+    g_lvMicTipAnchor = nullptr;
+    g_lvMicBadge = {};
+    g_lvMicPillVisual = {};
+    g_lvMicBadgeHost = nullptr;
+    g_lvMicPill = nullptr;
+    g_lvMicHit = nullptr;
+    g_lvMicTrigger = nullptr;
+    g_lvMicPressed = false;
+    g_lvMicPillShown = false;
+    g_lvMicOnly = false;
+    g_lvMicMeter = nullptr;
+    g_lvMicMeterDevice.clear();
+}
+// ==== fim do microfone ====
+
 Grid BuildIslandGrid() {
     ResetDiscArtwork();
     g_sideWashArtwork.reset();g_mainWashArtwork.reset();
@@ -23961,6 +24957,7 @@ Grid BuildIslandGrid() {
             EndCompactIslandPress(false);
         });
     }
+    LvMicBuild(wrapper, mainIsland, content);
     return wrapper;
 }
 
@@ -24729,10 +25726,14 @@ void UpdatePlayerContents() {
     // lv: the slot closes and opens with the media (see
     // LvSetReservationTarget); the island shows once its slot is open.
     bool lvNoMedia = g_settings.hideWhenNoMedia && !state.hasSession;
-    LvSetReservationTarget(lvNoMedia ? 0.0 : 1.0);
-    g_playerGrid.Visibility((lvNoMedia || g_lvReservationScale < 0.999)
-                               ? Visibility::Collapsed
-                               : Visibility::Visible);
+    // lv: com um app usando o microfone, o espaço fica do tamanho do selo.
+    bool lvMicOnly = LvMicRefreshUi(lvNoMedia);
+    double lvTarget = lvMicOnly ? LvMicOnlyReservationScale() : lvNoMedia ? 0.0 : 1.0;
+    LvSetReservationTarget(lvTarget);
+    bool lvVisible = lvMicOnly ? std::abs(g_lvReservationScale - lvTarget) < 0.001
+                               : !lvNoMedia && g_lvReservationScale >= 0.999;
+    g_playerGrid.Visibility(lvVisible ? Visibility::Visible : Visibility::Collapsed);
+    if (lvMicOnly && lvVisible) LvMicBeginPillFade();
     EnsureCompactIslandInteractive();
     } catch (...) {
         Wh_Log(L"exception while updating player contents");
@@ -24748,6 +25749,7 @@ void UpdatePlayerContents() {
 
 void RemoveIslandOsResourcesNoexcept() noexcept {
     g_islandPointerHandlers = {};
+    LvMicTeardownUi();
     StopFullscreenLocationWatch();
     if (g_taskbarForegroundHook) {
         UnhookWinEvent(g_taskbarForegroundHook);
@@ -24810,6 +25812,7 @@ void RemoveIslandOsResourcesNoexcept() noexcept {
 
 void RemoveIslandGridImpl() {
     g_islandPointerHandlers = {};
+    LvMicTeardownUi();
     RevokeTransportLayoutHandlers();
     g_dockReservationSuspended=false; // Teardown must not re-create a suspended slot.
     // lv: the slot's animation ends with it; its size stays where it was.
@@ -25282,6 +26285,7 @@ void Wh_ModAfterInit() {
     if (g_taskbarWnd) {
         StartMediaThread();
     }
+    LvMicStartThread();
     ApplySettingsOnTaskbarThread();
     if (g_taskbarWnd) {
         RequestMediaRefresh();
@@ -25297,6 +26301,7 @@ void Wh_ModUninit() {
     g_modActive = false;
     StopPopupOverlayWgcBorderlessAccessThread();
     ReleasePopupOverlayWgcDeviceResources();
+    LvMicStopThread();
     StopMediaThread();
 
     bool teardownSucceeded =

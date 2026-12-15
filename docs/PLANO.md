@@ -17,17 +17,72 @@ tamanhos nativos, vidro ao vivo, nada apagado sem volta, pt-BR).
 
 ## Em aberto
 
-- [ ] **Instant Taskbar Thumbnail Previews (lv) desligado** (14/12): com ele, o
+- [ ] **Clique no medidor (lv) 1.1: o cantinho abre o Gerenciador** (15/12): esquerdo Processos, direito
+  Desempenho, meio Detalhes (gancho de mouse de baixo nível; testado com cliques simulados). Falta o dono usar.
+- [ ] **Luzes RGB (lv) 1.0: falta o dono ver** (15/12): apaga as memórias e a RTX ao ligar; modos nas
+  configurações do Windhawk; motor OpenRGB 1.1 portátil escondido (ficha `rgb-lights-lv`, testes em TESTES.md).
+  Desligar confirmado pelo dono (15/12); falta ver ao reiniciar e os outros modos.
+- [ ] **Fundo animado (lv) 1.0: falta o dono ver** (15/12): a foto dele (Via Láctea 4K) atrás dos ícones,
+  quase parada: estrelas cintilando e núcleo respirando, só tirando luz (`lv-fundo.exe`, fora do Explorer;
+  o mod `lv-fundo` só vigia e grava as configurações). O prisma saiu (guardado em `fundo/prisma/`).
+  Poeira e brilho saíram (o dono: nada brilhoso, preto de OLED). 0,13 ms de GPU; 180,0 fps na tela, 0
+  perdidos (`tools/test/fundo.py`, `fundo/MEDIDAS.md`). Falta: o dono ver; commit depois do OK.
+  Testes em `docs/TESTES.md`.
+  Lateral: o `tools/verify.sh` diz "NÃO carregou" para tool mods (lv-theme também); a DLL está no processo
+  `-tool-mod`. Corrigir o verify (perguntar antes: é ferramenta que já existe).
+- [ ] **Instant Taskbar Thumbnail Previews (lv): religado, falta ver ao ligar o PC** (14/12): com ele, o
   mouse fica a ~1 fps e com 500 ms de atraso nos primeiros minutos depois de
   ligar. Achar a causa no código (ganchos em `HoverFlyoutModel`/`TaskbarHost`
   da `Taskbar.View.dll`; nomes com `tools/test/simbolos.py`), corrigir e pedir
   ao dono um teste ao ligar o PC. Até lá o original também fica desligado.
+  **Análise do código (15/12):**
+  - O código nosso do fork (entrada sem mola e vidro do Tema) só roda quando o cartão de
+    miniaturas abre. Nada nele toca o mouse nem roda ao ligar.
+  - O que roda ao ligar é do original: o gancho em `LoadLibraryExW` resolve os símbolos da
+    `Taskbar.View.dll` na linha que a carrega (a da barra). Se isso demora, a barra fica
+    parada esse tempo.
+  - **O mouse do sistema inteiro a ~1 fps / 500 ms** é o sinal de um gancho de mouse de baixo
+    nível (`WH_MOUSE_LL`) cuja linha não responde: o Windows espera o tempo-limite em cada
+    evento. No Explorer, o que fica sempre ligado é o do **Desktop Marquee Fade (lv)**. Até a
+    lv.4, a mesma linha do gancho fazia o pré-teste do clique: `LVM_HITTEST` à área de trabalho
+    (até 50 ms) e, quando a cor de destaque muda, `WM_SYSCOLORCHANGE` (até 200 ms). Os dois só
+    esperam se a linha da área de trabalho estiver ocupada, como logo depois de ligar.
+  - **(a) feito, 15/12: Marquee 1.0.0-lv.5**, o gancho numa linha só dele, que só anota e
+    posta. Medido (`SendInput` + `GetCursorPos`): o cursor segue em 0,1–0,3 ms, também com uma
+    janela travada sob o clique. Mas a lv.4 deu o mesmo (0,2 ms) nesse caso: o `WindowFromPoint`
+    não espera janela de outra linha, então esse caminho da hipótese caiu. Os 50/200 ms acima
+    não explicam 500 ms por evento: a causa do mouse lento **continua sem confirmação**.
+  - **Religado (15/12 14:11):** o dono ligou o fork (1.2.1-lv.1; o original segue desligado) e
+    reiniciou o Explorer, com o Marquee lv.5: o mouse não travou. Falta só a prova do PC
+    ligando (o sintoma original era nos primeiros minutos depois de ligar o Windows). Se travar
+    ao ligar: desligar o Marquee primeiro, para saber se a lv.5 era a peça que faltava.
 - [ ] **Uma queda rápida ao ligar ainda acontece** (14/12 17:30:24, 54 s depois
   de ligar, com o Island corrigido): o dono abriu o Explorador antes de o
   Windhawk carregar os mods. O dump pequeno não diz a origem. Se repetir:
   dumps completos por uns dias (OK do dono; cada queda congela ~17 s) e
   `tools/test/simbolos.py` nas exceções guardadas. Travamento ao ligar
   resolvido em 14/12: ver o `docs/HISTORICO.md`.
+  14/12 22:09: o Explorer **travou** (evento "Application Hang", sem relatório) e
+  depois caiu 3 vezes, ~6 s depois de cada religada, com a mesma assinatura
+  (`0xc000027b` em `Windows.UI.Xaml.dll+0x90d4d3`, pilha de entrada de ponteiro na
+  barra, nenhum mod nela). O dono estava usando a Barra de captura: o travamento
+  era a ordem invertida das travas dela, corrigida na 1.1 (ver a ficha). Corrigida
+  também uma trava segurada no Cartão de cópia 1.1, que podia travar do mesmo jeito.
+  As 3 quedas seguintes continuam sem causa (este item). O vigia "voltou" a Barra de captura para a mesma versão (só ela
+  tinha sido instalada por último).
+  **Dumps completos ligados** desde 14/12 22:40 (`LocalDumps\explorer.exe`, `DumpType=2`,
+  6 dumps em `%LOCALAPPDATA%\CrashDumps`, ~2 GB cada; cópia da chave antes em
+  `backups/LocalDumps-2026-12-14.reg`). Na próxima queda ao ligar, ler com
+  `tools/test/dumpstack.py` e dar nome aos quadros com `tools/test/simbolos.py`. Desligar
+  quando a causa aparecer (apagar a subchave `explorer.exe`).
+- [ ] **Vazamento do Explorer (14/12)**: ~1 GB privados e 267 linhas do driver da NVIDIA
+  (`nvwgf2umx.dll`) depois de umas 40 instalações de mods. Medido com
+  `tools/test/alcas.py --linhas`: a origem é a Barra de captura, que a cada recarga do mod
+  deixa o dispositivo D3D vivo (~20 linhas + memória). O uso normal não vaza (abrir e
+  fechar 5 vezes e 1500 movimentos: mesma contagem); o Aviso de vidro, com o mesmo código,
+  também não. Falta achar quem segura as 255 referências do dispositivo ao descarregar
+  (ficha da Barra de captura, 1.2). Enquanto isso, reiniciar o Explorer depois de muitas
+  instalações seguidas.
 - [ ] **Testes do dono** que faltam (detalhes em `docs/TESTES.md`): ejetar
   um pendrive em uso de verdade (Em uso); capa ampliada e um download de
   verdade (Media Island / Progresso na ilha); miniaturas da barra; Win+V no
@@ -100,24 +155,34 @@ Falta, cada um numa **sessão própria** (o dono abre):
 - [ ] **C. Peças compartilhadas**: o mecanismo está pronto (14/12:
   `shared/`, `tools/shared.py`, `check.sh` e trava) com a peça `lv-base`
   (`LvHandlerFailed` + `LvThread`, testada) na Media Island, no Styler e no
-  Smooth Motion. Falta, com o Windhawk ligado e o PC livre para conferir na
-  tela: o vidro ao vivo (6 cópias, provavelmente divergentes: comparar antes)
-  e o relógio do compositor (`DCompositionWaitForCompositorClock`). O
-  `EaseInOutCubic` fica copiado (3 linhas, tipos diferentes em cada mod).
+  Smooth Motion. **15/12: peça `lv-vidro`** (o vidro ao vivo inteiro, ~330 linhas) nos 4
+  mods de vidro novos (Aviso, Atalhos, Cartão de cópia, Barra de captura), que eram cópias
+  idênticas; `tools/test/mods-novos.py` 19/19 depois. Falta: o vidro dos mods mais antigos
+  (Island, menu, conversor; divergentes, comparar antes e conferir na tela) e o relógio do
+  compositor (`DCompositionWaitForCompositorClock`). O `EaseInOutCubic` fica copiado
+  (3 linhas, tipos diferentes em cada mod).
 - F (feito, 14/12): `python tools/upstream-merge.py <id>` mistura o original
   novo com o fork (3 vias, sobe a versão, lista os conflitos por cabeçalho,
   Readme e código; `--aplicar` depois de resolver). Todo fork tem a base em
   `upstream/`. O vigia avisa no resumo quando sai versão nova. Magic Pointer
   1.0.6 misturado.
-- [ ] **G. Medidor de fps padrão**: uma peça `shared/lv-quadros.h` (a linha
-  "quadros: … fps" no `Wh_Log`, como o conversor) nos mods de GPU (ilha, menu,
-  Explorer GPU, vidro), lida pelo `verify.sh`. Precisa do Windhawk ligado.
-- [ ] **H. Fiscal de animação na tela**: `burst.ps1` + `score.py` medindo a
-  curva de cada animação da barra (devagar-rápido-devagar? passa do ponto?
-  180 fps?) e respondendo OK/RUIM, como o `card.ps1` faz com os cartões.
-- [ ] **I. Teste das conversões**: cada destino do conversor com as amostras,
-  por `lv-convert.exe --nogui` (sem janela), conferindo que a saída existe, abre
-  e tem o tamanho esperado. Rodar com o PC livre (usa a GPU).
+- [ ] **G. Medidor de fps padrão**: **15/12: peça `shared/lv-quadros.h`** (`LvFrameMeter`:
+  `Begin`/`End` em cada quadro, `Report` quando o cartão some) nos 4 mods de vidro novos.
+  Grava em `%LOCALAPPDATA%\lv-quadros.log`; o `verify.sh` mostra a última medida do mod e o
+  `saude.py` avisa trabalho acima de 5,6 ms por quadro. Medido: aviso 0,5 ms, barra 1,3 ms
+  (pior 4,3). O ritmo do vidro segue a tela atrás (papel de parede animado a ~50 fps), por isso
+  o alerta é pelo trabalho. Falta pôr nos mods mais antigos (Island, menu, Explorer GPU),
+  cada um com o seu laço de quadros.
+- [x] **H. Fiscal de animação na tela** (15/12): `tools/test/animacao.py` + `bin/quadros.exe`
+  (Duplicação da Área de Trabalho: cada quadro do DWM, com a hora). Julga fps, perdidos, mola e
+  devagar-rápido-devagar numa linha. Conferido: o Aviso de vidro (build sem a exclusão da captura)
+  deu 180 fps, 0 perdidos, terços 0,22/0,55/0,21, 3 de 3 OK; um fade linear do Tk a 60 Hz deu
+  RUIM (86 fps, 9 perdidos, terços iguais). Próximo uso: as animações da barra (Smooth Motion,
+  Island) com o `hoverat.exe` disparando.
+- [x] **I. Teste das conversões** (15/12): `tools/test/conversoes.py`, 20 casos (imagens, PDF,
+  vídeo, áudio, zip) pelo `lv-convert.exe --nogui --out`, 20/20 OK. O PDF→Word/texto fica no
+  `--office` (abre o Word), ainda não rodado. Dois achados eram do teste, não do conversor:
+  `pdfmerge` junta imagens (não PDFs), e `pdfsmall` recusa um PDF que já é pequeno.
 - J (feito o que dava, 14/12): as 3 quedas de 12/12 (2× `std::terminate` em
   `libc++.whl`, 1× `lv-stage`) não têm mais dump nem a DLL daquela hora, e não
   voltaram. Para a próxima: o `build-converter.sh` guarda cada `lv-stage` com o

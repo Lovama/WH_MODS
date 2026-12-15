@@ -24,3 +24,12 @@
   - maximizar e restaurar: a imagem velha fica embaixo e o conteúdo novo entra com fade (300 ms);
   - Snap, arrastar, redimensionar, F11 e troca de janela ficam com o Windows (ele achou o morph do lv.2 feio e brusco). Não reintroduzir sem perguntar.
 - **`LvMotionSkip`:** a janela com essa propriedade não é animada de novo (os cartões do lv-convert já se animam).
+- **Religado em 14/12 (ideia 6).** O dono lembra que "as janelas piscavam"; ele preferiu religar
+  e ajustar depois do teste dele. Medido com `CabinetWClass` + `WindowMotionLv.Overlay` (estado
+  visível/cloak a cada 5 ms), abrindo e fechando uma pasta:
+  - abrir: janela criada já escondida (cloak) → **~150 ms sem nada na tela** → a imagem aparece e
+    anima ~210 ms → a janela real aparece → a imagem some 2 quadros depois (por projeto, para não
+    ficar um buraco). Os 150 ms vazios são o suspeito nº 1 do "pisca/atrasa";
+  - fechar: a imagem fica ~340 ms e some.
+  - Nas fotos da ferramenta de teste a tela fica cinza durante a animação (a sobreposição é de um
+    processo fora da lista dela), não é defeito.
