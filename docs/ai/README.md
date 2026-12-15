@@ -25,7 +25,7 @@ Uma por mod. **Leia a ficha antes de abrir o código**: diz o arquivo, os gancho
 | [Espiar com Espaço (lv)](space-peek-lv.md) | `space-peek-lv` 1.1 | Espaço numa pasta ou na área de trabalho mostra o arquivo selecionado num cartão de vidro, como o Quick Look |
 | [Taskbar Instant Reveal (lv)](taskbar-autohide-instant-show-vsync.md) | `taskbar-autohide-instant-show-vsync` 2.2-vsync.2 | Barra de tarefas oculta que aparece na hora, com animação travada no vsync |
 | [Progresso na ilha (lv)](taskbar-progress-lv.md) | `taskbar-progress-lv` 1.0 | Cópias do Explorer e downloads do navegador aparecem na Media Island, com a barra e o tempo que falta |
-| [Taskbar Smooth Motion (lv)](taskbar-smooth-motion-lv.md) | `taskbar-smooth-motion-lv` 1.0-lv.3 | Ícones da barra de tarefas deslizam ao abrir e fechar apps; o dock acompanha, tudo pela GPU |
+| [Taskbar Smooth Motion (lv)](taskbar-smooth-motion-lv.md) | `taskbar-smooth-motion-lv` 1.0-lv.5 | Ícones da barra de tarefas deslizam ao abrir e fechar apps; o dock acompanha, tudo pela GPU |
 | [Translucent Windows (lv)](translucent-windows-lv.md) | `translucent-windows-lv` 1.8.2-lv.2 | Efeitos translúcidos nativos do Windows 11, com diálogos clássicos limpos e um modo de fundo sólido |
 | [Atalhos ao segurar Win (lv)](win-hold-shortcuts-lv.md) | `win-hold-shortcuts-lv` 1.0 | Segurar a tecla Windows mostra um cartão de vidro ao vivo com os atalhos do Windows, do Explorador e dos mods; soltando o Win, dá para pesquisar e usar um atalho |
 | [Window Motion (lv)](window-motion-lv.md) | `window-motion-lv` 1.0-lv.7 | Animações de janela pela GPU, travadas no monitor: abrir, minimizar, maximizar e fechar |

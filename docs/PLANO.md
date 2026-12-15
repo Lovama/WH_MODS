@@ -28,7 +28,8 @@ tamanhos nativos, vidro ao vivo, nada apagado sem volta, pt-BR).
   Poeira e brilho saíram (o dono: nada brilhoso, preto de OLED). 0,13 ms de GPU; 180,0 fps na tela, 0
   perdidos (`tools/test/fundo.py`, `fundo/MEDIDAS.md`). Falta: o dono ver; commit depois do OK.
   Testes em `docs/TESTES.md`.
-- [ ] **Instant Taskbar Thumbnail Previews (lv): religado, falta ver ao ligar o PC** (14/12): com ele, o
+- [ ] **Instant Taskbar Thumbnail Previews (lv): religado, falta ver ao ligar o PC** (14/12; não era
+  ele a queda de 15/12, ver abaixo): com ele, o
   mouse fica a ~1 fps e com 500 ms de atraso nos primeiros minutos depois de
   ligar. Achar a causa no código (ganchos em `HoverFlyoutModel`/`TaskbarHost`
   da `Taskbar.View.dll`; nomes com `tools/test/simbolos.py`), corrigir e pedir
@@ -54,25 +55,15 @@ tamanhos nativos, vidro ao vivo, nada apagado sem volta, pt-BR).
     reiniciou o Explorer, com o Marquee lv.5: o mouse não travou. Falta só a prova do PC
     ligando (o sintoma original era nos primeiros minutos depois de ligar o Windows). Se travar
     ao ligar: desligar o Marquee primeiro, para saber se a lv.5 era a peça que faltava.
-- [ ] **Uma queda rápida ao ligar ainda acontece** (14/12 17:30:24, 54 s depois
-  de ligar, com o Island corrigido): o dono abriu o Explorador antes de o
-  Windhawk carregar os mods. O dump pequeno não diz a origem. Se repetir:
-  dumps completos por uns dias (OK do dono; cada queda congela ~17 s) e
-  `tools/test/simbolos.py` nas exceções guardadas. Travamento ao ligar
-  resolvido em 14/12: ver o `docs/HISTORICO.md`.
-  14/12 22:09: o Explorer **travou** (evento "Application Hang", sem relatório) e
-  depois caiu 3 vezes, ~6 s depois de cada religada, com a mesma assinatura
-  (`0xc000027b` em `Windows.UI.Xaml.dll+0x90d4d3`, pilha de entrada de ponteiro na
-  barra, nenhum mod nela). O dono estava usando a Barra de captura: o travamento
-  era a ordem invertida das travas dela, corrigida na 1.1 (ver a ficha). Corrigida
-  também uma trava segurada no Cartão de cópia 1.1, que podia travar do mesmo jeito.
-  As 3 quedas seguintes continuam sem causa (este item). O vigia "voltou" a Barra de captura para a mesma versão (só ela
-  tinha sido instalada por último).
-  **Dumps completos ligados** desde 14/12 22:40 (`LocalDumps\explorer.exe`, `DumpType=2`,
-  6 dumps em `%LOCALAPPDATA%\CrashDumps`, ~2 GB cada; cópia da chave antes em
-  `backups/LocalDumps-2026-12-14.reg`). Na próxima queda ao ligar, ler com
-  `tools/test/dumpstack.py` e dar nome aos quadros com `tools/test/simbolos.py`. Desligar
-  quando a causa aparecer (apagar a subchave `explorer.exe`).
+- [x] **Queda ao ligar o PC (achada e corrigida em 15/12)**: era o Taskbar Smooth Motion (lv),
+  que usava no ícone as propriedades do `UIElement` antes de o Windows pegar o visual dele para a
+  animação de aperto; o `GetElementVisual` do Windows falhava (E_ACCESSDENIED) no primeiro clique
+  num botão da barra. Corrigido na lv.5 (ficha). Reproduz sem reiniciar:
+  `tools/test/clique-barra.ps1`. **Falta o dono:** reiniciar o PC e clicar na barra logo que ela
+  aparece; ver se o ícone ainda cresce um pouco ao passar o mouse.
+  Dumps do Explorer agora **pequenos** (`DumpType=1`, cópia da chave em
+  `backups/LocalDumps-explorer-20261215.reg`); os completos antigos (~830 MB cada) continuam em
+  `%LOCALAPPDATA%\CrashDumps`: mandar para a Lixeira com o OK do dono.
 - [ ] **Vazamento do Explorer (14/12)**: ~1 GB privados e 267 linhas do driver da NVIDIA
   (`nvwgf2umx.dll`) depois de umas 40 instalações de mods. Medido com
   `tools/test/alcas.py --linhas`: a origem é a Barra de captura, que a cada recarga do mod

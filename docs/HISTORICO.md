@@ -285,3 +285,17 @@ Feito: `clipboard-lv` 1.0 + cartão `clip` (`converter/tools/clip.inc`).
   Desempenho (página inicial gravada no `settings.json` e devolvida quando ele fecha).
   Testado na tela: abre em Desempenho, volta para Processos ao fechar, a hora abre o calendário.
 - `tools/install.sh --oficial`: instala um mod oficial com o id dele (sem `local@`).
+
+## Queda ao ligar o PC (2026-12-15): Taskbar Smooth Motion 1.0-lv.5
+
+- Depois de reiniciar, o Explorer caiu 4 vezes seguidas (0xc000027b em `Windows.UI.Xaml.dll`,
+  E_ACCESSDENIED de `GetElementVisual` na animação de aperto de `TaskListButton`).
+- Reproduzido sem reiniciar (`tools/test/clique-barra.ps1`: reinicia o Explorer e aperta um botão):
+  caía sempre. Eliminação: todos os mods desligados → não cai; só os da barra → não cai; metade →
+  Island, Smooth Motion e Styler; só o Smooth Motion desligado → não cai (3/3); `hoverSpring` desligado → não cai.
+- Causa: o aumento do ícone no hover usava as propriedades do `UIElement` no ícone, e depois disso o
+  XAML recusa o `GetElementVisual` que o Windows usa para animar o aperto. Correção: ícone e
+  indicador sempre pelo visual. Com tudo ligado: 6 reinícios sem queda.
+- Não eram culpados: Miniaturas da barra, Clique no medidor, os estilos novos do relógio no Styler
+  (todos desligados um de cada vez e a queda continuava).
+

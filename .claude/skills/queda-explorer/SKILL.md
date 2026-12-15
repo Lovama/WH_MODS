@@ -15,7 +15,10 @@ description: Investigar uma queda ou tela preta do Explorer (ou de outro process
    e código.
    - `0xc000027b` em `Windows.UI.Xaml.dll+0x90d4d3`: erro não tratado num callback do XAML (genérico).
      Uma causa conhecida foi um `BrushTransition` sobre `AcrylicBrush` (ficha do Taskbar Smooth Motion).
-     Outra continua aberta (ver `docs/PLANO.md`).
+     Outra: E_ACCESSDENIED de `GetElementVisual` no aperto de um botão da barra, quando um mod usou
+     antes as propriedades do `UIElement` (`StartAnimation`, `CenterPoint`, `Scale`…) num elemento que o
+     Windows anima pelo visual (15/12, Taskbar Smooth Motion lv.5). Reproduzir com
+     `tools/test/clique-barra.ps1`.
    - Violação de acesso no XAML logo depois de recarregar um mod: tratador de evento XAML deixado para trás
      (ficha das Miniaturas da barra).
 2. **Nome de uma função de mod na pilha:** as DLLs são compiladas com `--export-all-symbols`; a função é a

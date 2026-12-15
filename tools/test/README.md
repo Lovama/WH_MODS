@@ -20,6 +20,7 @@ Compilar uma vez: `tools/test/build.sh` (gera `bin/`, fora do git).
 | `dbwin.py <s> [filtro]` | Lê o `Wh_Log` dos mods (OutputDebugString) sem o DebugView |
 | `dumpstack.py <dmp>` | Lê um dump do Explorer: exceção, pilha e mods carregados |
 | `simbolos.py <dll> <desloc>...` | Dá nome a quadros de um DLL do Windows (Taskbar.View...) com os PDBs que o Windhawk guardou |
+| `clique-barra.ps1 [-Tries N]` | Reinicia o Explorer e aperta um botão da barra assim que ele aparece; conta as quedas novas. Reproduz a queda "ao ligar o PC" sem reiniciar (15/12: Smooth Motion). Mata o Explorer |
 | `alcas.py [--vigiar s n] [--linhas]` | Alças, memória, GDI e USER do Explorer por tipo; `--vigiar` mostra o que cresce; `--linhas` agrupa as linhas de execução pelo módulo onde começam (vazamentos) |
 | `mods-novos.py [<teste>] [--copia]` | Os 5 mods de 14/12 sem teclado (mensagens às janelas deles): aviso, cartão de atalhos, barra de captura (primeiro plano, conta-gotas, foto), rolagem suave (Editor do Registro), cartão de cópia (`--copia`: 1 GB dentro de `E:\lv-teste-copia`, para a Lixeira no fim). Confere que o Explorer não caiu e o `lv-erros.log`. Usa a tela |
 | `fundo.py [--segundos N]` | **Fundo animado.** Liga o marcador na cópia do mod (ou, sem o mod, roda uma cópia própria com ele) (número do quadro em 8 quadrados pretos/brancos), mostra a área de trabalho (minimiza tudo e devolve depois), grava pela tela e julga numa linha: fps na tela, batidas sem quadro novo, CPU, foto → OK/RUIM. PC livre |

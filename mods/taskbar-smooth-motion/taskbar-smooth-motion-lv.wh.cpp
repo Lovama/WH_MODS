@@ -2,7 +2,7 @@
 // @id              taskbar-smooth-motion-lv
 // @name            Taskbar Smooth Motion (lv)
 // @description     Ícones da barra de tarefas deslizam ao abrir e fechar apps; o dock acompanha, tudo pela GPU
-// @version         1.0-lv.3
+// @version         1.0-lv.5
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
@@ -743,6 +743,21 @@ void FillButtonParts(TrackedButton& button) {
     if (!button.indicator) {
         button.indicator =
             FindChildByName(button.element, L"RunningIndicator", 6);
+    }
+    // lv: the icon and the running indicator are animated through their
+    // handout visual from the start. Windows animates the icon's press
+    // through GetElementVisual (SharedAnimations::StartItemPressedScaleAnimation);
+    // once this mod had used the UIElement facades on it (hover/press scale,
+    // right after Explorer starts), that call failed with E_ACCESSDENIED and
+    // Explorer went down (0xc000027b) on the first press of a taskbar button.
+    // The key is the IUIElement pointer, as StartElementAnimation sees it
+    // (a FrameworkElement's own pointer is another interface).
+    if (button.icon) {
+        g_handoutElements.insert(winrt::get_abi(button.icon.as<UIElement>()));
+    }
+    if (button.indicator) {
+        g_handoutElements.insert(
+            winrt::get_abi(button.indicator.as<UIElement>()));
     }
     if (button.icon) {
         if (auto image = button.icon.try_as<xc::Image>()) {
