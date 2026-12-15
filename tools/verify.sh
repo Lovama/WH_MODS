@@ -22,10 +22,16 @@ if ! sc query windhawk 2>/dev/null | grep -q RUNNING; then
     exit 1
 fi
 
-# 1. Carregou? (tasklist /m enxerga processos de 32 e 64 bits)
+# 1. Carregou? O tasklist /m não enxerga a DLL dentro do windhawk.exe (32 bits, os mods de
+# ferramenta): para ele, a lista de módulos do Get-Process do PowerShell 7 (o 5 também não enxerga).
 loaded=""
 for ((i = 0; i < secs * 2; i++)); do
     loaded=$(MSYS_NO_PATHCONV=1 tasklist /m "$(basename "$dll")" /fo csv /nh 2>/dev/null | grep "^\"" | cut -d, -f1,2 | tr -d '"' | tr '\n' ' ')
+    if [[ -z "$loaded" && " $procs " == *" windhawk.exe "* ]]; then
+        loaded=$(pwsh -NoProfile -Command "Get-Process windhawk -ErrorAction SilentlyContinue | Where-Object {
+            try { \$_.Modules.ModuleName -contains '$(basename "$dll")' } catch { \$false } } |
+            ForEach-Object { 'windhawk.exe,' + \$_.Id + ' ' }" 2>/dev/null | tr -d '\r\n')
+    fi
     [[ -n "$loaded" ]] && break
     sleep 0.5
 done

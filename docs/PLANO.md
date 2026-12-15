@@ -28,8 +28,6 @@ tamanhos nativos, vidro ao vivo, nada apagado sem volta, pt-BR).
   Poeira e brilho saíram (o dono: nada brilhoso, preto de OLED). 0,13 ms de GPU; 180,0 fps na tela, 0
   perdidos (`tools/test/fundo.py`, `fundo/MEDIDAS.md`). Falta: o dono ver; commit depois do OK.
   Testes em `docs/TESTES.md`.
-  Lateral: o `tools/verify.sh` diz "NÃO carregou" para tool mods (lv-theme também); a DLL está no processo
-  `-tool-mod`. Corrigir o verify (perguntar antes: é ferramenta que já existe).
 - [ ] **Instant Taskbar Thumbnail Previews (lv): religado, falta ver ao ligar o PC** (14/12): com ele, o
   mouse fica a ~1 fps e com 500 ms de atraso nos primeiros minutos depois de
   ligar. Achar a causa no código (ganchos em `HoverFlyoutModel`/`TaskbarHost`

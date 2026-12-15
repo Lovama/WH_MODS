@@ -44,8 +44,8 @@ Desligado (padrão), Cor fixa, Respirar, Arco-íris, Escurecido; motor = OpenRGB
   não existe mais (falhava a cada logon): removida, cópia em `backups/tarefa-OpenRGB-Server-20261215.xml`.
 - O Skydimo tem o próprio OpenRGB (`C:\Program Files\Skydimo\plugins\extension.openrgb_bridge`), na
   porta 6742; o nosso usa 6743 para não brigar.
-- `tools/verify.sh` diz "NÃO carregou" para este mod, mas ele carrega (o log mostra "Aplicado em 3
-  aparelho(s)"): falso negativo do verify com mods de ferramenta de 32 bits.
+- O `tools/verify.sh` dava "NÃO carregou" para mods de ferramenta (o `tasklist /m` e o PowerShell 5 não
+  enxergam DLLs dentro do `windhawk.exe` de 32 bits): corrigido em 15/12, ele pergunta ao PowerShell 7.
 
 **Testar:** `python tools/test/dbwin.py 45 rgb` e reinstalar; o log mostra ENE DRAM ×2, Palit e
 "Aplicado em 3 aparelho(s) de 3".
