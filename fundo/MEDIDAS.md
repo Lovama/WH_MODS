@@ -54,6 +54,10 @@ devolve as janelas), com o PC livre, 3 rodadas:
   gravação perdeu 0, CPU 16,6% de um núcleo. Pior trabalho 18,6 ms numa volta da pausa (1 quadro).
 - Sem poeira e sem brilho (o dono pediu, 15/12): 0,13 ms de GPU; na tela 180,0 fps, 0 batidas sem
   quadro novo, CPU 21,6% de um núcleo.
+- 16/12 (núcleo clareando, cintilar forte, ondas, deriva): 0,47 ms de GPU; na tela 180,1 fps, 0 batidas
+  sem quadro novo, CPU 20,3% de um núcleo.
+- 16/12, um passo só (a foto lida direto, sem refazer a reduzida a cada quadro): 0,21 ms de GPU, com ou
+  sem deriva; na tela 180,0 fps, 0 batidas sem quadro novo, CPU 21,9% de um núcleo.
 - Início: compilar os shaders levava ~5 s; com o cache (`cache\*.cso`) a janela aparece em ~10 ms.
 - Atrás dos ícones confirmado na foto da tela: ícones por cima, a cena atrás, a barra normal.
 - Pesquisa: nenhuma causa documentada para o freio de 30 fps; relatos de jogos em janela presos a 30 no

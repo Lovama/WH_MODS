@@ -7,8 +7,8 @@ Uma por mod. **Leia a ficha antes de abrir o código**: diz o arquivo, os gancho
 | [Flip 3D Alt+Tab (lv)](alt-tab-flip-3d-vsync.md) | `alt-tab-flip-3d-vsync` 1.8.0-vsync.6 | Alt+Tab com janelas ao vivo em 3D, travado no vsync do monitor, sem flashes ao trocar de janela |
 | [Barra de captura (lv)](capture-bar-lv.md) | `capture-bar-lv` 1.2 | Win+Shift+S abre uma barra de vidro: recorte, janela, tela inteira, atraso de 3 s, conta-gotas, régua, gravar vídeo (H.264 pela GPU, com o som do PC) e GIF; salva em Capturas e copia |
 | [Área de transferência (lv)](clipboard-lv.md) | `clipboard-lv` 1.0 | Histórico da área de transferência em vidro: Win+V abre perto do cursor de texto, com busca, imagens, arquivos e itens fixados |
-| [Clique no medidor (lv)](clock-meter-click-lv.md) | `clock-meter-click-lv` 1.1 | Clicar nos números de CPU, GPU e RAM ao lado do relógio, ou no cantinho da barra, abre o Gerenciador de Tarefas |
-| [Context Menu (lv)](context-menu-lv.md) | `context-menu-lv` 1.0-lv.17 | Menu do botão direito em vidro desfocado ao vivo, desenhado pela GPU no Explorer, na área de trabalho e na barra de tarefas: animações suaves, itens organizados |
+| [Clique no medidor (lv)](clock-meter-click-lv.md) | `clock-meter-click-lv` 1.2 | Clicar nos números de CPU, GPU e RAM ao lado do relógio, ou no cantinho da barra, abre o Gerenciador de Tarefas |
+| [Context Menu (lv)](context-menu-lv.md) | `context-menu-lv` 1.0-lv.18 | Menu do botão direito em vidro desfocado ao vivo, desenhado pela GPU no Explorer, na área de trabalho e na barra de tarefas: animações suaves, itens organizados |
 | [Cartão de cópia (lv)](copy-card-lv.md) | `copy-card-lv` 1.1 | As cópias e movimentações do Explorador aparecem num cartão de vidro ao vivo (velocidade, tempo que falta, pausar e cancelar) no lugar da janela do Windows, que continua fazendo o trabalho |
 | [Desktop Marquee (lv)](desktop-marquee-fade-lv.md) | `desktop-marquee-fade-lv` 1.0.0-lv.5 | Retângulo de seleção da área de trabalho na sua cor de destaque, com fade suave ao soltar |
 | [Explorer GPU (lv)](explorer-gpu-lv.md) | `explorer-gpu-lv` 1.1.1-lv.7 | Explorador de Arquivos desenhado pela GPU: listas fluidas, transições de pasta e aba, cores sólidas em camadas |
@@ -16,11 +16,12 @@ Uma por mod. **Leia a ficha antes de abrir o código**: diz o arquivo, os gancho
 | [Em uso (lv)](in-use-lv.md) | `in-use-lv` 1.0 | Quando o Windows não deixa ejetar um pendrive ou apagar um arquivo, mostra quem está usando e deixa fechar |
 | [Miniaturas da barra (lv)](instant-taskbar-thumbnail-previews-lv.md) | `instant-taskbar-thumbnail-previews-lv` 1.2.1-lv.1 | Miniaturas da barra de tarefas sem atraso, com movimento sem mola e vidro do Tema |
 | [Media Island (lv)](island-media-controls-lv.md) | `island-media-controls-lv` 1.0.15-lv.17 | Ilha de mídia na barra de tarefas: capa, título e controles, com cartão de vidro ao vivo |
-| [Fundo animado (lv)](lv-fundo.md) | `lv-fundo` 1.0 | A sua foto atrás dos ícones, quase parada: as estrelas cintilam e o centro respira, sem nunca clarear a foto |
+| [Fundo animado (lv)](lv-fundo.md) | `lv-fundo` 1.0 | A sua foto atrás dos ícones, viva e devagar: estrelas cintilando, núcleo respirando, ondas de sombra e uma deriva suave |
 | [Tema (lv)](lv-theme.md) | `lv-theme` 1.0.3 | Uma cor de destaque e um vidro para todos os mods (lv), ajustados num lugar só |
 | [Magic Pointer (lv)](magic-pointer-lv.md) | `magic-pointer-lv` 1.0.6-lv.6 | Chacoalhe o mouse, selecione qualquer coisa na tela e mande para o app do Claude ou do Gemini |
 | [Run Dialog (lv)](modern-run-dialog-ui-lv.md) | `modern-run-dialog-ui-lv` 7.0.1.0-lv.5 | Executar (Win+R) moderno e opaco, desenhado pela GPU, com histórico, sugestões e comandos próprios |
 | [Luzes RGB (lv)](rgb-lights-lv.md) | `rgb-lights-lv` 1.0 | Apaga as luzes das memórias e da placa de vídeo ao ligar o PC; os modos ficam aqui, sem abrir o OpenRGB |
+| [Bolinha suave (lv)](smooth-cursor-lv.md) | `smooth-cursor-lv` 1.0 | A bolinha de carregar dos seus ponteiros gira no ritmo do monitor (180 Hz) em vez de 10 quadros por segundo, com o mesmo desenho |
 | [Rolagem suave (lv)](smooth-scroll-lv.md) | `smooth-scroll-lv` 1.0 | A roda do mouse nas listas antigas (painel de navegação do Explorer, Regedit, Painel de Controle, MMC) rola devagar-rápido-devagar, linha a linha no ritmo do monitor, sem saltos de 3 linhas |
 | [Espiar com Espaço (lv)](space-peek-lv.md) | `space-peek-lv` 1.1 | Espaço numa pasta ou na área de trabalho mostra o arquivo selecionado num cartão de vidro, como o Quick Look |
 | [Taskbar Instant Reveal (lv)](taskbar-autohide-instant-show-vsync.md) | `taskbar-autohide-instant-show-vsync` 2.2-vsync.2 | Barra de tarefas oculta que aparece na hora, com animação travada no vsync |

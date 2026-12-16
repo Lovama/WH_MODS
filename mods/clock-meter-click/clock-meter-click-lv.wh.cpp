@@ -2,7 +2,7 @@
 // @id              clock-meter-click-lv
 // @name            Clique no medidor (lv)
 // @description     Clicar nos números de CPU, GPU e RAM ao lado do relógio, ou no cantinho da barra, abre o Gerenciador de Tarefas
-// @version         1.1
+// @version         1.2
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
@@ -400,12 +400,12 @@ static void StopCornerHook() {
     g_hookThread = nullptr;
 }
 
-BOOL Wh_ModInit() {
-    HMODULE module = GetModuleHandleW(L"SystemTray.dll");
-    if (!module) {
-        Wh_Log(L"SystemTray.dll não carregado");
-        return FALSE;
-    }
+// The clock's numbers live in SystemTray.dll. Explorer, just restarted, may
+// start this mod before it loads that DLL: then wait for it (LoadLibraryExW)
+// instead of giving up. The corner hook needs nothing from it.
+static std::atomic<bool> g_trayHooked;
+
+static bool HookTray(HMODULE module) {
     WindhawkUtils::SYMBOL_HOOK hooks[] = {
         {{LR"(public: void __cdecl winrt::SystemTray::implementation::OmniButton::HandlePointerPressed(struct winrt::Windows::Foundation::IInspectable const &,struct winrt::Windows::UI::Xaml::Input::PointerRoutedEventArgs const &))"},
          &HandlePointerPressed_Original, HandlePointerPressed_Hook},
@@ -413,15 +413,51 @@ BOOL Wh_ModInit() {
          &IconView_OnClicked_Original, IconView_OnClicked_Hook},
     };
     if (!WindhawkUtils::HookSymbols(module, hooks, ARRAYSIZE(hooks))) {
-        Wh_Log(L"HookSymbols falhou");
-        return FALSE;
+        Wh_Log(L"HookSymbols falhou (o cantinho continua)");
+        return false;
     }
+    return true;
+}
+
+using LoadLibraryExW_t = decltype(&LoadLibraryExW);
+static LoadLibraryExW_t LoadLibraryExW_Original;
+
+static HMODULE WINAPI LoadLibraryExW_Hook(LPCWSTR name, HANDLE file, DWORD flags) {
+    HMODULE module = LoadLibraryExW_Original(name, file, flags);
+    if (module && name && !g_trayHooked) {
+        const wchar_t* base = wcsrchr(name, L'\\');
+        base = base ? base + 1 : name;
+        if (!_wcsicmp(base, L"SystemTray.dll") && !g_trayHooked.exchange(true)) {
+            Wh_Log(L"SystemTray.dll carregou agora: ligando o clique nos números");
+            if (HookTray(module)) Wh_ApplyHookOperations();
+        }
+    }
+    return module;
+}
+
+BOOL Wh_ModInit() {
     g_stop = CreateEventW(nullptr, TRUE, FALSE, nullptr);
     StartCornerHook();
+    if (HMODULE module = GetModuleHandleW(L"SystemTray.dll")) {
+        g_trayHooked = true;
+        HookTray(module);
+        return TRUE;
+    }
+    Wh_Log(L"SystemTray.dll ainda não carregou: espero por ele");
+    HMODULE kernelBase = GetModuleHandleW(L"kernelbase.dll");
+    auto load = kernelBase ? reinterpret_cast<LoadLibraryExW_t>(GetProcAddress(kernelBase, "LoadLibraryExW")) : nullptr;
+    if (!load || !Wh_SetFunctionHook(reinterpret_cast<void*>(load), reinterpret_cast<void*>(LoadLibraryExW_Hook),
+                                     reinterpret_cast<void**>(&LoadLibraryExW_Original)))
+        Wh_Log(L"gancho do LoadLibraryExW falhou (só o cantinho)");
     return TRUE;
 }
 
 void Wh_ModAfterInit() {
+    if (!g_trayHooked) {
+        if (HMODULE module = GetModuleHandleW(L"SystemTray.dll"); module && !g_trayHooked.exchange(true)) {
+            if (HookTray(module)) Wh_ApplyHookOperations();
+        }
+    }
     // A page left at Performance by a Task Manager opened before Explorer
     // restarted: put it back now, or when that Task Manager closes.
     if (!Wh_GetIntValue(L"restore", 0)) return;

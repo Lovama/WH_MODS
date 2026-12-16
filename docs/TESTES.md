@@ -501,11 +501,11 @@ vidro por cima: 0,60 ms de trabalho por quadro.
 
 | # | Cenário | Esperado |
 |---|---|---|
-| 1 | Win+D (ou minimizar tudo) e olhar ~1 min | A Via Láctea atrás dos ícones, quase parada: de relance parece a foto; olhando, as estrelas perdem um pouco de brilho e voltam, e o centro respira. O preto continua preto, nada fica mais claro que a foto, nada pisca; ícones e seleção por cima, normais |
+| 1 | Win+D (ou minimizar tudo) e olhar ~1 min | A Via Láctea atrás dos ícones, quase parada: de relance parece a foto; a foto passeia bem devagar, as estrelas perdem brilho e voltam, faixas de sombra passam pela galáxia e o centro clareia e volta (12 s). O céu continua preto, nada pisca; ícones e seleção por cima, normais |
 | 2 | Olhar um giro inteiro (60 s) | Sem tranco; o movimento contínuo (180 Hz), sem pular |
 | 3 | Abrir uma janela maximizada e voltar | Ao cobrir, para (Gerenciador de Tarefas: 0% de CPU no `lv-fundo.exe`); ao mostrar, continua de onde estava |
 | 4 | Jogo em tela cheia | Nenhum custo do fundo enquanto o jogo roda |
-| 5 | Windhawk › Fundo animado (lv) › mudar Estrelas, Núcleo ou Velocidade (0 a 300%) | Muda em ~0,6 s, devagar-rápido-devagar, sem piscar; 0 desliga aquele efeito |
+| 5 | Windhawk › Fundo animado (lv) › mudar Estrelas, Núcleo, Segundos de uma respiração, Deriva, Ondas ou Velocidade (até 1000%) | Muda em ~0,6 s, devagar-rápido-devagar, sem piscar; 0 desliga aquele efeito |
 | 5b | Trocar a Imagem (outro caminho; depois vazio) | Troca na hora; vazio usa o papel de parede do Windows |
 | 6 | Reiniciar o Explorer (Gerenciador de Tarefas) | O fundo volta sozinho atrás dos ícones |
 | 7 | Bloquear (Win+L) e voltar | Para no bloqueio, volta sem tela preta |
@@ -534,6 +534,7 @@ vidro por cima: 0,60 ms de trabalho por quadro.
 | 3 | Fechar; clique do meio no canto | Aba Detalhes |
 | 4 | Ctrl+Shift+Esc depois de fechar | Abre em Processos, como sempre |
 | 5 | Clicar no sino de notificações e nos números do medidor | Continuam como antes |
+| 6 | (1.2, 16/12) Reiniciar o Explorer (ou o PC) e repetir 1 e o clique nos números | Os dois funcionam logo depois de a barra voltar (antes o mod ficava de fora) |
 
 ## Taskbar Smooth Motion (lv) 1.0-lv.5 (2026-12-15): a queda ao ligar
 
@@ -542,3 +543,17 @@ vidro por cima: 0,60 ms de trabalho por quadro.
 | 1 | Reiniciar o PC e clicar num ícone da barra logo que ela aparece | O app abre; a barra não pisca nem some ✔ |
 | 2 | Passar o mouse sobre os ícones da barra | O ícone cresce um pouco na hora, sem mola |
 | 3 | Apertar e segurar um ícone | Ele encolhe enquanto está apertado |
+
+## Context Menu (lv) 1.0-lv.18 e Bolinha suave (lv) 1.0 (2026-12-16)
+
+| # | Cenário | Esperado |
+|---|---|---|
+| 1 | Clique direito no fundo de uma pasta | "Abrir no Terminal" com a setinha; **sem** "Abrir CMD aqui" e "Abrir PowerShell aqui" |
+| 2 | Passar o mouse em "Abrir no Terminal" | Submenu: Prompt de comando, PowerShell 7, Windows PowerShell, linha, Ubuntu (WSL), Git Bash, linha, Developer PowerShell (VS) |
+| 3 | Clicar em cada um | Windows Terminal abre na pasta, no perfil certo (Ubuntu em `/mnt/c/...` da pasta; Git Bash na pasta) |
+| 4 | Segurar Shift e clicar num deles | Aviso do UAC; aceitando, o terminal abre como administrador **já na pasta** |
+| 5 | Clique direito numa pasta, num disco (`C:\`) e no fundo da área de trabalho | O submenu aparece e abre no lugar certo; num arquivo, nada muda |
+| 6 | Abrir um programa (a bolinha de "segundo plano" ao lado da seta) | A bolinha gira lisa, com o mesmo desenho e cores de antes |
+| 7 | Algo que mostre o ponteiro de "ocupado" (só a bolinha) | Gira liso, igual ao seu |
+| 8 | Desligar o mod "Bolinha suave" no Windhawk | Os ponteiros voltam aos originais na hora (a bolinha a 10 quadros/s) |
+

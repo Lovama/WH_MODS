@@ -2,15 +2,16 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **Arquivo:** `mods/clock-meter-click/clock-meter-click-lv.wh.cpp` (450 linhas) · versão 1.1 · roda em `explorer.exe` · x86-64
+- **Arquivo:** `mods/clock-meter-click/clock-meter-click-lv.wh.cpp` (486 linhas) · versão 1.2 · roda em `explorer.exe` · x86-64
 - **O que faz:** Clicar nos números de CPU, GPU e RAM ao lado do relógio, ou no cantinho da barra, abre o Gerenciador de Tarefas
-- **Ganchos e escutas** (5):
+- **Ganchos e escutas** (6):
   - 384: `HHOOK hook = SetWindowsHookExW(WH_MOUSE_LL, CornerMouseProc, GetModuleHandleW(nullptr), 0);`
   - 410: `public: void __cdecl winrt::SystemTray::implementation::OmniButton::HandlePointerPressed(struct winr`
   - 412: `protected: bool __cdecl winrt::SystemTray::implementation::IconView::OnClicked(struct winrt::Windows`
   - 415: `if (!WindhawkUtils::HookSymbols(module, hooks, ARRAYSIZE(hooks))) {`
-  - 416: `Wh_Log(L"HookSymbols falhou");`
-- **Mapa** (22 funções): 55 LvHandlerFailed · 82 LvThreadJob · 88 LvThreadStart · 104 LvThread · 139 TmSettingsPath · 146 ReadAll · 164 WriteAll · 181 SetStartPage · 209 RestoreStartPage · 221 FindTaskManager · 226 WaitAndRestore · 241 OpenTaskManager · 281 FindByName · 293 PressIsOnMeter · 306 HandlePointerPressed_Hook · 319 IconView_OnClicked_Hook · 344 InCorner · 352 CornerMouseProc · 382 StartCornerHook · 395 StopCornerHook · 403 Wh_ModInit · 424 Wh_ModAfterInit · 438 Wh_ModUninit
+  - 416: `Wh_Log(L"HookSymbols falhou (o cantinho continua)");`
+  - 449: `if (!load || !Wh_SetFunctionHook(reinterpret_cast<void*>(load), reinterpret_cast<void*>(LoadLibraryE`
+- **Mapa** (24 funções): 55 LvHandlerFailed · 82 LvThreadJob · 88 LvThreadStart · 104 LvThread · 139 TmSettingsPath · 146 ReadAll · 164 WriteAll · 181 SetStartPage · 209 RestoreStartPage · 221 FindTaskManager · 226 WaitAndRestore · 241 OpenTaskManager · 281 FindByName · 293 PressIsOnMeter · 306 HandlePointerPressed_Hook · 319 IconView_OnClicked_Hook · 344 InCorner · 352 CornerMouseProc · 382 StartCornerHook · 395 StopCornerHook · 408 HookTray · 425 LoadLibraryExW_Hook · 438 Wh_ModInit · 455 Wh_ModAfterInit · 474 Wh_ModUninit
 - **Citado em:** `docs/CONEXOES.md`: 213 (Medidor na barra — relógio oficial + Sty) · `docs/TESTES.md`: 458 (Medidor na barra (2026-12-14): Taskbar C), 528 (Clique no medidor (lv) 1.1 (2026-12-15):) · `docs/HISTORICO.md`: 284 (Ideia 1: Medidor do sistema na barra (20)
 
 <!-- /auto -->
@@ -78,3 +79,9 @@
   - `MinWidth=118` cobre `CPU 100%  GPU 100%`: sem ele a bandeja anda quando a GPU chega a 100%.
   - O alinhamento do oficial às vezes não pegava (hora centralizada); o Styler garante.
 - **Como testar:** `docs/TESTES.md`, seção "Medidor na barra".
+- **1.2 (16/12): não carregava depois de reiniciar o Explorer.** O mod ligava antes da bandeja
+  (`SystemTray.dll`), o `Wh_ModInit` devolvia `FALSE` e o Windhawk o deixava de fora (nem o cantinho
+  funcionava). Agora o cantinho liga sempre; sem o `SystemTray.dll`, um gancho no `LoadLibraryExW`
+  (kernelbase) liga o clique nos números quando ele carrega (`Wh_ApplyHookOperations`); o
+  `Wh_ModAfterInit` confere de novo (ele pode ter carregado no meio). O cantinho é o **direito** (o dono
+  confirmou, 16/12).

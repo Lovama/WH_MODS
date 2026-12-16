@@ -14,7 +14,8 @@ instantâneo. Tamanhos de texto e linhas iguais aos do Windows.
 
 | Mod | O que faz | Base |
 |---|---|---|
-| [Context Menu](mods/context-menu/context-menu-lv.wh.cpp) | Menu do botão direito em vidro ao vivo, organizado, com Converter para, Extrair, Compactar e Ferramentas | próprio |
+| [Context Menu](mods/context-menu/context-menu-lv.wh.cpp) | Menu do botão direito em vidro ao vivo, organizado, com Converter para, Extrair, Compactar, Ferramentas e Abrir CMD/PowerShell aqui | próprio |
+| [Bolinha suave](mods/smooth-cursor/smooth-cursor-lv.wh.cpp) | A bolinha de carregar do seu esquema de ponteiros gira a 180 Hz, com o mesmo desenho | próprio |
 | [Explorer GPU](mods/explorer-gpu/explorer-gpu-lv.wh.cpp) | Explorador desenhado pela GPU: listas fluidas, transições de pasta e aba | GPU Accelerated Explorer View (DarkionAvey) + Confirm Closing Multiple Explorer Tabs (Kitsune) |
 | [Flip 3D Alt+Tab](mods/alt-tab-flip-3d/alt-tab-flip-3d-vsync.wh.cpp) | Alt+Tab 3D com janelas ao vivo, no vsync | Alt+Tab Flip 3D (caliberda) |
 | [Media Island](mods/island-media-controls/island-media-controls-lv.wh.cpp) | Ilha de mídia na barra de tarefas com cartão de vidro; clicar na capa amplia | Island Media Controls (usho) |
@@ -32,7 +33,7 @@ instantâneo. Tamanhos de texto e linhas iguais aos do Windows.
 | [Área de transferência](mods/clipboard/clipboard-lv.wh.cpp) | Win+V abre o histórico num cartão de vidro perto do cursor de texto: busca, imagens, arquivos, itens fixados | próprio |
 | [Progresso na ilha](mods/taskbar-progress/taskbar-progress-lv.wh.cpp) | Cópias do Explorer e downloads do navegador aparecem na Media Island, com a barra e o tempo que falta | próprio |
 | [Tema](mods/lv-theme/lv-theme.wh.cpp) | Uma cor de destaque e um vidro para todos os mods | próprio |
-| [Fundo animado](mods/lv-fundo/lv-fundo.wh.cpp) | A sua foto atrás dos ícones, quase parada (estrelas cintilando, núcleo respirando, nunca mais clara que a foto); a 180 Hz, num programa à parte ([fundo/](fundo)), e parado quando a área de trabalho está coberta | próprio |
+| [Fundo animado](mods/lv-fundo/lv-fundo.wh.cpp) | A sua foto atrás dos ícones, viva e devagar (estrelas cintilando, núcleo respirando, ondas de sombra, deriva suave); a 180 Hz, num programa à parte ([fundo/](fundo)), e parado quando a área de trabalho está coberta | próprio |
 | [Luzes RGB](mods/rgb-lights/rgb-lights-lv.wh.cpp) | Apaga as luzes das memórias e da placa de vídeo ao ligar o PC; Cor fixa, Respirar, Arco-íris e Escurecido nas configurações, pelo motor do OpenRGB escondido | próprio |
 | [Clique no medidor](mods/clock-meter-click/clock-meter-click-lv.wh.cpp) | Os números de CPU, GPU e RAM ao lado do relógio (do Taskbar Clock Customization) abrem o Gerenciador de Tarefas na aba Desempenho; o cantinho da barra também (esquerdo Processos, direito Desempenho, meio Detalhes) | próprio |
 

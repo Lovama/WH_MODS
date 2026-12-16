@@ -17,6 +17,15 @@ tamanhos nativos, vidro ao vivo, nada apagado sem volta, pt-BR).
 
 ## Em aberto
 
+- [ ] **Pedidos de 16/12, instalados, falta o dono ver:**
+  - **Context Menu (lv) 1.0-lv.18: "Abrir no Terminal" vira submenu** (Prompt de comando, PowerShell 7,
+    Windows PowerShell, Ubuntu (WSL), Git Bash, Developer PowerShell; Shift no clique = administrador).
+    Os dois itens soltos da primeira versão saíram, a pedido do dono. Carregou, sem quedas; o menu aberto
+    e o UAC não foram vistos por mim. Era a ideia 18 recusada; agora pedida.
+  - **Bolinha suave (lv) 1.0** (`smooth-cursor-lv`, novo, em `windhawk.exe`): a bolinha dos ponteiros
+    dele (`busy.ani`/`working.ani`, 10 quadros/s) redesenhada a cada quadro do monitor, igual ao arquivo.
+    Medido: 180 fps, 0 perdidos, 0,38 ms por quadro (o de segundo plano; o de ocupado não disparado).
+  - Testes em `docs/TESTES.md`. Commit depois do OK.
 - [ ] **Clique no medidor (lv) 1.1: o cantinho abre o Gerenciador** (15/12): esquerdo Processos, direito
   Desempenho, meio Detalhes (gancho de mouse de baixo nível; testado com cliques simulados). Falta o dono usar.
 - [ ] **Luzes RGB (lv) 1.0: falta o dono ver** (15/12): apaga as memórias e a RTX ao ligar; modos nas
@@ -25,8 +34,9 @@ tamanhos nativos, vidro ao vivo, nada apagado sem volta, pt-BR).
 - [ ] **Fundo animado (lv) 1.0: falta o dono ver** (15/12): a foto dele (Via Láctea 4K) atrás dos ícones,
   quase parada: estrelas cintilando e núcleo respirando, só tirando luz (`lv-fundo.exe`, fora do Explorer;
   o mod `lv-fundo` só vigia e grava as configurações). O prisma saiu (guardado em `fundo/prisma/`).
-  Poeira e brilho saíram (o dono: nada brilhoso, preto de OLED). 0,13 ms de GPU; 180,0 fps na tela, 0
-  perdidos (`tools/test/fundo.py`, `fundo/MEDIDAS.md`). Falta: o dono ver; commit depois do OK.
+  Poeira e brilho saíram (o dono: nada brilhoso, preto de OLED). 16/12: "parecia imóvel" → núcleo
+  clareando (segundos ajustáveis), cintilar forte, ondas de sombra, deriva lenta, velocidade até 1000%.
+  0,21 ms de GPU (um passo só); 180,0 fps na tela, 0 perdidos (`tools/test/fundo.py`, `fundo/MEDIDAS.md`). Falta: o dono ver; commit depois do OK.
   Testes em `docs/TESTES.md`.
 - [ ] **Instant Taskbar Thumbnail Previews (lv): religado, falta ver ao ligar o PC** (14/12; não era
   ele a queda de 15/12, ver abaixo): com ele, o
@@ -187,6 +197,6 @@ Esperando decisão do dono: religar o Windhawk; dumps completos (LocalDumps).
 - Itens 23–27 e 29 do lote de 2026-12-13.
 - A lista de 50 ideias de 2026-12-14 (mods novos e melhorias): o dono ainda
   não escolheu.
-- Recusados (não fazer sem ele pedir): 17 (favoritos no menu), 18 (Terminal
-  aqui / copiar conteúdo), e os do `CLAUDE.md` (copiar texto da imagem, PDF,
+- Recusados (não fazer sem ele pedir): 17 (favoritos no menu), 18 (copiar conteúdo; o "Terminal
+  aqui" ele pediu em 16/12), e os do `CLAUDE.md` (copiar texto da imagem, PDF,
   mapa de espaço, remover fundo).

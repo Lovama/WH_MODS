@@ -2,7 +2,7 @@
 // @id              context-menu-lv
 // @name            Context Menu (lv)
 // @description     Menu do botão direito em vidro desfocado ao vivo, desenhado pela GPU no Explorer, na área de trabalho e na barra de tarefas: animações suaves, itens organizados
-// @version         1.0-lv.17
+// @version         1.0-lv.18
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
@@ -81,6 +81,9 @@ Requer o lv-convert em `%LOCALAPPDATA%\Programs\lv-convert`
 - askAssistants: true
   $name: Perguntar ao Claude e ao Gemini
   $description: Em arquivos, abre o app num chat novo com os arquivos anexados (a mensagem não é enviada)
+- terminalHere: true
+  $name: Abrir no Terminal com opções
+  $description: O item Abrir no Terminal vira um submenu (Prompt de comando, PowerShell 7, Windows PowerShell, WSL, Git Bash, Developer PowerShell), abrindo na pasta. Shift no clique abre como administrador
 - quickNew: true
   $name: Novo com lista própria
   $description: O submenu Novo mostra só Pasta, .txt, .bat, .css, .xlsx, .html, .js, .pptx, .py e .docx, e já começa a renomear
@@ -94,6 +97,66 @@ Requer o lv-convert em `%LOCALAPPDATA%\Programs\lv-convert`
 // ==/WindhawkModSettings==
 
 #include <windows.h>
+// ==lv-shared lv-base== (tools/shared.py copia shared/lv-base.h; editar lá, não aqui)
+// lv: an exception that would reach XAML (and make it end Explorer with
+// 0xc000027b) is caught and written here instead: the Windhawk log and
+// %LOCALAPPDATA%\lv-erros.log (tools/saude.py shows that file).
+static void LvHandlerFailed(const wchar_t* name, int line, unsigned hr) {
+    Wh_Log(L"lv: %s falhou (linha %d): 0x%08X", name, line, hr);
+    wchar_t path[MAX_PATH];
+    if (!ExpandEnvironmentStringsW(L"%LOCALAPPDATA%\\lv-erros.log", path, MAX_PATH)) return;
+    HANDLE file = CreateFileW(path, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                              nullptr, OPEN_ALWAYS, 0, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return;
+    SYSTEMTIME t;
+    GetLocalTime(&t);
+    wchar_t text[400];
+    int n = wsprintfW(text, L"%04u-%02u-%02u %02u:%02u:%02u %s %s linha %d 0x%08X\r\n",
+                       t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond,
+                       WH_MOD_ID, name, line, hr);
+    if (n > 0) {
+        char utf8[1200];
+        int bytes = WideCharToMultiByte(CP_UTF8, 0, text, n, utf8, sizeof(utf8), nullptr, nullptr);
+        DWORD written;
+        if (bytes > 0) WriteFile(file, utf8, bytes, &written, nullptr);
+    }
+    CloseHandle(file);
+}
+
+// lv: a thread of the mod's own that can't end the process. An exception
+// escaping a thread is std::terminate (0x40000015 in libc++.whl); here it is
+// written by LvHandlerFailed instead. Use for every new thread:
+//   HANDLE h = LvThread(L"Busca", [] { ... });   // close or wait on h as usual
+template <class Fn>
+struct LvThreadJob {
+    const wchar_t* name;
+    Fn fn;
+};
+
+template <class Fn>
+static DWORD WINAPI LvThreadStart(LPVOID param) {
+    LvThreadJob<Fn>* job = static_cast<LvThreadJob<Fn>*>(param);
+    try {
+        job->fn();
+    } catch (...) {
+#ifdef WINRT_BASE_H
+        LvHandlerFailed(job->name, __LINE__, static_cast<unsigned>(winrt::to_hresult().value));
+#else
+        LvHandlerFailed(job->name, __LINE__, 0xE06D7363u);  // C++ exception
+#endif
+    }
+    delete job;
+    return 0;
+}
+
+template <class Fn>
+static HANDLE LvThread(const wchar_t* name, Fn fn, DWORD* threadId = nullptr) {
+    auto* job = new LvThreadJob<Fn>{name, static_cast<Fn&&>(fn)};
+    HANDLE thread = CreateThread(nullptr, 0, LvThreadStart<Fn>, job, 0, threadId);
+    if (!thread) delete job;
+    return thread;
+}
+// ==/lv-shared lv-base==
 #include <windowsx.h>
 #include <d2d1_1.h>
 #include <d2d1_1helper.h>
@@ -177,6 +240,7 @@ struct {
     bool convert = true;
     bool tools = true;
     bool askAssistants = true;
+    bool terminalHere = true;
 } g_settings;
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -2730,6 +2794,184 @@ std::vector<Entry> MakeAskEntries(const Selection& sel, int px) {
     return asks;
 }
 
+// lv.18: Windows' "Abrir no Terminal" becomes a submenu: Prompt de comando,
+// PowerShell 7, Windows PowerShell, each WSL distro, Git Bash and Developer
+// PowerShell (VS), only those installed. All open in Windows Terminal in the
+// folder; Shift held on the click opens it as administrator (UAC). Without
+// Windows Terminal, each opens in its own console.
+constexpr UINT kTermBase = 0x7F004000;
+constexpr int kTermMax = 32;
+
+struct TermTarget {
+    std::wstring text;
+    std::wstring profile;  // A Windows Terminal profile id, or empty.
+    std::wstring exe;      // The program (icon; the command line when no profile).
+    std::wstring args;     // Its arguments when no profile.
+    bool separatorBefore = false;
+};
+
+std::wstring TerminalExe() {
+    std::wstring wt = Expand(L"%LOCALAPPDATA%\\Microsoft\\WindowsApps\\wt.exe");
+    return FileExists(wt) ? wt : std::wstring();
+}
+
+// The profiles in Windows Terminal's settings (just their text: is an id there?).
+std::wstring TerminalSettings() {
+    std::wstring path = Expand(
+        L"%LOCALAPPDATA%\\Packages\\Microsoft.WindowsTerminal_8wekyb3d8bbwe\\LocalState\\settings.json");
+    HANDLE f = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0,
+                           nullptr);
+    if (f == INVALID_HANDLE_VALUE) return {};
+    std::string bytes;
+    LARGE_INTEGER size{};
+    if (GetFileSizeEx(f, &size) && size.QuadPart > 0 && size.QuadPart < (4 << 20)) {
+        bytes.resize(static_cast<size_t>(size.QuadPart));
+        DWORD got = 0;
+        if (!ReadFile(f, bytes.data(), static_cast<DWORD>(bytes.size()), &got, nullptr)) got = 0;
+        bytes.resize(got);
+    }
+    CloseHandle(f);
+    std::wstring text(bytes.size(), L'\0');
+    text.resize(static_cast<size_t>(
+        MultiByteToWideChar(CP_UTF8, 0, bytes.data(), static_cast<int>(bytes.size()), text.data(),
+                            static_cast<int>(text.size()))));
+    return Lower(text);
+}
+
+// WSL distros (not Docker's), from the registry.
+std::vector<std::wstring> WslDistros() {
+    std::vector<std::wstring> out;
+    if (!FileExists(Expand(L"%WINDIR%\\System32\\wsl.exe"))) return out;
+    HKEY lxss;
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Lxss", 0, KEY_READ, &lxss))
+        return out;
+    wchar_t sub[128];
+    for (DWORD i = 0;; i++) {
+        DWORD len = ARRAYSIZE(sub);
+        if (RegEnumKeyExW(lxss, i, sub, &len, nullptr, nullptr, nullptr, nullptr) != ERROR_SUCCESS) break;
+        wchar_t name[128] = {};
+        DWORD size = sizeof(name);
+        if (RegGetValueW(lxss, sub, L"DistributionName", RRF_RT_REG_SZ, nullptr, name, &size) == ERROR_SUCCESS &&
+            name[0] && Lower(name).rfind(L"docker-desktop", 0) != 0)
+            out.push_back(name);
+    }
+    RegCloseKey(lxss);
+    return out;
+}
+
+std::vector<TermTarget> TerminalTargets() {
+    std::vector<TermTarget> out;
+    const std::wstring settings = TerminalExe().empty() ? std::wstring() : TerminalSettings();
+    auto has = [&](const wchar_t* id) { return settings.find(id) != std::wstring::npos; };
+    const std::wstring cmd = Expand(L"%WINDIR%\\System32\\cmd.exe");
+    const std::wstring pwsh = Expand(L"%ProgramFiles%\\PowerShell\\7\\pwsh.exe");
+    const std::wstring winps = Expand(L"%WINDIR%\\System32\\WindowsPowerShell\\v1.0\\powershell.exe");
+    out.push_back({L"Prompt de comando", has(L"{0caa0dad-35be-5f56-a8ff-afceeeaa6101}")
+                                             ? L"{0caa0dad-35be-5f56-a8ff-afceeeaa6101}" : L"", cmd, L""});
+    if (FileExists(pwsh))
+        out.push_back({L"PowerShell 7", has(L"{574e775e-4f2a-5b96-ac1e-a2962a402336}")
+                                            ? L"{574e775e-4f2a-5b96-ac1e-a2962a402336}" : L"", pwsh, L"-NoLogo"});
+    out.push_back({L"Windows PowerShell", has(L"{61c54bbd-c2c6-5271-96e7-009a87ff44bf}")
+                                              ? L"{61c54bbd-c2c6-5271-96e7-009a87ff44bf}" : L"", winps, L"-NoLogo"});
+    bool first = true;
+    for (const std::wstring& d : WslDistros()) {
+        TermTarget t{d + L" (WSL)", L"", Expand(L"%WINDIR%\\System32\\wsl.exe"), L"-d " + d};
+        t.separatorBefore = first;
+        first = false;
+        out.push_back(std::move(t));
+    }
+    const std::wstring git = Expand(L"%ProgramFiles%\\Git\\bin\\bash.exe");
+    if (FileExists(git)) {
+        TermTarget t{L"Git Bash", L"", git, L"--login -i"};
+        t.separatorBefore = first;
+        out.push_back(std::move(t));
+    }
+    // Developer PowerShell of the newest Visual Studio Windows Terminal knows.
+    for (const wchar_t* id : {L"{54c5c029-ed1e-5fa3-89db-743bedc4b84e}" /*VS 18*/,
+                              L"{58d96b0f-1f00-5e98-8bd1-be7cd530616b}" /*VS 2022*/}) {
+        if (!has(id)) continue;
+        TermTarget t{L"Developer PowerShell (VS)", id, winps, L""};
+        t.separatorBefore = true;
+        out.push_back(std::move(t));
+        break;
+    }
+    if (out.size() > kTermMax) out.resize(kTermMax);
+    return out;
+}
+
+// A path as one quoted argument: a trailing backslash ("C:\") would escape the
+// closing quote, and Windows Terminal reads ';' as a new command.
+std::wstring QuoteArg(const std::wstring& path, bool terminal) {
+    std::wstring out = L"\"";
+    for (wchar_t c : path) {
+        if (terminal && c == L';') out += L'\\';
+        out += c;
+    }
+    if (!path.empty() && path.back() == L'\\') out += L'\\';
+    return out + L"\"";
+}
+
+Entry MakeTerminalGroup(const Entry& windows, const std::vector<TermTarget>& targets, int px) {
+    Entry g = windows;
+    g.kind = Entry::Group;
+    g.id = 0;
+    g.sub = nullptr;
+    g.hmenu = nullptr;
+    g.index = -1;
+    g.children.clear();
+    for (size_t i = 0; i < targets.size(); i++) {
+        if (targets[i].separatorBefore) g.children.push_back(SeparatorEntry());
+        Entry e;
+        e.kind = Entry::Command;
+        e.id = kTermBase + static_cast<UINT>(i);
+        e.text = targets[i].text;
+        e.key = Normalize(e.text);
+        e.icon = CachedExeIcon(targets[i].exe, px);
+        if (!e.icon) e.glyph = 0xE756;
+        g.children.push_back(std::move(e));
+    }
+    return g;
+}
+
+void OpenTerminal(TermTarget target, std::wstring folder, bool admin) {
+    if (folder.empty() || !PathIsDirectoryW(folder.c_str())) return;
+    HANDLE h = LvThread(L"Terminal aqui", [target, folder, admin] {
+        std::wstring file, params;
+        const std::wstring wt = TerminalExe();
+        const bool wsl = target.exe.find(L"wsl.exe") != std::wstring::npos;
+        if (!wt.empty()) {
+            file = wt;
+            params = L"-d " + QuoteArg(folder, true);
+            if (!target.profile.empty()) {
+                params += L" -p " + target.profile;
+            } else {
+                params += L" --title " + QuoteArg(target.text, true) + L" " + QuoteArg(target.exe, true);
+                if (wsl) params += L" --cd " + QuoteArg(folder, true);
+                if (!target.args.empty()) params += L" " + target.args;
+            }
+        } else {
+            // An elevated console ignores the working folder, so it goes in the command.
+            file = target.exe;
+            const bool isCmd = target.exe.find(L"cmd.exe") != std::wstring::npos;
+            const bool isPs = target.exe.find(L"powershell") != std::wstring::npos ||
+                              target.exe.find(L"pwsh") != std::wstring::npos;
+            params = isCmd  ? L"/k cd /d " + QuoteArg(folder, false)
+                     : isPs ? L"-NoExit -Command Set-Location -LiteralPath " + QuoteArg(folder, false)
+                     : wsl  ? target.args + L" --cd " + QuoteArg(folder, false)
+                            : target.args;
+        }
+        SHELLEXECUTEINFOW info{sizeof(info)};
+        info.fMask = SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI;
+        info.lpVerb = admin ? L"runas" : L"open";
+        info.lpFile = file.c_str();
+        info.lpParameters = params.c_str();
+        info.lpDirectory = folder.c_str();
+        info.nShow = SW_SHOWNORMAL;
+        if (!ShellExecuteExW(&info)) Wh_Log(L"terminal: falhou %u (%s %s)", GetLastError(), file.c_str(), params.c_str());
+    });
+    if (h) CloseHandle(h);
+}
+
 // lv.8: "Copiar caminho".
 constexpr UINT kCopyBase = 0x7F002000;
 enum CopyKind { CopyPath, CopyQuoted, CopyDoubled, CopySlashes, CopyName, CopyStem, CopyFolder, CopyCount };
@@ -3682,6 +3924,9 @@ struct Session {
     std::vector<std::wstring> zipPaths;                      // "Compactar em .zip" takes folders too.
     std::vector<std::wstring> toolPaths;                     // "Ferramentas": the items, or the folder.
     WarmConverter warm;  // lv-convert waiting since "Converter para" opened.
+    std::wstring termFolder;          // "Abrir no Terminal".
+    std::vector<TermTarget> terms;
+    bool chosenWithShift = false;
 };
 
 std::atomic<Session*> g_session{nullptr};
@@ -3822,6 +4067,7 @@ void Choose(Session& ss, size_t level, int item, UINT id) {
     RenderItems(p);
     Commit();
     ss.holdMs = g_settings.animate ? kFlashMs : 0;
+    ss.chosenWithShift = (GetKeyState(VK_SHIFT) & 0x8000) != 0;
     ss.result = id;
     ss.done = true;
 }
@@ -4155,6 +4401,59 @@ void AddFolderTools(Session& ss, Popup& root, HWND owner) {
     Wh_Log(L"ferramentas: pasta %s", ss.folder.c_str());
 }
 
+// lv.18: Windows' "Abrir no Terminal" (on one folder or drive, or on a
+// folder's background) becomes our submenu of terminals; without it, the
+// submenu goes right under Abrir com Code and Claude Code.
+void AddTerminals(Session& ss, Popup& root, HWND owner, const Selection& sel) {
+    if (!g_settings.terminalHere) return;
+    std::wstring folder;
+    if (sel.known) {
+        if (sel.paths.size() == 1 && sel.firstIsFolder) folder = sel.first;
+    } else {
+        if (!ss.view) ss.view = ViewFor(owner);
+        folder = !ss.folder.empty() ? ss.folder : FolderOf(ss.view.Get());
+    }
+    if (folder.empty() || !PathIsDirectoryW(folder.c_str())) return;
+    ss.terms = TerminalTargets();
+    if (ss.terms.empty()) return;
+    ss.termFolder = folder;
+    const int px = static_cast<int>(std::lround(16 * root.s));
+    for (Entry& e : root.entries) {
+        if (e.kind == Entry::Command && OpenRank(e) == 6) {
+            e = MakeTerminalGroup(e, ss.terms, px);
+            Wh_Log(L"terminal: pasta %s (no lugar do item do Windows)", folder.c_str());
+            return;
+        }
+    }
+    Entry windows;
+    windows.text = IsPortuguese() ? L"Abrir no Terminal" : L"Open in Terminal";
+    windows.key = Normalize(windows.text);
+    windows.icon = CachedExeIcon(PackageExe(L"Microsoft.WindowsTerminal_8wekyb3d8bbwe", L"WindowsTerminal.exe"), px);
+    if (!windows.icon) windows.glyph = 0xE756;
+    std::vector<Entry> terms{MakeTerminalGroup(windows, ss.terms, px)};
+    int last = -1;
+    for (size_t i = 0; i < root.entries.size(); i++)
+        if (root.entries[i].kind == Entry::Command && StaysOnTop(root.entries[i])) last = static_cast<int>(i);
+    size_t at = 0;
+    if (last >= 0) {
+        at = size_t(last) + 1;
+    } else {
+        // After the Abrir section (it ends with a line), else at the top.
+        if (!root.entries.empty() && OpenRank(root.entries[0]) >= 0) {
+            for (size_t i = 0; i < root.entries.size(); i++)
+                if (root.entries[i].kind == Entry::Separator) {
+                    at = i + 1;
+                    break;
+                }
+        }
+        terms.push_back(SeparatorEntry());
+    }
+    root.entries.insert(root.entries.begin() + static_cast<std::ptrdiff_t>(at), std::make_move_iterator(terms.begin()),
+                        std::make_move_iterator(terms.end()));
+    TidySeparators(root.entries);
+    Wh_Log(L"terminal: pasta %s em %d", folder.c_str(), static_cast<int>(at));
+}
+
 BOOL RunMenu(HMENU menu, UINT flags, int x, int y, HWND owner, const TPMPARAMS* params, bool& handled) {
     handled = false;
     if (g_session || !menu || !IsWindow(owner) || GetWindowThreadProcessId(owner, nullptr) != GetCurrentThreadId()) {
@@ -4190,10 +4489,13 @@ BOOL RunMenu(HMENU menu, UINT flags, int x, int y, HWND owner, const TPMPARAMS* 
     bool full = (GetKeyState(VK_SHIFT) & 0x8000) != 0;
     const bool shellItems = place == Place::Files && IsShellItemMenu(owner);
     std::vector<Entry> asks;
+    Selection termSel;
     if (shellItems) {
         Selection sel;
         const bool itemMenu = IsItemMenu(root->entries);
         if (itemMenu) sel = ReadSelection(owner);
+        termSel = sel;
+        termSel.known = itemMenu;  // Here: "an item menu" (the background has none).
         root->entries.erase(std::remove_if(root->entries.begin(), root->entries.end(),
                                            [&](const Entry& e) { return HiddenEntry(e, sel); }),
                             root->entries.end());
@@ -4250,6 +4552,7 @@ BOOL RunMenu(HMENU menu, UINT flags, int x, int y, HWND owner, const TPMPARAMS* 
         AddQuickNew(ss, *root, owner);
         AddFolderTools(ss, *root, owner);
     }
+    if (shellItems) AddTerminals(ss, *root, owner, termSel);
     {
         wchar_t cls[64] = {}, rootCls[64] = {};
         GetClassNameW(owner, cls, ARRAYSIZE(cls));
@@ -4323,6 +4626,10 @@ BOOL RunMenu(HMENU menu, UINT flags, int x, int y, HWND owner, const TPMPARAMS* 
                      POINT{x, y}, owner);
         result = 0;
     }
+    if (result >= kTermBase && result < kTermBase + ss.terms.size()) {
+        OpenTerminal(ss.terms[result - kTermBase], ss.termFolder, ss.chosenWithShift);
+        result = 0;
+    }
     if (result == kAskBase + kAskClaude || result == kAskBase + kAskGemini) {
         StartAsk(owner, static_cast<int>(result - kAskBase), ss.askFiles);
         result = 0;
@@ -4355,6 +4662,7 @@ void LoadSettings() {
     g_settings.glass = Wh_GetIntSetting(L"glass") != 0;
     g_settings.quickNew = Wh_GetIntSetting(L"quickNew") != 0;
     g_settings.askAssistants = Wh_GetIntSetting(L"askAssistants") != 0;
+    g_settings.terminalHere = Wh_GetIntSetting(L"terminalHere") != 0;
     g_settings.convert = Wh_GetIntSetting(L"convert") != 0;
     g_settings.tools = Wh_GetIntSetting(L"tools") != 0;
 }

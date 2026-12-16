@@ -1,7 +1,7 @@
 // ==WindhawkMod==
 // @id              lv-fundo
 // @name            Fundo animado (lv)
-// @description     A sua foto atrás dos ícones, quase parada: as estrelas cintilam e o centro respira, sem nunca clarear a foto
+// @description     A sua foto atrás dos ícones, viva e devagar: estrelas cintilando, núcleo respirando, ondas de sombra e uma deriva suave
 // @version         1.0
 // @author          Lovama
 // @github          https://github.com/Lovama
@@ -14,9 +14,9 @@
 # Fundo animado (lv)
 
 Um papel de parede animado a partir de uma foto (feito para uma foto do céu,
-como a Via Láctea): as estrelas cintilam e o centro claro respira, devagar.
-Os efeitos só tiram luz: nada fica mais claro que a foto e o preto continua
-preto (bom para OLED e modo escuro). A 180 Hz.
+como a Via Láctea): as estrelas cintilam, o centro claro respira, faixas de
+sombra passam pela galáxia e a foto passeia bem devagar. Só o núcleo clareia;
+o resto só escurece, e o preto continua preto (bom para OLED). A 180 Hz.
 
 - Desenhado na GPU por um programa à parte, o `lv-fundo.exe`
   (`%LOCALAPPDATA%\Programs\lv-fundo`). Um erro nele não derruba a área de
@@ -36,13 +36,22 @@ Desligar o mod fecha o programa e o papel de parede de sempre volta.
   $description: O caminho de uma foto (JPG, PNG…). Vazio usa o papel de parede do Windows. Ela cobre a tela, centrada; o ideal é do tamanho da tela ou maior (4K numa tela 1080p fica mais nítida)
 - twinkle: 100
   $name: Estrelas cintilando (%)
-  $description: O quanto as estrelas da foto perdem um pouco de brilho e voltam, devagar (100 = até 35%); 0 desliga
+  $description: As estrelas perdem brilho e voltam, devagar, cada uma no seu ritmo (100 = até 70%); 0 desliga
 - breath: 100
   $name: Respiração do núcleo (%)
-  $description: O centro claro da galáxia escurece um pouco e volta, num ciclo de 32 s (100 = até 4%); 0 desliga
+  $description: O centro da galáxia clareia e volta (100 = até 15% mais claro, 300 = até 45%); 0 desliga
+- breathSeconds: 12
+  $name: Segundos de uma respiração
+  $description: Quanto leva o núcleo para clarear e voltar (de 2 a 600)
+- drift: 100
+  $name: Deriva da foto (%)
+  $description: A foto passeia bem devagar (menos de 1 px por segundo), com um zoom pequeno para não aparecer borda; 0 deixa parada
+- waves: 100
+  $name: Ondas de sombra (%)
+  $description: Faixas largas de sombra passam devagar pela Via Láctea (100 = até 10% mais escuro); 0 desliga
 - speed: 100
   $name: Velocidade (%)
-  $description: De tudo junto (50 = metade, 200 = o dobro); 100 é quase parado
+  $description: Do cintilar, das ondas e da deriva (50 = metade, 1000 = dez vezes); a respiração segue os segundos acima
 */
 // ==/WindhawkModSettings==
 
@@ -137,7 +146,10 @@ void WriteSettings() {
     };
     put(L"Twinkle", static_cast<DWORD>(std::clamp(Wh_GetIntSetting(L"twinkle"), 0, 300)));
     put(L"Breath", static_cast<DWORD>(std::clamp(Wh_GetIntSetting(L"breath"), 0, 300)));
-    put(L"Speed", static_cast<DWORD>(std::clamp(Wh_GetIntSetting(L"speed"), 0, 300)));
+    put(L"BreathSeconds", static_cast<DWORD>(std::clamp(Wh_GetIntSetting(L"breathSeconds"), 2, 600)));
+    put(L"Drift", static_cast<DWORD>(std::clamp(Wh_GetIntSetting(L"drift"), 0, 300)));
+    put(L"Waves", static_cast<DWORD>(std::clamp(Wh_GetIntSetting(L"waves"), 0, 300)));
+    put(L"Speed", static_cast<DWORD>(std::clamp(Wh_GetIntSetting(L"speed"), 0, 1000)));
     std::wstring image;
     if (PCWSTR v = Wh_GetStringSetting(L"image")) {
         image = v;

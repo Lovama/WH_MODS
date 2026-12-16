@@ -114,14 +114,14 @@ constexpr double kPi = 3.14159265358979323846;
 
 // --------------------------------------------------------------------------------------- configurações
 
-// Tudo em %: 100 é o padrão ("quase parado": só se percebe olhando com atenção).
+// Em %/100 (100 = 1), menos breathSeconds (segundos de uma respiração do núcleo).
 struct Params {
-    float twinkle, breath, speed;
+    float twinkle, breath, breathSeconds, drift, waves, speed;
     bool marker;  // "Marcador" = 1: o número do quadro embaixo no meio (só o tools/test/fundo.py liga)
 };
 
 Params ReadParams(std::wstring* image) {
-    DWORD twinkle = 100, breath = 100, speed = 100, marker = 0;
+    DWORD twinkle = 100, breath = 100, breathSeconds = 12, drift = 100, waves = 100, speed = 100, marker = 0;
     if (image) image->clear();
     HKEY key;
     if (RegOpenKeyExW(HKEY_CURRENT_USER, L"Software\\Lovama\\Fundo", 0, KEY_READ, &key) == ERROR_SUCCESS) {
@@ -133,6 +133,9 @@ Params ReadParams(std::wstring* image) {
         };
         get(L"Twinkle", twinkle);
         get(L"Breath", breath);
+        get(L"BreathSeconds", breathSeconds);
+        get(L"Drift", drift);
+        get(L"Waves", waves);
         get(L"Speed", speed);
         get(L"Marcador", marker);
         wchar_t path[MAX_PATH * 2] = {};
@@ -145,8 +148,9 @@ Params ReadParams(std::wstring* image) {
         }
         RegCloseKey(key);
     }
-    auto pct = [](DWORD v) { return std::min<DWORD>(v, 300) / 100.0f; };
-    return {pct(twinkle), pct(breath), pct(speed), marker != 0};
+    auto pct = [](DWORD v, DWORD most = 300) { return std::min<DWORD>(v, most) / 100.0f; };
+    return {pct(twinkle), pct(breath), float(std::clamp<DWORD>(breathSeconds, 2, 600)), pct(drift), pct(waves),
+            pct(speed, 1000), marker != 0};
 }
 
 constexpr double kWrapSeconds = 20000;
@@ -159,7 +163,8 @@ float EaseInOutCubic(float t) {
 
 Params Mix(const Params& a, const Params& b, float k) {
     auto m = [k](float x, float y) { return x + (y - x) * k; };
-    return {m(a.twinkle, b.twinkle), m(a.breath, b.breath), m(a.speed, b.speed), b.marker};
+    return {m(a.twinkle, b.twinkle), m(a.breath, b.breath), m(a.breathSeconds, b.breathSeconds), m(a.drift, b.drift),
+            m(a.waves, b.waves), m(a.speed, b.speed), b.marker};
 }
 
 // Uma mudança nas configurações chega em 600 ms, devagar-rápido-devagar. A imagem troca na hora.
@@ -188,7 +193,7 @@ cbuffer Frame : register(b0) {
     float2 fullSize; float time; float frameNo;
     float4 fit;                         // uv da foto = px * fit.xy + fit.zw (cobre a tela, centrada)
     float imgLod; float twinkle; float breath; float marker;
-    float fadeIn; float3 pad0;
+    float fadeIn; float breathK; float waves; float pad0;
 };
 cbuffer PassParams : register(b2) { float2 srcTexel; float2 dstSize; float karis; float3 pad2; };
 Texture2D T0 : register(t0);
@@ -215,51 +220,47 @@ float Noise(float3 x) {
 }
 float2 PhotoUV(float2 px) { return px * fit.xy + fit.zw; }
 
-// Uma vez por imagem/tamanho: a foto reduzida com filtro (4 amostras num mip abaixo) e, em .a, quanto do
-// pixel é estrela (mais claro que a vizinhança).
-float4 psPrep(float4 pos : SV_Position) : SV_Target {
+float3 ToSrgb(float3 c) { return c <= 0.0031308 ? c * 12.92 : 1.055 * pow(c, 1.0 / 2.4) - 0.055; }
+
+// Um passo só por quadro, direto da foto (com os mipmaps feitos uma vez ao abrir): a deriva não custa
+// nada a mais. Sem tonemap, sem brilho em volta, sem pontilhado (o preto fica 0, como no OLED).
+float4 psScene(float4 pos : SV_Position) : SV_Target {
+    float2 px = pos.xy, uv = PhotoUV(px);
+    // A foto no tamanho da tela: 4 amostras num mip abaixo (4K numa tela 1080p: o mip 0 inteiro, filtrado).
     float lod = max(imgLod - 1.0, 0.0);
     float3 c = 0;
     [unroll] for (int i = 0; i < 4; i++) {
         float2 o = float2((i & 1) ? 0.25 : -0.25, (i & 2) ? 0.25 : -0.25);
-        c += T0.SampleLevel(Lin, PhotoUV(pos.xy + o), lod).rgb;
+        c += T0.SampleLevel(Lin, PhotoUV(px + o), lod).rgb;
     }
     c *= 0.25;
-    float3 local = T0.SampleLevel(Lin, PhotoUV(pos.xy), imgLod + 3.0).rgb;
-    float star = saturate((Luma(c) - Luma(local) * 1.25 - 0.006) * 20.0);
-    return float4(c, star);
-}
-
-float4 psScene(float4 pos : SV_Position) : SV_Target {
-    float2 px = pos.xy, uv = px / fullSize;
-    float4 b = T0.Load(int3(px, 0));
-    float3 c = b.rgb;
-    // Nada fica mais claro que a foto (o dono usa tudo escuro): os efeitos só tiram luz, e o preto
-    // continua preto (0 vezes qualquer coisa).
-    // O núcleo respira: até 4% mais escuro e de volta, onde a galáxia é clara, num ciclo de 32 s.
-    float core = smoothstep(0.015, 0.09, Luma(T0.SampleLevel(Lin, uv, 6.0).rgb));
-    c *= 1.0 - breath * 0.04 * (0.5 - 0.5 * cos(time * 6.2831853 / 32.0)) * core * fadeIn;
-    // Estrelas cintilando: só a parte que passa da vizinhança perde até 35% e volta, com um ruído lento
-    // (cada estrela no seu ritmo, uns 4–5 s; nunca pisca).
-    float3 starPart = max(b.rgb - T0.SampleLevel(Lin, uv, 3.0).rgb, 0) * b.a;
-    float n = Noise(float3(px * 0.11, time * 0.22));
-    c -= starPart * n * twinkle * 0.35 * fadeIn;
-    return float4(max(c, 0), 1);
-}
-
-float3 ToSrgb(float3 c) { return c <= 0.0031308 ? c * 12.92 : 1.055 * pow(c, 1.0 / 2.4) - 0.055; }
-
-// A foto fica fiel: sem tonemap, sem brilho em volta, sem pontilhado (o preto fica 0, como no OLED).
-float4 psFinal(float4 pos : SV_Position) : SV_Target {
-    float3 s = ToSrgb(saturate(T0.Load(int3(pos.xy, 0)).rgb));
-    // Só para medir (LVFUNDO_MARCADOR=1): o número do quadro (mod 256) em 8 quadrados de 10 px, preto ou
-    // branco, embaixo no meio. Binário: não depende da curva de cor entre o quadro e a gravação.
-    float2 mq = pos.xy - (sceneOrigin + float2(sceneSize.x * 0.5 - 40.0, sceneSize.y - 95.0));
+    float3 local = T0.SampleLevel(Lin, uv, imgLod + 3.0).rgb;  // a vizinhança (para achar as estrelas)
+    float L = Luma(T0.SampleLevel(Lin, uv, imgLod + 6.0).rgb);  // onde a galáxia é clara
+    float3 photo = c;
+    // O núcleo respira (o único que clareia, a pedido do dono): até +15% onde a galáxia é clara, num ciclo
+    // de "segundos da respiração" (breathK já vem com a fase, devagar-rápido-devagar). O preto fica 0.
+    float core = smoothstep(0.015, 0.09, L);
+    c *= 1.0 + breathK * core;
+    // Ondas de sombra: faixas largas e suaves que passam devagar ao longo da Via Láctea, até 10% mais
+    // escuro, só onde ela está. Ruído grande (nada de granulado).
+    float2 q = (px - sceneOrigin) / sceneSize.y;
+    float w = Noise(float3(q.x * 1.3 - time * 0.012, q.y * 3.2, time * 0.006)) * 0.65 +
+              Noise(float3(q.x * 2.6 - time * 0.02, q.y * 6.0, time * 0.01 + 5.0)) * 0.35;
+    c *= 1.0 - waves * 0.10 * smoothstep(0.45, 0.8, w) * saturate(L * 12.0) * fadeIn;
+    // Estrelas cintilando: a parte que passa da vizinhança perde até 70% e volta, com um ruído lento
+    // (cada estrela no seu ritmo, uns 4-5 s; nunca pisca). Só escurece.
+    float star = saturate((Luma(photo) - Luma(local) * 1.1 - 0.004) * 14.0);
+    float3 starPart = max(photo - local, 0) * star;
+    float n = smoothstep(0.25, 0.85, Noise(float3(px * 0.11, time * 0.22)));
+    c -= starPart * n * min(twinkle * 0.7, 1.0) * fadeIn;
+    // Só para medir (marcador): o número do quadro (mod 256) em 8 quadrados de 10 px, preto ou branco,
+    // embaixo no meio. Binário: não depende da curva de cor entre o quadro e a gravação.
+    float2 mq = px - (sceneOrigin + float2(sceneSize.x * 0.5 - 40.0, sceneSize.y - 95.0));
     if (marker > 0.5 && mq.x >= 0 && mq.x < 80.0 && mq.y >= 0 && mq.y < 10.0) {
         float bit = fmod(floor(fmod(frameNo, 256.0) / exp2(7.0 - floor(mq.x / 10.0))), 2.0);
         return float4(bit.xxx, 1);
     }
-    return float4(s, 1);
+    return float4(ToSrgb(saturate(c)), 1);
 }
 )HLSL";
 
@@ -268,7 +269,7 @@ struct FrameCb {
     float fullSize[2], time, frameNo;
     float fit[4];
     float imgLod, twinkle, breath, marker;
-    float fadeIn, pad0[3];
+    float fadeIn, breathK, waves, pad0;
 };
 struct PassCb {
     float srcTexel[2], dstSize[2];
@@ -290,14 +291,12 @@ struct Gpu {
     ComPtr<ID3D11Device> dev;
     ComPtr<ID3D11DeviceContext> ctx;
     ComPtr<ID3D11VertexShader> vs;
-    ComPtr<ID3D11PixelShader> psPrep, psScene, psFinal;
+    ComPtr<ID3D11PixelShader> psScene;
     ComPtr<ID3D11Buffer> cbFrame, cbPass;
     ComPtr<ID3D11SamplerState> lin;
     ComPtr<ID3D11BlendState> add;
-    Tex photo;   // a imagem como veio (sRGB, com mipmaps)
-    Tex base;    // a imagem já no tamanho da tela + quanto é estrela (.a), com mipmaps; refeita só quando muda
-    Tex scene, out;
-    bool baseDirty = true;
+    Tex photo;  // a imagem como veio (sRGB, com mipmaps feitos uma vez)
+    Tex out;
     ComPtr<ID3D11Texture2D> staging[3];
     ComPtr<ID3D11Query> stamp[8];  // só no --medir: o tempo de cada passo
     int w = 0, h = 0;
@@ -394,7 +393,7 @@ HRESULT GpuInit(Gpu& g) {
     struct {
         const char* name;
         ComPtr<ID3D11PixelShader>* ps;
-    } list[] = {{"psPrep", &g.psPrep}, {"psScene", &g.psScene}, {"psFinal", &g.psFinal}};
+    } list[] = {{"psScene", &g.psScene}};
     for (auto& e : list) {
         if (FAILED(hr = build(e.name, "ps_5_0", blob))) return hr;
         if (FAILED(hr = g.dev->CreatePixelShader(blob.data(), blob.size(), nullptr, &*e.ps))) return hr;
@@ -469,7 +468,6 @@ HRESULT LoadPhoto(Gpu& g, const std::wstring& wanted) {
     g.ctx->UpdateSubresource(t.tex.Get(), 0, nullptr, px.data(), w * 4, 0);
     g.ctx->GenerateMips(t.srv.Get());
     g.photo = t;
-    g.baseDirty = true;
     if (w > 1) Log(L"imagem: %ls (%ux%u)", path.c_str(), w, h);
     return S_OK;
 }
@@ -478,11 +476,7 @@ HRESULT GpuResize(Gpu& g, int w, int h) {
     if (g.w == w && g.h == h && g.out.tex) return S_OK;
     g.w = w;
     g.h = h;
-    g.baseDirty = true;
     HRESULT hr;
-    const DXGI_FORMAT hdr = DXGI_FORMAT_R16G16B16A16_FLOAT;
-    if (FAILED(hr = MakeTex(g, g.base, w, h, hdr, 0))) return hr;
-    if (FAILED(hr = MakeTex(g, g.scene, w, h, hdr))) return hr;
     if (FAILED(hr = MakeTex(g, g.out, w, h, DXGI_FORMAT_B8G8R8A8_UNORM))) return hr;
     D3D11_TEXTURE2D_DESC d{};
     g.out.tex->GetDesc(&d);
@@ -523,8 +517,17 @@ void Pass(Gpu& g, ID3D11PixelShader* ps, Tex& dst, ID3D11ShaderResourceView* a, 
     g.ctx->PSSetShaderResources(0, 2, none);
 }
 
-// seconds: o tempo da animação (já com a velocidade); fade: 0 = a foto parada, 1 = os efeitos inteiros.
-void Render(Gpu& g, const Params& p, const View& view, double seconds, float fade) {
+// O tempo de cada efeito (contado na CPU, em double, pelo tempo do quadro).
+struct Anim {
+    double seconds = 0;  // cintilar e ondas (volta a 0 a cada kWrapSeconds, com o fade)
+    float fade = 0;      // 0 = a foto parada, 1 = cintilar e ondas inteiros
+    double breath = 0;   // fase da respiração, em voltas (não volta a 0)
+    double drift = 0;    // tempo da deriva, em s (não volta a 0)
+};
+
+void Render(Gpu& g, const Params& p, const View& view, const Anim& a) {
+    const double seconds = a.seconds;
+    const float fade = a.fade;
     FrameCb f{};
     f.sceneOrigin[0] = view.originX;
     f.sceneOrigin[1] = view.originY;
@@ -536,11 +539,19 @@ void Render(Gpu& g, const Params& p, const View& view, double seconds, float fad
     f.frameNo = float(g.frame % 100000);
     // A imagem cobre o monitor principal (sem faixas), centrada; o que sobra fica para fora.
     const float iw = float(g.photo.w), ih = float(g.photo.h);
-    const float scale = std::max(view.w / iw, view.h / ih);  // pixels da tela por pixel da imagem
+    // Deriva: um zoom pequeno (1,5% de folga de cada lado por 100%) e a foto passeia dentro da folga em dois
+    // senos lentos (310 s e 237 s): menos de 1 px/s, sem tranco.
+    const float m = 0.015f * std::min(p.drift, 3.0f);
+    const float scale = std::max(view.w / iw, view.h / ih) * (1.0f + 2.0f * m);  // pixels da tela por pixel
+    const float panX = float(std::sin(a.drift * 2 * kPi / 310.0)) * 0.9f * m * view.w;
+    const float panY = float(std::sin(a.drift * 2 * kPi / 237.0 + 1.0)) * 0.9f * m * view.h;
     f.fit[0] = 1.0f / (iw * scale);
     f.fit[1] = 1.0f / (ih * scale);
-    f.fit[2] = -(view.originX + (view.w - iw * scale) * 0.5f) * f.fit[0];
-    f.fit[3] = -(view.originY + (view.h - ih * scale) * 0.5f) * f.fit[1];
+    f.fit[2] = -(view.originX + (view.w - iw * scale) * 0.5f + panX) * f.fit[0];
+    f.fit[3] = -(view.originY + (view.h - ih * scale) * 0.5f + panY) * f.fit[1];
+    const float breathWave = float(0.5 - 0.5 * std::cos(a.breath * 2 * kPi));
+    f.breathK = 0.15f * p.breath * breathWave;
+    f.waves = p.waves;
     f.imgLod = std::max(0.0f, std::log2(1.0f / scale));
     f.twinkle = p.twinkle;
     f.breath = p.breath;
@@ -556,19 +567,12 @@ void Render(Gpu& g, const Params& p, const View& view, double seconds, float fad
     g.ctx->PSSetConstantBuffers(0, 3, cbs);
     g.ctx->PSSetSamplers(0, 1, g.lin.GetAddressOf());
 
-    if (g.baseDirty) {  // só quando a imagem ou o tamanho mudam
-        Pass(g, g.psPrep.Get(), g.base, g.photo.srv.Get(), nullptr, nullptr, 0, false);
-        g.ctx->GenerateMips(g.base.srv.Get());
-        g.baseDirty = false;
-    }
     auto mark = [&](int i) {
         if (g.stamp[i]) g.ctx->End(g.stamp[i].Get());
     };
     mark(0);
-    Pass(g, g.psScene.Get(), g.scene, g.base.srv.Get(), nullptr, nullptr, 0, false);
+    Pass(g, g.psScene.Get(), g.out, g.photo.srv.Get(), nullptr, nullptr, 0, false);
     mark(1);
-    Pass(g, g.psFinal.Get(), g.out, g.scene.srv.Get(), nullptr, nullptr, 0, false);
-    mark(2);
     g.frame++;
 }
 
@@ -897,7 +901,10 @@ int Headless(const wchar_t* png, double at, int w, int h, bool bench) {
     }
     const View view{0, 0, float(w), float(h)};
     if (png) {
-        Render(g, p, view, at, at < 0 ? 0.0f : 1.0f);  // --tempo negativo: a foto sem os efeitos
+        Anim a{at, at < 0 ? 0.0f : 1.0f, at < 0 ? 0.0 : at / p.breathSeconds, at < 0 ? 0.0 : at};
+        Params q = p;
+        if (at < 0) q.drift = q.breath = 0;  // --tempo negativo: a foto sem os efeitos
+        Render(g, q, view, a);
         if (!SavePng(g, png)) {
             Log(L"não gravei %ls", png);
             return 1;
@@ -918,7 +925,7 @@ int Headless(const wchar_t* png, double at, int w, int h, bool bench) {
         for (int i = 0; i < 240; i++) {
             g.ctx->Begin(disjoint.Get());
             g.ctx->End(t0.Get());
-            Render(g, p, view, 100.0 + i / 180.0, 1.0f);
+            Render(g, p, view, Anim{100.0 + i / 180.0, 1.0f, i / 180.0, 100.0 + i / 180.0});
             g.ctx->End(t1.Get());
             g.ctx->End(disjoint.Get());
             D3D11_QUERY_DATA_TIMESTAMP_DISJOINT dj{};
@@ -928,9 +935,9 @@ int Headless(const wchar_t* png, double at, int w, int h, bool bench) {
             g.ctx->GetData(t1.Get(), &b, sizeof(b), 0);
             if (!dj.Disjoint && i >= 20) {
                 ms.push_back((b - a) * 1000.0 / dj.Frequency);
-                UINT64 st[3] = {};
-                for (int k = 0; k < 3; k++) g.ctx->GetData(g.stamp[k].Get(), &st[k], sizeof(UINT64), 0);
-                for (int k = 0; k < 2; k++) part[k] += (st[k + 1] - st[k]) * 1000.0 / dj.Frequency / 220.0;
+                UINT64 st[2] = {};
+                for (int k = 0; k < 2; k++) g.ctx->GetData(g.stamp[k].Get(), &st[k], sizeof(UINT64), 0);
+                for (int k = 0; k < 1; k++) part[k] += (st[k + 1] - st[k]) * 1000.0 / dj.Frequency / 220.0;
             }
         }
         std::sort(ms.begin(), ms.end());
@@ -938,7 +945,7 @@ int Headless(const wchar_t* png, double at, int w, int h, bool bench) {
         for (double v : ms) sum += v;
         Log(L"GPU por quadro (%dx%d): média %.2f ms, mediana %.2f, pior %.2f (o quadro tem 5,56 ms)", w, h,
             sum / ms.size(), ms[ms.size() / 2], ms.back());
-        Log(L"  passos: cena %.2f · final %.2f ms", part[0], part[1]);
+        Log(L"  passo único: %.2f ms", part[0]);
     }
     return 0;
 }
@@ -997,7 +1004,8 @@ int Run() {
     std::wstring image = settings.image;
     Presenter pr;
     LvFrameMeter meter;
-    double seconds = 0, last = NowMs(), lastReport = NowMs(), nextAttach = 0;
+    double last = NowMs(), lastReport = NowMs(), nextAttach = 0;
+    Anim anim;
     bool attached = false, running = false, visible = true;
     int failures = 0;
     Log(L"lv-fundo começou (pid %lu)", GetCurrentProcessId());
@@ -1077,10 +1085,15 @@ int Run() {
         // O tempo da animação anda pelo tempo do quadro (vezes a velocidade). Ele volta a 0 a cada ~5,5 h
         // (a precisão do float na GPU): os efeitos somem em 1,5 s antes e voltam em 1,5 s depois,
         // devagar-rápido-devagar, sem salto. Também é assim que entram quando o programa liga.
-        seconds += dt / 1000.0 * p.speed;
-        if (seconds >= kWrapSeconds) seconds = 0;
-        const float fade = EaseInOutCubic(float(seconds / 1.5)) * EaseInOutCubic(float((kWrapSeconds - seconds) / 1.5));
-        Render(g, p, PrimaryView(g.w, g.h), seconds, fade);
+        const double step = dt / 1000.0 * p.speed;
+        anim.seconds += step;
+        if (anim.seconds >= kWrapSeconds) anim.seconds = 0;
+        anim.fade = EaseInOutCubic(float(anim.seconds / 1.5)) *
+                    EaseInOutCubic(float((kWrapSeconds - anim.seconds) / 1.5));
+        // Uma volta = uma respiração, em segundos de verdade (a Velocidade não mexe nela).
+        anim.breath = std::fmod(anim.breath + dt / 1000.0 / p.breathSeconds, 1.0);
+        anim.drift = std::fmod(anim.drift + step, 310.0 * 237.0);  // os dois senos voltam juntos aqui
+        Render(g, p, PrimaryView(g.w, g.h), anim);
         hr = CopyAndPresent(g, pr);
         meter.End();
         if (FAILED(hr) || g.dev->GetDeviceRemovedReason() != S_OK) {

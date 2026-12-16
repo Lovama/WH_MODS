@@ -140,5 +140,4 @@ docs/TESTES.md           checklist de cada versão (o dono testa)
 
 Ideias que o dono recusou (não fazer sem ele pedir): copiar texto da imagem
 (o Magic Pointer já faz), PDF (extrair/dividir), mapa de espaço (ele usa o
-TreeSize), remover fundo com IA, favoritos no menu, Terminal aqui / copiar
-conteúdo.
+TreeSize), remover fundo com IA, favoritos no menu.

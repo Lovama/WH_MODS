@@ -2,12 +2,12 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **Arquivo:** `mods/lv-fundo/lv-fundo.wh.cpp` (323 linhas) · versão 1.0 · roda em `windhawk.exe`
-- **O que faz:** A sua foto atrás dos ícones, quase parada: as estrelas cintilam e o centro respira, sem nunca clarear a foto
-- **Configurações** (4): `image`, `twinkle`, `breath`, `speed`
+- **Arquivo:** `mods/lv-fundo/lv-fundo.wh.cpp` (335 linhas) · versão 1.0 · roda em `windhawk.exe`
+- **O que faz:** A sua foto atrás dos ícones, viva e devagar: estrelas cintilando, núcleo respirando, ondas de sombra e uma deriva suave
+- **Configurações** (7): `image`, `twinkle`, `breath`, `breathSeconds`, `drift`, `waves`, `speed`
 - **Ganchos e escutas** (1):
-  - 285: `Wh_SetFunctionHook(reinterpret_cast<BYTE*>(dos) + nt->OptionalHeader.AddressOfEntryPoint,`
-- **Mapa** (15 funções): 60 LvHandlerFailed · 87 LvThreadJob · 93 LvThreadStart · 109 LvThread · 124 Role · 128 WriteSettings · 160 ExePath · 167 Stopping · 171 CloseProgram · 181 Watch · 238 KeepAlive · 243 EntryPoint_Hook · 247 IsWindhawkProcess · 257 Wh_ModInit · 290 Wh_ModAfterInit · 314 Wh_ModSettingsChanged · 318 Wh_ModUninit
+  - 297: `Wh_SetFunctionHook(reinterpret_cast<BYTE*>(dos) + nt->OptionalHeader.AddressOfEntryPoint,`
+- **Mapa** (15 funções): 69 LvHandlerFailed · 96 LvThreadJob · 102 LvThreadStart · 118 LvThread · 133 Role · 137 WriteSettings · 172 ExePath · 179 Stopping · 183 CloseProgram · 193 Watch · 250 KeepAlive · 255 EntryPoint_Hook · 259 IsWindhawkProcess · 269 Wh_ModInit · 302 Wh_ModAfterInit · 326 Wh_ModSettingsChanged · 330 Wh_ModUninit
 - **Citado em:** `docs/CONEXOES.md`: 218 (Fundo animado — o mod grava, o `lv-fundo) · `docs/TESTES.md`: 496 (Fundo animado (lv) 1.0 (2026-12-15): `lv)
 
 <!-- /auto -->
@@ -43,18 +43,30 @@
     4K numa tela 1080p: `psPrep` reduz uma vez (mip 0 com 4 amostras) para a textura `base` no tamanho
     da tela, com `.a` = quanto do pixel é estrela (mais claro que a vizinhança, mip +3). Refeita só
     quando a imagem ou o tamanho mudam.
-  - Cintilar: só o que a estrela passa da vizinhança perde até 35% e volta, × ruído lento (~4–5 s).
-  - Núcleo: até 4% mais escuro e de volta onde a galáxia é clara, ciclo de 32 s.
-  - Tempo da animação × velocidade; volta a 0 a cada 20 000 s (precisão do float): os efeitos somem e
-    voltam em 1,5 s cada, devagar-rápido-devagar (também a entrada ao ligar).
-  - **0,13 ms de GPU por quadro** (cena 0,08 · final 0,05). Na tela: 180,0 fps, 0 batidas sem quadro
-    novo; CPU ~20% de um núcleo (a cópia pelo WARP). Conferido: 0 pixels mais claros que a foto.
+  - **16/12, "parece imóvel":** só ~4 mil de 2 milhões de pixels mudavam. O dono pediu mais vida e o
+    **núcleo clareando** (a única exceção ao "só escurece"), com os segundos ajustáveis. Agora:
+  - Núcleo: até +15% (×`breath`) onde a galáxia é clara, ciclo de `breathSeconds` (padrão 12 s, em
+    segundos de verdade: a Velocidade não mexe). Fase contada na CPU em double.
+  - Cintilar: máscara de estrela mais larga (pega as maiores); perde até 70% e volta, ruído ~4–5 s.
+  - Ondas de sombra: 2 oitavas de ruído grande ao longo da faixa, até 10% mais escuro, só na galáxia.
+  - Deriva: zoom de 1,5% de folga por lado (×`drift`) e a foto passeia em senos de 310 s e 237 s
+    (< 1 px/s). Tempo em double, sem salto
+    (volta a 0 em 310×237 s, onde os dois senos fecham).
+  - Tempo do cintilar e das ondas × velocidade (até 1000%); volta a 0 a cada 20 000 s com fade de 1,5 s.
+  - **Um passo só por quadro** (16/12, a pedido: "deixar mais barata"): o `psScene` lê a foto direto (4
+    amostras no mip abaixo; vizinhança no mip +3; a galáxia no +6), com os mipmaps feitos uma vez ao
+    abrir, e grava sRGB direto na textura de saída. Antes: `psPrep` + `GenerateMips` a cada quadro com a
+    deriva + cena HDR + final = 0,47 ms. Agora **0,21 ms**, com ou sem deriva (quadro igual ao anterior:
+    0,34/255 de diferença; sem deriva, alinhado à foto). Na tela 180,0 fps, 0 batidas sem quadro novo.
+    No Gerenciador de Tarefas o "3D" parece maior (a placa fica em clock baixo): 0,47 ms davam ~9 pontos.
+  - (antes do passo único) Na tela 180,1 fps, 0 batidas sem quadro novo, CPU ~20% de um núcleo.
+    Metade dos pixels muda em 3 s (a deriva); o céu escuro sobe ~0,5/255 (zoom + borda do núcleo).
 - **Cache dos shaders:** compilar levava ~5 s a cada início (e o teste achava que o programa não ligou).
   Agora `cache\<entrada>-<hash do código>.cso` ao lado do exe; o `build-fundo.sh` roda `--preparar`.
 - **Pausa:** coberta (menos de 6% visível somando as janelas opacas por cima; ignora transparentes,
   camadas, cloaked, minimizadas e a barra), sessão bloqueada, tela desligada. Pausado, espera em
   `MsgWaitForMultipleObjectsEx` (0 ms de CPU). Ganchos de `WinEvent` marcam quando reavaliar.
-- **Configurações:** imagem, estrelas, núcleo, velocidade (%). O mod grava
+- **Configurações:** imagem, estrelas, núcleo + segundos da respiração, deriva, ondas, velocidade (até 1000%). O mod grava
   `HKCU\Software\Lovama\Fundo` e manda `LvFundoChanged`; o exe muda em 600 ms (`EaseInOut` cúbico); a
   imagem troca na hora. O mod apaga os valores do prisma e da poeira. Texto de `$description` com ": " o Windhawk recusa (o `install.sh` avisa). Contrato em `docs/CONEXOES.md`.
 - **Modos do exe:** `--sair`; `--foto a.png [--tempo s] [--tamanho LxA]` (desenho sem janela; tempo negativo = sem efeitos);

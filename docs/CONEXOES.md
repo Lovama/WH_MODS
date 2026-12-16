@@ -219,7 +219,7 @@ a abrir o calendário). Detalhes: `docs/ai/clock-meter-click-lv.md`.
 
 O mod **Fundo animado (lv)** (`lv-fundo`, em `windhawk.exe`) grava as configurações em
 `HKCU\Software\Lovama\Fundo` (`Image`, texto: o caminho da foto, vazio = papel de parede do Windows; DWORDs em %: `Twinkle`,
-`Breath`, `Speed`; `Marcador` = 1 só durante o `tools/test/fundo.py`) e manda a mensagem registrada `LvFundoChanged` para a janela de
+`Breath`, `Drift`, `Waves`, `Speed` (até 1000); `BreathSeconds` em s (2–600); `Marcador` = 1 só durante o `tools/test/fundo.py`) e manda a mensagem registrada `LvFundoChanged` para a janela de
 mensagens `LvFundoMsg` do `lv-fundo.exe` (que relê e muda em 600 ms). `WM_CLOSE` nessa janela fecha o
 programa (é o que `lv-fundo.exe --sair` faz). Sem o mod, o exe roda com os valores do registro ou os
 padrões. O vidro dos cartões (`shared/lv-vidro.h`) captura a tela ao vivo, então mostra o fundo animado
