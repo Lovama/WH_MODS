@@ -2,7 +2,7 @@
 // @id              taskbar-progress-lv
 // @name            Barra de downloads (lv)
 // @description     Downloads do navegador, cópias do Explorer e conversões numa pílula de vidro flutuando acima da barra de tarefas: porcentagem, velocidade e tempo que falta
-// @version         1.2
+// @version         1.2.1
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
@@ -357,6 +357,12 @@ void OnState(HWND hwnd, TBPFLAG flags) {
             g_jobs.erase(std::remove_if(g_jobs.begin(), g_jobs.end(), [&](const Job& x) { return x.hwnd == hwnd; }),
                          g_jobs.end());
         }
+    } else if (flags == TBPF_ERROR && j.hasValue && j.progress >= 0.99) {
+        // O Opera pinta o botão de vermelho (erro) ao chegar a 100%: é o fim, não uma falha.
+        if (!j.done) {
+            j.done = true;
+            j.doneUntil = now + kDoneMs;
+        }
     } else {
         j.done = false;
         if (flags == TBPF_ERROR && before != TBPF_ERROR) j.errorSince = now;
@@ -374,7 +380,7 @@ void OnValue(HWND hwnd, ULONGLONG done, ULONGLONG total) {
     j.progress = total ? std::clamp(double(done) / double(total), 0.0, 1.0) : 0.0;
     j.hasValue = true;
     j.updated = now;
-    j.done = false;
+    if (!(j.done && j.progress >= 0.99)) j.done = false;  // 100% de novo depois do fim: continua "Pronto".
     // Mandar um valor sem estado põe o botão em "normal".
     if (j.state == TBPF_NOPROGRESS || j.state == TBPF_INDETERMINATE) j.state = TBPF_NORMAL;
     if (!j.rateT0 || j.progress < j.rateP0) {
