@@ -76,6 +76,14 @@ Ao terminar um item, marcar aqui: **(feito em dd/mm)**.
 35. **Shift + roda do mouse na barra muda o brilho:** Hoje a roda do mouse na barra muda o volume (mod oficial `taskbar-volume-control`, passo 2, fica como está). Com Shift, a roda muda o brilho do monitor em passos de 1% (o dono usa o brilho até ~10%), com o aviso de vidro do item 24.
     - Monitor externo: brilho por DDC/CI (`SetMonitorBrightness`); conferir se o monitor aceita. Provável fork do `taskbar-volume-control`.
 
+## Pedidos novos do dono (19/12)
+
+36. **Volume por app:** Ctrl + roda do mouse sobre o ícone de um app na barra muda o volume só daquele app (sessão de áudio do processo), com o cartão de vidro do Avisos (24).
+37. **Apps abrem maximizados:** toda janela nova que pode ser redimensionada abre maximizada (como o botão maximizar, não tela cheia F11); a que não pode só é centralizada. Hoje o oficial `center-new-windows` centraliza; provável fork dele ou opção a mais.
+38. **Janelas no lugar:** guardar a posição das janelas quando a tela desliga e devolver quando volta. Só se desligar o Deep Sleep do monitor (LG UltraGear, DisplayPort; desligado em 19/12) não resolver.
+
+Recusadas em 19/12 (não sugerir de novo): brilho por horário, selo de Hz na barra, bloquear Win no jogo (o teclado já tem), resumo da sessão de jogo, atalho para trocar a saída de áudio (usa Win+Ctrl+V), mover janela com o botão do meio, minimizar para a bandeja, pasta recente no Win+E, aviso de queda da internet.
+
 ## Infraestrutura (detalhes no `docs/PLANO.md`)
 - **C:** peças compartilhadas de vidro e relógio.
 - **G:** medidor de fps padrão.
