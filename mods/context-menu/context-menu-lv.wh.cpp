@@ -2,7 +2,7 @@
 // @id              context-menu-lv
 // @name            Context Menu (lv)
 // @description     Menu do botão direito em vidro desfocado ao vivo, desenhado pela GPU no Explorer, na área de trabalho e na barra de tarefas: animações suaves, itens organizados
-// @version         1.0-lv.18
+// @version         1.0-lv.19
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
@@ -1508,6 +1508,10 @@ bool StartCapture(HMONITOR monitor) {
 constexpr wchar_t kPopupClass[] = L"ContextMenuLvPopup";
 constexpr UINT_PTR kCloseTimer = 1;
 constexpr UINT_PTR kIntentTimer = 2;
+// lv.19: the shell fills some verbs in after the menu is built (CMF_ASYNCVERBSTATE: "Esvaziar Lixeira" comes
+// in disabled and is enabled once the bin was looked at). The states are read again for a few seconds.
+constexpr UINT_PTR kStateTimer = 3;
+constexpr UINT kStateEveryMs = 100, kStateTicks = 30;
 constexpr double kOpenMs = 140.0, kSubOpenMs = 120.0, kCloseMs = 80.0, kFlashMs = 60.0, kGlassMs = 200.0;
 constexpr double kRowMs = 120.0, kRowStaggerMs = 8.0, kRowStaggerCapMs = 80.0, kAccordionMs = 140.0;
 constexpr UINT kQuickBase = 0x7F000000;
@@ -4264,9 +4268,54 @@ LRESULT CALLBACK PopupWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     return DefWindowProcW(hwnd, msg, wp, lp);
 }
 
+// lv.19: reads enabled/checked again from the real menu; redraws the levels that changed.
+bool LiveState(HMENU menu, int index, UINT id, bool& disabled, bool& checked) {
+    if (!menu || index < 0) return false;
+    MENUITEMINFOW mii{sizeof(mii)};
+    mii.fMask = MIIM_STATE | MIIM_ID;
+    if (!GetMenuItemInfoW(menu, index, TRUE, &mii) || mii.wID != id) return false;  // Moved: leave it.
+    disabled = (mii.fState & (MFS_DISABLED | MFS_GRAYED)) != 0;
+    checked = (mii.fState & MFS_CHECKED) != 0;
+    return true;
+}
+
+void RefreshStates(Session& ss) {
+    for (auto& popup : ss.stack) {
+        Popup& p = *popup;
+        bool changed = false;
+        auto update = [&](Entry& e) {
+            if (e.kind == Entry::Separator || e.kind == Entry::Group || !e.hmenu) return;
+            bool disabled, checked;
+            if (!LiveState(e.hmenu, e.index, e.id, disabled, checked)) return;
+            if (disabled != e.disabled || checked != e.checked) {
+                e.disabled = disabled;
+                e.checked = checked;
+                changed = true;
+            }
+        };
+        for (Entry& e : p.entries) {
+            update(e);
+            for (Entry& c : e.children) update(c);
+        }
+        for (RowButton& b : p.row) {
+            bool disabled, checked;
+            if (LiveState(b.hmenu, b.index, b.id, disabled, checked) && disabled != b.disabled) {
+                b.disabled = disabled;
+                changed = true;
+            }
+        }
+        if (changed) {
+            RenderItems(p);
+            Commit();
+        }
+    }
+}
+
 void RunLoop(Session& ss) {
     HWND capture = ss.stack[0]->hwnd;
     SetCapture(capture);
+    UINT stateTicks = 0;
+    SetTimer(capture, kStateTimer, kStateEveryMs, nullptr);
     while (!ss.done) {
         MSG msg;
         if (!GetMessageW(&msg, nullptr, 0, 0)) {
@@ -4297,6 +4346,11 @@ void RunLoop(Session& ss) {
             }
             continue;
         }
+        if (msg.message == WM_TIMER && msg.hwnd == capture && msg.wParam == kStateTimer) {
+            RefreshStates(ss);
+            if (++stateTicks >= kStateTicks) KillTimer(capture, kStateTimer);
+            continue;
+        }
         if (msg.message == WM_TIMER && msg.hwnd == capture && msg.wParam == kIntentTimer) {
             KillTimer(capture, kIntentTimer);
             POINT pt;
@@ -4320,6 +4374,7 @@ void RunLoop(Session& ss) {
         DispatchMessageW(&msg);
         if (!ss.done && GetCapture() != capture) ss.done = true;  // Another window or app took over.
     }
+    KillTimer(capture, kStateTimer);
     if (GetCapture() == capture) ReleaseCapture();
 }
 

@@ -593,3 +593,8 @@ Ensaio sem baixar nada: `python tools/test/ilha-contador.py 3`.
 - [ ] Abrir Downloads, Documentos e uma pasta qualquer: o arquivo mais novo em cima (Data de modificação).
 - [ ] Ordenar por nome, sair e voltar: volta para o mais novo.
 - [ ] Os ícones da área de trabalho não mudam de lugar; a janela Abrir/Salvar dos programas fica como antes.
+
+## Context Menu (lv) lv.19: Lixeira (2026-12-19)
+
+- [ ] Com itens na Lixeira, botão direito no ícone dela na área de trabalho: "Esvaziar Lixeira" aparece normal (não esmaecido) e funciona.
+- [ ] Com a Lixeira vazia: o item continua esmaecido.

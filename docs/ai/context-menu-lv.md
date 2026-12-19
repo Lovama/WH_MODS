@@ -2,14 +2,14 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **Arquivo:** `mods/context-menu/context-menu-lv.wh.cpp` (4725 linhas) · versão 1.0-lv.18 · roda em `explorer.exe` · x86-64
+- **Arquivo:** `mods/context-menu/context-menu-lv.wh.cpp` (4780 linhas) · versão 1.0-lv.19 · roda em `explorer.exe` · x86-64
 - **O que faz:** Menu do botão direito em vidro desfocado ao vivo, desenhado pela GPU no Explorer, na área de trabalho e na barra de tarefas: animações suaves, itens organizados
 - **Configurações** (9): `iconRow`, `groupPrograms`, `animate`, `glass`, `askAssistants`, `terminalHere`, `quickNew`, `convert`, `tools`
 - **Ganchos e escutas** (2):
-  - 4685: `Wh_SetFunctionHook(reinterpret_cast<void*>(TrackPopupMenuEx), reinterpret_cast<void*>(TrackPopupMenu`
-  - 4687: `Wh_SetFunctionHook(reinterpret_cast<void*>(TrackPopupMenu), reinterpret_cast<void*>(TrackPopupMenu_H`
-- **Mapa** (170 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/context-menu/context-menu-lv.wh.cpp`): 104 LvHandlerFailed · 137 LvThreadStart · 153 LvThread · 341 LvThemeValue · 3664 RuntimeKey · 4267 RunLoop · 4457 RunMenu · 4642 TrackPopupMenuEx_Hook · 4649 TrackPopupMenu_Hook · 4670 Wh_ModInit · 4692 Wh_ModUninit · 4721 Wh_ModSettingsChanged
-- **Citado em:** `docs/TESTES.md`: 157 (context-menu-lv 1.0-lv.1 (substitui o Ni), 172 (context-menu-lv 1.0-lv.12 + lv-convert 1), 203 (context-menu-lv 1.0-lv.13 + explorer-gpu), 220 (Conexões (2026-12-12): Tema, Espiar com ), 245 (Ferramentas (2026-12-13): context-menu-l), 306 (Conversor: caber em um tamanho, juntar v), 547 (Context Menu (lv) 1.0-lv.18 e Bolinha su) · `docs/HISTORICO.md`: 68 (Grupo B: Conversor (lv-convert.cpp, cont)
+  - 4740: `Wh_SetFunctionHook(reinterpret_cast<void*>(TrackPopupMenuEx), reinterpret_cast<void*>(TrackPopupMenu`
+  - 4742: `Wh_SetFunctionHook(reinterpret_cast<void*>(TrackPopupMenu), reinterpret_cast<void*>(TrackPopupMenu_H`
+- **Mapa** (172 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/context-menu/context-menu-lv.wh.cpp`): 104 LvHandlerFailed · 137 LvThreadStart · 153 LvThread · 341 LvThemeValue · 3668 RuntimeKey · 4314 RunLoop · 4512 RunMenu · 4697 TrackPopupMenuEx_Hook · 4704 TrackPopupMenu_Hook · 4725 Wh_ModInit · 4747 Wh_ModUninit · 4776 Wh_ModSettingsChanged
+- **Citado em:** `docs/TESTES.md`: 157 (context-menu-lv 1.0-lv.1 (substitui o Ni), 172 (context-menu-lv 1.0-lv.12 + lv-convert 1), 203 (context-menu-lv 1.0-lv.13 + explorer-gpu), 220 (Conexões (2026-12-12): Tema, Espiar com ), 245 (Ferramentas (2026-12-13): context-menu-l), 306 (Conversor: caber em um tamanho, juntar v), 547 (Context Menu (lv) 1.0-lv.18 e Bolinha su), 597 (Context Menu (lv) lv.19: Lixeira (2026-1) · `docs/HISTORICO.md`: 68 (Grupo B: Conversor (lv-convert.cpp, cont)
 
 <!-- /auto -->
 
@@ -26,3 +26,8 @@
 - **Difícil:** itens desenhados pelo dono (WinRAR, 7-Zip), submenus preenchidos tarde (Enviar para, `IContextMenu2/3`) e o menu XAML da barra.
 - **Nilesoft:** só desregistrado (`shell.exe -unregister -silent`). Desinstalar de vez só com a confirmação do dono.
 - **Log de depuração:** `LoggingEnabled=1` na chave do mod e `python tools/test/dbwin.py`. Desligar depois.
+- **lv.19 (19/12):** "Esvaziar Lixeira" aparecia esmaecido. O Explorer monta o menu com `CMF_ASYNCVERBSTATE`:
+  alguns verbos entram desativados e são ativados depois (a Lixeira, quando termina de olhar se tem itens).
+  O `ReadMenu` copiava o estado uma vez. Agora o `RunLoop` relê o estado (`RefreshStates`, `MIIM_STATE` e
+  `MIIM_ID` pela posição; item que mudou de lugar fica como está) a cada 100 ms nos primeiros 3 s e redesenha
+  o nível que mudou. Conferido fora do Explorer: sem esse modo, o menu da Lixeira vem com "Esvaziar" ativo.
