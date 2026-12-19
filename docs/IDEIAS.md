@@ -82,7 +82,16 @@ Ao terminar um item, marcar aqui: **(feito em dd/mm)**.
 37. **Apps abrem maximizados:** pronto (`center-new-windows-lv`, 19/12). toda janela nova que pode ser redimensionada abre maximizada (como o botão maximizar, não tela cheia F11); a que não pode só é centralizada. Hoje o oficial `center-new-windows` centraliza; provável fork dele ou opção a mais.
 38. **Janelas no lugar:** guardar a posição das janelas quando a tela desliga e devolver quando volta. Só se desligar o Deep Sleep do monitor (LG UltraGear, DisplayPort; desligado em 19/12) não resolver.
 
-Recusadas em 19/12 (não sugerir de novo): brilho por horário, selo de Hz na barra, bloquear Win no jogo (o teclado já tem), resumo da sessão de jogo, atalho para trocar a saída de áudio (usa Win+Ctrl+V), mover janela com o botão do meio, minimizar para a bandeja, pasta recente no Win+E, aviso de queda da internet.
+39. **Reabrir aba fechada:** Ctrl+Shift+T no Explorer reabre a última aba/pasta fechada (Explorer GPU). Aprovada 19/12.
+40. **Zoom suave das miniaturas:** Ctrl + roda no Explorer cresce e encolhe deslizando a 180 Hz, sem pulos. Aprovada 19/12.
+41. **Vídeo na miniatura:** mouse parado sobre um vídeo toca alguns segundos sem som na miniatura (GPU). Aprovada 19/12.
+42. **Downloads arrumada:** separa a pasta Downloads em Imagens, Vídeos, Instaladores, Compactados… só movendo (Ctrl+Z desfaz). Aprovada 19/12.
+43. **Prateleira de arquivos:** arrastar um arquivo até a borda da tela guarda numa prateleira de vidro; depois arrasta de volta em outra pasta. Aprovada 19/12.
+45. **Fechar app travado:** dois cliques no X de uma janela "Não está respondendo" fecham o programa na hora. Aprovada 19/12 ("insanamente útil").
+47. **Mouse sem atraso no jogo:** com jogo em primeiro plano, os ganchos de mouse/teclado de baixo nível dos mods param. Aprovada 19/12, se valer a pena (o dono não quer o jogo travando).
+Pedido 19/12: atraso antes do fade do retângulo de seleção da área de trabalho (desktop-marquee-fade); "Esvaziar Lixeira" esmaecido no menu do Context Menu (lv) (o menu nativo vem ativado).
+
+Recusadas em 19/12 (não sugerir de novo): esconder ícones da área de trabalho (44), abaixar o som do jogo fora dele (46, o jogo já faz), brilho por horário, selo de Hz na barra, bloquear Win no jogo (o teclado já tem), resumo da sessão de jogo, atalho para trocar a saída de áudio (usa Win+Ctrl+V), mover janela com o botão do meio, minimizar para a bandeja, pasta recente no Win+E, aviso de queda da internet.
 
 ## Infraestrutura (detalhes no `docs/PLANO.md`)
 - **C:** peças compartilhadas de vidro e relógio.
