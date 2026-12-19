@@ -581,3 +581,9 @@ Reabrir o Opera antes (o mod novo só entra num navegador aberto depois da insta
 - [ ] Cancelar um download no meio: a ilha some (sem "Pronto").
 - [ ] Copiar uma pasta grande no Explorer: ícone do Explorer, porcentagem, "Copiando arquivos" / tempo.
 - [ ] Música tocando: a ilha continua mostrando a música (o contador só aparece sem música).
+
+## Explorer GPU (lv) lv.8: pastas do mais novo (2026-12-19)
+
+- [ ] Abrir Downloads, Documentos e uma pasta qualquer: o arquivo mais novo em cima (Data de modificação).
+- [ ] Ordenar por nome, sair e voltar: volta para o mais novo.
+- [ ] Os ícones da área de trabalho não mudam de lugar; a janela Abrir/Salvar dos programas fica como antes.

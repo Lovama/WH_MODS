@@ -2,7 +2,7 @@
 // @id              explorer-gpu-lv
 // @name            Explorer GPU (lv)
 // @description     Explorador de Arquivos desenhado pela GPU: listas fluidas, transições de pasta e aba, cores sólidas em camadas
-// @version         1.1.1-lv.7
+// @version         1.1.1-lv.8
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
@@ -150,6 +150,11 @@ Multiple Explorer Tabs, de Kitsune.
         - foldersTop: Folders first
         - foldersBottom: Folders last
         - mixed: Mix folders with files
+    - newestFirst: true
+      $name: Open folders newest first
+      $name:pt-BR: Abrir as pastas do mais novo
+      $description: Every folder opens sorted by Date modified, newest on top. A sort picked by hand lasts until you leave the folder.
+      $description:pt-BR: Toda pasta abre ordenada por Data de modificação, o mais novo em cima. A ordem escolhida à mão dura até sair da pasta.
     - autoRefitColumns: true
       $name: Automatically fit columns
       $description: Auto fit columns when folder data and layout are ready, when switching to Details, after window resizing, and after zooming. Auto fit will not trigger when existing text already fits.
@@ -1514,6 +1519,7 @@ enum class SortKind { Name, Modified, Type, Size, Created, Accessed, Extension, 
 // and cache identities so a settings change never reuses the wrong row order.
 enum class FolderPlacement { ExplorerDefault, AlwaysTop, AlwaysBottom, Mixed };
 std::atomic<FolderPlacement> g_folderPlacement{FolderPlacement::ExplorerDefault};
+std::atomic<bool> g_lvNewestFirst{true};  // lv: folders open newest first (Columns.newestFirst).
 struct ShellGroupSpec {
     PROPERTYKEY key{};
     BOOL ascending = TRUE;
@@ -8085,6 +8091,7 @@ bool LoadSettings() {
     g_touchpadSwipeNavigation.store(
         intSetting(L"Navigation.touchpadSwipeNavigation") != 0);
     RefreshWheelSettings();
+    g_lvNewestFirst.store(intSetting(L"Columns.newestFirst") != 0, std::memory_order_relaxed);  // lv
     const auto placementSetting = stringSetting(L"Columns.folderPlacement");
     const wchar_t* placement = placementSetting.get();
     g_folderPlacement.store(
@@ -43390,6 +43397,80 @@ BOOL CALLBACK LvConfirmEnumFrames(HWND hwnd, LPARAM attach) {
 }
 // ==== end lv confirm =========================================================
 
+// lv: every folder of an Explorer window opens sorted by Date modified, newest
+// first (owner, 19/12). After CDefView::CreateViewWindow3: only views whose root
+// is CabinetWClass (not the desktop, not Open/Save dialogs) and only folders
+// with a path on disk. A sort picked by hand lasts until the folder is left.
+bool LvNewestFirstApplies(IShellView* view, HWND viewWindow) {
+    HWND root = GetAncestor(viewWindow, GA_ROOT);
+    wchar_t cls[64] = {};
+    if (!root || !GetClassNameW(root, cls, 64) || wcscmp(cls, L"CabinetWClass") != 0) return false;
+    ComPtr<IFolderView> folderView;
+    ComPtr<IPersistFolder2> persist;
+    if (FAILED(view->QueryInterface(IID_PPV_ARGS(&folderView))) || !folderView ||
+        FAILED(folderView->GetFolder(IID_PPV_ARGS(&persist))) || !persist)
+        return false;
+    PIDLIST_ABSOLUTE pidl = nullptr;
+    bool fileSystem = false;
+    if (SUCCEEDED(persist->GetCurFolder(&pidl)) && pidl) {
+        wchar_t path[MAX_PATH];
+        fileSystem = SHGetPathFromIDListW(pidl, path) && path[0];
+        CoTaskMemFree(pidl);
+    }
+    return fileSystem;
+}
+
+void LvSortNewestFirst(IShellView* view) {
+    ComPtr<IFolderView2> folderView;
+    if (FAILED(view->QueryInterface(IID_PPV_ARGS(&folderView))) || !folderView) return;
+    int count = 0;
+    SORTCOLUMN current{};
+    if (SUCCEEDED(folderView->GetSortColumnCount(&count)) && count == 1 &&
+        SUCCEEDED(folderView->GetSortColumns(&current, 1)) &&
+        IsEqualPropertyKey(current.propkey, PKEY_DateModified) && current.direction == SORT_DESCENDING)
+        return;  // Already so: the folder's saved state is not rewritten.
+    SORTCOLUMN column{PKEY_DateModified, SORT_DESCENDING};
+    const HRESULT hr = folderView->SetSortColumns(&column, 1);
+    if (FAILED(hr)) Wh_Log(L"[lv newest] SetSortColumns 0x%08X", unsigned(hr));
+}
+
+using LvCreateViewWindow3_t = HRESULT(STDMETHODCALLTYPE*)(IShellView3*, IShellBrowser*, IShellView*, SV3CVW3_FLAGS,
+    FOLDERFLAGS, FOLDERFLAGS, FOLDERVIEWMODE, const SHELLVIEWID*, const RECT*, HWND*);
+LvCreateViewWindow3_t g_lvCreateViewWindow3Original = nullptr;
+
+HRESULT STDMETHODCALLTYPE LvCreateViewWindow3Hook(IShellView3* self, IShellBrowser* browser, IShellView* previous,
+    SV3CVW3_FLAGS viewFlags, FOLDERFLAGS mask, FOLDERFLAGS flags, FOLDERVIEWMODE mode, const SHELLVIEWID* viewId,
+    const RECT* rect, HWND* viewWindow) {
+    const HRESULT hr = g_lvCreateViewWindow3Original(self, browser, previous, viewFlags, mask, flags, mode, viewId,
+                                                     rect, viewWindow);
+    try {  // A failure here must never break opening the folder.
+        if (SUCCEEDED(hr) && g_lvNewestFirst.load(std::memory_order_relaxed) && viewWindow && *viewWindow &&
+            LvNewestFirstApplies(self, *viewWindow))
+            LvSortNewestFirst(self);
+    } catch (...) {
+        Wh_Log(L"[lv newest] exception while sorting");
+    }
+    return hr;
+}
+
+// CDefView::CreateViewWindow3, from the method table of a view made on the side.
+void* LvCreateViewWindow3Address() {
+    const HRESULT co = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    void* method = nullptr;
+    ComPtr<IShellFolder> desktop;
+    if (SUCCEEDED(SHGetDesktopFolder(&desktop)) && desktop) {
+        SFV_CREATE create{sizeof(create)};
+        create.pshf = desktop.Get();
+        ComPtr<IShellView> view;
+        ComPtr<IShellView3> view3;
+        if (SUCCEEDED(SHCreateShellFolderView(&create, &view)) && view &&
+            SUCCEEDED(view.As(&view3)) && view3)
+            method = (*reinterpret_cast<void***>(view3.Get()))[20];  // IShellView3::CreateViewWindow3
+    }
+    if (SUCCEEDED(co)) CoUninitialize();
+    return method;
+}
+
 BOOL Wh_ModInit() {
     ResolveGalleryFolderIdentity();
     ResolveContentAsideLabels(); // Before any view can paint Content lines.
@@ -43436,6 +43517,10 @@ BOOL Wh_ModInit() {
             NewMenuInvokeHook, &g_newMenuInvokeOriginal);
     // lv: confirm closing several tabs (optional; Explorer works without it).
     WindhawkUtils::SetFunctionHook(CreateWindowExW, LvCreateWindowExWHook, &g_lvCreateWindowExWOriginal);
+    // lv: folders newest first (optional; Explorer works without it).
+    if (void* createView = LvCreateViewWindow3Address())
+        WindhawkUtils::SetFunctionHook(reinterpret_cast<LvCreateViewWindow3_t>(createView),
+            LvCreateViewWindow3Hook, &g_lvCreateViewWindow3Original);
     // Retain this early suppression hook: applying hooks after startup is slow
     // in Windhawk, and the first owned native dispatch must already be batched.
     // Install last: failure before this point cannot release a module while
