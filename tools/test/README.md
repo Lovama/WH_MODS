@@ -16,6 +16,7 @@ Compilar uma vez: `tools/test/build.sh` (gera `bin/`, fora do git).
 | `animacao.py <x0,y0,x1,y1> [--ms N] -- <comando>` | **Fiscal de animação.** Grava cada quadro que o DWM compõe na região (`bin/quadros.exe`, Duplicação da Área de Trabalho, 180 Hz), roda o comando que dispara a animação e julga numa linha: fps, quadros perdidos, mola (passou do ponto/voltou), devagar-rápido-devagar (terços), duração → OK/RUIM. Cartões com `WDA_EXCLUDEFROMCAPTURE` não aparecem: build de teste sem isso |
 | `conversoes.py [destino...] [--office]` | **Teste das conversões.** Cada destino com as amostras pelo `lv-convert.exe --nogui --out` (sem palco), conferindo a saída (existe, abre, formato, tamanho); uma linha por caso. Saídas em `%TEMP%\lv-conversoes`, para a Lixeira no fim. `--office` inclui PDF→Word/texto (abre o Word escondido) |
 | `burst.ps1` + `score.py` | Fotos da barra a cada ~16 ms durante um movimento, e a luminância de cada uma (ver fade, deslize) |
+| `ilha-contador.py [s]` | Simula um download na tabela da ilha (baixando, pausado, pronto, falhou) para ver o contador; sem música tocando |
 | `bin/readprog.exe <ms>` | Mostra a tabela de progresso `Local\lv-convert-progress` (ilha) quando muda |
 | `dbwin.py <s> [filtro]` | Lê o `Wh_Log` dos mods (OutputDebugString) sem o DebugView |
 | `dumpstack.py <dmp>` | Lê um dump do Explorer: exceção, pilha e mods carregados |
