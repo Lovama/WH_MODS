@@ -557,3 +557,8 @@ vidro por cima: 0,60 ms de trabalho por quadro.
 | 7 | Algo que mostre o ponteiro de "ocupado" (só a bolinha) | Gira liso, igual ao seu |
 | 8 | Desligar o mod "Bolinha suave" no Windhawk | Os ponteiros voltam aos originais na hora (a bolinha a 10 quadros/s) |
 
+
+## Clique no medidor (lv) 1.3 (2026-12-19)
+
+- [ ] Clique direito no cantinho da barra abre Configurações > Tela > Luz noturna.
+- [ ] Clique esquerdo (Processos) e do meio (Detalhes) continuam abrindo o Gerenciador.

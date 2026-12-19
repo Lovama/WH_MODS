@@ -2,17 +2,17 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **Arquivo:** `mods/clock-meter-click/clock-meter-click-lv.wh.cpp` (486 linhas) · versão 1.2 · roda em `explorer.exe` · x86-64
-- **O que faz:** Clicar nos números de CPU, GPU e RAM ao lado do relógio, ou no cantinho da barra, abre o Gerenciador de Tarefas
+- **Arquivo:** `mods/clock-meter-click/clock-meter-click-lv.wh.cpp` (499 linhas) · versão 1.3 · roda em `explorer.exe` · x86-64
+- **O que faz:** Clicar nos números de CPU, GPU e RAM ao lado do relógio, ou no cantinho da barra, abre o Gerenciador de Tarefas (clique direito no cantinho: Luz noturna)
 - **Ganchos e escutas** (6):
-  - 384: `HHOOK hook = SetWindowsHookExW(WH_MOUSE_LL, CornerMouseProc, GetModuleHandleW(nullptr), 0);`
-  - 410: `public: void __cdecl winrt::SystemTray::implementation::OmniButton::HandlePointerPressed(struct winr`
-  - 412: `protected: bool __cdecl winrt::SystemTray::implementation::IconView::OnClicked(struct winrt::Windows`
-  - 415: `if (!WindhawkUtils::HookSymbols(module, hooks, ARRAYSIZE(hooks))) {`
-  - 416: `Wh_Log(L"HookSymbols falhou (o cantinho continua)");`
-  - 449: `if (!load || !Wh_SetFunctionHook(reinterpret_cast<void*>(load), reinterpret_cast<void*>(LoadLibraryE`
-- **Mapa** (24 funções): 55 LvHandlerFailed · 82 LvThreadJob · 88 LvThreadStart · 104 LvThread · 139 TmSettingsPath · 146 ReadAll · 164 WriteAll · 181 SetStartPage · 209 RestoreStartPage · 221 FindTaskManager · 226 WaitAndRestore · 241 OpenTaskManager · 281 FindByName · 293 PressIsOnMeter · 306 HandlePointerPressed_Hook · 319 IconView_OnClicked_Hook · 344 InCorner · 352 CornerMouseProc · 382 StartCornerHook · 395 StopCornerHook · 408 HookTray · 425 LoadLibraryExW_Hook · 438 Wh_ModInit · 455 Wh_ModAfterInit · 474 Wh_ModUninit
-- **Citado em:** `docs/CONEXOES.md`: 213 (Medidor na barra — relógio oficial + Sty) · `docs/TESTES.md`: 458 (Medidor na barra (2026-12-14): Taskbar C), 528 (Clique no medidor (lv) 1.1 (2026-12-15):) · `docs/HISTORICO.md`: 284 (Ideia 1: Medidor do sistema na barra (20)
+  - 397: `HHOOK hook = SetWindowsHookExW(WH_MOUSE_LL, CornerMouseProc, GetModuleHandleW(nullptr), 0);`
+  - 423: `public: void __cdecl winrt::SystemTray::implementation::OmniButton::HandlePointerPressed(struct winr`
+  - 425: `protected: bool __cdecl winrt::SystemTray::implementation::IconView::OnClicked(struct winrt::Windows`
+  - 428: `if (!WindhawkUtils::HookSymbols(module, hooks, ARRAYSIZE(hooks))) {`
+  - 429: `Wh_Log(L"HookSymbols falhou (o cantinho continua)");`
+  - 462: `if (!load || !Wh_SetFunctionHook(reinterpret_cast<void*>(load), reinterpret_cast<void*>(LoadLibraryE`
+- **Mapa** (24 funções): 55 LvHandlerFailed · 82 LvThreadJob · 88 LvThreadStart · 104 LvThread · 139 TmSettingsPath · 146 ReadAll · 164 WriteAll · 181 SetStartPage · 209 RestoreStartPage · 221 FindTaskManager · 226 WaitAndRestore · 241 OpenTaskManager · 281 FindByName · 293 PressIsOnMeter · 306 HandlePointerPressed_Hook · 319 IconView_OnClicked_Hook · 344 InCorner · 352 CornerMouseProc · 395 StartCornerHook · 408 StopCornerHook · 421 HookTray · 438 LoadLibraryExW_Hook · 451 Wh_ModInit · 468 Wh_ModAfterInit · 487 Wh_ModUninit
+- **Citado em:** `docs/CONEXOES.md`: 213 (Medidor na barra — relógio oficial + Sty) · `docs/TESTES.md`: 458 (Medidor na barra (2026-12-14): Taskbar C), 528 (Clique no medidor (lv) 1.1 (2026-12-15):), 561 (Clique no medidor (lv) 1.3 (2026-12-19)) · `docs/HISTORICO.md`: 284 (Ideia 1: Medidor do sistema na barra (20)
 
 <!-- /auto -->
 
@@ -36,7 +36,7 @@
      `LineStackingStrategy=BlockLineHeight`, `LineHeight=16` (15/12: fontes diferentes tinham alturas de
      linha diferentes e a hora ficava mais baixa). Backup da chave em `backups/` antes da mudança.
   3. **Este mod:** o clique nos números abre o Gerenciador de Tarefas na aba Desempenho.
-- **Decisões do dono:** cantinho com três cliques (esquerdo Processos, direito Desempenho, meio Detalhes); sem cor de alerta (15/12: recusou os números em vermelho acima de um limite); o oficial no relógio (não um mod próprio nem a ilha); números em duas
+- **Decisões do dono:** cantinho com três cliques (esquerdo Processos, meio Detalhes; direito: Luz noturna em `ms-settings:nightlight` desde a 1.3, 19/12); o dono pediu para não mexer no medidor (os números do Taskbar Clock Customization); sem cor de alerta (15/12: recusou os números em vermelho acima de um limite); o oficial no relógio (não um mod próprio nem a ilha); números em duas
   linhas à esquerda da hora e da data; a coluna dos números alinhada à esquerda e a da hora e
   data à direita (com a hora centralizada ficava um buraco); clicar só nos números abre o
   Gerenciador (hora e data continuam no calendário); Desempenho só quando vem do medidor

@@ -1,8 +1,8 @@
 // ==WindhawkMod==
 // @id              clock-meter-click-lv
 // @name            Clique no medidor (lv)
-// @description     Clicar nos números de CPU, GPU e RAM ao lado do relógio, ou no cantinho da barra, abre o Gerenciador de Tarefas
-// @version         1.2
+// @description     Clicar nos números de CPU, GPU e RAM ao lado do relógio, ou no cantinho da barra, abre o Gerenciador de Tarefas (clique direito no cantinho: Luz noturna)
+// @version         1.3
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
@@ -33,7 +33,7 @@ faz nada.
 **O cantinho** (os últimos pixels da barra, no canto direito da tela):
 
 - clique esquerdo: Gerenciador na aba **Processos**;
-- clique direito: aba **Desempenho**;
+- clique direito: Configurações > Sistema > Tela > **Luz noturna**;
 - clique do meio: aba **Detalhes**.
 
 Se o "Mostrar área de trabalho" do Windows estiver ligado, o cantinho deixa de
@@ -369,8 +369,21 @@ static LRESULT CALLBACK CornerMouseProc(int code, WPARAM wp, LPARAM lp) {
             } else if (g_cornerPage == page) {
                 g_cornerPage = -1;
                 if (InCorner(m->pt)) {
-                    Wh_Log(L"clique no cantinho: Gerenciador na página %d", page);
-                    OpenTaskManager(page);
+                    if (page == 1) {
+                        // Right click: Settings > Display > Night light (not on the hook thread).
+                        Wh_Log(L"clique direito no cantinho: Luz noturna");
+                        if (HANDLE t = LvThread(L"LuzNoturna", [] {
+                                HRESULT co = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+                                ShellExecuteW(nullptr, L"open", L"ms-settings:nightlight", nullptr, nullptr,
+                                              SW_SHOWNORMAL);
+                                if (SUCCEEDED(co)) CoUninitialize();
+                            })) {
+                            CloseHandle(t);
+                        }
+                    } else {
+                        Wh_Log(L"clique no cantinho: Gerenciador na página %d", page);
+                        OpenTaskManager(page);
+                    }
                 }
                 return 1;
             }
