@@ -2,7 +2,7 @@
 // @id              desktop-marquee-fade-lv
 // @name            Desktop Marquee (lv)
 // @description     Retângulo de seleção da área de trabalho na sua cor de destaque, com fade suave ao soltar
-// @version         1.0.0-lv.5
+// @version         1.0.0-lv.6
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
@@ -34,6 +34,11 @@ Baseado no Desktop Marquee Fade, de angel_lov.
 - duration: 64
   $name: Animation Duration (ms)
   $description: Animation duration in milliseconds (100-2000). Default is 300.
+- delay: 300
+  $name: Delay before fading (ms)
+  $name:pt-BR: Atraso antes de sumir (ms)
+  $description: After you release the mouse, the rectangle stays still this long before it starts to fade (0-2000).
+  $description:pt-BR: Depois de soltar o mouse, o retângulo fica parado esse tempo antes de começar a sumir (0 a 2000).
 - initial_alpha: 90
   $name: Manual Initial Opacity
   $description: Starting opacity (1-255). Only used if Auto-calculate Opacity is disabled. Default is 90.
@@ -75,6 +80,7 @@ struct AnimPayload {
 
 std::atomic<int>  g_settingSpeed{100};
 std::atomic<int>  g_settingDuration{300};
+std::atomic<int>  g_settingDelay{300};  // lv.6: the rectangle stays still this long before fading.
 std::atomic<int>  g_settingInitialAlpha{90};
 std::atomic<bool> g_settingAutoCalcAlpha{false};
 std::atomic<bool> g_settingAccelerateIfCovered{true};
@@ -184,6 +190,11 @@ void StepFades() {
     for (auto it = g_animations.begin(); it != g_animations.end();) {
         AnimState& st = it->second;
         double elapsed = now - st.startQpc / 1000.0;
+        // lv.6: a window came over the desktop during the delay: no more waiting.
+        if (covered && elapsed < 0) {
+            st.startQpc = (LONGLONG)(now * 1000.0);
+            elapsed = 0;
+        }
         // A window came over the desktop: finish within about 5 frames.
         if (covered && st.durationMs - elapsed > 28.0) st.durationMs = elapsed + 28.0;
         double t = st.durationMs > 0 ? elapsed / st.durationMs : 1.0;
@@ -397,6 +408,7 @@ void LoadSettings() {
         std::max(100, std::min(2000, Wh_GetIntSetting(L"duration"))));
     g_settingInitialAlpha.store(
         std::max(1, std::min(255, Wh_GetIntSetting(L"initial_alpha"))));
+    g_settingDelay.store(std::max(0, std::min(2000, Wh_GetIntSetting(L"delay"))));
     g_settingAutoCalcAlpha.store(
         Wh_GetIntSetting(L"auto_calc_opacity") != 0);
     g_settingAccelerateIfCovered.store(
@@ -632,7 +644,8 @@ LRESULT CALLBACK ManagerWndProc(HWND hwnd, UINT msg,
             int h = payload->rc.bottom - payload->rc.top;
 
             AnimState st;
-            st.startQpc   = (LONGLONG)(FadeNowMs() * 1000.0);
+            // lv.6: the fade starts after the delay (until then the time is negative: full opacity).
+            st.startQpc   = (LONGLONG)((FadeNowMs() + g_settingDelay.load()) * 1000.0);
             st.durationMs = actualDuration;
 
             g_animations[hOverlay] = st;

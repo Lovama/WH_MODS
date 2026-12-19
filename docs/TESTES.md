@@ -598,3 +598,8 @@ Ensaio sem baixar nada: `python tools/test/ilha-contador.py 3`.
 
 - [ ] Com itens na Lixeira, botão direito no ícone dela na área de trabalho: "Esvaziar Lixeira" aparece normal (não esmaecido) e funciona.
 - [ ] Com a Lixeira vazia: o item continua esmaecido.
+
+## Retângulo de seleção lv.6: atraso (2026-12-19)
+
+- [ ] Arrastar na área de trabalho e soltar: o retângulo fica parado ~0,3 s e depois some com o fade.
+- [ ] Soltar e logo clicar numa janela: o retângulo some rápido, sem esperar.
