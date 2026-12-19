@@ -113,7 +113,14 @@ O mod **Progresso na ilha** (`taskbar-progress-lv`) escreve na tabela
 `Local\lv-convert-progress` (acima) do jeito do lv-convert: uma linha com o
 `pid` do processo (Explorer ou o navegador), seqlock em `seq`, `progress`
 0..1, `title` ("Copiando arquivos" ou "Baixando · Chrome") e `detail`
-("45% · faltam 2 min", "Pausado · 45%", "Erro · 45%", "Calculando…"). Pega a
+("45% · faltam 2 min", "Pausado · 45%", "Falhou · 45%", "Calculando…", "Pronto").
+Desde a 1.1 (19/12) o `title` é o nome do arquivo quando o download é achado
+na pasta Downloads, e o `detail` ganha, depois do texto, campos separados por
+U+001F: `s=` estado (0 andando, 1 começando, 2 pausado, 3 falhou, 4 pronto),
+`v=` velocidade ("12,4 MB/s"), `l=` tempo que falta ("faltam 2 min"), `a=` app
+("Opera", "Explorer"). A ilha (lv.18) usa os campos para o contador; uma linha
+sem campos (o lv-convert) mostra o texto como antes. "Pronto" fica 4 s e
+"Falhou" 6 s antes de a linha ser devolvida. Pega a
 linha quando o botão da barra ganha progresso
 (`ITaskbarList3::SetProgressValue/State`) e devolve (`pid` = 0) quando volta
 a `TBPF_NOPROGRESS` ou a janela some (conferido a cada 1 s). Como o Explorer

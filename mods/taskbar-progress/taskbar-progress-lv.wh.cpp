@@ -2,7 +2,7 @@
 // @id              taskbar-progress-lv
 // @name            Progresso na ilha (lv)
 // @description     Cópias do Explorer e downloads do navegador aparecem na Media Island, com a barra e o tempo que falta
-// @version         1.0
+// @version         1.1
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
@@ -13,7 +13,7 @@
 // @include         opera.exe
 // @include         vivaldi.exe
 // @architecture    x86-64
-// @compilerOptions -lole32 -luuid -luser32
+// @compilerOptions -lole32 -luuid -luser32 -lshell32
 // @license         MIT
 // ==/WindhawkMod==
 
@@ -31,8 +31,10 @@ de progresso, a porcentagem e quanto tempo falta.
 - **Navegadores** (Chrome, Edge, Firefox, Brave, Opera, Vivaldi): downloads
   ("Baixando · Chrome").
 
-Pausado e erro aparecem no texto. Quando a tarefa termina, a ilha volta ao
-normal.
+A ilha mostra a porcentagem grande e, ao lado, a velocidade e o tempo que
+falta. O nome do arquivo e a velocidade vêm do arquivo parcial que cresce na
+pasta Downloads (`.crdownload`, `.opdownload`, `.part`). Pausado aparece no
+texto; um erro mostra "Falhou" por 6 s e some; ao terminar, "Pronto" por 4 s.
 
 Precisa da Media Island (lv) (`island-media-controls-lv`): é ela que mostra.
 Usa a mesma tabela do Conversor (lv-convert), `Local\lv-convert-progress`.
@@ -52,6 +54,8 @@ Usa a mesma tabela do Conversor (lv-convert), `Local\lv-convert-progress`.
 
 #include <windows.h>
 #include <shobjidl.h>
+#include <shlobj.h>
+#include <knownfolders.h>
 #include <windhawk_utils.h>
 
 #include <algorithm>
@@ -86,7 +90,12 @@ struct Job {
     ULONGLONG updated = 0;              // GetTickCount64 da última notícia.
     ULONGLONG rateT0 = 0;               // Para o tempo que falta: quando e onde a conta começou.
     double rateP0 = 0;
+    bool done = false;                  // Terminou: "Pronto" até doneUntil.
+    ULONGLONG doneUntil = 0;
+    ULONGLONG errorSince = 0;           // Entrou em erro: "Falhou" por 6 s.
 };
+
+constexpr ULONGLONG kDoneMs = 4000, kErrorMs = 6000;
 
 bool g_explorer = false, g_enabled = true;
 std::wstring g_app;  // "Chrome", "Edge"…
@@ -99,6 +108,7 @@ std::wstring g_lastTitle, g_lastDetail;
 double g_lastProgress = -1;
 HANDLE g_stop = nullptr, g_watch = nullptr;
 HMODULE g_frame = nullptr;
+std::wstring g_fileName, g_speed;  // Navegador: o download que cresce na pasta Downloads (sob g_m).
 
 bool PidAlive(DWORD pid) {
     HANDLE p = OpenProcess(SYNCHRONIZE, FALSE, pid);
@@ -162,34 +172,60 @@ std::wstring Remaining(const Job& j, ULONGLONG now) {
     return L" · faltam " + std::to_wstring(minutes / 60) + L" h " + std::to_wstring(minutes % 60) + L" min";
 }
 
+bool Visible(const Job& j, ULONGLONG now) {
+    if (j.done) return now < j.doneUntil;
+    if (j.state == TBPF_ERROR) return now - j.errorSince < kErrorMs;
+    return j.state != TBPF_NOPROGRESS;
+}
+
 // Sob g_m: a tarefa mais recente vai para a linha; nenhuma, a linha é devolvida.
+// title: o nome do arquivo (ou "Baixando · Chrome", "Copiando arquivos"). detail: o texto para ler, depois
+// campos para a ilha separados por U+001F: s=estado (0 andando, 1 começando, 2 pausado, 3 falhou,
+// 4 pronto), v=velocidade, l=tempo que falta, a=app.
 void Publish() {
+    const ULONGLONG now = GetTickCount64();
     const Job* show = nullptr;
     for (const auto& j : g_jobs)
-        if (j.state != TBPF_NOPROGRESS && (!show || j.updated > show->updated)) show = &j;
+        if (Visible(j, now) && (!show || j.updated > show->updated)) show = &j;
     if (!show || !g_enabled) {
         ReleaseSlot();
         return;
     }
     if (!ClaimSlot()) return;
-    const ULONGLONG now = GetTickCount64();
-    const std::wstring title = g_explorer ? L"Copiando arquivos" : L"Baixando · " + g_app;
+    const std::wstring name = g_explorer ? std::wstring() : g_fileName;
+    const std::wstring title = !name.empty() ? name : g_explorer ? std::wstring(L"Copiando arquivos")
+                                                                 : L"Baixando · " + g_app;
     const int percent = int(std::floor(show->progress * 100 + 1e-6));
-    std::wstring detail;
-    switch (show->state) {
-        case TBPF_INDETERMINATE:
-            detail = g_explorer ? L"Calculando…" : L"Começando…";
-            break;
-        case TBPF_PAUSED:
-            detail = L"Pausado · " + std::to_wstring(percent) + L"%";
-            break;
-        case TBPF_ERROR:
-            detail = L"Erro · " + std::to_wstring(percent) + L"%";
-            break;
-        default:
-            detail = std::to_wstring(percent) + L"%" + Remaining(*show, now);
+    std::wstring detail, left;
+    int status = 0;
+    if (show->done) {
+        status = 4;
+        detail = L"Pronto";
+    } else {
+        switch (show->state) {
+            case TBPF_INDETERMINATE:
+                status = 1;
+                detail = g_explorer ? L"Calculando…" : L"Começando…";
+                break;
+            case TBPF_PAUSED:
+                status = 2;
+                detail = L"Pausado · " + std::to_wstring(percent) + L"%";
+                break;
+            case TBPF_ERROR:
+                status = 3;
+                detail = L"Falhou · " + std::to_wstring(percent) + L"%";
+                break;
+            default: {
+                const std::wstring r = Remaining(*show, now);
+                left = r.size() > 3 ? r.substr(3) : std::wstring();
+                detail = std::to_wstring(percent) + L"%" + r;
+            }
+        }
     }
-    const double progress = show->state == TBPF_INDETERMINATE ? 0.0 : show->progress;
+    const std::wstring speed = status == 0 && !g_explorer ? g_speed : std::wstring();
+    detail += L"\x1Fs=" + std::to_wstring(status) + L"\x1Fv=" + speed + L"\x1Fl=" + left + L"\x1F" L"a=" +
+              (g_explorer ? std::wstring(L"Explorer") : g_app);
+    const double progress = status == 1 ? 0.0 : status == 4 ? 1.0 : show->progress;
     if (progress == g_lastProgress && title == g_lastTitle && detail == g_lastDetail) return;
     g_lastProgress = progress;
     g_lastTitle = title;
@@ -212,11 +248,23 @@ void OnState(HWND hwnd, TBPFLAG flags) {
     std::lock_guard l(g_m);
     Job& j = JobFor(hwnd);
     const TBPFLAG before = j.state;
+    const ULONGLONG now = GetTickCount64();
     j.state = flags;
-    j.updated = GetTickCount64();
+    j.updated = now;
     if (flags == TBPF_NOPROGRESS) {
-        g_jobs.erase(std::remove_if(g_jobs.begin(), g_jobs.end(), [&](const Job& x) { return x.hwnd == hwnd; }), g_jobs.end());
-    } else if (flags != TBPF_NORMAL || before != TBPF_NORMAL) {
+        // Terminou perto do fim (não cancelado nem com erro): "Pronto" por alguns segundos.
+        if (!j.done && j.hasValue && j.progress >= 0.9 && before != TBPF_ERROR && before != TBPF_PAUSED) {
+            j.done = true;
+            j.doneUntil = now + kDoneMs;
+        } else if (!j.done) {
+            g_jobs.erase(std::remove_if(g_jobs.begin(), g_jobs.end(), [&](const Job& x) { return x.hwnd == hwnd; }),
+                         g_jobs.end());
+        }
+    } else {
+        j.done = false;
+        if (flags == TBPF_ERROR && before != TBPF_ERROR) j.errorSince = now;
+    }
+    if (flags != TBPF_NOPROGRESS && (flags != TBPF_NORMAL || before != TBPF_NORMAL)) {
         j.rateT0 = 0;  // Pausou, voltou ou começou: a conta do tempo recomeça.
     }
     Publish();
@@ -229,6 +277,7 @@ void OnValue(HWND hwnd, ULONGLONG done, ULONGLONG total) {
     j.progress = total ? std::clamp(double(done) / double(total), 0.0, 1.0) : 0.0;
     j.hasValue = true;
     j.updated = now;
+    j.done = false;
     // Mandar um valor sem estado põe o botão em "normal".
     if (j.state == TBPF_NOPROGRESS || j.state == TBPF_INDETERMINATE) j.state = TBPF_NORMAL;
     if (!j.rateT0 || j.progress < j.rateP0) {
@@ -255,13 +304,93 @@ HRESULT STDMETHODCALLTYPE SetProgressState_Hook(ITaskbarList3* self, HWND hwnd, 
     return hr;
 }
 
-// Uma janela que fechou sem limpar o progresso: some da ilha. O tempo que falta também anda sem notícia nova.
+// O download que cresce na pasta Downloads: o arquivo parcial escrito por último.
+bool ScanDownloads(std::wstring& name, ULONGLONG& size) {
+    static std::wstring dir;
+    if (dir.empty()) {
+        PWSTR path = nullptr;
+        if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Downloads, 0, nullptr, &path)) && path) dir = path;
+        CoTaskMemFree(path);
+        if (dir.empty()) return false;
+    }
+    static const wchar_t* const kPartial[] = {L".crdownload", L".opdownload", L".part", L".partial"};
+    WIN32_FIND_DATAW fd;
+    HANDLE find = FindFirstFileExW((dir + L"\\*").c_str(), FindExInfoBasic, &fd, FindExSearchNameMatch, nullptr,
+                                   FIND_FIRST_EX_LARGE_FETCH);
+    if (find == INVALID_HANDLE_VALUE) return false;
+    FILETIME newest{};
+    bool found = false;
+    do {
+        if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
+        std::wstring file = fd.cFileName, lower = file;
+        for (auto& c : lower) c = wchar_t(towlower(c));
+        for (const wchar_t* ext : kPartial) {
+            const size_t n = wcslen(ext);
+            if (lower.size() <= n || lower.compare(lower.size() - n, n, ext) != 0) continue;
+            if (!found || CompareFileTime(&fd.ftLastWriteTime, &newest) > 0) {
+                newest = fd.ftLastWriteTime;
+                found = true;
+                // "Unconfirmed 123.crdownload": o Chrome ainda não deu o nome.
+                name = lower.rfind(L"unconfirmed ", 0) == 0 ? std::wstring() : file.substr(0, file.size() - n);
+                size = (ULONGLONG(fd.nFileSizeHigh) << 32) | fd.nFileSizeLow;
+            }
+            break;
+        }
+    } while (FindNextFileW(find, &fd));
+    FindClose(find);
+    return found;
+}
+
+std::wstring FormatSpeed(double bytesPerSecond) {
+    wchar_t text[32];
+    const double mb = bytesPerSecond / (1024.0 * 1024.0);
+    if (mb >= 100) swprintf_s(text, L"%d MB/s", int(std::lround(mb)));
+    else if (mb >= 1) swprintf_s(text, L"%.1f MB/s", mb);
+    else swprintf_s(text, L"%d KB/s", std::max(1, int(std::lround(bytesPerSecond / 1024.0))));
+    for (wchar_t* c = text; *c; ++c)
+        if (*c == L'.') *c = L',';
+    return text;
+}
+
+// Uma janela que fechou sem limpar o progresso: some da ilha. O tempo que falta também anda sem notícia nova;
+// "Pronto" e "Falhou" somem no tempo deles. No navegador, mede o arquivo que está baixando.
 DWORD WINAPI WatchThread(void*) {
+    ULONGLONG lastSize = 0, lastTick = 0;
+    double rate = 0;
     while (WaitForSingleObject(g_stop, 1000) == WAIT_TIMEOUT) {
+        bool active = false;
+        {
+            std::lock_guard l(g_m);
+            for (const auto& j : g_jobs)
+                if (!j.done && j.state != TBPF_NOPROGRESS) active = true;
+        }
+        std::wstring name;
+        ULONGLONG size = 0;
+        const bool found = active && !g_explorer && ScanDownloads(name, size);
+        const ULONGLONG now = GetTickCount64();
+        if (found) {
+            if (lastTick && size >= lastSize && now > lastTick) {
+                const double instant = double(size - lastSize) * 1000.0 / double(now - lastTick);
+                rate = rate > 0 ? rate * 0.65 + instant * 0.35 : instant;
+            } else {
+                rate = 0;
+            }
+            lastSize = size;
+            lastTick = now;
+        } else if (!active) {
+            lastSize = lastTick = 0;
+            rate = 0;
+        }
         std::lock_guard l(g_m);
+        if (found) {
+            if (!name.empty()) g_fileName = name;
+            g_speed = rate > 0 ? FormatSpeed(rate) : std::wstring();
+        }
         const size_t before = g_jobs.size();
-        g_jobs.erase(std::remove_if(g_jobs.begin(), g_jobs.end(), [](const Job& j) { return !IsWindow(j.hwnd); }),
+        g_jobs.erase(std::remove_if(g_jobs.begin(), g_jobs.end(),
+                                    [now](const Job& j) { return !IsWindow(j.hwnd) || (j.done && now >= j.doneUntil); }),
                      g_jobs.end());
+        if (g_jobs.empty()) g_fileName.clear(), g_speed.clear();
         if (before || g_slot) Publish();
     }
     return 0;

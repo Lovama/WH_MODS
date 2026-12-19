@@ -16,7 +16,7 @@ Uma por mod. **Leia a ficha antes de abrir o código**: diz o arquivo, os gancho
 | [Avisos de vidro (lv)](glass-osd-lv.md) | `glass-osd-lv` 1.0 | Volume e brilho num cartão de vidro ao vivo embaixo da tela: teclas de volume, roda do mouse na barra (volume) e Shift + roda na barra (brilho, passo de 1%) |
 | [Em uso (lv)](in-use-lv.md) | `in-use-lv` 1.0 | Quando o Windows não deixa ejetar um pendrive ou apagar um arquivo, mostra quem está usando e deixa fechar |
 | [Miniaturas da barra (lv)](instant-taskbar-thumbnail-previews-lv.md) | `instant-taskbar-thumbnail-previews-lv` 1.2.1-lv.1 | Miniaturas da barra de tarefas sem atraso, com movimento sem mola e vidro do Tema |
-| [Media Island (lv)](island-media-controls-lv.md) | `island-media-controls-lv` 1.0.15-lv.17 | Ilha de mídia na barra de tarefas: capa, título e controles, com cartão de vidro ao vivo |
+| [Media Island (lv)](island-media-controls-lv.md) | `island-media-controls-lv` 1.0.15-lv.18 | Ilha de mídia na barra de tarefas: capa, título e controles, com cartão de vidro ao vivo |
 | [Fundo animado (lv)](lv-fundo.md) | `lv-fundo` 1.0 | A sua foto atrás dos ícones, viva e devagar: estrelas cintilando, núcleo respirando, ondas de sombra e uma deriva suave |
 | [Tema (lv)](lv-theme.md) | `lv-theme` 1.0.3 | Uma cor de destaque e um vidro para todos os mods (lv), ajustados num lugar só |
 | [Magic Pointer (lv)](magic-pointer-lv.md) | `magic-pointer-lv` 1.0.6-lv.6 | Chacoalhe o mouse, selecione qualquer coisa na tela e mande para o app do Claude ou do Gemini |
@@ -26,7 +26,7 @@ Uma por mod. **Leia a ficha antes de abrir o código**: diz o arquivo, os gancho
 | [Rolagem suave (lv)](smooth-scroll-lv.md) | `smooth-scroll-lv` 1.0 | A roda do mouse nas listas antigas (painel de navegação do Explorer, Regedit, Painel de Controle, MMC) rola devagar-rápido-devagar, linha a linha no ritmo do monitor, sem saltos de 3 linhas |
 | [Espiar com Espaço (lv)](space-peek-lv.md) | `space-peek-lv` 1.1 | Espaço numa pasta ou na área de trabalho mostra o arquivo selecionado num cartão de vidro, como o Quick Look |
 | [Taskbar Instant Reveal (lv)](taskbar-autohide-instant-show-vsync.md) | `taskbar-autohide-instant-show-vsync` 2.2-vsync.2 | Barra de tarefas oculta que aparece na hora, com animação travada no vsync |
-| [Progresso na ilha (lv)](taskbar-progress-lv.md) | `taskbar-progress-lv` 1.0 | Cópias do Explorer e downloads do navegador aparecem na Media Island, com a barra e o tempo que falta |
+| [Progresso na ilha (lv)](taskbar-progress-lv.md) | `taskbar-progress-lv` 1.1 | Cópias do Explorer e downloads do navegador aparecem na Media Island, com a barra e o tempo que falta |
 | [Taskbar Smooth Motion (lv)](taskbar-smooth-motion-lv.md) | `taskbar-smooth-motion-lv` 1.0-lv.5 | Ícones da barra de tarefas deslizam ao abrir e fechar apps; o dock acompanha, tudo pela GPU |
 | [Translucent Windows (lv)](translucent-windows-lv.md) | `translucent-windows-lv` 1.8.2-lv.2 | Efeitos translúcidos nativos do Windows 11, com diálogos clássicos limpos e um modo de fundo sólido |
 | [Atalhos ao segurar Win (lv)](win-hold-shortcuts-lv.md) | `win-hold-shortcuts-lv` 1.0 | Segurar a tecla Windows mostra um cartão de vidro ao vivo com os atalhos do Windows, do Explorador e dos mods; soltando o Win, dá para pesquisar e usar um atalho |

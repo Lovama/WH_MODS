@@ -570,3 +570,14 @@ vidro por cima: 0,60 ms de trabalho por quadro.
 - [ ] Uma janela que não maximiza (ex.: Executar, Win+R; Propriedades de um arquivo) abre centralizada/como antes.
 - [ ] Calculadora/Configurações (UWP) abrem sem pular; diálogos Salvar como ficam como antes.
 - [ ] O jogo (World of Tanks) abre normal.
+
+## Contador de downloads na ilha (Island lv.18 + Progresso na ilha 1.1, 2026-12-19)
+
+Reabrir o Opera antes (o mod novo só entra num navegador aberto depois da instalação).
+
+- [ ] Baixar um arquivo grande: a ilha mostra o ícone do Opera, a porcentagem grande e, ao lado, a velocidade e "faltam X".
+- [ ] A porcentagem muda sem o texto deslizar ou piscar.
+- [ ] Ao terminar: ✓ + "Pronto" + nome do arquivo por ~4 s, depois a ilha volta ao normal.
+- [ ] Cancelar um download no meio: a ilha some (sem "Pronto").
+- [ ] Copiar uma pasta grande no Explorer: ícone do Explorer, porcentagem, "Copiando arquivos" / tempo.
+- [ ] Música tocando: a ilha continua mostrando a música (o contador só aparece sem música).
