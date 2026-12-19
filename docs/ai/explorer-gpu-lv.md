@@ -57,7 +57,7 @@
   - 5289–5289 (1): X()
   - 5890–5890 (1): group.fraction = group.from + (group.to-group.from)*EaseInOu
   - 8094–8094 (1): g_lvNewestFirst.store(intSetting(L"Columns.newestFirst") != 
-- **Citado em:** `docs/CONEXOES.md`: 41 (Posição exata de um item — Explorer GPU), 86 (Vidro próprio — Translucent Windows) · `docs/TESTES.md`: 38 (explorer-gpu-lv 1.1.1-lv.1 (curvas sem m), 54 (explorer-gpu-lv 1.1.1-lv.4 (tudo de uma ), 203 (context-menu-lv 1.0-lv.13 + explorer-gpu), 221 (Conexões (2026-12-12): Tema, Espiar com ), 585 (Explorer GPU (lv) lv.8: pastas do mais n)
+- **Citado em:** `docs/CONEXOES.md`: 41 (Posição exata de um item — Explorer GPU), 88 (Vidro próprio — Translucent Windows) · `docs/TESTES.md`: 38 (explorer-gpu-lv 1.1.1-lv.1 (curvas sem m), 54 (explorer-gpu-lv 1.1.1-lv.4 (tudo de uma ), 203 (context-menu-lv 1.0-lv.13 + explorer-gpu), 221 (Conexões (2026-12-12): Tema, Espiar com ), 591 (Explorer GPU (lv) lv.8: pastas do mais n)
 
 <!-- /auto -->
 

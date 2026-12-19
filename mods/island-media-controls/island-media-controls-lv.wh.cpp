@@ -2,7 +2,7 @@
 // @id              island-media-controls-lv
 // @name            Media Island (lv)
 // @description     Ilha de mídia na barra de tarefas: capa, título e controles, com cartão de vidro ao vivo
-// @version         1.0.15-lv.18
+// @version         1.0.15-lv.19
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @license         MIT
@@ -420,7 +420,6 @@ extern "C" HRESULT __stdcall CreateDirect3D11DeviceFromDXGIDevice(
 #include <winrt/Windows.UI.Xaml.Media.Animation.h>
 #include <winrt/Windows.UI.Xaml.Media.Imaging.h>
 #include <winrt/Windows.UI.Xaml.Shapes.h>
-#include <winrt/Windows.UI.Xaml.Documents.h>
 
 #include <algorithm>
 #include <array>
@@ -459,7 +458,6 @@ namespace mediax = winrt::Windows::UI::Xaml::Media;
 namespace imaging = winrt::Windows::UI::Xaml::Media::Imaging;
 namespace hosting = winrt::Windows::UI::Xaml::Hosting;
 namespace shapes = winrt::Windows::UI::Xaml::Shapes;
-namespace documents = winrt::Windows::UI::Xaml::Documents;
 namespace streams = winrt::Windows::Storage::Streams;
 namespace gsm = winrt::Windows::Media::Control;
 
@@ -608,12 +606,6 @@ struct MediaState {
     std::wstring sourceAppUserModelId;
     std::vector<uint8_t> thumbnailBytes;
     std::shared_ptr<PreparedArtwork const> preparedArtwork;
-    // lv: a task from the progress table (download, copy, conversion) shown as
-    // the counter: status 0 running, 1 starting, 2 paused, 3 failed, 4 done.
-    bool lvJob = false;
-    int lvJobStatus = 0;
-    double lvJobProgress = 0;
-    std::wstring lvJobSpeed, lvJobLeft, lvJobHuman;
 };
 
 using CTaskBand_GetTaskbarHost_t = void(WINAPI*)(void* pThis, void* result);
@@ -1762,12 +1754,6 @@ RECT g_lastPopupWindowRect{LONG_MIN, LONG_MIN, LONG_MIN, LONG_MIN};
 [[clang::no_destroy]] TextBlock g_compactTitleText = nullptr;
 [[clang::no_destroy]] TextBlock g_compactArtistText = nullptr;
 [[clang::no_destroy]] FrameworkElement g_compactTextHost = nullptr;
-// lv: the task counter (percent | speed / time left) that replaces title and
-// artist while a download, copy or conversion is shown.
-[[clang::no_destroy]] StackPanel g_lvTextStack{nullptr}, g_lvOutgoingTextStack{nullptr}, g_lvJobView{nullptr};
-[[clang::no_destroy]] TextBlock g_lvJobPercent{nullptr}, g_lvJobGlyph{nullptr}, g_lvJobLine1{nullptr},
-    g_lvJobLine2{nullptr};
-[[clang::no_destroy]] Border g_lvJobDivider{nullptr};
 [[clang::no_destroy]] Border g_compactTextLeftFade = nullptr;
 [[clang::no_destroy]] Border g_compactTextRightFade = nullptr;
 [[clang::no_destroy]] TextBlock g_compactOutgoingTitleText = nullptr;
@@ -3754,11 +3740,6 @@ struct MediaUiSnapshot {
     bool hasSession = false;
     bool isPlaying = false;
     std::shared_ptr<PreparedArtwork const> preparedArtwork;
-    // lv: the task counter (see MediaState).
-    bool lvJob = false;
-    int lvJobStatus = 0;
-    double lvJobProgress = 0;
-    std::wstring lvJobSpeed, lvJobLeft, lvJobHuman;
 };
 
 MediaUiSnapshot SnapshotMediaForUi() {
@@ -3769,12 +3750,6 @@ MediaUiSnapshot SnapshotMediaForUi() {
         g_media.hasSession,
         g_media.isPlaying,
         g_media.preparedArtwork,
-        g_media.lvJob,
-        g_media.lvJobStatus,
-        g_media.lvJobProgress,
-        g_media.lvJobSpeed,
-        g_media.lvJobLeft,
-        g_media.lvJobHuman,
     };
 }
 
@@ -3888,10 +3863,7 @@ void SetMedia(MediaState&& state) {
         g_media.playbackRate != state.playbackRate ||
         g_media.positionTicks != state.positionTicks ||
         g_media.preparedArtwork != state.preparedArtwork ||
-        g_media.thumbnailBytes != state.thumbnailBytes ||
-        g_media.lvJob != state.lvJob || g_media.lvJobStatus != state.lvJobStatus ||  // lv: the counter
-        g_media.lvJobProgress != state.lvJobProgress || g_media.lvJobSpeed != state.lvJobSpeed ||
-        g_media.lvJobLeft != state.lvJobLeft || g_media.lvJobHuman != state.lvJobHuman;
+        g_media.thumbnailBytes != state.thumbnailBytes;
     g_media = std::move(state);
     if (uiChanged) ++g_mediaUiRevision;
     if (progressIdentityChanged) {
@@ -4132,92 +4104,6 @@ bool LvProcessAlive(DWORD pid) {
     return alive;
 }
 
-std::vector<uint8_t> EncodePbgraPngBytes(UINT width, UINT height, std::vector<BYTE> const& pixels);
-
-// lv: the icon of the process that owns a progress row (the browser, Explorer,
-// the converter), as PNG bytes for the artwork slot. Cached per executable.
-std::vector<uint8_t> LvJobIconBytes(DWORD pid) {
-    static std::mutex cacheMutex;
-    static std::map<std::wstring, std::vector<uint8_t>> cache;
-    std::wstring path;
-    if (HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid)) {
-        wchar_t buffer[MAX_PATH];
-        DWORD size = MAX_PATH;
-        if (QueryFullProcessImageNameW(process, 0, buffer, &size)) path.assign(buffer, size);
-        CloseHandle(process);
-    }
-    if (path.empty()) return {};
-    {
-        std::lock_guard lock(cacheMutex);
-        if (auto it = cache.find(path); it != cache.end()) return it->second;
-    }
-    std::vector<uint8_t> bytes;
-    try {
-        winrt::com_ptr<IShellItem> item;
-        winrt::com_ptr<IShellItemImageFactory> factory;
-        HBITMAP hbitmap = nullptr;
-        if (SUCCEEDED(SHCreateItemFromParsingName(path.c_str(), nullptr, IID_PPV_ARGS(item.put()))) && item &&
-            (factory = item.try_as<IShellItemImageFactory>()) &&
-            SUCCEEDED(factory->GetImage({96, 96}, SIIGBF_ICONONLY, &hbitmap)) && hbitmap) {
-            BITMAP info{};
-            GetObjectW(hbitmap, sizeof(info), &info);
-            const int width = info.bmWidth, height = std::abs(info.bmHeight);
-            std::vector<BYTE> pixels(size_t(std::max(width, 0)) * std::max(height, 0) * 4);
-            BITMAPINFO bi{};
-            bi.bmiHeader.biSize = sizeof(bi.bmiHeader);
-            bi.bmiHeader.biWidth = width;
-            bi.bmiHeader.biHeight = -height;
-            bi.bmiHeader.biPlanes = 1;
-            bi.bmiHeader.biBitCount = 32;
-            bi.bmiHeader.biCompression = BI_RGB;
-            HDC dc = GetDC(nullptr);
-            const int rows = width > 0 ? GetDIBits(dc, hbitmap, 0, height, pixels.data(), &bi, DIB_RGB_COLORS) : 0;
-            ReleaseDC(nullptr, dc);
-            DeleteObject(hbitmap);
-            if (rows == height && width > 0) {
-                bool anyAlpha = false, straight = false;
-                for (size_t i = 0; i < pixels.size(); i += 4) {
-                    if (pixels[i + 3]) anyAlpha = true;
-                    if (pixels[i] > pixels[i + 3] || pixels[i + 1] > pixels[i + 3] || pixels[i + 2] > pixels[i + 3])
-                        straight = true;
-                }
-                for (size_t i = 0; i < pixels.size(); i += 4) {
-                    if (!anyAlpha) { pixels[i + 3] = 255; continue; }
-                    if (straight)
-                        for (int c = 0; c < 3; ++c) pixels[i + c] = BYTE(pixels[i + c] * pixels[i + 3] / 255);
-                }
-                bytes = EncodePbgraPngBytes(UINT(width), UINT(height), pixels);
-            }
-        }
-    } catch (...) {
-        bytes.clear();
-    }
-    std::lock_guard lock(cacheMutex);
-    cache[path] = bytes;
-    return bytes;
-}
-
-// lv: the progress row's detail is "<text to read>" then, from Progresso na
-// ilha 1.1, fields separated by U+001F: s=status, v=speed, l=time left, a=app.
-void LvParseJobDetail(std::wstring const& detail, MediaState& state) {
-    const size_t mark = detail.find(L'\x1F');
-    state.lvJobHuman = detail.substr(0, mark);
-    if (mark == std::wstring::npos) return;
-    size_t at = mark;
-    while (at != std::wstring::npos) {
-        const size_t next = detail.find(L'\x1F', at + 1);
-        const std::wstring field = detail.substr(at + 1, next == std::wstring::npos ? std::wstring::npos : next - at - 1);
-        if (field.size() >= 2 && field[1] == L'=') {
-            const std::wstring value = field.substr(2);
-            if (field[0] == L's') state.lvJobStatus = std::clamp(_wtoi(value.c_str()), 0, 4);
-            else if (field[0] == L'v') state.lvJobSpeed = value;
-            else if (field[0] == L'l') state.lvJobLeft = value;
-            else if (field[0] == L'a') state.artist = value;  // Replaced below by a steady line.
-        }
-        at = next;
-    }
-}
-
 // The first running conversion, if any.
 bool LvReadConvertJob(LvConvertJob& job) {
     if (!g_lvProgress) return false;
@@ -4354,37 +4240,8 @@ bool RefreshMediaState(
         Wh_Log(L"media properties refresh failed; retaining last snapshot");
         return false;
     }
-    if (LvConvertJob job; (!state.hasSession || !state.isPlaying) && LvReadConvertJob(job)) {
-        // Shown as a track: no artwork, no skipping or seeking, the bar is the progress.
-        constexpr int64_t kSpan = 1000LL * 10000000LL;
-        MediaState conversion;
-        conversion.hasSession = true;
-        conversion.isPlaying = true;
-        conversion.playbackRate = 0.0;
-        conversion.title = job.title.empty() ? std::wstring(L"Convertendo") : job.title;
-        // lv: the counter layout; the artwork slot shows the owner's icon.
-        conversion.lvJob = true;
-        conversion.lvJobProgress = job.progress;
-        LvParseJobDetail(job.detail, conversion);
-        // The artist line (the expanded card) stays steady while the percent
-        // moves, so the progress identity does not change on every percent.
-        if (job.detail.find(L'\x1F') == std::wstring::npos) {
-            conversion.artist = conversion.lvJobHuman;
-        } else {
-            const std::wstring app = conversion.artist;
-            conversion.artist = conversion.lvJobStatus == 2   ? std::wstring(L"Pausado")
-                                : conversion.lvJobStatus == 3 ? std::wstring(L"Falhou")
-                                : conversion.lvJobStatus == 4 ? std::wstring(L"Pronto")
-                                : app == L"Explorer"          ? std::wstring(L"Copiando")
-                                                              : L"Baixando · " + app;
-        }
-        conversion.thumbnailBytes = LvJobIconBytes(static_cast<DWORD>(job.pid));
-        conversion.sourceAppUserModelId = kLvConvertAumid;
-        conversion.durationTicks = kSpan;
-        conversion.positionTicks = static_cast<int64_t>(job.progress * double(kSpan));
-        conversion.positionTimestamp = conversion.positionSampledAt = std::chrono::steady_clock::now();
-        state = std::move(conversion);
-    }
+    // lv: downloads, copies and conversions no longer show here (owner, 19/12): the
+    // floating download bar of Progresso na ilha (taskbar-progress-lv) shows them.
     static std::chrono::steady_clock::time_point missingBrowserSessionSince{};
     if (!state.hasSession) {
         bool previousBrowser = false;
@@ -24526,7 +24383,6 @@ Grid BuildIslandGrid() {
     outgoingTextStack.Children().Append(outgoingTitle);
     outgoingTextStack.Children().Append(outgoingArtist);
     textHost.Children().Append(outgoingTextStack);
-    g_lvOutgoingTextStack = outgoingTextStack;
 
     StackPanel textStack;
     textStack.Orientation(controls::Orientation::Vertical);
@@ -24560,55 +24416,6 @@ Grid BuildIslandGrid() {
     textStack.Children().Append(title);
     textStack.Children().Append(artist);
     textHost.Children().Append(textStack);
-    g_lvTextStack = textStack;
-
-    // lv: the task counter: [55%] | 12,4 MB/s / faltam 2 min. Hidden until a
-    // task from the progress table is shown.
-    {
-        StackPanel jobView;
-        jobView.Name(L"Island_LvJob");
-        jobView.Orientation(controls::Orientation::Horizontal);
-        jobView.VerticalAlignment(VerticalAlignment::Center);
-        jobView.IsHitTestVisible(false);
-        jobView.Visibility(Visibility::Collapsed);
-        auto percent = MakeTextBlock(L"Island_LvJobPercent", std::min(14.0, g_layout.titleFontSize + 2.0), true);
-        percent.TextTrimming(xaml::TextTrimming::None);
-        documents::Typography::SetNumeralAlignment(percent, winrt::Windows::UI::Xaml::FontNumeralAlignment::Tabular);
-        auto glyph = MakeTextBlock(L"Island_LvJobGlyph", 14, false);
-        glyph.FontFamily(mediax::FontFamily(L"Segoe Fluent Icons"));
-        glyph.TextTrimming(xaml::TextTrimming::None);
-        glyph.Visibility(Visibility::Collapsed);
-        Border divider;
-        divider.Width(1);
-        divider.Height(18);
-        divider.Margin({10, 0, 10, 0});
-        divider.VerticalAlignment(VerticalAlignment::Center);
-        divider.Background(Brush(CompactUsesLightForeground() ? Color(0x33, 0xFF, 0xFF, 0xFF)
-                                                              : Color(0x33, 0x18, 0x18, 0x1B)));
-        StackPanel lines;
-        lines.Orientation(controls::Orientation::Vertical);
-        lines.VerticalAlignment(VerticalAlignment::Center);
-        const auto secondary = CompactUsesLightForeground() ? Color(0xB8, 0xFF, 0xFF, 0xFF) : Color(0xB8, 0x1C, 0x1C, 0x20);
-        auto line1 = MakeTextBlock(L"Island_LvJobLine1", g_layout.artistFontSize, false);
-        auto line2 = MakeTextBlock(L"Island_LvJobLine2", g_layout.artistFontSize, false);
-        line1.Foreground(Brush(secondary));
-        line2.Foreground(Brush(secondary));
-        documents::Typography::SetNumeralAlignment(line1, winrt::Windows::UI::Xaml::FontNumeralAlignment::Tabular);
-        documents::Typography::SetNumeralAlignment(line2, winrt::Windows::UI::Xaml::FontNumeralAlignment::Tabular);
-        lines.Children().Append(line1);
-        lines.Children().Append(line2);
-        jobView.Children().Append(percent);
-        jobView.Children().Append(glyph);
-        jobView.Children().Append(divider);
-        jobView.Children().Append(lines);
-        textHost.Children().Append(jobView);
-        g_lvJobView = jobView;
-        g_lvJobPercent = percent;
-        g_lvJobGlyph = glyph;
-        g_lvJobDivider = divider;
-        g_lvJobLine1 = line1;
-        g_lvJobLine2 = line2;
-    }
 
     Border leftTextFade;
     leftTextFade.Name(L"Island_TextLeftFade");
@@ -25536,40 +25343,6 @@ void UpdatePlayerContents() {
     std::wstring compactArtist = state.artist.empty()
                                      ? std::wstring(state.isPlaying ? L"Playing" : L"Paused")
                                      : state.artist;
-    // lv: a task shows the counter instead of title and artist. The hidden
-    // texts stay constant so the percent never starts the text slide.
-    const bool lvJobShown = state.hasSession && state.lvJob;
-    if (lvJobShown) compactArtist = compactTitle;
-    if (g_lvJobView) {
-        g_lvJobView.Visibility(lvJobShown ? Visibility::Visible : Visibility::Collapsed);
-        if (g_lvTextStack) g_lvTextStack.Visibility(lvJobShown ? Visibility::Collapsed : Visibility::Visible);
-        if (g_lvOutgoingTextStack)
-            g_lvOutgoingTextStack.Visibility(lvJobShown ? Visibility::Collapsed : Visibility::Visible);
-    }
-    if (lvJobShown && g_lvJobPercent && g_lvJobGlyph && g_lvJobLine1 && g_lvJobLine2) {
-        const int status = state.lvJobStatus;
-        const int percent = static_cast<int>(std::floor(state.lvJobProgress * 100.0 + 1e-6));
-        const bool showGlyph = status == 3 || status == 4;
-        g_lvJobPercent.Visibility(showGlyph ? Visibility::Collapsed : Visibility::Visible);
-        g_lvJobGlyph.Visibility(showGlyph ? Visibility::Visible : Visibility::Collapsed);
-        g_lvJobPercent.Text(status == 1 ? winrt::hstring(L"…") : winrt::hstring(std::to_wstring(percent) + L"%"));
-        g_lvJobGlyph.Text(status == 4 ? L"\uE73E" : L"\uE783");  // CheckMark / Error
-        g_lvJobGlyph.Foreground(Brush(status == 4 ? LvMicAccent() : Color(0xFF, 0xFF, 0x99, 0x99)));
-        std::wstring line1, line2;
-        switch (status) {
-            case 1: line1 = L"Começando…"; line2 = state.title; break;
-            case 2: line1 = L"Pausado"; line2 = state.title; break;
-            case 3: line1 = L"Falhou"; line2 = state.title; break;
-            case 4: line1 = L"Pronto"; line2 = state.title; break;
-            default:
-                line1 = !state.lvJobSpeed.empty() ? state.lvJobSpeed : state.title;
-                line2 = !state.lvJobLeft.empty() ? state.lvJobLeft
-                        : !state.lvJobSpeed.empty() ? state.title
-                                                     : state.lvJobHuman;
-        }
-        g_lvJobLine1.Text(winrt::hstring(line1));
-        g_lvJobLine2.Text(winrt::hstring(line2));
-    }
     uint64_t compactTextMediaHash = ThumbnailHash(visualThumbnailBytes);
     bool compactWasInitialized = g_compactTextInitialized;
     std::wstring compactOldTitle = g_compactLastTitle.empty() ? compactTitle : g_compactLastTitle;
@@ -26107,9 +25880,6 @@ void RemoveIslandGridImpl() {
         g_dynamicMainGlowBreathPhase = 0.0;
         g_dynamicTransportLaunchPhase = false;
         g_compactTitleText = nullptr;
-        g_lvTextStack = g_lvOutgoingTextStack = g_lvJobView = nullptr;
-        g_lvJobPercent = g_lvJobGlyph = g_lvJobLine1 = g_lvJobLine2 = nullptr;
-        g_lvJobDivider = nullptr;
         g_compactArtistText = nullptr;
         g_compactTextHost = nullptr;
         g_compactTextLeftFade = nullptr;
@@ -26200,9 +25970,6 @@ void RemoveIslandGridImpl() {
     g_dynamicTransportLaunchPhase = false;
     g_compactTitleText = nullptr;
     g_compactArtistText = nullptr;
-    g_lvTextStack = g_lvOutgoingTextStack = g_lvJobView = nullptr;
-    g_lvJobPercent = g_lvJobGlyph = g_lvJobLine1 = g_lvJobLine2 = nullptr;
-    g_lvJobDivider = nullptr;
     g_compactTextHost = nullptr;
     g_compactTextLeftFade = nullptr;
     g_compactTextRightFade = nullptr;

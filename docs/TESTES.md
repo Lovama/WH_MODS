@@ -571,16 +571,22 @@ vidro por cima: 0,60 ms de trabalho por quadro.
 - [ ] Calculadora/Configurações (UWP) abrem sem pular; diálogos Salvar como ficam como antes.
 - [ ] O jogo (World of Tanks) abre normal.
 
-## Contador de downloads na ilha (Island lv.18 + Progresso na ilha 1.1, 2026-12-19)
+## Barra de downloads flutuante (taskbar-progress-lv 1.2 + Island lv.19, 2026-12-19)
 
 Reabrir o Opera antes (o mod novo só entra num navegador aberto depois da instalação).
+Ensaio sem baixar nada: `python tools/test/ilha-contador.py 3`.
 
-- [ ] Baixar um arquivo grande: a ilha mostra o ícone do Opera, a porcentagem grande e, ao lado, a velocidade e "faltam X".
-- [ ] A porcentagem muda sem o texto deslizar ou piscar.
-- [ ] Ao terminar: ✓ + "Pronto" + nome do arquivo por ~4 s, depois a ilha volta ao normal.
-- [ ] Cancelar um download no meio: a ilha some (sem "Pronto").
-- [ ] Copiar uma pasta grande no Explorer: ícone do Explorer, porcentagem, "Copiando arquivos" / tempo.
-- [ ] Música tocando: a ilha continua mostrando a música (o contador só aparece sem música).
+- [ ] Baixar um arquivo grande: uma pílula de vidro aparece acima da barra de tarefas, no canto direito: ícone do Opera, porcentagem, velocidade e "faltam X".
+- [ ] Entra e sai com fade e um deslize curto, sem pulo; a porcentagem muda sem piscar.
+- [ ] Passar o mouse: clareia na hora; tirar: volta na hora.
+- [ ] Clique esquerdo durante o download: abre Downloads com o arquivo selecionado.
+- [ ] Ao terminar: ✓ + "Pronto" + nome por ~4 s; clicar nesse tempo abre o arquivo.
+- [ ] Clique do meio: a pílula some e só volta no próximo download.
+- [ ] Cancelar no meio: some (sem "Pronto").
+- [ ] Copiar uma pasta grande no Explorer: ícone do Explorer, porcentagem e tempo.
+- [ ] Uma conversão pelo menu (lv-convert) também aparece na pílula.
+- [ ] Jogo em tela cheia: a pílula não aparece por cima.
+- [ ] A ilha mostra só música (nenhum download nela).
 
 ## Explorer GPU (lv) lv.8: pastas do mais novo (2026-12-19)
 

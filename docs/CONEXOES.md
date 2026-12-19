@@ -50,7 +50,7 @@ overlay (`local@explorer-gpu-lv-overlay`, filho da janela do Explorer):
 Usam: **lv-convert** (os arquivos voam do ícone e pousam no ícone novo) e o
 **Context Menu** ("Novo" pousa no ícone exato do item criado).
 
-## Progresso do conversor — Media Island
+## Progresso do conversor — Barra de downloads
 
 `Local\lv-convert-progress`: `{DWORD size; DWORD version; Slot slots[8];}`,
 com `Slot = {LONG pid; LONG seq; double progress; wchar_t title[128]; wchar_t detail[192];}`.
@@ -60,10 +60,12 @@ com `Slot = {LONG pid; LONG seq; double progress; wchar_t title[128]; wchar_t de
   (`pid` = 0) ao terminar. `seq` fica ímpar durante a escrita (seqlock).
   A ferramenta **Achar duplicados** usa a mesma tabela enquanto compara
   ("Procurando duplicados", a pasta, a barra).
-- A **Media Island** cria a tabela e a mantém aberta (ler é só ler memória),
-  confere a cada 400 ms (100 ms com uma conversão rodando) e, **sem mídia
-  tocando**, mostra a conversão como uma faixa: título, arquivo e a barra
-  de progresso. Os botões não fazem nada nesse estado.
+- A **Barra de downloads** (`taskbar-progress-lv` 1.2, no Explorer) lê a
+  tabela 5 vezes por segundo e mostra a linha que mudou por último numa pílula
+  de vidro acima da barra de tarefas (e "+N" com mais linhas). Uma linha sem
+  campos (o lv-convert) mostra o `title` e o texto do `detail`.
+- A **Media Island** não lê mais a tabela desde a lv.19 (19/12, pedido do dono:
+  a ilha é só música).
 
 ## Uma animação só — `LvMotionSkip`
 
@@ -107,9 +109,9 @@ numa linha de execução própria dentro do Explorer. Sem o DLL, abre
   (selecionar, desmarcar os outros, mostrar, focar). Os PIDLs ficam com o
   mod até a próxima espiada.
 
-## Progresso na ilha — a mesma tabela do conversor
+## Barra de downloads — a mesma tabela do conversor
 
-O mod **Progresso na ilha** (`taskbar-progress-lv`) escreve na tabela
+O mod **Barra de downloads** (`taskbar-progress-lv`, antes "Progresso na ilha") escreve na tabela
 `Local\lv-convert-progress` (acima) do jeito do lv-convert: uma linha com o
 `pid` do processo (Explorer ou o navegador), seqlock em `seq`, `progress`
 0..1, `title` ("Copiando arquivos" ou "Baixando · Chrome") e `detail`
@@ -118,7 +120,7 @@ Desde a 1.1 (19/12) o `title` é o nome do arquivo quando o download é achado
 na pasta Downloads, e o `detail` ganha, depois do texto, campos separados por
 U+001F: `s=` estado (0 andando, 1 começando, 2 pausado, 3 falhou, 4 pronto),
 `v=` velocidade ("12,4 MB/s"), `l=` tempo que falta ("faltam 2 min"), `a=` app
-("Opera", "Explorer"). A ilha (lv.18) usa os campos para o contador; uma linha
+("Opera", "Explorer"). A barra flutuante (1.2) usa os campos; uma linha
 sem campos (o lv-convert) mostra o texto como antes. "Pronto" fica 4 s e
 "Falhou" 6 s antes de a linha ser devolvida. Pega a
 linha quando o botão da barra ganha progresso
