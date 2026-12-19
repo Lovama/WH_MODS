@@ -35,7 +35,8 @@ instantâneo. Tamanhos de texto e linhas iguais aos do Windows.
 | [Tema](mods/lv-theme/lv-theme.wh.cpp) | Uma cor de destaque e um vidro para todos os mods | próprio |
 | [Fundo animado](mods/lv-fundo/lv-fundo.wh.cpp) | A sua foto atrás dos ícones, viva e devagar (estrelas cintilando, núcleo respirando, ondas de sombra, deriva suave); a 180 Hz, num programa à parte ([fundo/](fundo)), e parado quando a área de trabalho está coberta | próprio |
 | [Luzes RGB](mods/rgb-lights/rgb-lights-lv.wh.cpp) | Apaga as luzes das memórias e da placa de vídeo ao ligar o PC; Cor fixa, Respirar, Arco-íris e Escurecido nas configurações, pelo motor do OpenRGB escondido | próprio |
-| [Clique no medidor](mods/clock-meter-click/clock-meter-click-lv.wh.cpp) | Os números de CPU, GPU e RAM ao lado do relógio (do Taskbar Clock Customization) abrem o Gerenciador de Tarefas na aba Desempenho; o cantinho da barra também (esquerdo Processos, direito Desempenho, meio Detalhes) | próprio |
+| [Centralizar Novas Janelas (lv)](mods/center-new-windows/center-new-windows-lv.wh.cpp) | Janelas novas que podem ser maximizadas abrem maximizadas (não F11); as outras abrem centralizadas | fork de center-new-windows (DanIsOnGit) |
+| [Clique no medidor](mods/clock-meter-click/clock-meter-click-lv.wh.cpp) | Os números de CPU, GPU e RAM ao lado do relógio (do Taskbar Clock Customization) abrem o Gerenciador de Tarefas na aba Desempenho; o cantinho da barra também (esquerdo Processos, meio Detalhes; direito abre a Luz noturna) | próprio |
 
 O [lv-convert](converter/lv-convert.cpp) é o conversor por trás do Context
 Menu. Imagens, PDF e áudio são convertidos no processador; vídeo é

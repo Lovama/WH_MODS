@@ -21,6 +21,7 @@ BEGIN, END = '<!-- auto: python tools/ficha.py refaz este bloco; não editar à 
 
 # Originais (upstream/) de cada fork; o mesmo mapa do upstream-check.py, mas só os que têm cópia.
 FORKS = {
+    'center-new-windows-lv': ['center-new-windows'],
     'alt-tab-flip-3d-vsync': ['alt-tab-flip-3d'],
     'desktop-marquee-fade-lv': ['desktop-marquee-fade'],
     'explorer-gpu-lv': ['gpu-accelerated-explorer-view', 'file-explorer-content-animation-pro',

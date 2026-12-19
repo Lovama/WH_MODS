@@ -21,6 +21,7 @@ RAW = "https://raw.githubusercontent.com/ramensoftware/windhawk-mods/main/mods/{
 
 # fork -> original(is)
 FORKS = {
+    "mods/center-new-windows/center-new-windows-lv.wh.cpp": ["center-new-windows"],
     "mods/alt-tab-flip-3d/alt-tab-flip-3d-vsync.wh.cpp": ["alt-tab-flip-3d"],
     "mods/desktop-marquee-fade/desktop-marquee-fade-lv.wh.cpp": ["desktop-marquee-fade"],
     "mods/explorer-gpu/explorer-gpu-lv.wh.cpp": ["gpu-accelerated-explorer-view",

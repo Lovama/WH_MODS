@@ -562,3 +562,11 @@ vidro por cima: 0,60 ms de trabalho por quadro.
 
 - [ ] Clique direito no cantinho da barra abre Configurações > Tela > Luz noturna.
 - [ ] Clique esquerdo (Processos) e do meio (Detalhes) continuam abrindo o Gerenciador.
+
+## Centralizar Novas Janelas (lv) 1.0.1.1-lv.1 (2026-12-19)
+
+- [ ] Bloco de Notas, Explorer (Win+E) e Paint abrem maximizados (barra de tarefas à vista, não F11).
+- [ ] Ao restaurar (botão do meio da barra de título), a janela fica centralizada.
+- [ ] Uma janela que não maximiza (ex.: Executar, Win+R; Propriedades de um arquivo) abre centralizada/como antes.
+- [ ] Calculadora/Configurações (UWP) abrem sem pular; diálogos Salvar como ficam como antes.
+- [ ] O jogo (World of Tanks) abre normal.

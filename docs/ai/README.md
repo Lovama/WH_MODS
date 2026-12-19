@@ -6,6 +6,7 @@ Uma por mod. **Leia a ficha antes de abrir o código**: diz o arquivo, os gancho
 |---|---|---|
 | [Flip 3D Alt+Tab (lv)](alt-tab-flip-3d-vsync.md) | `alt-tab-flip-3d-vsync` 1.8.0-vsync.6 | Alt+Tab com janelas ao vivo em 3D, travado no vsync do monitor, sem flashes ao trocar de janela |
 | [Barra de captura (lv)](capture-bar-lv.md) | `capture-bar-lv` 1.2 | Win+Shift+S abre uma barra de vidro: recorte, janela, tela inteira, atraso de 3 s, conta-gotas, régua, gravar vídeo (H.264 pela GPU, com o som do PC) e GIF; salva em Capturas e copia |
+| [Centralizar Novas Janelas (lv)](center-new-windows-lv.md) | `center-new-windows-lv` 1.0.1.1-lv.1 | Janelas novas abrem maximizadas quando podem ser maximizadas; as outras abrem centralizadas |
 | [Área de transferência (lv)](clipboard-lv.md) | `clipboard-lv` 1.0 | Histórico da área de transferência em vidro: Win+V abre perto do cursor de texto, com busca, imagens, arquivos e itens fixados |
 | [Clique no medidor (lv)](clock-meter-click-lv.md) | `clock-meter-click-lv` 1.3 | Clicar nos números de CPU, GPU e RAM ao lado do relógio, ou no cantinho da barra, abre o Gerenciador de Tarefas (clique direito no cantinho: Luz noturna) |
 | [Context Menu (lv)](context-menu-lv.md) | `context-menu-lv` 1.0-lv.18 | Menu do botão direito em vidro desfocado ao vivo, desenhado pela GPU no Explorer, na área de trabalho e na barra de tarefas: animações suaves, itens organizados |
