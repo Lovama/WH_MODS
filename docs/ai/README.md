@@ -4,7 +4,7 @@ Uma por mod. **Leia a ficha antes de abrir o código**: diz o arquivo, os gancho
 
 | Ficha | Id e versão | O que faz |
 |---|---|---|
-| [Flip 3D Alt+Tab (lv)](alt-tab-flip-3d-vsync.md) | `alt-tab-flip-3d-vsync` 1.8.0-vsync.8 | Alt+Tab com janelas ao vivo em 3D, travado no vsync do monitor, sem flashes ao trocar de janela |
+| [Flip 3D Alt+Tab (lv)](alt-tab-flip-3d-vsync.md) | `alt-tab-flip-3d-vsync` 1.8.0-vsync.9 | Alt+Tab com janelas ao vivo em 3D, travado no vsync do monitor, sem flashes ao trocar de janela |
 | [Barra de captura (lv)](capture-bar-lv.md) | `capture-bar-lv` 1.2.1 | Win+Shift+S abre uma barra de vidro: recorte, janela, tela inteira, atraso de 3 s, conta-gotas, régua, gravar vídeo (H.264 pela GPU, com o som do PC) e GIF; salva em Capturas e copia |
 | [Centralizar Novas Janelas (lv)](center-new-windows-lv.md) | `center-new-windows-lv` 1.0.1.1-lv.2 | Janelas novas abrem maximizadas quando podem ser maximizadas; as outras abrem centralizadas |
 | [Área de transferência (lv)](clipboard-lv.md) | `clipboard-lv` 1.1.1 | Histórico da área de transferência em vidro: Win+V abre perto do cursor de texto, com busca, imagens, arquivos e itens fixados |

@@ -2,45 +2,45 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **Arquivo:** `mods/alt-tab-flip-3d/alt-tab-flip-3d-vsync.wh.cpp` (9447 linhas) · versão 1.8.0-vsync.8 · roda em `windhawk.exe`
+- **Arquivo:** `mods/alt-tab-flip-3d/alt-tab-flip-3d-vsync.wh.cpp` (9470 linhas) · versão 1.8.0-vsync.9 · roda em `windhawk.exe`
 - **O que faz:** Alt+Tab com janelas ao vivo em 3D, travado no vsync do monitor, sem flashes ao trocar de janela
-- **Configurações** (237): `style`, `flip3d`, `cascade`, `coverflow`, `itab`, `itabTitle`, `itabBackground`, `itabBackgroundTitle`, `carousel`, `grid`, `helix`, `fan`, `panorama`, `tunnel`, `rolodex`, `cube`, `sphere`, `shuffle`, `domino`, `windows11`, `thumbnails`, `icons`, `list`, `classic`, `radial`, `native`, `flip3d`, `cascade`, `coverflow`, `itab`, `itabTitle`, `itabBackground`, `itabBackgroundTitle`, `carousel`, `grid`, `helix`, `fan`, `panorama`, `tunnel`, `rolodex`, `cube`, `sphere`, `shuffle`, `domino`, `windows11`, `thumbnails`, `icons`, `list`, `classic`, `radial`, `native`, `monitor`, `cursor`, `activeWindow`, `cursor`, `activeWindow`, `currentMonitorOnly`, `allMonitorsKey`, `leftOf1`, `keyA`, `keyB`, `keyC`, `keyD`, `keyE`, `keyF`, `keyG`, `keyH`, `keyI`, `keyJ`, `keyK`, `keyL`, `keyM`, `keyN`, `keyO`, `keyP`, `keyQ`, `keyR`, `keyS`, `keyT`, `keyU`, `keyV`, `keyW`, `keyX`, `keyY`, `keyZ`, `digit0`, `digit1`, `digit2`, `digit3`, `digit4`, `digit5`, `digit6`, `digit7`, `digit8`, `digit9`, `f1`, `f2`, `f3`, `f4`, `f5`, `f6`, `f7`, `f8`, `f9`, `f10`, `f11`, `f12`, `backspace`, `insert`, `delete`, `home`, `end`, `pageUp`, `pageDown`, `none`, `leftOf1`, `keyA`, `keyB`, `keyC`, `keyD`, `keyE`, `keyF`, `keyG`, `keyH`, `keyI`, `keyJ`, `keyK`, `keyL`, `keyM`, `keyN`, `keyO`, `keyP`, `keyQ`, `keyR`, `keyS`, `keyT`, `keyU`, `keyV`, `keyW`, `keyX`, `keyY`, `keyZ`, `digit0`, `digit1`, `digit2`, `digit3`, `digit4`, `digit5`, `digit6`, `digit7`, `digit8`, `digit9`, `f1`, `f2`, `f3`, `f4`, `f5`, `f6`, `f7`, `f8`, `f9`, `f10`, `f11`, `f12`, `backspace`, `insert`, `delete`, `home`, `end`, `pageUp`, `pageDown`, `none`, `shortcut`, `altTab`, `winTab`, `both`, `altTab`, `winTab`, `both`, `winTabStyle`, `same`, `flip3d`, `cascade`, `coverflow`, `itab`, `itabTitle`, `itabBackground`, `itabBackgroundTitle`, `carousel`, `grid`, `helix`, `fan`, `panorama`, `tunnel`, `rolodex`, `cube`, `sphere`, `shuffle`, `domino`, `windows11`, `thumbnails`, `icons`, `list`, `classic`, `radial`, `same`, `flip3d`, `cascade`, `coverflow`, `itab`, `itabTitle`, `itabBackground`, `itabBackgroundTitle`, `carousel`, `grid`, `helix`, `fan`, `panorama`, `tunnel`, `rolodex`, `cube`, `sphere`, `shuffle`, `domino`, `windows11`, `thumbnails`, `icons`, `list`, `classic`, `radial`, `stickyShortcut`, `extraShortcuts`, `animationDuration`, `flipSpeed`, `showDelay`, `showOnSecondTab`, `tiltAngle`
+- **Configurações** (237): `style`, `flip3d`, `cascade`, `coverflow`, `itab`, `itabTitle`, `itabBackground`, `itabBackgroundTitle`, `carousel`, `grid`, `helix`, `fan`, `panorama`, `tunnel`, `rolodex`, `cube`, `sphere`, `shuffle`, `domino`, `windows11`, `thumbnails`, `icons`, `list`, `classic`, `radial`, `native`, `flip3d`, `cascade`, `coverflow`, `itab`, `itabTitle`, `itabBackground`, `itabBackgroundTitle`, `carousel`, `grid`, `helix`, `fan`, `panorama`, `tunnel`, `rolodex`, `cube`, `sphere`, `shuffle`, `domino`, `windows11`, `thumbnails`, `icons`, `list`, `classic`, `radial`, `native`, `monitor`, `cursor`, `activeWindow`, `cursor`, `activeWindow`, `currentMonitorOnly`, `allMonitorsKey`, `leftOf1`, `keyA`, `keyB`, `keyC`, `keyD`, `keyE`, `keyF`, `keyG`, `keyH`, `keyI`, `keyJ`, `keyK`, `keyL`, `keyM`, `keyN`, `keyO`, `keyP`, `keyQ`, `keyR`, `keyS`, `keyT`, `keyU`, `keyV`, `keyW`, `keyX`, `keyY`, `keyZ`, `digit0`, `digit1`, `digit2`, `digit3`, `digit4`, `digit5`, `digit6`, `digit7`, `digit8`, `digit9`, `f1`, `f2`, `f3`, `f4`, `f5`, `f6`, `f7`, `f8`, `f9`, `f10`, `f11`, `f12`, `backspace`, `insert`, `delete`, `home`, `end`, `pageUp`, `pageDown`, `none`, `leftOf1`, `keyA`, `keyB`, `keyC`, `keyD`, `keyE`, `keyF`, `keyG`, `keyH`, `keyI`, `keyJ`, `keyK`, `keyL`, `keyM`, `keyN`, `keyO`, `keyP`, `keyQ`, `keyR`, `keyS`, `keyT`, `keyU`, `keyV`, `keyW`, `keyX`, `keyY`, `keyZ`, `digit0`, `digit1`, `digit2`, `digit3`, `digit4`, `digit5`, `digit6`, `digit7`, `digit8`, `digit9`, `f1`, `f2`, `f3`, `f4`, `f5`, `f6`, `f7`, `f8`, `f9`, `f10`, `f11`, `f12`, `backspace`, `insert`, `delete`, `home`, `end`, `pageUp`, `pageDown`, `none`, `shortcut`, `altTab`, `winTab`, `both`, `altTab`, `winTab`, `both`, `winTabStyle`, `same`, `flip3d`, `cascade`, `coverflow`, `itab`, `itabTitle`, `itabBackground`, `itabBackgroundTitle`, `carousel`, `grid`, `helix`, `fan`, `panorama`, `tunnel`, `rolodex`, `cube`, `sphere`, `shuffle`, `domino`, `windows11`, `thumbnails`, `icons`, `list`, `classic`, `radial`, `same`, `flip3d`, `cascade`, `coverflow`, `itab`, `itabTitle`, `itabBackground`, `itabBackgroundTitle`, `carousel`, `grid`, `helix`, `fan`, `panorama`, `tunnel`, `rolodex`, `cube`, `sphere`, `shuffle`, `domino`, `windows11`, `thumbnails`, `icons`, `list`, `classic`, `radial`, `stickyShortcut`, `sameAppCtrlAltTab`, `extraShortcuts`, `animationDuration`, `flipSpeed`, `showDelay`, `showOnSecondTab`
 - **Ganchos e escutas** (8):
-  - 1675: `SetWindowsHookExW(WH_KEYBOARD_LL, KeyboardProc, g_module, 0);`
-  - 1677: `Wh_Log(L"SetWindowsHookEx(WH_KEYBOARD_LL) failed: %u",`
-  - 1741: `SetWindowsHookExW(WH_MOUSE_LL, MouseProc, g_module, 0);`
-  - 1878: `SetWindowsHookExW(WH_GETMESSAGE, GetMessageProc, nullptr, threadId);`
-  - 1880: `Wh_Log(L"SetWindowsHookEx(WH_GETMESSAGE) failed: %u", GetLastError());`
-  - 3489: `} else if (!RegisterHotKey(m_hwnd, shift,`
-  - 3493: `Wh_Log(L"RegisterHotKey failed: %u", GetLastError());`
-  - 9347: `Wh_SetFunctionHook(entryPoint, (void*)EntryPoint_Hook, nullptr);`
-- **Mapa** (230 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/alt-tab-flip-3d/alt-tab-flip-3d-vsync.wh.cpp`): 1671 UpdateKeyboardHook · 1686 HookThreadProc · 1867 HookAltTabThread · 2443 LvThemeValue · 9269 EntryPoint_Hook · 9274 Wh_ModInit · 9359 Wh_ModAfterInit · 9420 Wh_ModSettingsChanged · 9434 Wh_ModUninit
-- **Mudanças em relação ao original** (`upstream/alt-tab-flip-3d`): 748 linhas novas ou trocadas, em 31 trechos. Os maiores:
-  - 3141–3312 (172): MarkMotionSkip()
-  - 5985–6106 (122): Switcher::ResolveTaskbarPoints()
-  - 7980–8100 (121): Switcher::WaitForVsyncSlot()
-  - 598–695 (98): struct LvFrameMeter
-  - 1311–1380 (70): QpcFrequency()
+  - 1687: `SetWindowsHookExW(WH_KEYBOARD_LL, KeyboardProc, g_module, 0);`
+  - 1689: `Wh_Log(L"SetWindowsHookEx(WH_KEYBOARD_LL) failed: %u",`
+  - 1753: `SetWindowsHookExW(WH_MOUSE_LL, MouseProc, g_module, 0);`
+  - 1890: `SetWindowsHookExW(WH_GETMESSAGE, GetMessageProc, nullptr, threadId);`
+  - 1892: `Wh_Log(L"SetWindowsHookEx(WH_GETMESSAGE) failed: %u", GetLastError());`
+  - 3501: `} else if (!RegisterHotKey(m_hwnd, shift,`
+  - 3505: `Wh_Log(L"RegisterHotKey failed: %u", GetLastError());`
+  - 9370: `Wh_SetFunctionHook(entryPoint, (void*)EntryPoint_Hook, nullptr);`
+- **Mapa** (230 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/alt-tab-flip-3d/alt-tab-flip-3d-vsync.wh.cpp`): 1683 UpdateKeyboardHook · 1698 HookThreadProc · 1879 HookAltTabThread · 2455 LvThemeValue · 9292 EntryPoint_Hook · 9297 Wh_ModInit · 9382 Wh_ModAfterInit · 9443 Wh_ModSettingsChanged · 9457 Wh_ModUninit
+- **Mudanças em relação ao original** (`upstream/alt-tab-flip-3d`): 772 linhas novas ou trocadas, em 38 trechos. Os maiores:
+  - 3153–3324 (172): MarkMotionSkip()
+  - 6008–6129 (122): Switcher::ResolveTaskbarPoints()
+  - 8003–8123 (121): Switcher::WaitForVsyncSlot()
+  - 603–700 (98): struct LvFrameMeter
+  - 1323–1392 (70): QpcFrequency()
   - 2–31 (30): @id              alt-tab-flip-3d-vsync
-  - 5625–5654 (30): NowSeconds()
-  - 5580–5601 (22): while they move (a double image when frames come slowly).
-  - 8283–8303 (21): See LogFrameStats. Gaps count only between frames drawn one 
-  - 8138–8154 (17): lv: EaseInOut cubic towards the target, by the frame's time 
-  - 2441–2455 (15): LvThemeValue()
-  - 2913–2926 (14): Frames locked to the refreshes (see WaitForVsyncSlot): wheth
-  - 3752–3765 (14): The exact rate first (see GetExactRefreshRate).
-  - 3792–3804 (13): Without a lower limit, frames are locked to the refreshes th
-  - 8211–8223 (13): Locked to the refreshes, the next call waits for the next on
-  - 5539–5548 (10): While the switcher animates, its frames come before Explorer
-  - 2802–2810 (9): enum class
-  - 2688–2694 (7): vsync: where a minimized window comes from and goes back to:
-  - 535–539 (5): - vsyncLock: true
-  - 3023–3026 (4): vsync: the minimized window switched to, restored under (or,
-  - 3042–3045 (4): lv: the flip is EaseInOut (no spring): the offset m_scroll -
-  - 757–759 (3): D2D1_SHADOW_OPTIMIZATION_QUALITY: a true Gaussian at full re
-  - 4018–4020 (3): RestoreMinimizeAnimation();
-  - 385–386 (2): $description: Speed of the animation when flipping between w
-  - 951–952 (2): One frame per refresh, at a fixed point of it (see WaitForVs
+  - 5648–5677 (30): NowSeconds()
+  - 5603–5624 (22): while they move (a double image when frames come slowly).
+  - 8306–8326 (21): See LogFrameStats. Gaps count only between frames drawn one 
+  - 8161–8177 (17): lv: EaseInOut cubic towards the target, by the frame's time 
+  - 2453–2467 (15): LvThemeValue()
+  - 2925–2938 (14): Frames locked to the refreshes (see WaitForVsyncSlot): wheth
+  - 3764–3777 (14): The exact rate first (see GetExactRefreshRate).
+  - 3804–3816 (13): Without a lower limit, frames are locked to the refreshes th
+  - 8234–8246 (13): Locked to the refreshes, the next call waits for the next on
+  - 4934–4944 (11): std::erase_if()
+  - 5562–5571 (10): While the switcher animates, its frames come before Explorer
+  - 2814–2822 (9): enum class
+  - 2700–2706 (7): vsync: where a minimized window comes from and goes back to:
+  - 306–310 (5): - sameAppCtrlAltTab: true
+  - 540–544 (5): - vsyncLock: true
+  - 3035–3038 (4): vsync: the minimized window switched to, restored under (or,
+  - 3054–3057 (4): lv: the flip is EaseInOut (no spring): the offset m_scroll -
+  - 762–764 (3): D2D1_SHADOW_OPTIMIZATION_QUALITY: a true Gaussian at full re
+  - 1070–1072 (3): s.sameAppCtrlAltTab = Wh_GetIntSetting(L"sameAppCtrlAltTab")
 - **Citado em:** `docs/TESTES.md`: 90 (alt-tab-flip-3d-vsync 1.8.0-vsync.5 (jan), 222 (Conexões (2026-12-12): Tema, Espiar com )
 
 <!-- /auto -->

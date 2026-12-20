@@ -2,7 +2,7 @@
 // @id              alt-tab-flip-3d-vsync
 // @name            Flip 3D Alt+Tab (lv)
 // @description     Alt+Tab com janelas ao vivo em 3D, travado no vsync do monitor, sem flashes ao trocar de janela
-// @version         1.8.0-vsync.8
+// @version         1.8.0-vsync.9
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         windhawk.exe
@@ -303,6 +303,11 @@ Baseado no Alt+Tab Flip 3D, de caliberda.
   $name:pt-BR: Ctrl+Alt+Tab mantém o alternador aberto
   $description: Opens the switcher and keeps it open after the keys are released. Pick a window with the arrows, Tab or the mouse wheel, then press Enter or click it. Esc or a click outside the windows closes it. Only when the shortcut includes Alt+Tab. Adding Ctrl+Alt+Tab to Extra shortcuts turns it on too, with a style of its own
   $description:pt-BR: Abre o alternador e o mantém aberto depois de soltar as teclas. Escolha a janela com as setas, o Tab ou a roda do mouse e aperte Enter ou clique nela. Esc ou um clique fora das janelas fecha. Só quando o atalho inclui o Alt+Tab. Adicionar o Ctrl+Alt+Tab nos Atalhos extras também o liga, com um estilo próprio
+- sameAppCtrlAltTab: true
+  $name: Ctrl+Alt+Tab switches between the windows of the same app
+  $name:pt-BR: Ctrl+Alt+Tab alterna entre as janelas do mesmo app
+  $description: Hold Ctrl+Alt and press Tab to see only the windows of the app in front (two Explorer or Chrome windows); release to switch, like Alt+Tab. Off, Ctrl+Alt+Tab follows the option above
+  $description:pt-BR: Segure Ctrl+Alt e aperte Tab para ver só as janelas do app da frente (duas janelas do Explorador ou do Chrome); soltando, troca, como no Alt+Tab. Desligado, o Ctrl+Alt+Tab segue a opção acima
 - extraShortcuts:
   - - shortcut: none
       $name: Shortcut
@@ -915,6 +920,7 @@ struct Settings {
     AnimationStyle altTabStyle;
     // Indexed by Shortcut.
     bool shortcutOn[kShortcutCount];
+    bool sameAppCtrlAltTab = true;  // lv
     AnimationStyle shortcutStyle[kShortcutCount];
     MonitorMode monitor;
     bool currentMonitorOnly;
@@ -1061,8 +1067,9 @@ Settings LoadSettings() {
     s.shortcutOn[(int)Shortcut::WinTab] =
         wcscmp(shortcut, L"winTab") == 0 || wcscmp(shortcut, L"both") == 0;
     // Part of the Alt+Tab family: native too when only Win+Tab is taken over.
+    s.sameAppCtrlAltTab = Wh_GetIntSetting(L"sameAppCtrlAltTab") != 0;  // lv
     s.shortcutOn[(int)Shortcut::CtrlAltTab] =
-        altTab && Wh_GetIntSetting(L"stickyShortcut") != 0;
+        altTab && (Wh_GetIntSetting(L"stickyShortcut") != 0 || s.sameAppCtrlAltTab);
     // Each shortcut uses the style of Alt+Tab or Win+Tab, the one it shares
     // its key with, unless the extra shortcuts give it one.
     for (int i = 0; i < kShortcutCount; i++) {
@@ -1211,6 +1218,8 @@ std::atomic<HoldKey> g_holdKey{HoldKey::Alt};
 // The shortcuts that open the switcher, one bit per Shortcut, read by the
 // keyboard hook (and by explorer's hotkey hook).
 std::atomic<unsigned> g_shortcuts{1u << (int)Shortcut::AltTab};
+// lv: Ctrl+Alt+Tab shows only the windows of the app in front, held like Alt+Tab.
+std::atomic<bool> g_sameAppCtrlAltTab{true};
 // The key that shows every monitor (see Settings), read by the keyboard hook.
 std::atomic<UINT> g_allMonitorsVk;
 std::atomic<DWORD> g_allMonitorsScanCode{kLeftOf1ScanCode};
@@ -1226,6 +1235,7 @@ void ApplyShortcutSettings(const Settings& settings) {
         }
     }
     g_shortcuts = shortcuts;
+    g_sameAppCtrlAltTab = settings.sameAppCtrlAltTab;
     g_allMonitorsVk = settings.allMonitorsVk;
     g_allMonitorsScanCode = settings.allMonitorsScanCode;
 }
@@ -1248,6 +1258,8 @@ HoldKey HoldKeyFor(Shortcut shortcut) {
     switch (shortcut) {
         case Shortcut::AltTab:
             return HoldKey::Alt;
+        case Shortcut::CtrlAltTab:  // lv: same app, released with Alt.
+            return g_sameAppCtrlAltTab ? HoldKey::Alt : HoldKey::None;
         case Shortcut::WinTab:
             return HoldKey::Win;
         default:
@@ -4918,6 +4930,17 @@ std::vector<std::pair<HWND, bool>> Switcher::FindWindows(
     EnumWindowsContext context{{}, &m_settings, &m_filter,
                                allMonitors ? nullptr : m_monitorHandle};
     EnumWindows(EnumWindowsProc, reinterpret_cast<LPARAM>(&context));
+
+    // lv: Ctrl+Alt+Tab with sameAppCtrlAltTab: only the windows of the
+    // program in front (same .exe path).
+    if (m_sessionShortcut == Shortcut::CtrlAltTab && m_settings.sameAppCtrlAltTab && m_previousForeground) {
+        const std::wstring app = GetWindowProcessPath(GetAncestor(m_previousForeground, GA_ROOTOWNER));
+        if (!app.empty()) {
+            std::erase_if(context.windows, [&app](const auto& window) {
+                return _wcsicmp(GetWindowProcessPath(window.first).c_str(), app.c_str()) != 0;
+            });
+        }
+    }
 
     // EnumWindows returns the Z order, which puts topmost windows first. The
     // window that was in front must come first, like in the native switcher.
