@@ -606,6 +606,9 @@ Ensaio sem baixar nada: `python tools/test/ilha-contador.py 3`.
 
 ## Window Motion (lv) lv.8: fechar programa travado (2026-12-19)
 
+- [ ] As animações voltaram: abrir, minimizar, maximizar e fechar janelas (estavam paradas desde antes da lv.8).
+- [ ] Depois de reiniciar o PC, as animações funcionam logo de cara.
+
 - [ ] Um programa que trava ("Não está respondendo" no título): clicar no X dele fecha o programa em ~0,3 s, sem a pergunta "Aguardar".
 - [ ] Minimizar a janela travada: o programa continua aberto.
 - [ ] Um programa que volta a responder sozinho: continua aberto.

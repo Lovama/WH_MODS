@@ -516,8 +516,6 @@ struct WinState {
     bool maximizePending = false;
 };
 
-HMODULE g_module;
-HWINEVENTHOOK g_createHook;
 std::atomic<bool> g_unloading;
 std::mutex g_trackedLock;
 std::unordered_set<HWND> g_tracked;
@@ -1256,19 +1254,6 @@ void TrackOnOwnThread(HWND hwnd) {
     ChangeWindowMessageFilterEx(hwnd, g_msgUncloak, MSGFLT_ALLOW, nullptr);
 }
 
-void CALLBACK CreateEventProc(HWINEVENTHOOK,
-                              DWORD event,
-                              HWND hwnd,
-                              LONG idObject,
-                              LONG idChild,
-                              DWORD,
-                              DWORD) {
-    if (event == EVENT_OBJECT_CREATE && hwnd && idObject == OBJID_WINDOW &&
-        idChild == CHILDID_SELF) {
-        TrackOnOwnThread(hwnd);
-    }
-}
-
 LRESULT CALLBACK TrackHookProc(int code, WPARAM wParam, LPARAM lParam) {
     if (code == HC_ACTION) {
         const CWPSTRUCT* cwp = (const CWPSTRUCT*)lParam;
@@ -1339,28 +1324,38 @@ bool InExplorer() {
     return name && _wcsicmp(name + 1, L"explorer.exe") == 0;
 }
 
-bool g_passive = false;  // lv.8: the animations could not start here; only the frozen-program watch runs.
+// lv.8: the in-context EVENT_OBJECT_CREATE hook stopped working: SetWinEventHook(WINEVENT_INCONTEXT) fails
+// with 126 in every process, also per thread and global (measured 19/12, also lv.7), so nothing was animated.
+// Each process hooks its own window creation instead; the subclass is in place before the window is shown
+// (apps create it hidden and then show it; one created already visible just skips the open animation).
+using CreateWindowExW_t = decltype(&CreateWindowExW);
+using CreateWindowExA_t = decltype(&CreateWindowExA);
+CreateWindowExW_t g_createWindowExWOriginal;
+CreateWindowExA_t g_createWindowExAOriginal;
+
+HWND WINAPI CreateWindowExW_Hook(DWORD exStyle, LPCWSTR className, LPCWSTR windowName, DWORD style, int x, int y,
+                                 int width, int height, HWND parent, HMENU menu, HINSTANCE instance, LPVOID param) {
+    HWND hwnd = g_createWindowExWOriginal(exStyle, className, windowName, style, x, y, width, height, parent, menu,
+                                          instance, param);
+    if (hwnd && !(style & WS_CHILD)) TrackOnOwnThread(hwnd);
+    return hwnd;
+}
+
+HWND WINAPI CreateWindowExA_Hook(DWORD exStyle, LPCSTR className, LPCSTR windowName, DWORD style, int x, int y,
+                                 int width, int height, HWND parent, HMENU menu, HINSTANCE instance, LPVOID param) {
+    HWND hwnd = g_createWindowExAOriginal(exStyle, className, windowName, style, x, y, width, height, parent, menu,
+                                          instance, param);
+    if (hwnd && !(style & WS_CHILD)) TrackOnOwnThread(hwnd);
+    return hwnd;
+}
 
 bool Init() {
     if (IsExcludedByUser()) {
         return false;
     }
-    GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
-                           GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                       (LPCWSTR)&CreateEventProc, &g_module);
-    // In the thread that creates the window, before it's shown.
-    g_createHook = SetWinEventHook(EVENT_OBJECT_CREATE, EVENT_OBJECT_CREATE,
-                                   g_module, CreateEventProc,
-                                   GetCurrentProcessId(), 0,
-                                   WINEVENT_INCONTEXT);
-    if (!g_createHook) {
-        Wh_Log(L"SetWinEventHook failed: %u", GetLastError());
-        // lv.8: loaded into an Explorer already running, this fails (126, also in lv.7). The frozen-program
-        // watch does not need it: the Explorer keeps the mod with the animations off (no window is cloaked).
-        if (InExplorer() && g_settings.killHung) {
-            g_passive = true;
-            return true;
-        }
+    if (!WindhawkUtils::SetFunctionHook(CreateWindowExW, CreateWindowExW_Hook, &g_createWindowExWOriginal) ||
+        !WindhawkUtils::SetFunctionHook(CreateWindowExA, CreateWindowExA_Hook, &g_createWindowExAOriginal)) {
+        Wh_Log(L"Hooking window creation failed");
         return false;
     }
     return true;
@@ -1368,17 +1363,13 @@ bool Init() {
 
 
 void AfterInit() {
-    if (!g_passive) EnumWindows(EnumOwnWindowsProc, 0);
+    EnumWindows(EnumOwnWindowsProc, 0);
     if (g_settings.killHung && InExplorer()) hung::Start();
 }
 
 void Uninit() {
     hung::Stop();
     g_unloading = true;
-    if (g_createHook) {
-        UnhookWinEvent(g_createHook);
-        g_createHook = nullptr;
-    }
     std::vector<HWND> windows;
     {
         std::lock_guard<std::mutex> lock(g_trackedLock);
@@ -3201,20 +3192,13 @@ BOOL Wh_ModInit() {
     return TRUE;
 }
 
-void Wh_ModAfterInit() {
-    if (g_role == Role::Agent) {
-        agent::AfterInit();
-        return;
-    }
-    if (g_role != Role::Launcher) {
-        return;
-    }
-
+// The animation process (central), started by the copy of the mod in windhawk.exe.
+HANDLE StartCentral() {
     WCHAR path[MAX_PATH];
     DWORD length = GetModuleFileNameW(nullptr, path, ARRAYSIZE(path));
     if (!length || length == ARRAYSIZE(path)) {
         Wh_Log(L"GetModuleFileName failed");
-        return;
+        return nullptr;
     }
     std::wstring commandLine =
         L"\"" + std::wstring(path) + L"\" -tool-mod \"" WH_MOD_ID L"\"";
@@ -3233,7 +3217,7 @@ void Wh_ModAfterInit() {
                : nullptr;
     if (!createProcess) {
         Wh_Log(L"No CreateProcessInternalW");
-        return;
+        return nullptr;
     }
     STARTUPINFOW si{};
     si.cb = sizeof(si);
@@ -3243,10 +3227,61 @@ void Wh_ModAfterInit() {
                        FALSE, NORMAL_PRIORITY_CLASS, nullptr, nullptr, &si,
                        &pi, nullptr)) {
         Wh_Log(L"Starting the animation process failed: %u", GetLastError());
+        return nullptr;
+    }
+    CloseHandle(pi.hThread);
+    return pi.hProcess;
+}
+
+// lv.8: after a boot the animation process was not running (19/12), with no crash on record. The launcher
+// now watches it: an exit other than 0 (0 = the mod was turned off or reloaded) starts it again, after 2 s
+// (also covers "already running" while an old one is still closing), at most 5 times in a row; a run of a
+// minute or more resets the count.
+HANDLE g_launcherStop = nullptr;
+HANDLE g_launcherThread = nullptr;
+
+DWORD WINAPI LauncherWatchProc(void*) {
+    try {
+        int failures = 0;
+        while (failures < 5) {
+            HANDLE process = StartCentral();
+            const ULONGLONG started = GetTickCount64();
+            DWORD exitCode = 1;
+            if (process) {
+                HANDLE handles[] = {g_launcherStop, process};
+                const DWORD wait = WaitForMultipleObjects(2, handles, FALSE, INFINITE);
+                if (wait == WAIT_OBJECT_0) {
+                    CloseHandle(process);
+                    return 0;
+                }
+                GetExitCodeProcess(process, &exitCode);
+                CloseHandle(process);
+                if (exitCode == 0) return 0;
+            }
+            failures = GetTickCount64() - started >= 60000 ? 1 : failures + 1;
+            Wh_Log(L"The animation process ended (0x%08X), starting it again (%d)", exitCode, failures);
+            if (WaitForSingleObject(g_launcherStop, 2000) == WAIT_OBJECT_0) return 0;
+        }
+        Wh_Log(L"The animation process keeps ending; giving up");
+    } catch (...) {
+        Wh_Log(L"Launcher watch failed");
+    }
+    return 0;
+}
+
+void Wh_ModAfterInit() {
+    if (g_role == Role::Agent) {
+        agent::AfterInit();
         return;
     }
-    CloseHandle(pi.hProcess);
-    CloseHandle(pi.hThread);
+    if (g_role != Role::Launcher) {
+        return;
+    }
+    g_launcherStop = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    g_launcherThread = g_launcherStop ? CreateThread(nullptr, 0, LauncherWatchProc, nullptr, 0, nullptr) : nullptr;
+    if (!g_launcherThread) {
+        if (HANDLE process = StartCentral()) CloseHandle(process);
+    }
 }
 
 void Wh_ModSettingsChanged() {
@@ -3268,6 +3303,16 @@ void Wh_ModUninit() {
         case Role::Central:
             central::Stop();
             ExitProcess(0);
+            break;
+        case Role::Launcher:
+            if (g_launcherStop) SetEvent(g_launcherStop);
+            if (g_launcherThread) {
+                WaitForSingleObject(g_launcherThread, 5000);
+                CloseHandle(g_launcherThread);
+                g_launcherThread = nullptr;
+            }
+            if (g_launcherStop) CloseHandle(g_launcherStop);
+            g_launcherStop = nullptr;
             break;
         default:
             break;

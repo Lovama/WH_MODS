@@ -2,16 +2,16 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **Arquivo:** `mods/window-motion/window-motion-lv.wh.cpp` (3275 linhas) · versão 1.0-lv.8 · roda em `*`
+- **Arquivo:** `mods/window-motion/window-motion-lv.wh.cpp` (3320 linhas) · versão 1.0-lv.8 · roda em `*`
 - **O que faz:** Animações de janela pela GPU, travadas no monitor: abrir, minimizar, maximizar e fechar
 - **Configurações** (14): `open`, `dialog`, `minimize`, `swellMs`, `maximize`, `maximizeMs`, `close`, `closeMs`, `showDesktopCascade`, `cascadeStepMs`, `shadow`, `excludedApps`, `killHung`, `debugLog`
 - **Ganchos e escutas** (5):
   - 438: `g_eventHook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_OBJECT_HIDE, nullptr, OnEvent, 0, 0,`
-  - 1292: `HHOOK hook = SetWindowsHookExW(WH_CALLWNDPROC, TrackHookProc, nullptr,`
-  - 1352: `g_createHook = SetWinEventHook(EVENT_OBJECT_CREATE, EVENT_OBJECT_CREATE,`
-  - 1357: `Wh_Log(L"SetWinEventHook failed: %u", GetLastError());`
-  - 3196: `Wh_SetFunctionHook(entryPoint, (void*)EntryPoint_Hook, nullptr);`
-- **Mapa** (96 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/window-motion/window-motion-lv.wh.cpp`): 1272 TrackHookProc · 3137 EntryPoint_Hook · 3151 Wh_ModInit · 3204 Wh_ModAfterInit · 3252 Wh_ModSettingsChanged · 3263 Wh_ModUninit
+  - 1277: `HHOOK hook = SetWindowsHookExW(WH_CALLWNDPROC, TrackHookProc, nullptr,`
+  - 1356: `if (!WindhawkUtils::SetFunctionHook(CreateWindowExW, CreateWindowExW_Hook, &g_createWindowExWOrigina`
+  - 1357: `!WindhawkUtils::SetFunctionHook(CreateWindowExA, CreateWindowExA_Hook, &g_createWindowExAOriginal)) `
+  - 3187: `Wh_SetFunctionHook(entryPoint, (void*)EntryPoint_Hook, nullptr);`
+- **Mapa** (100 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/window-motion/window-motion-lv.wh.cpp`): 1257 TrackHookProc · 1336 CreateWindowExW_Hook · 1344 CreateWindowExA_Hook · 3128 EntryPoint_Hook · 3142 Wh_ModInit · 3272 Wh_ModAfterInit · 3287 Wh_ModSettingsChanged · 3298 Wh_ModUninit
 - **Citado em:** `docs/TESTES.md`: 222 (Conexões (2026-12-12): Tema, Espiar com ), 245 (Ferramentas (2026-12-13): context-menu-l), 607 (Window Motion (lv) lv.8: fechar programa)
 
 <!-- /auto -->
@@ -52,8 +52,15 @@
     teste matou o programa; abrir a janela de teste por `explorer.exe` cria um segundo Explorer (com
     todos os mods: tudo aparece duas vezes no log); um leitor de log (`dbwin.py`) preso segura as
     versões velhas do mod carregadas no Explorer (conferir com `(Get-Process explorer).Modules`).
-- **Achado em 19/12 (não corrigido, perguntar ao dono):** no Explorer o gancho de criação
-  (`SetWinEventHook` com `WINEVENT_INCONTEXT`) falha com 126, também na lv.7: as janelas do próprio
-  Explorer (pastas) não são animadas, e sem `killHung` o mod nem fica carregado lá (com ele, fica
-  "passivo": só a vigia). E o processo central (`windhawk.exe -tool-mod window-motion-lv`) não estava
-  rodando: as animações das outras janelas provavelmente também estão paradas.
+- **Consertado em 19/12 (lv.8): as animações estavam paradas em tudo.**
+  - O agente se prendia às janelas novas por `SetWinEventHook(EVENT_OBJECT_CREATE, WINEVENT_INCONTEXT)`, que
+    agora falha com **126 em todo processo** (por processo, por linha de execução e global; a lv.7 também):
+    o `Init` devolvia FALSE e o mod não ficava em nenhum app. Troca: gancho em `CreateWindowExW`/`A`
+    (`WindhawkUtils::SetFunctionHook`), depois da chamada, na mesma linha de execução; a subclasse fica antes
+    de a janela aparecer. Uma janela criada já com `WS_VISIBLE` pula a animação de abrir.
+  - O processo central (`windhawk.exe -tool-mod window-motion-lv`) não subiu no boot de 19/12 (os outros
+    mods de ferramenta subiram às 18:12; nenhuma queda registrada). O lançador agora vigia o processo
+    (`LauncherWatchProc`): saída diferente de 0 → abre de novo em 2 s, até 5 vezes seguidas (1 min rodando
+    zera a conta). Saída 0 = mod desligado/recarregado. Log: "The animation process ended (0x…)".
+  - Testado: Bloco de Notas abrindo → `WindowMotionLv.Overlay` visível ~240 ms; central encerrado à força →
+    voltou em ~2 s e a animação seguiu. Ferramenta: `wmopen.ps1` (scratchpad; mede a sobreposição).

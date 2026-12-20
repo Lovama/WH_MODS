@@ -20,8 +20,8 @@ tamanhos nativos, vidro ao vivo, nada apagado sem volta, pt-BR).
 - [ ] **Pedidos de 19/12 (ideias aprovadas 39-43, 45, 47), em ordem:** feitos: Lixeira (Context Menu lv.19),
   atraso do retângulo (lv.6), 45 fechar travado (Window Motion lv.8, clique real com o dono), 39 reabrir aba (Explorer GPU lv.9,
   Ctrl+Shift+T). Faltam: 42 Downloads organizados, 47 mouse sem atraso nos jogos (medir antes), 43 prateleira
-  de arquivos, 40 zoom suave, 41 vídeo na miniatura. Perguntar ao dono: Window Motion não anima no Explorer
-  (126) e o processo central não estava rodando (ficha).
+  de arquivos, 40 zoom suave, 41 vídeo na miniatura. Window Motion: animações consertadas (lv.8; o gancho em
+  contexto falhava com 126 em todo app; vigia do processo central), falta o dono ver.
 - [ ] **Pedidos de 16/12, instalados, falta o dono ver:**
   - **Context Menu (lv) 1.0-lv.18: "Abrir no Terminal" vira submenu** (Prompt de comando, PowerShell 7,
     Windows PowerShell, Ubuntu (WSL), Git Bash, Developer PowerShell; Shift no clique = administrador).
