@@ -82,7 +82,7 @@ Ao terminar um item, marcar aqui: **(feito em dd/mm)**.
 37. **Apps abrem maximizados:** pronto (`center-new-windows-lv`, 19/12). toda janela nova que pode ser redimensionada abre maximizada (como o botão maximizar, não tela cheia F11); a que não pode só é centralizada. Hoje o oficial `center-new-windows` centraliza; provável fork dele ou opção a mais.
 38. **Janelas no lugar:** guardar a posição das janelas quando a tela desliga e devolver quando volta. Só se desligar o Deep Sleep do monitor (LG UltraGear, DisplayPort; desligado em 19/12) não resolver.
 
-39. **Reabrir aba fechada:** Ctrl+Shift+T no Explorer reabre a última aba/pasta fechada (Explorer GPU). Aprovada 19/12.
+39. **Reabrir aba fechada:** Ctrl+Shift+T no Explorer reabre a última aba/pasta fechada (Explorer GPU). Aprovada 19/12. Pronto: Explorer GPU (lv) lv.9 (Ctrl+Shift+T).
 40. **Zoom suave das miniaturas:** Ctrl + roda no Explorer cresce e encolhe deslizando a 180 Hz, sem pulos. Aprovada 19/12.
 41. **Vídeo na miniatura:** mouse parado sobre um vídeo toca alguns segundos sem som na miniatura (GPU). Aprovada 19/12.
 42. **Downloads arrumada:** separa a pasta Downloads em Imagens, Vídeos, Instaladores, Compactados… só movendo (Ctrl+Z desfaz). Aprovada 19/12.

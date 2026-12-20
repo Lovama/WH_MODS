@@ -609,3 +609,9 @@ Ensaio sem baixar nada: `python tools/test/ilha-contador.py 3`.
 - [ ] Um programa que trava ("Não está respondendo" no título): clicar no X dele fecha o programa em ~0,3 s, sem a pergunta "Aguardar".
 - [ ] Minimizar a janela travada: o programa continua aberto.
 - [ ] Um programa que volta a responder sozinho: continua aberto.
+
+## Explorer GPU (lv) lv.9: reabrir aba fechada (2026-12-19)
+
+- [ ] Fechar uma aba (Ctrl+W ou o X) e apertar Ctrl+Shift+T: a pasta volta numa aba nova, já na frente.
+- [ ] Fechar uma janela inteira e, em outra janela do Explorador, Ctrl+Shift+T: as abas dela voltam, uma por vez.
+- [ ] Com nada fechado, Ctrl+Shift+T não faz nada.

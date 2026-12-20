@@ -2,7 +2,7 @@
 // @id              explorer-gpu-lv
 // @name            Explorer GPU (lv)
 // @description     Explorador de Arquivos desenhado pela GPU: listas fluidas, transições de pasta e aba, cores sólidas em camadas
-// @version         1.1.1-lv.8
+// @version         1.1.1-lv.9
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
@@ -138,6 +138,11 @@ Multiple Explorer Tabs, de Kitsune.
       $description: Double-click below the last item or in either side margin to go up one folder.
     - middleClickNewTab: true
       $name: Middle-click folders to open in a new tab
+    - reopenClosedTab: true
+      $name: Ctrl+Shift+T reopens the last closed tab
+      $name:pt-BR: Ctrl+Shift+T reabre a última aba fechada
+      $description: In an Explorer window, Ctrl+Shift+T opens the last closed tab or window again, as a new tab (the last 25 are kept).
+      $description:pt-BR: Numa janela do Explorador, Ctrl+Shift+T abre de novo a última aba ou janela fechada, numa aba nova (guarda as 25 últimas).
     - twoFingerContextMenu: true
       $name: Two-finger tap for context menus
       $description: On a touchscreen, tap an item or empty space with two fingers to show the same context menu as right-click.
@@ -1520,6 +1525,7 @@ enum class SortKind { Name, Modified, Type, Size, Created, Accessed, Extension, 
 enum class FolderPlacement { ExplorerDefault, AlwaysTop, AlwaysBottom, Mixed };
 std::atomic<FolderPlacement> g_folderPlacement{FolderPlacement::ExplorerDefault};
 std::atomic<bool> g_lvNewestFirst{true};  // lv: folders open newest first (Columns.newestFirst).
+std::atomic<bool> g_lvReopenTab{true};    // lv: Ctrl+Shift+T reopens a closed tab (Gestures.reopenClosedTab).
 struct ShellGroupSpec {
     PROPERTYKEY key{};
     BOOL ascending = TRUE;
@@ -8092,6 +8098,7 @@ bool LoadSettings() {
         intSetting(L"Navigation.touchpadSwipeNavigation") != 0);
     RefreshWheelSettings();
     g_lvNewestFirst.store(intSetting(L"Columns.newestFirst") != 0, std::memory_order_relaxed);  // lv
+    g_lvReopenTab.store(intSetting(L"Gestures.reopenClosedTab") != 0, std::memory_order_relaxed);  // lv
     const auto placementSetting = stringSetting(L"Columns.folderPlacement");
     const wchar_t* placement = placementSetting.get();
     g_folderPlacement.store(
@@ -43295,7 +43302,202 @@ void LvApplyFrameColor(HWND frame, bool on) {
     }
 }
 
+// ==== lv reopen ==============================================================
+// lv: Ctrl+Shift+T in an Explorer window opens the last closed tab (or window) again, as a new tab
+// (idea 39, owner 19/12). Each tab's folder is read on its own UI thread: when the frame's title changes
+// (navigation, tab switch) and again when the tab is destroyed. The key is caught by a WH_GETMESSAGE hook on
+// each Explorer UI thread, before the focused window (list, address bar) sees it.
+constexpr size_t kLvReopenMax = 25;
+std::mutex g_lvReopenLock;
+std::vector<OwnedPidl> g_lvClosedTabs;               // Newest last.
+std::unordered_map<HWND, OwnedPidl> g_lvTabFolders;  // Last folder seen in each open tab.
+struct LvKeyHook {
+    HHOOK hook;
+    HANDLE thread;
+};
+std::unordered_map<DWORD, LvKeyHook> g_lvKeyHooks;  // Per Explorer UI thread.
+
+bool LvIsTabHost(HWND hwnd) {
+    wchar_t cls[32];
+    return hwnd && GetClassNameW(hwnd, cls, ARRAYSIZE(cls)) && _wcsicmp(cls, L"ShellTabWindowClass") == 0;
+}
+
+// Only on the tab's own thread: the browser pointer is not marshaled (and not AddRef'd).
+IShellBrowser* LvTabBrowser(HWND tab) {
+    return reinterpret_cast<IShellBrowser*>(SendMessageW(tab, WM_USER + 7, 0, 0));  // CWM_GETISHELLBROWSER
+}
+
+OwnedPidl LvTabFolder(HWND tab) {
+    IShellBrowser* browser = LvIsTabHost(tab) ? LvTabBrowser(tab) : nullptr;
+    if (!browser) return {};
+    ComPtr<IShellView> view;
+    ComPtr<IFolderView> folderView;
+    ComPtr<IPersistFolder2> persist;
+    PIDLIST_ABSOLUTE pidl = nullptr;
+    if (FAILED(browser->QueryActiveShellView(&view)) || !view || FAILED(view.As(&folderView)) ||
+        FAILED(folderView->GetFolder(IID_PPV_ARGS(&persist))) || !persist || FAILED(persist->GetCurFolder(&pidl)))
+        return {};
+    return OwnedPidl(pidl);
+}
+
+void LvReopenRemember(HWND tab) {
+    if (!g_lvReopenTab.load(std::memory_order_relaxed) || g_unloading.load(std::memory_order_relaxed)) return;
+    OwnedPidl folder = LvTabFolder(tab);
+    if (!folder) return;
+    std::lock_guard lock(g_lvReopenLock);
+    g_lvTabFolders[tab] = std::move(folder);
+}
+
+void LvReopenTabClosed(HWND tab) {
+    OwnedPidl folder = g_unloading.load(std::memory_order_relaxed) ? OwnedPidl() : LvTabFolder(tab);
+    std::lock_guard lock(g_lvReopenLock);
+    auto found = g_lvTabFolders.find(tab);
+    if (!folder && found != g_lvTabFolders.end()) folder = std::move(found->second);
+    if (found != g_lvTabFolders.end()) g_lvTabFolders.erase(found);
+    if (!folder || !g_lvReopenTab.load(std::memory_order_relaxed)) return;
+    g_lvClosedTabs.push_back(std::move(folder));
+    if (g_lvClosedTabs.size() > kLvReopenMax) g_lvClosedTabs.erase(g_lvClosedTabs.begin());
+}
+
+// "Open in new tab" (0x400, as the middle click) opens it behind; Ctrl+Shift+T should bring it to the front,
+// as in a browser. So Explorer's own Ctrl+T command opens a tab in front, and when the frame's title changes
+// to it, that tab is sent to the closed folder.
+constexpr WPARAM kLvNewTabCommand = 0xA21B;
+constexpr ULONGLONG kLvReopenWaitMs = 3000;
+struct LvReopenPending {
+    HWND frame = nullptr;
+    HWND fromTab = nullptr;
+    ULONGLONG since = 0;
+    OwnedPidl folder;
+};
+LvReopenPending g_lvReopenPending;  // Under g_lvReopenLock.
+
+bool LvReopenLast(HWND frame) {
+    const HWND tab = ActiveExplorerTab(frame);
+    if (!LvIsTabHost(tab)) return false;
+    {
+        std::lock_guard lock(g_lvReopenLock);
+        if (g_lvReopenPending.folder) {
+            if (GetTickCount64() - g_lvReopenPending.since < kLvReopenWaitMs) return true;  // Still opening.
+            g_lvClosedTabs.push_back(std::move(g_lvReopenPending.folder));  // Never arrived: keep it.
+        }
+        if (g_lvClosedTabs.empty()) return false;
+        g_lvReopenPending.frame = frame;
+        g_lvReopenPending.fromTab = tab;
+        g_lvReopenPending.since = GetTickCount64();
+        g_lvReopenPending.folder = std::move(g_lvClosedTabs.back());
+        g_lvClosedTabs.pop_back();
+    }
+    PostMessageW(frame, WM_COMMAND, kLvNewTabCommand, 0);
+    return true;
+}
+
+// From the frame's WM_SETTEXT: the new tab is in front now.
+void LvReopenArrived(HWND frame) {
+    const HWND tab = ActiveExplorerTab(frame);
+    OwnedPidl folder;
+    {
+        std::lock_guard lock(g_lvReopenLock);
+        if (!g_lvReopenPending.folder || g_lvReopenPending.frame != frame || !LvIsTabHost(tab) ||
+            tab == g_lvReopenPending.fromTab)
+            return;
+        if (GetTickCount64() - g_lvReopenPending.since >= kLvReopenWaitMs) {
+            g_lvClosedTabs.push_back(std::move(g_lvReopenPending.folder));
+            return;
+        }
+        folder = std::move(g_lvReopenPending.folder);
+    }
+    IShellBrowser* browser = LvTabBrowser(tab);
+    const HRESULT hr = browser ? browser->BrowseObject(folder.get(), SBSP_ABSOLUTE | SBSP_SAMEBROWSER) : E_NOINTERFACE;
+    Wh_Log(L"[lv reopen] tab=%p hr=0x%08X", tab, static_cast<unsigned>(hr));
+}
+
+LRESULT CALLBACK LvReopenKeyHook(int code, WPARAM wp, LPARAM lp) {
+    if (code == HC_ACTION && wp == PM_REMOVE && !g_unloading.load(std::memory_order_relaxed)) {
+        WindowCallbackGuard callback;
+        auto* msg = reinterpret_cast<MSG*>(lp);
+        if (msg->message == WM_KEYDOWN && msg->wParam == 'T' && g_lvReopenTab.load(std::memory_order_relaxed) &&
+            (GetKeyState(VK_CONTROL) & 0x8000) && (GetKeyState(VK_SHIFT) & 0x8000) &&
+            !(GetKeyState(VK_MENU) & 0x8000) && !(GetKeyState(VK_LWIN) & 0x8000) &&
+            !(GetKeyState(VK_RWIN) & 0x8000)) {
+            const HWND frame = GetAncestor(msg->hwnd, GA_ROOT);
+            wchar_t cls[16];
+            try {
+                if (frame && GetClassNameW(frame, cls, ARRAYSIZE(cls)) && _wcsicmp(cls, L"CabinetWClass") == 0 &&
+                    LvReopenLast(frame))
+                    msg->message = WM_NULL;  // Handled: nothing else sees the key (nor its WM_CHAR).
+            } catch (...) {
+                Wh_Log(L"[lv reopen] failed");
+            }
+        }
+    }
+    return CallNextHookEx(nullptr, code, wp, lp);
+}
+
+void LvReopenHookThread(DWORD threadId) {
+    if (!threadId) return;
+    std::lock_guard lock(g_lvReopenLock);
+    auto found = g_lvKeyHooks.find(threadId);
+    // A finished thread's id can come back: its hook went with it.
+    if (found != g_lvKeyHooks.end()) {
+        if (found->second.thread && WaitForSingleObject(found->second.thread, 0) != WAIT_OBJECT_0) return;
+        if (found->second.thread) CloseHandle(found->second.thread);
+        g_lvKeyHooks.erase(found);
+    }
+    HHOOK hook = SetWindowsHookExW(WH_GETMESSAGE, LvReopenKeyHook, nullptr, threadId);
+    if (!hook) {
+        Wh_Log(L"[lv reopen] key hook failed thread=%lu error=%lu", threadId, GetLastError());
+        return;
+    }
+    g_lvKeyHooks[threadId] = {hook, OpenThread(SYNCHRONIZE, FALSE, threadId)};
+}
+
+LRESULT CALLBACK LvTabSubclass(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp, DWORD_PTR) {
+    if (msg == WM_DESTROY) {
+        WindowCallbackGuard callback;
+        try {
+            LvReopenTabClosed(hwnd);
+        } catch (...) {
+            Wh_Log(L"[lv reopen] closing failed");
+        }
+    } else if (msg == WM_NCDESTROY) {
+        WindhawkUtils::RemoveWindowSubclassFromAnyThread(hwnd, LvTabSubclass);
+    }
+    return DefSubclassProc(hwnd, msg, wp, lp);
+}
+
+BOOL CALLBACK LvReopenEnumTabs(HWND hwnd, LPARAM attach) {
+    if (LvIsTabHost(hwnd)) {
+        if (attach) WindhawkUtils::SetWindowSubclassFromAnyThread(hwnd, LvTabSubclass, 0);
+        else WindhawkUtils::RemoveWindowSubclassFromAnyThread(hwnd, LvTabSubclass);
+    }
+    return TRUE;
+}
+
+void LvReopenShutdown() {
+    std::lock_guard lock(g_lvReopenLock);
+    for (auto& [thread, entry] : g_lvKeyHooks) {
+        UnhookWindowsHookEx(entry.hook);
+        if (entry.thread) CloseHandle(entry.thread);
+    }
+    g_lvKeyHooks.clear();
+    g_lvReopenPending.folder.reset();
+    g_lvTabFolders.clear();
+    g_lvClosedTabs.clear();
+}
+// ==== end lv reopen ==========================================================
+
 LRESULT CALLBACK LvConfirmCloseSubclass(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp, DWORD_PTR) {
+    if (msg == WM_SETTEXT) {  // lv reopen: the title follows navigation and tab switches.
+        const LRESULT result = DefSubclassProc(hwnd, msg, wp, lp);
+        try {
+            LvReopenArrived(hwnd);
+            LvReopenRemember(ActiveExplorerTab(hwnd));
+        } catch (...) {
+            Wh_Log(L"[lv reopen] remember failed");
+        }
+        return result;
+    }
     if ((msg == WM_SHOWWINDOW && wp) || msg == WM_THEMECHANGED || msg == WM_DWMCOMPOSITIONCHANGED ||
         (msg == WM_SETTINGCHANGE && lp && lstrcmpiW(reinterpret_cast<LPCWSTR>(lp), L"ImmersiveColorSet") == 0)) {
         // Explorer sets its own backdrop while it shows or retheme: ours goes after it.
@@ -43376,7 +43578,10 @@ HWND WINAPI LvCreateWindowExWHook(DWORD exStyle, LPCWSTR className, LPCWSTR wind
         if (_wcsicmp(className, L"CabinetWClass") == 0) {
             WindhawkUtils::SetWindowSubclassFromAnyThread(hwnd, LvConfirmCloseSubclass, 0);
             LvApplyFrameColor(hwnd, true);
+            LvReopenHookThread(GetCurrentThreadId());  // lv reopen
         }
+        else if (_wcsicmp(className, L"ShellTabWindowClass") == 0)  // lv reopen
+            WindhawkUtils::SetWindowSubclassFromAnyThread(hwnd, LvTabSubclass, 0);
         else if (_wcsicmp(className, L"SysTreeView32") == 0 && LvIsExplorerNavTree(hwnd))
             LvAttachNavTree(hwnd);
     }
@@ -43392,6 +43597,8 @@ BOOL CALLBACK LvConfirmEnumFrames(HWND hwnd, LPARAM attach) {
         else WindhawkUtils::RemoveWindowSubclassFromAnyThread(hwnd, LvConfirmCloseSubclass);
         LvApplyFrameColor(hwnd, attach != 0);
         EnumChildWindows(hwnd, LvNavEnumChildren, attach);
+        EnumChildWindows(hwnd, LvReopenEnumTabs, attach);  // lv reopen
+        if (attach) LvReopenHookThread(GetWindowThreadProcessId(hwnd, nullptr));
     }
     return TRUE;
 }
@@ -43558,6 +43765,7 @@ void Wh_ModBeforeUninit() {
 void Wh_ModUninit() {
     g_unloading.store(true);
     EnumWindows(LvConfirmEnumFrames, 0);
+    LvReopenShutdown();  // lv
     if (g_lvSheetClassRegistered && UnregisterClassW(kLvSheetClass, g_lvSheetModule))
         g_lvSheetClassRegistered = false;
     StopColdAttachObserver();
