@@ -30,7 +30,7 @@ instantâneo. Tamanhos de texto e linhas iguais aos do Windows.
 | [Window Motion](mods/window-motion/window-motion-lv.wh.cpp) | Animações de janela pela GPU | próprio |
 | [Espiar com Espaço](mods/space-peek/space-peek-lv.wh.cpp) | Espaço numa pasta mostra o arquivo num cartão de vidro, como o Quick Look: vídeo e música tocando, o que tem dentro de um .zip, setas para o vizinho | próprio |
 | [Em uso](mods/in-use/in-use-lv.wh.cpp) | Pendrive que não ejeta ou "Arquivo em Uso": mostra quem está usando e deixa fechar | próprio |
-| [Área de transferência](mods/clipboard/clipboard-lv.wh.cpp) | Win+V abre o histórico num cartão de vidro perto do cursor de texto: busca, imagens, arquivos, itens fixados | próprio |
+| [Área de transferência](mods/clipboard/clipboard-lv.wh.cpp) | Win+V abre o histórico num cartão de vidro perto do cursor de texto: busca, imagens, arquivos, itens fixados; prateleira de arquivos na borda direita | próprio |
 | [Barra de downloads](mods/taskbar-progress/taskbar-progress-lv.wh.cpp) | Downloads, cópias do Explorer e conversões numa pílula de vidro acima da barra de tarefas, com porcentagem, velocidade e tempo que falta | próprio |
 | [Tema](mods/lv-theme/lv-theme.wh.cpp) | Uma cor de destaque e um vidro para todos os mods | próprio |
 | [Fundo animado](mods/lv-fundo/lv-fundo.wh.cpp) | A sua foto atrás dos ícones, viva e devagar (estrelas cintilando, núcleo respirando, ondas de sombra, deriva suave); a 180 Hz, num programa à parte ([fundo/](fundo)), e parado quando a área de trabalho está coberta | próprio |

@@ -618,3 +618,12 @@ Ensaio sem baixar nada: `python tools/test/ilha-contador.py 3`.
 - [ ] Fechar uma aba (Ctrl+W ou o X) e apertar Ctrl+Shift+T: a pasta volta numa aba nova, já na frente.
 - [ ] Fechar uma janela inteira e, em outra janela do Explorador, Ctrl+Shift+T: as abas dela voltam, uma por vez.
 - [ ] Com nada fechado, Ctrl+Shift+T não faz nada.
+
+## Área de transferência (lv) 1.1: prateleira de arquivos (2026-12-19)
+
+- [ ] Arrastar um arquivo de uma pasta até a borda direita da tela: a prateleira abre; soltar guarda o arquivo (ele continua na pasta).
+- [ ] Com itens, a abinha com o número fica na borda; o mouse sobre ela abre a prateleira; sair de cima fecha.
+- [ ] Arrastar um item da prateleira para outra pasta: o arquivo é movido; Ctrl+Z na pasta desfaz.
+- [ ] Clique num item mostra o arquivo na pasta; botão do meio tira da prateleira; o X tira todos.
+- [ ] Num jogo em tela cheia a aba não aparece; com uma janela maximizada, aparece.
+- [ ] Vidro do painel ao vivo, abrir/fechar deslizando sem pulos.

@@ -233,3 +233,9 @@ mensagens `LvFundoMsg` do `lv-fundo.exe` (que relê e muda em 600 ms). `WM_CLOSE
 programa (é o que `lv-fundo.exe --sair` faz). Sem o mod, o exe roda com os valores do registro ou os
 padrões. O vidro dos cartões (`shared/lv-vidro.h`) captura a tela ao vivo, então mostra o fundo animado
 atrás sem nada a mais.
+
+## Prateleira — arrasto do Explorador
+
+Todo `explorer.exe` com o **Área de transferência (lv)** prende `ole32!DoDragDrop`: ao começar um arrasto,
+`PostMessage(FindWindow("LvShelf"), WM_APP+0x610, 1, 0)`; ao acabar, `wParam` 0. Só um Explorer tem a janela
+(mutex `Local\lv-shelf`). A janela tem `LvOwnGlass` e `LvMotionSkip`.
