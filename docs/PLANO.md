@@ -94,7 +94,9 @@ tamanhos nativos, vidro ao vivo, nada apagado sem volta, pt-BR).
 - [ ] **Release v1.6 do conversor** (`release/lv-convert-1.6-win-x64.zip`):
   aprovada; espera o "pronto" do dono para conferir o formulário no GitHub e
   publicar.
-- [ ] **Rodar `tools/test/cartoes.ps1` com o PC livre** (abre 16 cartões em
+- [x] **`tools/test/cartoes.ps1` rodado (20/12): todos os 16 OK**, 177–179 fps, 1–2 quadros lentos cada (o começo),
+  pior 44 ms; zero erros. Antes: o teste mandava o Esc só para `LvConvertTool` (Espiar = `LvPeek`, opções =
+  `LvConvertOptions`) e o resumo herdava o código de saída do cartão anterior: corrigidos. Era: (abre 16 cartões em
   primeiro plano, ~2 min; a primeira rodada, em 14/12, parou porque alguém
   abriu um jogo). Não rodar com jogo aberto.
 - [ ] **Molas tiradas e original 1.2.3 do Explorer GPU (19/12), falta o dono ver:** Flip 3D vsync.7, Media

@@ -5,11 +5,13 @@
 #   ... -Snap "600,1800"   (grava fotos; elas atrasam quadros, então o fps dessa rodada não vale)
 # Ações (como no tooltest.ps1): key:<vk> char:<texto> click:x,y move/down/drag/up:x,y sleep:<ms>.
 param([Parameter(Mandatory)][string]$Tool, [string[]]$Files = @(), [string[]]$Actions = @("sleep:1500", "key:27"),
-      [string]$Snap = "", [int]$Wait = 1500, [int]$MinFps = 165)
+      [string]$Snap = "", [int]$Wait = 1500, [int]$MinFps = 165, [string]$Class = "")
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 $log = "$env:TEMP\lv-convert.log"
 $before = if (Test-Path $log) { (Get-Content $log).Count } else { 0 }
-$out = & "$PSScriptRoot\tooltest.ps1" -Tool $Tool -Files $Files -Dll -Snap $Snap -Wait $Wait -Actions $Actions 2>&1 | Out-String
+# A classe da janela: o Espiar e as opções não são LvConvertTool (sem ela o Esc não chega e o cartão "não fecha").
+if (-not $Class) { $Class = if ($Tool -match '--peek') { 'LvPeek' } elseif ($Tool -match '--options') { 'LvConvertOptions' } else { 'LvConvertTool' } }
+$out = & "$PSScriptRoot\tooltest.ps1" -Tool $Tool -Files $Files -Dll -Snap $Snap -Class $Class -Wait $Wait -Actions $Actions 2>&1 | Out-String
 $lines = if (Test-Path $log) { @(Get-Content $log) } else { @() }
 $new = if ($lines.Count -gt $before) { $lines[$before..($lines.Count - 1)] } else { @() }
 $q = $new | Where-Object { $_ -match 'quadros:' } | Select-Object -Last 1

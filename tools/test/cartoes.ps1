@@ -29,6 +29,7 @@ if (Test-Path $clip) { $cases += @{ n = 'clip'; t = '--near 700,400,380 clip'; f
 if ($Only) { $cases = $cases | Where-Object { $n = $_.n; $Only | Where-Object { $n -like "$_*" } } }
 $bad = @()
 foreach ($c in $cases) {
+    $global:LASTEXITCODE = 0  # Um script que termina sem "exit" deixa o código do cartão anterior.
     $r = & "$PSScriptRoot\card.ps1" -Tool $c.t -Files $c.f -MinFps $MinFps 2>&1 | Out-String
     $first = ($r -split "`r?`n")[0] -replace '^cartão [^·]+', "cartão $($c.n) "
     $first
