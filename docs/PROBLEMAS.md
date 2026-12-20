@@ -10,6 +10,7 @@ Problema novo: o próximo número, no topo da tabela e no topo da lista. Status:
 
 | ID | Data | Mod | Problema | Status |
 |---|---|---|---|---|
+| P-017 | 20/12 | Taskbar Smooth Motion | Ícones da barra tremiam ao abrir/fechar um app | resolvido |
 | P-016 | 20/12 | Flip 3D | Alt+Tab 3D sumiu depois de instalar a vsync.9 | monitorando |
 | P-015 | 20/12 | testes | Teste abria `explorer.exe` a mais | resolvido |
 | P-014 | 20/12 | Magic Pointer | Onda (Ripple) gastava 4 ms de CPU; animações a 135 fps | resolvido |
@@ -28,6 +29,23 @@ Problema novo: o próximo número, no topo da tabela e no topo da lista. Status:
 | P-001 | 10–14/12 | Island, Instant Thumbnail Previews | Travamento ao ligar o PC; quedas do XAML | resolvido |
 
 ---
+
+### P-017 · Ícones da barra tremiam ao abrir ou fechar um app · resolvido
+- **Sintoma:** o dono: abrir ou fechar um app que não está fixado e encostar o mouse na barra faz os ícones "darem
+  uma tremida". Log (`debugLog` + `LoggingEnabled`, `tools/test/dbwin.py`): ao abrir o Paint, o grupo ia +22, 0,
+  +22, 0 px em ~0,4 s e voltava de novo no próximo segundo; ao fechar, +9, -1, -8 px.
+- **Causa:** o próprio mod. `RectOf` media a posição com `TransformToVisual`, que **conta a `Translation` que o mod
+  põe no elemento**. Com um ícone deslizando, a passada de layout seguinte o via fora do lugar e mandava deslizar de
+  volta, e assim por diante. Primeiro achei que fosse o Windows (o vai e vem "acertava" no tique do relógio) e
+  testei segurar os ícones até o layout assentar e forçar um re-layout: nada disso era a causa, e foi desfeito.
+  Com o Taskbar Styler desligado acontecia igual (não é ele).
+- **Solução (lv.6):** `RectOf` soma a posição do pai (`TransformToVisual` do pai) ao `ActualOffset` do elemento,
+  que é só layout. Uma linha de mudança; o resto igual à lv.5.
+- **Resultado:** duas rodadas abrindo e fechando o Paint: só o fundo da barra alarga e estreita (497,5 ↔ 541,5 px),
+  nenhum ícone vai e volta. Falta o dono ver com o mouse de verdade (TESTES).
+- **Lição:** ao medir um elemento que o próprio código anima, usar a posição de layout (`ActualOffset`,
+  `LayoutInformation`), nunca `TransformToVisual` do próprio elemento. E medir antes de inventar remédio: a
+  primeira hipótese (o Windows) custou três versões jogadas fora.
 
 ### P-016 · Flip 3D: o Alt+Tab 3D sumiu depois de instalar a vsync.9 · monitorando
 - **Sintoma:** o dono: "meu Alt+Tab perdeu os cartões 3D". O Alt+Tab era o do Windows.

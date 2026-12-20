@@ -430,3 +430,13 @@ guiados: "deixe para depois".
 Ficou: o dono ver as ações por app e o Ctrl+Alt+Tab (TESTES); release v1.6 espera o "pronto".
 Commits: ebe6cad, f142f99, 6b6e3a6, 6154bbf, 3143917, c24a48b (push feito), mais os da desativação do Tema e do
 painel.
+
+## 20/12 fim da tarde: tremida dos ícones da barra
+Pedido do dono: "quando abro ou fecho algum app que não está no acesso rápido da taskbar e encosto o mouse na
+taskbar, os ícones meio que dão uma tremida, acho isso meio feio". (Pausado no meio: "estou jogando agora".)
+- **Taskbar Smooth Motion lv.6:** o mod media a posição contando a própria animação e deslizava os ícones de volta
+  a cada passada. Medida só de layout → abrir/fechar o Paint sem vai e vem. (P-017)
+- Erro meu: primeiro tratei como problema do Windows (segurar até assentar, forçar re-layout) e cheguei a
+  instalar uma versão que deixava os ícones presos 22 px fora do lugar por alguns minutos; voltei ao código da lv.5
+  e apliquei só a correção da medida. O `debugLog`/`LoggingEnabled` foram ligados para medir e desligados no fim.
+Ficou: o dono ver com o mouse (TESTES).

@@ -66,6 +66,7 @@ Feito, recusado ou decidido; detalhes em `PROBLEMAS.md` e `DECISOES.md`.
 
 ## Últimas sessões (detalhes no HISTORICO)
 
+- **20/12 fim da tarde:** tremida dos ícones da barra resolvida (Taskbar Smooth Motion lv.6, P-017).
 - **20/12 tarde:** lote 2 (Explorer GPU lv.17, Window Motion lv.10, Magic Pointer lv.9 e lv.10, Flip 3D vsync.9,
   Tema 1.1 desligado) e este painel.
 - **20/12 manhã:** volume por app, Shift+X na miniatura, aviso de desfazer, medidor de quadros em todos os laços,

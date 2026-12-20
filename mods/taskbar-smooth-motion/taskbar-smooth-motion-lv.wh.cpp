@@ -2,7 +2,7 @@
 // @id              taskbar-smooth-motion-lv
 // @name            Taskbar Smooth Motion (lv)
 // @description     Ícones da barra de tarefas deslizam ao abrir e fechar apps; o dock acompanha, tudo pela GPU
-// @version         1.0-lv.5
+// @version         1.0-lv.6
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
@@ -593,8 +593,21 @@ bool RectOf(FrameworkElement const& element,
             UIElement const& relativeTo,
             Rect* rect) {
     try {
-        auto point =
-            element.TransformToVisual(relativeTo).TransformPoint({0, 0});
+        // lv.6: the layout place, without this mod's own Translation on the
+        // element. TransformToVisual counts it, so a button still gliding
+        // looked moved again on the next layout pass and glided back: the
+        // icons shook (+22, -22 px) when an app opened or closed. The
+        // parent's place plus the element's layout offset leaves it out.
+        auto parent = VisualTreeHelper::GetParent(element).try_as<UIElement>();
+        wf::Point point;
+        if (parent) {
+            point = parent.TransformToVisual(relativeTo).TransformPoint({0, 0});
+            auto offset = element.ActualOffset();
+            point.X += offset.x;
+            point.Y += offset.y;
+        } else {
+            point = element.TransformToVisual(relativeTo).TransformPoint({0, 0});
+        }
         rect->x = point.X;
         rect->y = point.Y;
         rect->w = element.ActualWidth();
