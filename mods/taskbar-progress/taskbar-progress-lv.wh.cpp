@@ -2,7 +2,7 @@
 // @id              taskbar-progress-lv
 // @name            Barra de downloads (lv)
 // @description     Downloads do navegador, cópias do Explorer e conversões numa pílula de vidro flutuando acima da barra de tarefas: porcentagem, velocidade e tempo que falta
-// @version         1.2.1
+// @version         1.2.2
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
@@ -693,6 +693,7 @@ struct Capture {
 // 0 not asked, 1 asking, 2 allowed, 3 denied (without it Windows draws a
 // yellow frame around the captured monitor, so then there is no glass).
 std::atomic<int> g_borderless{0};
+HANDLE g_lvAccessThread = nullptr;  // The access request's thread (Wh_ModUninit waits: LvGlassJoinAccess).
 
 void RequestBorderless() {
     int expected = 0;
@@ -713,8 +714,17 @@ void RequestBorderless() {
         g_borderless = allowed ? 2 : 3;
         winrt::uninit_apartment();
     });
-    if (thread) CloseHandle(thread);
+    if (thread) g_lvAccessThread = thread;
     else g_borderless = 3;
+}
+
+// Wh_ModUninit: the access request can still be waiting (up to 5 s); unloading the
+// mod under it would leave the thread running code that is gone.
+void LvGlassJoinAccess() {
+    if (!g_lvAccessThread) return;
+    WaitForSingleObject(g_lvAccessThread, 6000);
+    CloseHandle(g_lvAccessThread);
+    g_lvAccessThread = nullptr;
 }
 
 void OnFrame(capture::Direct3D11CaptureFramePool const& sender, winrt::Windows::Foundation::IInspectable const&) {
@@ -1712,6 +1722,7 @@ BOOL Wh_ModInit() {
 }
 
 void Wh_ModUninit() {
+    LvGlassJoinAccess();  // The shared glass's access request may still be waiting (shared/lv-vidro.h).
     if (g_barQuit) SetEvent(g_barQuit);
     if (g_barThread) {
         WaitForSingleObject(g_barThread, 5000);

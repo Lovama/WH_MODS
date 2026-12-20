@@ -2,12 +2,12 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **Arquivo:** `mods/capture-bar/capture-bar-lv.wh.cpp` (2779 linhas) · versão 1.2 · roda em `explorer.exe` · x86-64
+- **Arquivo:** `mods/capture-bar/capture-bar-lv.wh.cpp` (2790 linhas) · versão 1.2.1 · roda em `explorer.exe` · x86-64
 - **O que faz:** Win+Shift+S abre uma barra de vidro: recorte, janela, tela inteira, atraso de 3 s, conta-gotas, régua, gravar vídeo (H.264 pela GPU, com o som do PC) e GIF; salva em Capturas e copia
 - **Configurações** (8): `hotkey`, `winShiftS`, `ctrlShiftS`, `audio`, `videoFps`, `gifFps`, `gifMaxSeconds`, `gifMaxWidth`
 - **Ganchos e escutas** (1):
-  - 2742: `g_keyHook = SetWindowsHookExW(WH_KEYBOARD_LL, KeyProc, GetModuleHandleW(nullptr), 0);`
-- **Mapa** (76 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/capture-bar/capture-bar-lv.wh.cpp`): 101 LvHandlerFailed · 134 LvThreadStart · 150 LvThread · 422 LvThemeValue · 2752 Wh_ModInit · 2763 Wh_ModUninit · 2777 Wh_ModSettingsChanged
+  - 2752: `g_keyHook = SetWindowsHookExW(WH_KEYBOARD_LL, KeyProc, GetModuleHandleW(nullptr), 0);`
+- **Mapa** (77 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/capture-bar/capture-bar-lv.wh.cpp`): 101 LvHandlerFailed · 134 LvThreadStart · 150 LvThread · 422 LvThemeValue · 495 LvGlassJoinAccess · 2762 Wh_ModInit · 2773 Wh_ModUninit · 2788 Wh_ModSettingsChanged
 
 <!-- /auto -->
 
@@ -73,4 +73,4 @@
 - **Vazamento, 19/12:** medido de novo com `tools/test/alcas.py --linhas`: 3 reinstalações da Barra de captura
   (e 2 de cada um: Explorer GPU, Área de transferência, Barra de downloads) sem mudar nada: 214 linhas do
   `nvwgf2umx.dll` e ~707 MB privados antes e depois. Provavelmente acabou com a peça `lv-vidro` (15/12).
-
+- **20/12:** a peça `lv-vidro` guarda a linha da permissão "sem borda" e o `Wh_ModUninit` espera por ela (`LvGlassJoinAccess`): descarregar o mod nos 5 s da primeira pergunta deixava a linha rodando código que já tinha saído.

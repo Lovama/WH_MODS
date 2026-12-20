@@ -2,13 +2,13 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **Arquivo:** `mods/context-menu/context-menu-lv.wh.cpp` (4780 linhas) · versão 1.0-lv.19 · roda em `explorer.exe` · x86-64
+- **Arquivo:** `mods/context-menu/context-menu-lv.wh.cpp` (4842 linhas) · versão 1.0-lv.20 · roda em `explorer.exe` · x86-64
 - **O que faz:** Menu do botão direito em vidro desfocado ao vivo, desenhado pela GPU no Explorer, na área de trabalho e na barra de tarefas: animações suaves, itens organizados
 - **Configurações** (9): `iconRow`, `groupPrograms`, `animate`, `glass`, `askAssistants`, `terminalHere`, `quickNew`, `convert`, `tools`
 - **Ganchos e escutas** (2):
-  - 4740: `Wh_SetFunctionHook(reinterpret_cast<void*>(TrackPopupMenuEx), reinterpret_cast<void*>(TrackPopupMenu`
-  - 4742: `Wh_SetFunctionHook(reinterpret_cast<void*>(TrackPopupMenu), reinterpret_cast<void*>(TrackPopupMenu_H`
-- **Mapa** (172 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/context-menu/context-menu-lv.wh.cpp`): 104 LvHandlerFailed · 137 LvThreadStart · 153 LvThread · 341 LvThemeValue · 3668 RuntimeKey · 4314 RunLoop · 4512 RunMenu · 4697 TrackPopupMenuEx_Hook · 4704 TrackPopupMenu_Hook · 4725 Wh_ModInit · 4747 Wh_ModUninit · 4776 Wh_ModSettingsChanged
+  - 4803: `Wh_SetFunctionHook(reinterpret_cast<void*>(TrackPopupMenuEx), reinterpret_cast<void*>(TrackPopupMenu`
+  - 4805: `Wh_SetFunctionHook(reinterpret_cast<void*>(TrackPopupMenu), reinterpret_cast<void*>(TrackPopupMenu_H`
+- **Mapa** (179 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/context-menu/context-menu-lv.wh.cpp`): 104 LvHandlerFailed · 137 LvThreadStart · 153 LvThread · 340 LvThemeValue · 413 LvGlassJoinAccess · 3731 RuntimeKey · 4377 RunLoop · 4575 RunMenu · 4760 TrackPopupMenuEx_Hook · 4767 TrackPopupMenu_Hook · 4788 Wh_ModInit · 4810 Wh_ModUninit · 4838 Wh_ModSettingsChanged
 - **Citado em:** `docs/TESTES.md`: 157 (context-menu-lv 1.0-lv.1 (substitui o Ni), 172 (context-menu-lv 1.0-lv.12 + lv-convert 1), 203 (context-menu-lv 1.0-lv.13 + explorer-gpu), 220 (Conexões (2026-12-12): Tema, Espiar com ), 245 (Ferramentas (2026-12-13): context-menu-l), 306 (Conversor: caber em um tamanho, juntar v), 547 (Context Menu (lv) 1.0-lv.18 e Bolinha su), 597 (Context Menu (lv) lv.19: Lixeira (2026-1) · `docs/HISTORICO.md`: 68 (Grupo B: Conversor (lv-convert.cpp, cont)
 
 <!-- /auto -->
@@ -31,3 +31,12 @@
   O `ReadMenu` copiava o estado uma vez. Agora o `RunLoop` relê o estado (`RefreshStates`, `MIIM_STATE` e
   `MIIM_ID` pela posição; item que mudou de lugar fica como está) a cada 100 ms nos primeiros 3 s e redesenha
   o nível que mudou. Conferido fora do Explorer: sem esse modo, o menu da Lixeira vem com "Esvaziar" ativo.
+- **lv.20 (20/12): o vidro é a peça `lv-vidro`**, a mesma dos cartões (Gfx, EnsureGfx, tema, captura WGC,
+  `TargetBitmap`, `Present`). A cópia que o menu tinha era quase igual; ficou no mod só o que é dele: `g_capLife`
+  (início e parada contra o desenho), a parada 4 s depois do último menu (`ArmStop`/`StopperMain`), os invólucros
+  `CmStartCapture` (configuração "vidro" + `CancelStop` + trava), `CmStopCapture` e `CmEnsureGfx` (limpa o cache de
+  ícones quando o dispositivo se perde). `g_cap.notify` virou o `g_osdWnd` da peça. O `Ease` do menu (smoothstep,
+  com atraso) virou `MenuEase`, para não trocar a curva com o `Ease` cúbico da peça. Log: "Glass: on/off
+  (borderless N)" a cada menu. A espera da linha da permissão no `Wh_ModUninit` (o menu já fazia) foi para a peça
+  (`LvGlassJoinAccess`), e agora vale para todos. Testado: Shift+F10 num arquivo, duas vezes → "Glass: on
+  (borderless 2)", sem quedas.

@@ -363,4 +363,29 @@ Uma sessão longa (com compactações). O que ficou, por mod (detalhes nas Notas
   modo automático recusa sem isso.
 - `tools/install.sh` só aceita mod local; um mod oficial corrigido vira `local@<id>` (copiar `Settings` com
   `reg copy` antes, e desligar o oficial com `versoes.py desligar`).
+## 20/12 (depois do Explorer reiniciado): o lote escolhido no widget
 
+Pedido: aviso de desfazer, volume por app, Shift + X na miniatura (pedido novo), medidor nos 4 mods que faltavam,
+cortar os quadros extras do Explorer GPU, peças compartilhadas. "Renomear em lote" o dono já tem.
+
+- **Medidor:** Executar lv.6 (vidro 169 fps, 0,28 ms), Autohide vsync.3 (medido depois: mostrar 182 fps,
+  esconder 180), Context Menu não precisa (DComp declarativo). **Magic Pointer estava a 60 Hz**: o temporizador do
+  `windhawk.exe` fica nos 15,6 ms e os componentes pediam 1000/60; lv.7 espera o vblank: 62 → ~153 fps. O resto é o
+  `UpdateLayeredWindow` na CPU (do original).
+- **Volume por app:** Avisos 1.1. Ctrl + roda sobre um botão da barra: UIA dá o AUMID ("Appid: …"), as sessões
+  de áudio (`IAudioSessionManager2`) de todos os dispositivos são achadas pelo AUMID do pacote, o caminho do exe, a
+  forma `{KnownFolder}\resto` e o AUMID da janela; o cartão mostra o ícone do app. Testado com o Media Player.
+- **Shift + X:** miniaturas lv.2. Gancho em `TaskItemThumbnailView::OnCloseButtonClicked`; o "fechar" que a barra
+  manda dá a janela; senão o título da miniatura. Não testado na tela (mouse simulado não abre as miniaturas).
+- **Aviso de desfazer:** Cartão de cópia 1.2. Ganchos na tabela do `IFileOperation` (um objeto criado uma vez numa
+  linha STA própria); depois de um `PerformOperations` com `FOF_ALLOWUNDO`, uma seção de 4 s com "Desfazer" (Ctrl+Z
+  na janela da pasta). Testado: Delete → aviso → Desfazer → o arquivo voltou. Armadilha: o segundo Explorer (de
+  fábrica) também tem uma janela `CopyCardLv`.
+- **Explorer GPU lv.16:** contando o motivo de cada pintura da linha de apresentação, ~12 de ~58 por navegação
+  eram pacotes do modelo da pasta no mesmo ciclo do compositor. Ficam para o próximo pulso, menos quando houve
+  entrada (ponteiro, frente, qualquer tecla/clique nos últimos 50 ms). 205–314 fps → 180–183, pior 5,6 ms.
+- **Peças:** `lv-relogio` (`LvFrameClock`, a trava de < 3 ms contada do quadro anterior) em 4 mods; o Smooth
+  Scroll não tinha a trava. O Context Menu passou a usar `lv-vidro` (lv.20); a peça ganhou `LvGlassJoinAccess`
+  (do menu) e os 6 mods de vidro, a espera no `Wh_ModUninit`. Island, Executar e conversor ficam com vidro próprio
+  (PLANO, item C).
+- `tools/test/keys.ps1`: letras, números, F1–F12, `apps`, setas, tab, espaço.

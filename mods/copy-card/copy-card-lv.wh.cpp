@@ -2,7 +2,7 @@
 // @id              copy-card-lv
 // @name            Cartão de cópia (lv)
 // @description     As cópias e movimentações do Explorador aparecem num cartão de vidro ao vivo (velocidade, tempo que falta, pausar e cancelar) no lugar da janela do Windows, que continua fazendo o trabalho; depois de apagar, mover ou renomear, um aviso de desfazer
-// @version         1.2
+// @version         1.2.1
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
@@ -421,6 +421,7 @@ struct Capture {
 // 0 not asked, 1 asking, 2 allowed, 3 denied (without it Windows draws a
 // yellow frame around the captured monitor, so then there is no glass).
 std::atomic<int> g_borderless{0};
+HANDLE g_lvAccessThread = nullptr;  // The access request's thread (Wh_ModUninit waits: LvGlassJoinAccess).
 
 void RequestBorderless() {
     int expected = 0;
@@ -441,8 +442,17 @@ void RequestBorderless() {
         g_borderless = allowed ? 2 : 3;
         winrt::uninit_apartment();
     });
-    if (thread) CloseHandle(thread);
+    if (thread) g_lvAccessThread = thread;
     else g_borderless = 3;
+}
+
+// Wh_ModUninit: the access request can still be waiting (up to 5 s); unloading the
+// mod under it would leave the thread running code that is gone.
+void LvGlassJoinAccess() {
+    if (!g_lvAccessThread) return;
+    WaitForSingleObject(g_lvAccessThread, 6000);
+    CloseHandle(g_lvAccessThread);
+    g_lvAccessThread = nullptr;
 }
 
 void OnFrame(capture::Direct3D11CaptureFramePool const& sender, winrt::Windows::Foundation::IInspectable const&) {
@@ -1819,6 +1829,7 @@ void Wh_ModAfterInit() {
 }
 
 void Wh_ModUninit() {
+    LvGlassJoinAccess();  // The shared glass's access request may still be waiting (shared/lv-vidro.h).
     if (g_quit) SetEvent(g_quit);
     for (HANDLE* t : {&g_readerThread, &g_uiThread}) {
         if (*t) {

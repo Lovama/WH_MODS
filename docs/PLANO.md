@@ -31,7 +31,9 @@ tamanhos nativos, vidro ao vivo, nada apagado sem volta, pt-BR).
   para desfazer" por ~4 s, com botão.
 - [x] **Explorer GPU: cortar os quadros extras** (lv.16: 180–183 fps nas transições, pior 5,6 ms; falta o dono olhar) (~250–300/s nas transições; no máximo 1 por vsync, sem atrasar o
   mouse). O dono confere a tela depois.
-- [ ] **Peças compartilhadas:** relógio de 180 Hz numa peça (com a trava de < 3 ms) e o vidro dos mods antigos.
+- [x] **Peças compartilhadas:** relógio `lv-relogio` (Marquee, Smooth Cursor, Smooth Scroll, que não tinha a
+  trava, e Magic Pointer) e o vidro do **Context Menu** na peça `lv-vidro` (lv.20). Island, Executar e conversor
+  ficam com vidro próprio: ver o item C abaixo.
 - Renomear em lote (14): o dono já tem; não fazer. Os outros itens do widget não foram marcados.
 
 ## Estado em 20/12 (fim da sessão longa de 19–20/12)
@@ -78,11 +80,14 @@ depende de olhar a tela ou de uso real:
 
 ### Técnico em aberto (posso fazer quando o dono pedir melhorias)
 
-- [ ] **C. Peças compartilhadas:** `lv-base` e `lv-vidro` estão nos mods novos. Faltam o vidro dos mods antigos
-  (Island, menu, conversor; divergentes, comparar e conferir na tela) e o relógio do compositor numa peça (com a
-  trava de < 3 ms do Smooth Cursor, que hoje está copiada no Smooth Cursor e no Marquee). Sem `lv-base` (o
-  fiscal já garante `try` nas linhas com WinRT): center-new-windows, marquee, explorer-gpu, in-use,
-  magic-pointer, modern-run, space-peek, window-motion, flip-3d, autohide.
+- [x] **C. Peças compartilhadas (20/12):** `lv-relogio` (o relógio de 180 Hz) nos 4 laços que tinham cópia; o
+  Context Menu usa `lv-vidro` (lv.20). **Ficam de fora, de propósito:** Island (o vidro é um overlay do painel XAML,
+  com `DirtyRegionMode` e um ciclo de vida próprio, em ~26 mil linhas), Executar (a captura vive dentro do laço de
+  desenho do diálogo) e o conversor (não é um mod do Windhawk e tem vários cartões por processo; poderia dar
+  `#include` em `shared/lv-vidro.h`, mas a peça supõe um cartão só). Window Motion e Flip 3D capturam janelas,
+  não fazem vidro. O Explorer GPU tem o seu relógio (do original, com outras esperas no mesmo laço): fica.
+  **Ideia para a peça:** o `DirtyRegionMode` do Island (redesenhar o vidro só quando a parte da tela atrás do
+  cartão mudou) faria os 7 mods de vidro trabalharem menos; não feito.
 - [x] **G. Medidor de quadros:** em todos os mods com laço de animação (20/12: modern-run, autohide, magic-pointer;
   o Context Menu anima pelo DComp, sem laço). Sem medida ainda: media island (abrir o painel com o mouse) e
   autohide (mostrar a barra com o mouse).

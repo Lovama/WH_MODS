@@ -2,14 +2,14 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **Arquivo:** `mods/glass-osd/glass-osd-lv.wh.cpp` (1771 linhas) · versão 1.1 · roda em `explorer.exe` · x86-64
+- **Arquivo:** `mods/glass-osd/glass-osd-lv.wh.cpp` (1782 linhas) · versão 1.1.1 · roda em `explorer.exe` · x86-64
 - **O que faz:** Volume e brilho num cartão de vidro ao vivo embaixo da tela: teclas de volume, roda do mouse na barra (volume), Ctrl + roda sobre um app (volume só dele) e Shift + roda na barra (brilho, passo de 1%)
 - **Configurações** (6): `volumeStep`, `brightnessStep`, `volumeKeys`, `taskbarWheel`, `appWheel`, `holdMs`
 - **Ganchos e escutas** (3):
-  - 1641: `g_keyHook = SetWindowsHookExW(WH_KEYBOARD_LL, KeyboardProc, self, 0);`
-  - 1703: `WindhawkUtils::SetFunctionHook(wndProc, InputSiteWindowProc_Hook, &InputSiteWindowProc_Original);`
-  - 1738: `WindhawkUtils::SetFunctionHook(p, CreateWindowInBand_Hook, &CreateWindowInBand_Original);`
-- **Mapa** (64 funções): 104 LvHandlerFailed · 131 LvThreadJob · 137 LvThreadStart · 153 LvThread · 166 capture · 167 directx · 168 direct3d11 · 180 LoadSettings · 221 LvFrameMeter · 318 IGraphicsCaptureItemInterop · 322 IDirect3DDxgiInterfaceAccess · 328 Gfx · 342 FamilyExists · 353 EnsureGfx · 405 Rgba · 410 LvThemeValue · 418 ThemeGlass · 423 RefreshTheme · 436 Capture · 457 RequestBorderless · 480 OnFrame · 518 StopCapture · 543 StartCapture · 610 NowMs · 621 SinceMs · 632 EaseInOut · 639 Ease · 650 TargetBitmap · 659 Present · 684 WithEndpointVolume · 700 ChangeVolume · 734 BrightnessThread · 803 Kind · 804 Phase · 810 Card · 845 SetTimerStage · 853 IconFor · 862 Glass · 864 RenderChrome · 952 RenderFill · 972 RenderBack · 1005 ReleaseVisuals · 1014 BuildVisuals · 1110 CurrentOpacity · 1116 AnimateOpacity · 1130 AnimateBar · 1146 PlaceWindow · 1164 Show · 1208 OnTimer · 1238 KnownFolder · 1239 KnownFolders · 1265 SameId · 1267 ProcessPath · 1278 ProcessHasId · 1316 AppAudio · 1321 FindAppAudio · 1384 AppIconBitmap · 1422 AppIdAt · 1464 OnAppVolume · 1493 OnVolume · 1499 OnBrightness · 1513 OsdWndProc · 1561 OsdThread · 1623 KeyboardProc · 1637 KeysThread · 1654 IsTaskbarWindow · 1661 InputSiteWindowProc_Hook · 1691 HookInputSite · 1708 HookExistingTaskbar · 1720 CreateWindowInBand_Hook · 1734 Wh_ModInit · 1750 Wh_ModAfterInit · 1754 Wh_ModUninit · 1769 Wh_ModSettingsChanged
+  - 1651: `g_keyHook = SetWindowsHookExW(WH_KEYBOARD_LL, KeyboardProc, self, 0);`
+  - 1713: `WindhawkUtils::SetFunctionHook(wndProc, InputSiteWindowProc_Hook, &InputSiteWindowProc_Original);`
+  - 1748: `WindhawkUtils::SetFunctionHook(p, CreateWindowInBand_Hook, &CreateWindowInBand_Original);`
+- **Mapa** (65 funções): 104 LvHandlerFailed · 131 LvThreadJob · 137 LvThreadStart · 153 LvThread · 166 capture · 167 directx · 168 direct3d11 · 180 LoadSettings · 221 LvFrameMeter · 318 IGraphicsCaptureItemInterop · 322 IDirect3DDxgiInterfaceAccess · 328 Gfx · 342 FamilyExists · 353 EnsureGfx · 405 Rgba · 410 LvThemeValue · 418 ThemeGlass · 423 RefreshTheme · 436 Capture · 458 RequestBorderless · 483 LvGlassJoinAccess · 490 OnFrame · 528 StopCapture · 553 StartCapture · 620 NowMs · 631 SinceMs · 642 EaseInOut · 649 Ease · 660 TargetBitmap · 669 Present · 694 WithEndpointVolume · 710 ChangeVolume · 744 BrightnessThread · 813 Kind · 814 Phase · 820 Card · 855 SetTimerStage · 863 IconFor · 872 Glass · 874 RenderChrome · 962 RenderFill · 982 RenderBack · 1015 ReleaseVisuals · 1024 BuildVisuals · 1120 CurrentOpacity · 1126 AnimateOpacity · 1140 AnimateBar · 1156 PlaceWindow · 1174 Show · 1218 OnTimer · 1248 KnownFolder · 1249 KnownFolders · 1275 SameId · 1277 ProcessPath · 1288 ProcessHasId · 1326 AppAudio · 1331 FindAppAudio · 1394 AppIconBitmap · 1432 AppIdAt · 1474 OnAppVolume · 1503 OnVolume · 1509 OnBrightness · 1523 OsdWndProc · 1571 OsdThread · 1633 KeyboardProc · 1647 KeysThread · 1664 IsTaskbarWindow · 1671 InputSiteWindowProc_Hook · 1701 HookInputSite · 1718 HookExistingTaskbar · 1730 CreateWindowInBand_Hook · 1744 Wh_ModInit · 1760 Wh_ModAfterInit · 1764 Wh_ModUninit · 1780 Wh_ModSettingsChanged
 
 <!-- /auto -->
 
@@ -51,3 +51,4 @@
   - Ícone: `SHDefExtractIconW` 16 px → DIB de 32 bits pelo GDI → pré-multiplicado → `ID2D1Bitmap1`.
   - Testado com Ctrl + roda de verdade (SendInput) sobre o Media Player: achou o app e 1 sessão. Configuração
     `appWheel` (ligada). Falta o dono ver o cartão com o ícone e testar com Chrome/Discord/Spotify.
+- **20/12:** a peça `lv-vidro` guarda a linha da permissão "sem borda" e o `Wh_ModUninit` espera por ela (`LvGlassJoinAccess`): descarregar o mod nos 5 s da primeira pergunta deixava a linha rodando código que já tinha saído.

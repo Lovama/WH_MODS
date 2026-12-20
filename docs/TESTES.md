@@ -650,3 +650,12 @@ Ensaio sem baixar nada: `python tools/test/ilha-contador.py 3`.
 - [ ] Novidades: em Detalhes, a setinha antes das pastas abre o conteúdo na própria lista; em Lista, as pastas abrem em colunas lado a lado; arrastar com o botão direito pergunta copiar/mover/atalho; Shift+roda rola de lado.
 - [ ] Texto da grade do tamanho do Windows (agora pela opção nova "Grid text size", 100 %).
 - [ ] Seleção com as setas e o deslize de voltar/avançar (touchpad) andam devagar-rápido-devagar, sem passar do ponto.
+## Lote de 20/12: volume por app, Shift + X, aviso de desfazer, quadros, vidro do menu
+
+- [ ] Avisos 1.1: Ctrl + roda sobre o ícone de um app tocando som (Spotify, navegador) muda só o volume dele, com o ícone do app no cartão; num app sem som, o cartão mostra "—".
+- [ ] Miniaturas lv.2: app com várias janelas (duas do Paint), passar o mouse no ícone, segurar Shift e clicar no X de uma miniatura: fecham todas desse app. Sem Shift, só aquela. (O mouse simulado não abre as miniaturas: não deu para testar sozinho.)
+- [ ] Cartão de cópia 1.2: apagar um arquivo (Delete) mostra "Movido para a Lixeira" com o botão Desfazer por 4 s; o botão traz de volta. Mover (arrastar para outra pasta) e renomear (F2) também mostram o aviso. Shift+Delete não mostra.
+- [ ] Explorer GPU lv.16: transições (entrar em pasta, voltar, trocar o modo de exibição) continuam lisas; passar o mouse e clicar durante uma transição responde na hora.
+- [ ] Context Menu lv.20: o vidro do menu igual a antes (desfoque ao vivo, tema), abrir, submenu e fechar.
+- [ ] Magic Pointer lv.8 (Win+Shift+G): mais liso que antes (~150 quadros/s; 180 travado pede reescrever o desenho).
+- [ ] Smooth Scroll 1.1, Smooth Cursor 1.2, Marquee lv.10: iguais a antes (relógio novo, compartilhado).
