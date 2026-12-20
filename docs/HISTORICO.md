@@ -1,6 +1,18 @@
-# Histórico do trabalho
+# Histórico do trabalho (diário das sessões)
 
-O que já foi feito, com os detalhes de como e os testes. Não precisa ser lido no começo de uma sessão: o `docs/PLANO.md` diz o que está em aberto, e as fichas em `docs/ai/` dizem como cada mod funciona. Procure aqui (`grep`) quando precisar do porquê de uma decisão antiga.
+O que foi feito em cada sessão, em ordem. Não precisa ser lido no começo: o `docs/PLANO.md` é o painel. Procure
+aqui com `python tools/jafeito.py <palavras>`. Os outros registros: problemas (sintoma → causa → solução →
+resultado) em `docs/PROBLEMAS.md`; decisões do dono em `docs/DECISOES.md`; como cada mod funciona nas fichas.
+
+**Formato de cada sessão** (no fim do arquivo, a mais nova por último):
+
+```
+## dd/mm (assunto curto)
+Pedido do dono: as palavras dele, curtas.
+- **Mod versão:** o que mudou → resultado medido. (problema: P-NNN)
+Ficou: o que não terminou ou espera o dono (também no PLANO).
+Commits: hashes. Push: sim/não.
+```
 
 # Travamento ao ligar o PC e quedas do XAML (2026-12-10 a 12-14): resolvido
 
@@ -389,3 +401,32 @@ cortar os quadros extras do Explorer GPU, peças compartilhadas. "Renomear em lo
   (do menu) e os 6 mods de vidro, a espera no `Wh_ModUninit`. Island, Executar e conversor ficam com vidro próprio
   (PLANO, item C).
 - `tools/test/keys.ps1`: letras, números, F1–F12, `apps`, setas, tab, espaço.
+
+## 20/12 tarde: lote 2 (180 fps e GPU em tudo, ações por app, Ctrl+Alt+Tab, cor do fundo) e o painel do projeto
+Pedido do dono (widget, "fazer tudo, sem ficar perguntando"): Explorer GPU sem travadinha e sem passar de 180
+("todos os mods não devem passar de 180fps?"); Magic Pointer pela GPU ("GPU é muito melhor nisso"); Window Motion
+com folga; ações por app no Magic Pointer; mesmo app no Flip 3D ("poderia ser Ctrl+Alt+Tab?"); cor de destaque do
+fundo ("quero ver como vai ficar, com um desativador fácil"); hash: "explique melhor, não vi utilidade"; testes
+guiados: "deixe para depois".
+- **Explorer GPU lv.17:** no máximo 1 pintura por ciclo também com o mouse; dispositivo de reserva aquecido →
+  177–182 fps com o mouse, janela/aba nova sem os 21–44 ms. (P-012)
+- **Window Motion lv.10:** laço no relógio do compositor → Commit de 5,4 para ~2 ms, 180 fps. (P-013)
+- **Magic Pointer lv.9:** onda na GPU em linha própria → 179 fps; animações 177. (P-014)
+- **Magic Pointer lv.10:** ações conforme o app (terminal, código, navegador, Excel, conversa/e-mail, texto),
+  opção `appActions`. Falta o dono ver.
+- **Flip 3D vsync.9:** Ctrl+Alt+Tab com as janelas do app da frente, opção `sameAppCtrlAltTab`. Depois da
+  instalação o processo de ferramenta sumiu e o Alt+Tab caiu no nativo; reinstalado, e o `verify.sh` agora confere
+  o processo de ferramenta. (P-016, monitorando)
+- **Tema 1.1 / 1.1.1:** cor de destaque tirada da foto do fundo (deu âmbar `#B97946`). O dono não gostou ("gosto mais do
+  roxo padrão"): desligada e desligada por padrão.
+- Respostas: 180 é o teto de todos (um quadro por ciclo do monitor); quase tudo é GPU, menos partes herdadas do
+  Magic Pointer (não vale reescrever); hash = conferir download e arquivos iguais (recusado); Windhawk já está no
+  NVMe.
+- **Painel do projeto** (o dono: "queria que você fosse meu gerente de projetos"): o PLANO virou um painel curto;
+  novos `PROBLEMAS.md` e `DECISOES.md`; `tools/jafeito.py` ("já fizemos isso?"); o `saude.py` mostra o painel; a
+  trava de commit exige nota na ficha e no HISTORICO quando a versão de um mod muda.
+- Erro meu registrado: sugeri investigar a memória do Explorer, já feito em P-008, por não procurar no histórico
+  antes. Daí o `jafeito.py` e a regra no CLAUDE.md.
+Ficou: o dono ver as ações por app e o Ctrl+Alt+Tab (TESTES); release v1.6 espera o "pronto".
+Commits: ebe6cad, f142f99, 6b6e3a6, 6154bbf, 3143917, c24a48b (push feito), mais os da desativação do Tema e do
+painel.

@@ -48,7 +48,7 @@
   - 837–838 (2): void LvStyleFlyout();
   - 3266–3267 (2): lv: a Shift + X fallback still pending must not run after th
   - 879–879 (1): LvStyleFlyout();
-- **Citado em:** `docs/TESTES.md`: 392 (Miniaturas da barra (lv) 1.2.1-lv.1 (202) · `docs/HISTORICO.md`: 187 (Grupo G: Miniaturas da barra em vidro (f)
+- **Citado em:** `docs/TESTES.md`: 392 (Miniaturas da barra (lv) 1.2.1-lv.1 (202) · `docs/HISTORICO.md`: 199 (Grupo G: Miniaturas da barra em vidro (f)
 
 <!-- /auto -->
 

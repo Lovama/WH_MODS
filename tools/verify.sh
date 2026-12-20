@@ -42,6 +42,19 @@ for p in $procs; do
     MSYS_NO_PATHCONV=1 tasklist /fi "imagename eq $p" /nh 2>/dev/null | grep -qi "$p" && running+="$p "
 done
 
+# 1b. Mod de ferramenta (@include windhawk.exe): o processo próprio dele tem de estar vivo. A DLL achada no
+# explorer.exe não prova isso (20/12: o Flip 3D ficou sem o processo e o Alt+Tab caiu no do Windows; P-016).
+tool=""
+if [[ " $procs " == *" windhawk.exe "* ]]; then
+    tool="ausente"
+    for ((i = 0; i < 20; i++)); do
+        pid=$(powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \"Name='windhawk.exe'\" |
+            Where-Object { \$_.CommandLine -like '*-tool-mod*${mp}${id}*' } | Select-Object -First 1 -ExpandProperty ProcessId" 2>/dev/null | tr -d '\r\n')
+        [[ -n "$pid" ]] && { tool="$pid"; break; }
+        sleep 0.5
+    done
+fi
+
 # 2. Quedas desde a instalação, nos processos do @include.
 crashes=$(powershell -NoProfile -Command "
   \$since = [datetime]'$since'
@@ -66,6 +79,8 @@ elif [[ -n "$running" ]]; then msg+="NÃO carregou em $running(esperei ${secs}s)
 else msg+="nenhum processo do @include aberto agora ($procs) · "; fi
 if [[ -n "$crashes" ]]; then msg+="QUEDAS desde a instalação · "; ok=0; else msg+="sem quedas · "; fi
 if [[ -n "$errs" ]]; then msg+="tratadores falharam · "; ok=0; fi
+if [[ "$tool" == "ausente" ]]; then msg+="processo de ferramenta NÃO está rodando (reinstalar) · "; ok=0
+elif [[ -n "$tool" ]]; then msg+="ferramenta viva ($tool) · "; fi
 # 4. Quadros (peça lv-quadros): a última medida deste mod, se houver uma desde a instalação.
 frames=""
 qlog="$(cygpath "$LOCALAPPDATA")/lv-quadros.log"

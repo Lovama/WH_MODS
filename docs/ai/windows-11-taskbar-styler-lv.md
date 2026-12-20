@@ -15,7 +15,7 @@
   - 22119: `WindhawkUtils::SetFunctionHook(pKernelBaseRegOpenKeyExW, RegOpenKeyExW_Hook,`
   - 22124: `WindhawkUtils::SetFunctionHook(pKernelBaseRegQueryValueExW,`
 - **Mapa** (273 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/windows-11-taskbar-styler/windows-11-taskbar-styler-lv.wh.cpp`): 151 LvHandlerFailed · 184 LvThreadStart · 200 LvThread · 21503 RunFromWindowThread · 21772 HookInitializeXamlDiagnosticsExIfNeeded · 21796 LoadLibraryExW_Hook · 22082 Wh_ModInit · 22136 Wh_ModAfterInit · 22162 Wh_ModUninit · 22204 Wh_ModSettingsChanged
-- **Citado em:** `docs/HISTORICO.md`: 282 (Ideia 1: Medidor do sistema na barra (20)
+- **Citado em:** `docs/HISTORICO.md`: 294 (Ideia 1: Medidor do sistema na barra (20)
 
 <!-- /auto -->
 

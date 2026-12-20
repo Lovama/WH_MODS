@@ -2,7 +2,7 @@
 // @id              lv-theme
 // @name            Tema (lv)
 // @description     Uma cor de destaque e um vidro para todos os mods (lv), ajustados num lugar só
-// @version         1.1
+// @version         1.1.1
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         windhawk.exe
@@ -33,7 +33,7 @@ Sem este mod (ou com ele desligado), cada mod usa os valores de sempre.
 - accent: ""
   $name: Cor de destaque
   $description: Vazio usa a cor de destaque do Windows. Ou um código como #9B5DE5
-- accentFromWallpaper: true
+- accentFromWallpaper: false
   $name: Cor tirada do fundo
   $description: A cor de destaque sai da foto do papel de parede (ou do Fundo animado) e muda junto com ela. Desligue para usar a cor de cima
 - glassTint: "#161616"

@@ -228,13 +228,42 @@ def main(argv):
     n = len([x for x in out.splitlines() if x.strip()])
     if n:
         lines.append(f'Git: {n} arquivo(s) sem commit')
+    lines += painel()
+    print('\n'.join(lines))
+
+
+def painel():
+    """O painel do projeto (docs/PLANO.md), os problemas vivos (docs/PROBLEMAS.md) e os testes pendentes."""
+    out = []
     plano = os.path.join(ROOT, 'docs', 'PLANO.md')
     if os.path.exists(plano):
-        items = [ln.strip()[6:].split('**')[1] if '**' in ln else ln.strip()[6:60]
-                 for ln in open(plano, encoding='utf-8') if ln.lstrip().startswith('- [ ]')]
-        if items:
-            lines.append('PLANO, em aberto: ' + ' · '.join(i.rstrip('.') for i in items))
-    print('\n'.join(lines))
+        section, groups = None, {}
+        for ln in open(plano, encoding='utf-8'):
+            if ln.startswith('## '):
+                section = ln[3:].strip()
+            elif section in ('Monitorando', 'Espera o dono', 'Espera algo de fora') and ln.startswith('- **'):
+                groups.setdefault(section, []).append(ln.split('**')[1].rstrip(':').strip())
+        for name, items in groups.items():
+            out.append(f'Painel, {name.lower()}: ' + ' · '.join(items))
+    probs = os.path.join(ROOT, 'docs', 'PROBLEMAS.md')
+    if os.path.exists(probs):
+        live = [ln.split('|')[1].strip() + ' ' + ln.split('|')[4].strip()
+                for ln in open(probs, encoding='utf-8')
+                if ln.startswith('| P-') and ('aberto' in ln.split('|')[5] or 'monitorando' in ln.split('|')[5])]
+        if live:
+            out.append('Problemas vivos: ' + ' · '.join(live))
+    testes = os.path.join(ROOT, 'docs', 'TESTES.md')
+    if os.path.exists(testes):
+        n = sum(1 for ln in open(testes, encoding='utf-8') if ln.lstrip().startswith('- [ ]'))
+        if n:
+            out.append(f'Falta o dono ver: {n} itens em docs/TESTES.md (não oferecer rodada guiada; ver DECISOES)')
+    # Painel velho: um mod mudou depois da última vez que o PLANO mudou.
+    last_mod, _ = run(['git', 'log', '-1', '--format=%ct', '--', 'mods', 'converter', 'fundo'])
+    last_plan, _ = run(['git', 'log', '-1', '--format=%ct', '--', 'docs/PLANO.md'])
+    if last_mod.strip() and last_plan.strip() and int(last_mod) > int(last_plan):
+        out.append('PAINEL VELHO: um mod mudou depois do último commit do docs/PLANO.md; atualize o painel')
+    out.append('Antes de sugerir: python tools/jafeito.py <palavras> · decisões do dono: docs/DECISOES.md')
+    return out
 
 
 if __name__ == '__main__':

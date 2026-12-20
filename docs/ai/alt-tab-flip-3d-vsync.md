@@ -60,3 +60,12 @@
 - **vsync.8 (20/12): medidor de quadros** (linha "Flip 3D" no `lv-quadros.log`). Atenção ao ler: o Flip 3D não
   redesenha parado, então o "ritmo" fica em ~80 fps; o que vale é o log "Session" (20/12: 152 quadros, 27 vsyncs
   perdidos em 1,8 s, pior intervalo 11 ms, Present 1,9 ms).
+- **vsync.9 (20/12): Ctrl+Alt+Tab = janelas do mesmo app** (opção `sameAppCtrlAltTab`, ligada; o dono escolheu
+  Ctrl+Alt+Tab no lugar de Alt+`). Liga o atalho Ctrl+Alt+Tab mesmo sem o `stickyShortcut`; `FindWindows` deixa só
+  as janelas com o mesmo `.exe` (caminho, sem caixa) da janela que estava na frente (`m_previousForeground`, raiz
+  dona); `HoldKeyFor` devolve `HoldKey::Alt`, então soltar o Alt troca (não fica aberto). Desligada, volta o
+  comportamento antigo. Teclas simuladas não abrem o Flip 3D (o Alt+Tab injetado cai no nativo): só o dono testa.
+- **Armadilha (20/12, PROBLEMAS P-016):** depois de instalar a vsync.9, o processo de ferramenta
+  (`windhawk.exe -tool-mod "local@alt-tab-flip-3d-vsync"`) não estava rodando e o Alt+Tab caiu no do Windows. O
+  `verify.sh` dizia OK porque achava a DLL no `explorer.exe`. Reinstalar trouxe de volta (overlay "Flip 3D (ready)").
+  O `verify.sh` agora confere o processo de ferramenta de todo mod com `@include windhawk.exe`.

@@ -31,4 +31,7 @@ if ! (cd "$root" && python tools/ficha.py --check >/dev/null 2>&1); then
     echo "pre-commit: fichas velhas; rode python tools/ficha.py e adicione docs/ai"; fail=1
 fi
 
+# 6. Registro: versão nova de um mod exige a nota na ficha e o HISTORICO no commit (tools/registro.py).
+(cd "$root" && python tools/registro.py) || fail=1
+
 [[ $fail == 0 ]] || { echo "pre-commit: commit recusado"; exit 1; }

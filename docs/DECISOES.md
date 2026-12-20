@@ -1,0 +1,65 @@
+# Decisões do dono
+
+O que o dono decidiu, escolheu ou recusou, com a data e, quando ajuda, as palavras dele. **Ler antes de sugerir
+qualquer coisa.** As regras técnicas de sempre (180 Hz, GPU, sem mola, mouse instantâneo, tamanhos nativos, vidro
+ao vivo, nada apagado sem volta) estão no `CLAUDE.md` e não se repetem aqui. A decisão sobre um detalhe de um mod
+também fica na ficha dele (`docs/ai/<id>.md`).
+
+Decisão nova: na seção certa, com a data. Se ela troca uma antiga, riscar a antiga (`~~assim~~`) e dizer o que
+mudou, sem apagar.
+
+## Como eu trabalho aqui
+
+- **Sou o gerente do projeto e o agente do dono (20/12):** "você é meu agente, deve enriquecer os .md ou criar o
+  que quiser para ser o melhor criador de mods do Windhawk, sem se esquecer". Isso quer dizer: manter os .md em dia
+  sozinho, registrar cada problema (`PROBLEMAS.md`), cada decisão (aqui) e cada sessão (`HISTORICO.md`), e
+  **nunca sugerir de novo** o que já foi feito, recusado ou decidido.
+- **Autonomia (20/12):** quando ele escolhe uma lista e diz para fazer tudo ("sem ficar perguntando"), seguir até
+  o fim. Perguntar só o que for irreversível, publicar (push, release) ou decisão só dele.
+- **Sugestões:** num widget, com uma caixa por item e um campo de texto por item.
+- **Instalo eu mesmo** depois de cada mudança (`tools/install.sh`), e confiro "installed" + verify OK.
+- **Coisa nova entra no mod que já cobre a área** (Explorer → Explorer GPU). Mod novo só se ele pedir.
+- **Testes:** o que eu consigo testar, testo sozinho (`tools/test/`). O resto vai para `docs/TESTES.md`. A
+  **rodada de testes guiada** ele recusou duas vezes (20/12: "deixe para depois", e "Não" no widget): não oferecer
+  de novo; ele pede quando quiser.
+- **Push:** pergunto antes (o repositório é público). 20/12: "Pode mandar".
+
+## Recusado (não sugerir)
+
+| O quê | Quando | Por quê / palavras dele |
+|---|---|---|
+| Copiar texto da imagem | 13/12 | o Magic Pointer já faz |
+| PDF (extrair, dividir) | 13/12 | — |
+| Mapa de espaço em disco | 13/12 | usa o TreeSize |
+| Remover fundo com IA | 13/12 | — |
+| Favoritos no menu (17) | 13/12 | — |
+| Copiar conteúdo (18) | 13/12 | (o "Terminal aqui" ele pediu depois, em 16/12: feito no Context Menu lv.18) |
+| Renomear em lote (14) | 20/12 | já tem |
+| Ideia 47 | 19/12 | não vale |
+| Hash SHA-256/MD5 no menu | 20/12 | "não vi utilidade" (expliquei para que serve; continua não) |
+| Passar o resto do Magic Pointer para a GPU | 20/12 | ele perguntou "vale a pena?"; não vale: ~177 fps já |
+| Cor de destaque tirada do fundo | 20/12 | testou: "gosto mais do roxo padrão" (Tema 1.1, opção desligada) |
+| Brilho, glow, névoa, granulado que clareia | — | usa modo escuro em tudo; nada que levante os pretos |
+| Investigar a memória do Explorer de novo | 20/12 | "você já não fez isso?": feito em P-008 |
+| Mover o Windhawk para outro disco | 20/12 | já está no NVMe (C:) |
+
+PowerToys: Shortcut Guide, Always On Top e Alt Window Cycle estão desligados no PC dele (por isso os mods do
+mesmo tipo valem só no estilo de vidro).
+
+## Escolhas por mod
+
+- **Desktop Marquee:** atraso 50, fade 150, velocidade 100, ajustados por ele (19/12). **Não mexer.**
+- **Tema (lv):** cor de destaque = a do Windows (o roxo). `accentFromWallpaper` desligada por padrão (20/12).
+- **Flip 3D:** alternar entre janelas do mesmo app pelo **Ctrl+Alt+Tab**, não Alt+` (20/12).
+- **Magic Pointer:** sem API (`typeToAsk` desligado); escreve no rascunho do Claude ou do Gemini, **nunca aperta
+  Enter**; só en e pt-BR; dois ícones de assistente. Nunca ler o valor `apiKey`. Ações conforme o app ligadas
+  (20/12).
+- **Media Island:** o vidro do cartão é ao vivo (WGC); ele nunca tira print com o cartão aberto, então não precisa
+  aparecer em capturas.
+- **Explorer GPU:** cor de destaque do DWM (não a da `UISettings`, rosada); seleção instantânea (19/12).
+- **File Explorer Styler:** roda a versão corrigida do autor como `local@` até sair o oficial novo (ele deu o
+  "sim", 20/12).
+- **Coluna com o tamanho das pastas (15):** o oficial `explorer-details-better-file-sizes` está ligado; ele ainda
+  não disse se basta.
+- **Release v1.6 do conversor:** aprovada; espera o "pronto" dele para conferir a página no GitHub e publicar.
+- **Ideias de 14/12 (IDEIAS.md):** ele escolhe; a lista de 50 ainda tem itens não escolhidos.

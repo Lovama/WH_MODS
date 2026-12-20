@@ -1,9 +1,8 @@
 # WH_MODS: a rede (lv)
 
-> **Comece por `docs/PLANO.md`** (o que está em aberto). Antes de mexer num
-> mod, leia a ficha dele em `docs/ai/<id>.md` (índice em `docs/ai/README.md`):
-> arquivo, ganchos, mapa com linhas, o que mudou em relação ao original,
-> decisões do dono e armadilhas. Só depois abra o código, no trecho certo.
+> **Comece por `docs/PLANO.md`** (o painel: o que está vivo) e `docs/DECISOES.md` (o que o dono
+> decidiu e recusou). Antes de mexer num mod, leia a ficha dele em `docs/ai/<id>.md` (índice em
+> `docs/ai/README.md`). Antes de sugerir ou investigar qualquer coisa: `python tools/jafeito.py <palavras>`.
 
 Mods do Windhawk e o conversor `lv-convert`, feitos para funcionarem juntos
 como uma rede. Autor: Lovama (github.com/Lovama/WH_MODS, público). O dono
@@ -32,6 +31,28 @@ fala português do Brasil: toda a interface e as respostas em pt-BR.
 - Antes de mudar um mod, perguntar ao dono o que ele quer (com opções). Quando ele já escolheu uma lista
   e disse para fazer tudo (20/12: "sem ficar perguntando"), seguir até o fim com padrões sensatos dentro
   destas regras e só perguntar o que for irreversível, publicar, ou decisão só dele.
+
+## Gerente do projeto (o dono, 20/12: "você é meu agente... sem se esquecer")
+
+A IA é a gerente do projeto: mantém os registros sozinha, sem o dono pedir. A memória entre sessões são estes
+arquivos; o que não estiver neles se perde.
+
+- **Começo da sessão:** ler o resumo do `saude.py` (traz o painel), o `docs/PLANO.md` e o `docs/DECISOES.md`.
+- **Antes de sugerir qualquer coisa** (ideias, melhorias, investigações): `python tools/jafeito.py <palavras>`.
+  O que já foi feito, recusado ou decidido não volta como sugestão. Se voltar a fazer sentido, dizer por que
+  (o que mudou) em vez de sugerir como novo.
+- **Ao terminar cada item** (no mesmo commit):
+  - ficha do mod: nota nas **Notas** (nunca dentro do bloco `<!-- auto -->`, que o `ficha.py` apaga) com a versão,
+    o que mudou, por quê e o resultado medido;
+  - `docs/HISTORICO.md`: a sessão do dia, no formato do topo do arquivo;
+  - `docs/PROBLEMAS.md`: se havia um problema (sintoma → causa → solução → resultado → lição), com o próximo P-NNN;
+  - `docs/DECISOES.md`: toda escolha ou recusa do dono, com a data e as palavras dele;
+  - `docs/PLANO.md`: o painel (tirar o que acabou, pôr o que ficou esperando);
+  - `docs/TESTES.md` (o que só o dono vê), `docs/IDEIAS.md` (marcar feito/recusado), `docs/CONEXOES.md`.
+- **Travas:** a de commit recusa versão nova de um mod sem nota na ficha e sem o HISTORICO (`tools/registro.py`);
+  o `saude.py` acusa painel velho (mod mudou depois do PLANO).
+- **Erro meu** (sugerir o que já existe, esquecer um registro, afirmar sem conferir): registrar no HISTORICO da
+  sessão e, se ensinar algo, virar regra aqui ou uma trava.
 
 ## Como trabalhar aqui
 
@@ -126,7 +147,8 @@ tools/                   check, install, build-converter, conflicts, upstream-ch
                          seed_settings, where (índice), ficha (fichas da IA),
                          regras (fiscal), verify (depois de instalar), saude (estado),
                          versoes (voltar), vigia (tarefa lv-vigia), config (retratos),
-                         shared (peças), upstream-merge (original novo → fork)
+                         shared (peças), upstream-merge (original novo → fork),
+                         jafeito (já fizemos isso?), registro (trava das notas)
 tools/githooks/          trava de commit
 shared/                  peças compartilhadas (lv-base: LvHandlerFailed, LvThread; lv-vidro: o vidro
                          ao vivo dos cartões; lv-quadros: medidor de quadros → lv-quadros.log;
@@ -134,9 +156,11 @@ shared/                  peças compartilhadas (lv-base: LvHandlerFailed, LvThre
 tools/test/              ferramentas de teste (hospedeiro da DLL, teclas, mouse, fotos, dumps)
 .claude/skills/          receitas: testar-cartao, mod-novo, queda-explorer, publicar-release
 docs/ai/                 uma ficha por mod (ler antes do código)
-docs/PLANO.md            o que está em aberto
+docs/PLANO.md            o painel: o que está vivo (primeiro arquivo da sessão)
+docs/DECISOES.md         o que o dono decidiu, escolheu e recusou; como ele quer que eu trabalhe
+docs/PROBLEMAS.md        cada problema: sintoma, causa, solução, resultado, lição (P-NNN)
 docs/IDEIAS.md           ideias de mods para pedir (numeradas)
-docs/HISTORICO.md        o que já foi feito, com detalhes e testes
+docs/HISTORICO.md        diário das sessões (pedido, o que foi feito, commits)
 docs/CONEXOES.md         os contratos entre os mods (ler antes de ligar dois mods)
 docs/TESTES.md           checklist de cada versão (o dono testa)
 ```

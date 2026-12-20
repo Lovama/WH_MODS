@@ -18,7 +18,7 @@ Uma por mod. **Leia a ficha antes de abrir o código**: diz o arquivo, os gancho
 | [Miniaturas da barra (lv)](instant-taskbar-thumbnail-previews-lv.md) | `instant-taskbar-thumbnail-previews-lv` 1.2.1-lv.2 | Miniaturas da barra de tarefas sem atraso, com movimento sem mola e vidro do Tema |
 | [Media Island (lv)](island-media-controls-lv.md) | `island-media-controls-lv` 1.0.15-lv.21 | Ilha de mídia na barra de tarefas: capa, título e controles, com cartão de vidro ao vivo |
 | [Fundo animado (lv)](lv-fundo.md) | `lv-fundo` 1.0 | A sua foto atrás dos ícones, viva e devagar: estrelas cintilando, núcleo respirando, ondas de sombra e uma deriva suave |
-| [Tema (lv)](lv-theme.md) | `lv-theme` 1.1 | Uma cor de destaque e um vidro para todos os mods (lv), ajustados num lugar só |
+| [Tema (lv)](lv-theme.md) | `lv-theme` 1.1.1 | Uma cor de destaque e um vidro para todos os mods (lv), ajustados num lugar só |
 | [Magic Pointer (lv)](magic-pointer-lv.md) | `magic-pointer-lv` 1.0.6-lv.10 | Chacoalhe o mouse, selecione qualquer coisa na tela e mande para o app do Claude ou do Gemini |
 | [Run Dialog (lv)](modern-run-dialog-ui-lv.md) | `modern-run-dialog-ui-lv` 7.0.1.0-lv.6 | Executar (Win+R) moderno e opaco, desenhado pela GPU, com histórico, sugestões e comandos próprios |
 | [Luzes RGB (lv)](rgb-lights-lv.md) | `rgb-lights-lv` 1.0 | Apaga as luzes das memórias e da placa de vídeo ao ligar o PC; os modos ficam aqui, sem abrir o OpenRGB |

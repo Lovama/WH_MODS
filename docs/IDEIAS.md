@@ -24,7 +24,8 @@ Ao terminar um item, marcar aqui: **(feito em dd/mm)**.
 8. **Modo foco:** Um atalho escurece de leve tudo menos a janela ativa. O mesmo atalho desliga.
 9. **Fixar janela no topo:** Atalho que deixa a janela sempre por cima, com um selo discreto.
     - O PowerToys tem o Always On Top (desligado no PC do dono).
-10. **Alt+` entre janelas do mesmo app:** Alterna só entre janelas do mesmo app (dois Chrome, dois Explorer).
+10. **Alt+` entre janelas do mesmo app:** Alterna só entre janelas do mesmo app (dois Chrome, dois Explorer). **(feito em 20/12)**
+    - Feito no Flip 3D vsync.9 pelo **Ctrl+Alt+Tab** (escolha do dono), opção `sameAppCtrlAltTab`.
     - O PowerToys tem o Alt Window Cycle (desligado no PC do dono).
 11. **Snap animado:** Encaixar a janela na borda desliza até o lugar, em vez de pular.
 
@@ -38,7 +39,7 @@ Ao terminar um item, marcar aqui: **(feito em dd/mm)**.
     - O mod oficial `explorer-details-better-file-sizes` (instalado, desligado) já mostra tamanho de pasta; ver se basta ligar ou fazer um fork.
 16. **Rolagem suave a 180 Hz:** A roda do mouse no Explorer e em listas antigas desliza suave, sem saltos.
 17. **Miniaturas com fade:** As miniaturas de uma pasta surgem com um leve fade, em vez de aparecer de repente.
-18. **Hash do arquivo no menu:** Botão direito mostra o SHA-256/MD5 do arquivo, com botão de copiar.
+18. **Hash do arquivo no menu:** Botão direito mostra o SHA-256/MD5 do arquivo, com botão de copiar. **(recusada em 20/12: "não vi utilidade")**
 
 ## Ferramentas do conversor
 
