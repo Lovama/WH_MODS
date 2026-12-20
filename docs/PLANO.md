@@ -78,7 +78,8 @@ tamanhos nativos, vidro ao vivo, nada apagado sem volta, pt-BR).
   Dumps do Explorer agora **pequenos** (`DumpType=1`, cópia da chave em
   `backups/LocalDumps-explorer-20261215.reg`); o Windows guarda só os últimos (3 agora, 122 MB
   em `%LOCALAPPDATA%\CrashDumps`).
-- [ ] **Vazamento do Explorer (14/12)**: ~1 GB privados e 267 linhas do driver da NVIDIA
+- [x] **Vazamento do Explorer (14/12) — não reproduz mais (19/12):** 3 reinstalações da Barra de captura e 2 de
+  Explorer GPU, Área de transferência e Barra de downloads: 214 linhas da NVIDIA e ~707 MB antes e depois. Histórico:: ~1 GB privados e 267 linhas do driver da NVIDIA
   (`nvwgf2umx.dll`) depois de umas 40 instalações de mods. Medido com
   `tools/test/alcas.py --linhas`: a origem é a Barra de captura, que a cada recarga do mod
   deixa o dispositivo D3D vivo (~20 linhas + memória). O uso normal não vaza (abrir e

@@ -61,7 +61,7 @@
     é descarregado. Antes, uma fila longa (1500 movimentos postados por teste) passava dos 10 s
     de espera do `Wh_ModUninit`, a DLL saía com as janelas vivas e o Explorer caía em
     `PillWndProc` (14/12 23:18, dump completo).
-  - **Aberto:** cada recarga do mod (instalar) deixa o dispositivo D3D vivo, com ~20 linhas do
+  - **Resolvido (não reproduz em 19/12):** cada recarga do mod (instalar) deixava o dispositivo D3D vivo, com ~20 linhas do
     driver da NVIDIA e memória junto. Ao soltar tudo, a contagem de referências do dispositivo
     fica em 255. O uso normal não vaza (abrir e fechar mantém a contagem); só instalar muitas
     vezes sem reiniciar o Explorer. O Aviso de vidro, com o mesmo código de vidro, não tem isso.
@@ -70,3 +70,7 @@
   (`tools/shared.py` copia); o mod só define antes os nomes e `kLvCaptureWithFrame`.
 - **Quadros (15/12):** peça `shared/lv-quadros.h`; cada aparição grava uma linha em
   `%LOCALAPPDATA%\lv-quadros.log` (o `verify.sh` mostra a última).
+- **Vazamento, 19/12:** medido de novo com `tools/test/alcas.py --linhas`: 3 reinstalações da Barra de captura
+  (e 2 de cada um: Explorer GPU, Área de transferência, Barra de downloads) sem mudar nada: 214 linhas do
+  `nvwgf2umx.dll` e ~707 MB privados antes e depois. Provavelmente acabou com a peça `lv-vidro` (15/12).
+
