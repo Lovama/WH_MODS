@@ -628,9 +628,9 @@ Ensaio sem baixar nada: `python tools/test/ilha-contador.py 3`.
 - [ ] Num jogo em tela cheia a aba não aparece; com uma janela maximizada, aparece.
 - [ ] Vidro do painel ao vivo, abrir/fechar deslizando sem pulos.
 
-## Desktop Marquee Fade (lv) lv.7 (2026-12-19)
+## Desktop Marquee Fade (lv) lv.8 (2026-12-19)
 
-- [ ] Selecionar ícones na área de trabalho e soltar: o retângulo fica parado e inteiro ~150 ms, depois esmaece suave (~200 ms), sem sumir de uma vez.
+- [ ] Selecionar ícones na área de trabalho e soltar: o retângulo fica parado e inteiro 300 ms, depois esmaece suave em 150 ms, sem sumir de uma vez.
 
 ## Explorer GPU (lv) lv.10: vídeo na miniatura (2026-12-19)
 

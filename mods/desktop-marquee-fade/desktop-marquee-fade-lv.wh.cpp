@@ -2,7 +2,7 @@
 // @id              desktop-marquee-fade-lv
 // @name            Desktop Marquee (lv)
 // @description     Retângulo de seleção da área de trabalho na sua cor de destaque, com fade suave ao soltar
-// @version         1.0.0-lv.7
+// @version         1.0.0-lv.8
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
@@ -28,13 +28,13 @@ Baseado no Desktop Marquee Fade, de angel_lov.
 
 // ==WindhawkModSettings==
 /*
-- speed: 150
+- speed: 100
   $name: Animation Speed (%)
   $description: Animation speed in percent (50-500). Default is 100.
-- duration: 300
+- duration: 150
   $name: Animation Duration (ms)
   $description: Animation duration in milliseconds (100-2000). Default is 300.
-- delay: 150
+- delay: 300
   $name: Delay before fading (ms)
   $name:pt-BR: Atraso antes de sumir (ms)
   $description: After you release the mouse, the rectangle stays still this long before it starts to fade (0-2000).

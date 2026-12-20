@@ -2,7 +2,7 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **Arquivo:** `mods/desktop-marquee-fade/desktop-marquee-fade-lv.wh.cpp` (860 linhas) · versão 1.0.0-lv.7 · roda em `explorer.exe`
+- **Arquivo:** `mods/desktop-marquee-fade/desktop-marquee-fade-lv.wh.cpp` (860 linhas) · versão 1.0.0-lv.8 · roda em `explorer.exe`
 - **O que faz:** Retângulo de seleção da área de trabalho na sua cor de destaque, com fade suave ao soltar
 - **Configurações** (10): `speed`, `duration`, `delay`, `initial_alpha`, `auto_calc_opacity`, `accelerate_if_covered`, `single_instance`, `use_custom_color`, `custom_fill_color`, `custom_border_color`
 - **Ganchos e escutas** (3):
@@ -41,4 +41,10 @@
   muito de 1, o BYTE da opacidade estourava (opacidade aleatória desde o começo); e duração 64 com velocidade
   150 dava um fade de 42 ms. Agora `t` preso em 0 no atraso; registro: delay 150, duration 300 (÷ velocidade
   150 % = fade de 200 ms, EaseInOut).
+- **lv.8 (19/12).** A lv.7 entendeu o pedido errado (150 ms parado + 200 ms de fade). O certo: **300 ms parado
+  (o atraso que o dono escolheu), depois fade de 150 ms**. Registro: speed 100, duration 150, delay 300.
+  Medido pelo log de opacidade por quadro (gatilho de teste temporário, `accelerate_if_covered` desligado
+  durante a medição): 255 de -295 a +5 ms, depois 244 → 187 → 70 → 12 → 0 em ~145 ms (EaseInOut).
+  Armadilha do teste: com outra janela na frente (o terminal), a aceleração pula o atraso e acaba em 28 ms;
+  e o retângulo não é topmost, então fica atrás das janelas (a gravação da tela não o vê).
 

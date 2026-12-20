@@ -11,7 +11,7 @@ Uma por mod. **Leia a ficha antes de abrir o código**: diz o arquivo, os gancho
 | [Clique no medidor (lv)](clock-meter-click-lv.md) | `clock-meter-click-lv` 1.3 | Clicar nos números de CPU, GPU e RAM ao lado do relógio, ou no cantinho da barra, abre o Gerenciador de Tarefas (clique direito no cantinho: Luz noturna) |
 | [Context Menu (lv)](context-menu-lv.md) | `context-menu-lv` 1.0-lv.19 | Menu do botão direito em vidro desfocado ao vivo, desenhado pela GPU no Explorer, na área de trabalho e na barra de tarefas: animações suaves, itens organizados |
 | [Cartão de cópia (lv)](copy-card-lv.md) | `copy-card-lv` 1.1 | As cópias e movimentações do Explorador aparecem num cartão de vidro ao vivo (velocidade, tempo que falta, pausar e cancelar) no lugar da janela do Windows, que continua fazendo o trabalho |
-| [Desktop Marquee (lv)](desktop-marquee-fade-lv.md) | `desktop-marquee-fade-lv` 1.0.0-lv.7 | Retângulo de seleção da área de trabalho na sua cor de destaque, com fade suave ao soltar |
+| [Desktop Marquee (lv)](desktop-marquee-fade-lv.md) | `desktop-marquee-fade-lv` 1.0.0-lv.8 | Retângulo de seleção da área de trabalho na sua cor de destaque, com fade suave ao soltar |
 | [Explorer GPU (lv)](explorer-gpu-lv.md) | `explorer-gpu-lv` 1.1.1-lv.10 | Explorador de Arquivos desenhado pela GPU: listas fluidas, transições de pasta e aba, cores sólidas em camadas |
 | [Avisos de vidro (lv)](glass-osd-lv.md) | `glass-osd-lv` 1.0 | Volume e brilho num cartão de vidro ao vivo embaixo da tela: teclas de volume, roda do mouse na barra (volume) e Shift + roda na barra (brilho, passo de 1%) |
 | [Em uso (lv)](in-use-lv.md) | `in-use-lv` 1.0 | Quando o Windows não deixa ejetar um pendrive ou apagar um arquivo, mostra quem está usando e deixa fechar |
