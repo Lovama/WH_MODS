@@ -2,7 +2,7 @@
 // @id              explorer-gpu-lv
 // @name            Explorer GPU (lv)
 // @description     Explorador de Arquivos desenhado pela GPU: listas fluidas, transições de pasta e aba, cores sólidas em camadas
-// @version         1.2.3-lv.13
+// @version         1.2.3-lv.14
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
@@ -1920,7 +1920,7 @@ inline const AnimationDuration kScrollSmoothingDurationMs{180.};
 constexpr UINT kPresentationBuffers = 2; // Flip-sequential buffers retain older frames.
 // Independent hover animation duration (milliseconds). Change this constant
 // and recompile to experiment without altering selection/scroll animations.
-inline const AnimationDuration kHoverAnimationDurationMs{80.};
+inline const AnimationDuration kHoverAnimationDurationMs{50.}; // lv: mouse feedback ≤ 50 ms (owner).
 // Directory animations sample only the current viewport and a small overhang.
 // All path matching happens on the directory worker, never during painting.
 constexpr int kRowTransitionOverscan = 4;
@@ -2313,6 +2313,14 @@ constexpr float kFadeThreshold = .35f;  // FadeThroughProvider.PROGRESS_THRESHOL
 // motionEasingEmphasizedInterpolator: path "M 0,0 C 0.05,0 0.133333,0.06
 // 0.166666,0.4 C 0.208333,0.82 0.25,1 1,1" (an Android PathInterpolator).
 inline float Ease(float progress) {
+    // lv: the owner's curve everywhere (slow-fast-slow cubic, no overshoot)
+    // instead of Material's emphasized one (fast start, long settle).
+    {
+        const float t = std::clamp(progress, 0.f, 1.f);
+        if (t < .5f) return 4.f * t * t * t;
+        const float u = -2.f * t + 2.f;
+        return 1.f - u * u * u * .5f;
+    }
     const float x = std::clamp(progress, 0.f, 1.f);
     struct Segment { float x0, y0, x1, y1, x2, y2, x3, y3; };
     static constexpr Segment kPath[] = {
@@ -8161,7 +8169,7 @@ std::vector<int> VisibleItemRows(const ViewState& state, float overscanRows = 2.
 // Material's emphasized curve (as the shared-axis transitions) over
 // kUiTransitionDurationMs. The name is kept for its many callers.
 float EaseOutCubic(float progress) {
-    return SharedAxis::Ease(progress);
+    return SharedAxis::Ease(progress); // lv: slow-fast-slow, see SharedAxis::Ease.
 }
 // Scroll smoothing (kScrollSmoothingDurationMs): a cubic ease-out, so input
 // keeps leading the motion instead of the long emphasized settle.

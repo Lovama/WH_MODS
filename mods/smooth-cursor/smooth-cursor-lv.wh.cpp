@@ -2,7 +2,7 @@
 // @id              smooth-cursor-lv
 // @name            Bolinha suave (lv)
 // @description     A bolinha de carregar dos seus ponteiros gira no ritmo do monitor (180 Hz) em vez de 10 quadros por segundo, com o mesmo desenho
-// @version         1.0
+// @version         1.1
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         windhawk.exe
@@ -585,7 +585,7 @@ void Work() {
     HCURSOR system[2] = {LoadCursorW(nullptr, IDC_WAIT), LoadCursorW(nullptr, IDC_APPSTARTING)};
     for (int w = 0; w < 2; w++) Refresh(w);
     bool touched = false;  // Our frames are in the system cursors (restore on the way out).
-    LARGE_INTEGER freq, now;
+    LARGE_INTEGER freq, now, lastFrame{};
     QueryPerformanceFrequency(&freq);
     LvFrameMeter meter;
     int active = -1, lost = 0;
@@ -603,6 +603,13 @@ void Work() {
             }
         } else if (waitClock) {
             if (waitClock(1, &g_stop, 100) == WAIT_OBJECT_0) break;
+            // The compositor clock can return at once in this process (measured
+            // 1939 "fps"): a frame that comes back under 3 ms waits for vsync.
+            QueryPerformanceCounter(&now);
+            if (lastFrame.QuadPart && (now.QuadPart - lastFrame.QuadPart) * 1000 < 3 * freq.QuadPart) {
+                DwmFlush();
+                if (WaitForSingleObject(g_stop, 0) == WAIT_OBJECT_0) break;
+            }
         } else {
             DwmFlush();
             if (WaitForSingleObject(g_stop, 0) == WAIT_OBJECT_0) break;
@@ -610,6 +617,7 @@ void Work() {
         MSG msg;
         while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) DispatchMessageW(&msg);
         g_cursorChanged = false;
+        QueryPerformanceCounter(&lastFrame);
 
         int w = Showing(system);
         if (w >= 0 && w != active) {

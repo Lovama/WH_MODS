@@ -2,7 +2,7 @@
 // @id              center-new-windows-lv
 // @name            Centralizar Novas Janelas (lv)
 // @description     Janelas novas abrem maximizadas quando podem ser maximizadas; as outras abrem centralizadas
-// @version         1.0.1.1-lv.1
+// @version         1.0.1.1-lv.2
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         *
@@ -498,6 +498,19 @@ static bool ShouldHandleWindow(HWND hwnd, const Settings& s,
     return true;
 }
 
+// lv: true during this process's first 15 s (its first windows).
+static bool ProcessIsYoung() {
+    static const ULONGLONG started = [] {
+        FILETIME c{}, e{}, k{}, u{};
+        GetProcessTimes(GetCurrentProcess(), &c, &e, &k, &u);
+        return (static_cast<ULONGLONG>(c.dwHighDateTime) << 32) | c.dwLowDateTime;
+    }();
+    FILETIME now{};
+    GetSystemTimeAsFileTime(&now);
+    const ULONGLONG t = (static_cast<ULONGLONG>(now.dwHighDateTime) << 32) | now.dwLowDateTime;
+    return t - started < 15ull * 10000000ull;
+}
+
 static bool CanResizeWindow(HWND hwnd) {
     DWORD style   = static_cast<DWORD>(GetWindowLong(hwnd, GWL_STYLE));
     DWORD exStyle = static_cast<DWORD>(GetWindowLong(hwnd, GWL_EXSTYLE));
@@ -914,6 +927,7 @@ using ShowWindow_t = decltype(&ShowWindow);
 static ShowWindow_t pOrigShowWindow = nullptr;
 
 BOOL WINAPI HookedShowWindow(HWND hwnd, int nCmdShow) {
+    bool lateNew = false;  // lv: see the visible-window case below.
     if (g_inHook) goto call_original;
 
     // ── UWP frame path ───────────────────────────────────────────────
@@ -971,7 +985,16 @@ BOOL WINAPI HookedShowWindow(HWND hwnd, int nCmdShow) {
             goto call_original;
     }
 
-    if (IsWindowVisible(hwnd)) goto call_original;
+    // lv: some apps (Paint) create their main window already visible and call
+    // ShowWindow afterwards. Such a window still gets the maximize, but only
+    // in a process that has just started, so an old window shown again is
+    // never touched.
+    if (IsWindowVisible(hwnd)) {
+        if ((nCmdShow != SW_SHOW && nCmdShow != SW_SHOWNORMAL && nCmdShow != SW_SHOWDEFAULT) ||
+            !ProcessIsYoung() || GetProp(hwnd, reinterpret_cast<LPCWSTR>(g_centeredAtom)))
+            goto call_original;
+        lateNew = true;
+    }
 
     // ── Slow path ─────────────────────────────────────────────────────
     {
@@ -980,7 +1003,7 @@ BOOL WINAPI HookedShowWindow(HWND hwnd, int nCmdShow) {
         GetClassNameW(hwnd, dlgClass, 256);
 
         // ── Dialog path ───────────────────────────────────────────────
-        if (s.centerDialogs &&
+        if (!lateNew && s.centerDialogs &&
             IsTopLevelDialogWindow(hwnd, dlgClass) &&
             !IsBlocklisted(hwnd, s, dlgClass))
         {
@@ -1000,6 +1023,8 @@ BOOL WINAPI HookedShowWindow(HWND hwnd, int nCmdShow) {
 
         // ── Regular window path ───────────────────────────────────────
         if (ShouldHandleWindow(hwnd, s, dlgClass)) {
+            if (lateNew && !(s.maximizeResizable && CanResizeWindow(hwnd)))
+                goto call_original;  // lv: a visible window is only maximized, never moved.
             const bool alreadyCentered =
                 GetProp(hwnd, reinterpret_cast<LPCWSTR>(g_centeredAtom)) != nullptr;
 

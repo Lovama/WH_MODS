@@ -2,13 +2,13 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **Arquivo:** `mods/smooth-cursor/smooth-cursor-lv.wh.cpp` (722 linhas) · versão 1.0 · roda em `windhawk.exe`
+- **Arquivo:** `mods/smooth-cursor/smooth-cursor-lv.wh.cpp` (730 linhas) · versão 1.1 · roda em `windhawk.exe`
 - **O que faz:** A bolinha de carregar dos seus ponteiros gira no ritmo do monitor (180 Hz) em vez de 10 quadros por segundo, com o mesmo desenho
 - **Configurações** (2): `wait`, `appStarting`
 - **Ganchos e escutas** (2):
   - 583: `HWINEVENTHOOK hook = SetWinEventHook(EVENT_OBJECT_NAMECHANGE, EVENT_OBJECT_NAMECHANGE, nullptr, OnCu`
-  - 684: `Wh_SetFunctionHook(reinterpret_cast<BYTE*>(dos) + nt->OptionalHeader.AddressOfEntryPoint,`
-- **Mapa** (33 funções): 57 Role · 67 LvHandlerFailed · 94 LvThreadJob · 100 LvThreadStart · 116 LvThread · 137 LvFrameMeter · 221 Spinner · 244 Saturation · 250 CursorFile · 260 ReadFileBytes · 275 U32 · 276 U16 · 278 AniFrames · 286 ReadCur · 319 WalkRiff · 342 Tangents · 353 Measure · 480 Release · 487 Hermite · 494 Mix · 504 Show · 548 OnCursorEvent · 552 LoadSettings · 559 Showing · 569 Refresh · 580 Work · 639 KeepAlive · 644 EntryPoint_Hook · 648 IsWindhawkProcess · 658 Wh_ModInit · 689 Wh_ModAfterInit · 713 Wh_ModSettingsChanged · 717 Wh_ModUninit
+  - 692: `Wh_SetFunctionHook(reinterpret_cast<BYTE*>(dos) + nt->OptionalHeader.AddressOfEntryPoint,`
+- **Mapa** (33 funções): 57 Role · 67 LvHandlerFailed · 94 LvThreadJob · 100 LvThreadStart · 116 LvThread · 137 LvFrameMeter · 221 Spinner · 244 Saturation · 250 CursorFile · 260 ReadFileBytes · 275 U32 · 276 U16 · 278 AniFrames · 286 ReadCur · 319 WalkRiff · 342 Tangents · 353 Measure · 480 Release · 487 Hermite · 494 Mix · 504 Show · 548 OnCursorEvent · 552 LoadSettings · 559 Showing · 569 Refresh · 580 Work · 647 KeepAlive · 652 EntryPoint_Hook · 656 IsWindhawkProcess · 666 Wh_ModInit · 697 Wh_ModAfterInit · 721 Wh_ModSettingsChanged · 725 Wh_ModUninit
 - **Citado em:** `docs/TESTES.md`: 547 (Context Menu (lv) 1.0-lv.18 e Bolinha su)
 
 <!-- /auto -->
@@ -23,3 +23,6 @@
 - **Armadilha:** a "borda preta" do anel é uma sombra translúcida (alfa 3–12) no arquivo; um leitor que ignora o alfa (o PIL) mostra preto opaco. O mod copia o alfa do arquivo.
 - **Só lê `.ani` com quadros DIB de 32 bits** (o comum); PNG ou outra profundidade: o ponteiro fica como está (log).
 - **Medido (16/12):** processo escondido com `STARTF_FORCEONFEEDBACK` (o ponteiro de segundo plano por ~4 s): 736 quadros, 180 fps, 0 acima de 1,5 quadro, trabalho 0,38 ms (pior 0,87). A imagem do ponteiro muda entre amostras de 11 ms. O de "ocupado" (`Wait`) usa o mesmo caminho e não foi disparado no teste.
+- **1.1 (20/12): laço sem esperar corrigido.** O `lv-quadros.log` mostrava 1939 "fps" (ritmo 0,52 ms): no
+  processo do `windhawk.exe` o `DCompositionWaitForCompositorClock` volta na hora. Agora um quadro que volta
+  em menos de 3 ms espera o vsync (`DwmFlush`). Medido: 995 quadros, ritmo 5,56 ms (180 fps), trabalho 0,5 ms.

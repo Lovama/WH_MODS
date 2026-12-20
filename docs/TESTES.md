@@ -565,9 +565,9 @@ vidro por cima: 0,60 ms de trabalho por quadro.
 
 ## Centralizar Novas Janelas (lv) 1.0.1.1-lv.1 (2026-12-19)
 
-- [ ] Bloco de Notas, Explorer (Win+E) e Paint abrem maximizados (barra de tarefas à vista, não F11).
+- [x] Bloco de Notas, Explorer (Win+E) e Paint abrem maximizados (barra de tarefas à vista, não F11). — automático (tools/test/rede.ps1, 20/12): Explorer e Paint OK (o Paint estava errado e foi corrigido no lv.2); o Bloco de Notas abre como aba numa janela já aberta.
 - [ ] Ao restaurar (botão do meio da barra de título), a janela fica centralizada.
-- [ ] Uma janela que não maximiza (ex.: Executar, Win+R; Propriedades de um arquivo) abre centralizada/como antes.
+- [x] Uma janela que não maximiza (ex.: Executar, Win+R; Propriedades de um arquivo) abre centralizada/como antes. — automático (rede.ps1, 20/12): Executar não maximiza.
 - [ ] Calculadora/Configurações (UWP) abrem sem pular; diálogos Salvar como ficam como antes.
 - [ ] O jogo (World of Tanks) abre normal.
 
@@ -590,8 +590,8 @@ Ensaio sem baixar nada: `python tools/test/ilha-contador.py 3`.
 
 ## Explorer GPU (lv) lv.8: pastas do mais novo (2026-12-19)
 
-- [ ] Abrir Downloads, Documentos e uma pasta qualquer: o arquivo mais novo em cima (Data de modificação).
-- [ ] Ordenar por nome, sair e voltar: volta para o mais novo.
+- [x] Abrir Downloads, Documentos e uma pasta qualquer: o arquivo mais novo em cima (Data de modificação). — automático (rede.ps1, 20/12).
+- [x] Ordenar por nome, sair e voltar: volta para o mais novo. — automático (rede.ps1, 20/12).
 - [ ] Os ícones da área de trabalho não mudam de lugar; a janela Abrir/Salvar dos programas fica como antes.
 
 ## Context Menu (lv) lv.19: Lixeira (2026-12-19)
@@ -615,7 +615,7 @@ Ensaio sem baixar nada: `python tools/test/ilha-contador.py 3`.
 
 ## Explorer GPU (lv) lv.9: reabrir aba fechada (2026-12-19)
 
-- [ ] Fechar uma aba (Ctrl+W ou o X) e apertar Ctrl+Shift+T: a pasta volta numa aba nova, já na frente.
+- [x] Fechar uma aba (Ctrl+W ou o X) e apertar Ctrl+Shift+T: a pasta volta numa aba nova, já na frente. — automático (rede.ps1, 20/12): janela fechada → a pasta volta numa aba da janela da frente.
 - [ ] Fechar uma janela inteira e, em outra janela do Explorador, Ctrl+Shift+T: as abas dela voltam, uma por vez.
 - [ ] Com nada fechado, Ctrl+Shift+T não faz nada.
 
@@ -634,7 +634,7 @@ Ensaio sem baixar nada: `python tools/test/ilha-contador.py 3`.
 
 ## Explorer GPU (lv) lv.10: vídeo na miniatura (2026-12-19)
 
-- [ ] Pasta com vídeos em ícones médios, grandes ou extra grandes: mouse parado ~0,5 s sobre um vídeo toca uma prévia sem som na miniatura (pulando entre trechos), entrando com um fade curto.
+- [x] Pasta com vídeos em ícones médios, grandes ou extra grandes: mouse parado ~0,5 s sobre um vídeo toca uma prévia sem som na miniatura (pulando entre trechos), entrando com um fade curto. — automático (19/12, 20/12 no build novo).
 - [ ] Tirar o mouse, clicar, rolar ou digitar: o vídeo some na hora e volta a miniatura.
 - [ ] Em Detalhes, Lista, Ícones pequenos, Lado a lado e Conteúdo: nada toca.
 - [ ] O vídeo cobre a miniatura certinho (mesmo tamanho e cantos), sem tremer, em 180 Hz.

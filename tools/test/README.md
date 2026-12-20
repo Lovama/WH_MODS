@@ -29,3 +29,5 @@ Compilar uma vez: `tools/test/build.sh` (gera `bin/`, fora do git).
 
 Armadilha: abrir uma janela de teste com `explorer.exe <arquivo>` cria um Explorer "de fábrica" a mais,
 com todos os mods carregados de novo. Prefira janelas abertas direto pelo shell.
+
+| `rede.ps1 [-Only maisnovo,reabrir,maximizar,centralizar]` | **Testes do dono feitos sozinhos** (20/12): mais novo primeiro e de novo depois de ordenar por nome (Explorer GPU), Ctrl+Shift+T reabre a pasta fechada, Win+E e Paint maximizados, Executar sem maximizar (Centralizar). Abre e fecha só as próprias janelas; teclas de verdade: PC livre, ~40 s |

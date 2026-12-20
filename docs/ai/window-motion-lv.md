@@ -2,16 +2,16 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **Arquivo:** `mods/window-motion/window-motion-lv.wh.cpp` (3320 linhas) · versão 1.0-lv.8 · roda em `*`
+- **Arquivo:** `mods/window-motion/window-motion-lv.wh.cpp` (3415 linhas) · versão 1.0-lv.9 · roda em `*`
 - **O que faz:** Animações de janela pela GPU, travadas no monitor: abrir, minimizar, maximizar e fechar
 - **Configurações** (14): `open`, `dialog`, `minimize`, `swellMs`, `maximize`, `maximizeMs`, `close`, `closeMs`, `showDesktopCascade`, `cascadeStepMs`, `shadow`, `excludedApps`, `killHung`, `debugLog`
 - **Ganchos e escutas** (5):
-  - 438: `g_eventHook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_OBJECT_HIDE, nullptr, OnEvent, 0, 0,`
-  - 1277: `HHOOK hook = SetWindowsHookExW(WH_CALLWNDPROC, TrackHookProc, nullptr,`
-  - 1356: `if (!WindhawkUtils::SetFunctionHook(CreateWindowExW, CreateWindowExW_Hook, &g_createWindowExWOrigina`
-  - 1357: `!WindhawkUtils::SetFunctionHook(CreateWindowExA, CreateWindowExA_Hook, &g_createWindowExAOriginal)) `
-  - 3187: `Wh_SetFunctionHook(entryPoint, (void*)EntryPoint_Hook, nullptr);`
-- **Mapa** (100 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/window-motion/window-motion-lv.wh.cpp`): 1257 TrackHookProc · 1336 CreateWindowExW_Hook · 1344 CreateWindowExA_Hook · 3128 EntryPoint_Hook · 3142 Wh_ModInit · 3272 Wh_ModAfterInit · 3287 Wh_ModSettingsChanged · 3298 Wh_ModUninit
+  - 528: `g_eventHook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_OBJECT_HIDE, nullptr, OnEvent, 0, 0,`
+  - 1367: `HHOOK hook = SetWindowsHookExW(WH_CALLWNDPROC, TrackHookProc, nullptr,`
+  - 1446: `if (!WindhawkUtils::SetFunctionHook(CreateWindowExW, CreateWindowExW_Hook, &g_createWindowExWOrigina`
+  - 1447: `!WindhawkUtils::SetFunctionHook(CreateWindowExA, CreateWindowExA_Hook, &g_createWindowExAOriginal)) `
+  - 3282: `Wh_SetFunctionHook(entryPoint, (void*)EntryPoint_Hook, nullptr);`
+- **Mapa** (105 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/window-motion/window-motion-lv.wh.cpp`): 1347 TrackHookProc · 1426 CreateWindowExW_Hook · 1434 CreateWindowExA_Hook · 3223 EntryPoint_Hook · 3237 Wh_ModInit · 3367 Wh_ModAfterInit · 3382 Wh_ModSettingsChanged · 3393 Wh_ModUninit
 - **Citado em:** `docs/TESTES.md`: 222 (Conexões (2026-12-12): Tema, Espiar com ), 245 (Ferramentas (2026-12-13): context-menu-l), 607 (Window Motion (lv) lv.8: fechar programa)
 
 <!-- /auto -->
@@ -64,3 +64,5 @@
     zera a conta). Saída 0 = mod desligado/recarregado. Log: "The animation process ended (0x…)".
   - Testado: Bloco de Notas abrindo → `WindowMotionLv.Overlay` visível ~240 ms; central encerrado à força →
     voltou em ~2 s e a animação seguiu. Ferramenta: `wmopen.ps1` (scratchpad; mede a sobreposição).
+- **lv.9 (20/12): medidor de quadros** (`shared/lv-quadros.h`): cada animação grava uma linha "animação" no
+  `lv-quadros.log`. Medido: 40 e 60 quadros, ritmo 5,52 ms (181 fps), 0 perdidos, trabalho até 4,4 ms.

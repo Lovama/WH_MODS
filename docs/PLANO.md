@@ -87,6 +87,20 @@ tamanhos nativos, vidro ao vivo, nada apagado sem volta, pt-BR).
   também não. Falta achar quem segura as 255 referências do dispositivo ao descarregar
   (ficha da Barra de captura, 1.2). Enquanto isso, reiniciar o Explorer depois de muitas
   instalações seguidas.
+- [ ] **Vazamento do Explorer: achado (20/12).** Cada janela do Explorer aberta e fechada deixava ~16 MB e ~450
+  alças (medido com Win+E ×10; o Explorer chegava a 900 MB em 3 h). Desligando um mod por vez: é o
+  oficial **Windows 11 File Explorer Styler 1.7.2**, mesmo sem nenhuma regra (as do dono não importam). Causa:
+  issue 7662 do windhawk-mods (o WinUI 3.2.1 do Explorer responde a interface de diagnóstica por outro IID; nada
+  é solto; cada janela fechada fica viva com 1 linha do XAML e 2 do CoreMessaging). O autor já corrigiu
+  (commit `160a426` em m417z/my-windhawk-mods), vai na próxima atualização; até lá ele sugere instalar a versão
+  corrigida como mod local. **Falta o "sim" do dono** para instalar código de fora no Explorer (o modo
+  automático recusou). Plano: desligar o oficial, `reg copy` das configurações para `local@windows-11-file-
+  explorer-styler`, instalar a versão do autor (`1.7.2-fix160a426`), medir; quando sair a oficial nova, voltar.
+- [x] **Melhorias de 20/12 (pedido do dono, sem perguntas):** Smooth Cursor 1.1 (1939 → 180 fps), Explorer GPU
+  lv.13/14 (seleção instantânea, curvas devagar-rápido-devagar, seta de ordenar 50 ms), Centralizar lv.2 (Paint
+  maximizado), medidor de quadros no Window Motion lv.9, no retângulo lv.9 e no Flip 3D vsync.8,
+  `tools/test/rede.ps1` (6 testes do dono automáticos). Quadros lentos: o resto do `lv-quadros.log` é o ritmo
+  da captura nos mods de vidro (aviso, barra) e 1–2 quadros ao abrir o fundo, não defeito.
 - [ ] **Testes do dono** que faltam (detalhes em `docs/TESTES.md`): ejetar
   um pendrive em uso de verdade (Em uso); capa ampliada e um download de
   verdade (Media Island / Progresso na ilha); miniaturas da barra; Win+V no

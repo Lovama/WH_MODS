@@ -189,7 +189,7 @@ converter/tools/media.inc|timer|while (withSound && !audio.done && f->playing &&
 converter/tools/ui.inc|timer|for (int i = 0; i < 5 && !OpenClipboard(owner); i++) Sleep(10);
 converter/tools/ui.inc|timer|for (int i = 0; i < 5 && !OpenClipboard(owner); i++) Sleep(10);
 # explorer-gpu 1.2.3-lv.11 (19/12): nomes antigos (spring = variável; SpringLoad = abrir pasta segurando um arrasto); hover instantâneo pela g_animateHover
-mods/explorer-gpu/explorer-gpu-lv.wh.cpp|hover|inline const AnimationDuration kHoverAnimationDurationMs{80.};
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|hover|inline const AnimationDuration kHoverAnimationDurationMs{50.}; // lv: mouse feedback ≤ 50 ms (owner).
 mods/explorer-gpu/explorer-gpu-lv.wh.cpp|hover|X(hoverAnimationActive) X(hoverFromRow) X(hoverToRow) X(hoverFromHeight) X(hoverToHeight) \
 mods/explorer-gpu/explorer-gpu-lv.wh.cpp|mola|X(horizontalScrollbarPublished) X(columnTransitionActive) X(columnTransitionSpring) \
 mods/explorer-gpu/explorer-gpu-lv.wh.cpp|hover|X(horizontalScrollbarHot) X(hoverAnimationActive) X(hoverFromRow) X(hoverToRow) X(hoverFromHeight) \
