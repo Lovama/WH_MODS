@@ -18,7 +18,7 @@ padrão dele.
 
 | Valor | Conteúdo | Sem ele |
 |---|---|---|
-| `Accent` | cor de destaque `0xRRGGBB` | a cor de destaque do Windows |
+| `Accent` | cor de destaque `0xRRGGBB` (desde o Tema 1.1 pode vir da foto do fundo e mudar sozinha, com o `LvThemeChanged`) | a cor de destaque do Windows |
 | `GlassTint` | tinta do vidro `0xRRGGBB` | `0x161616` |
 | `GlassVeil` | opacidade do véu, 0–100 | 74 |
 | `GlassBlur` | desfoque (sigma em DIPs), 0–120 | 40 |

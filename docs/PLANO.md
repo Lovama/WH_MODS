@@ -18,11 +18,17 @@ tamanhos nativos, vidro ao vivo, nada apagado sem volta, pt-BR).
 ## Lote 2 de 20/12 (widget; "fazer tudo, sem ficar perguntando")
 
 - [x] **Explorer GPU lv.17:** teto de 180 também com o mouse; dispositivo de reserva (janela/aba nova sem os 21–44 ms).
-- [ ] **Window Motion:** achar por que alguns quadros gastam 4,8 ms e dar folga.
-- [ ] **Magic Pointer:** desenho pela GPU (DComp), travado em 180 fps (o dono: "todos os mods já deveriam ser pela GPU").
-- [ ] **Magic Pointer:** ações diferentes em cada app.
-- [ ] **Flip 3D:** alternar só entre janelas do mesmo app; o dono sugeriu **Ctrl+Alt+Tab** (em vez de Alt+`).
-- [ ] **Tema (lv):** cor de destaque tirada do papel de parede, mudando junto, **com um desligar fácil** (o dono quer ver).
+- [x] **Window Motion lv.10:** o Commit esperava ~5,4 ms (fase errada); laço no relógio do compositor (lv-relogio) →
+  Commit ~2 ms, 180 fps, 0 perdidos.
+- [x] **Magic Pointer lv.9:** a onda (Ripple) na GPU, em linha própria: 179 fps (era 4,2 ms de CPU por quadro e 135 fps).
+  A pílula, a moldura e o cartão ainda desenham na CPU (herança do original), mas já ficam em ~177 fps.
+- [x] **Magic Pointer lv.10:** ações conforme o app (terminal, código, navegador, Excel, conversa/e-mail, texto); opção
+  `appActions`. Falta o dono ver (TESTES).
+- [x] **Flip 3D vsync.9:** Ctrl+Alt+Tab só com as janelas do app da frente (soltar o Alt troca); opção
+  `sameAppCtrlAltTab`. Teclas simuladas não abrem o Flip 3D: falta o dono ver (TESTES).
+- [x] **Tema 1.1:** cor de destaque tirada da foto do fundo (a do Fundo animado, senão a do Windows), muda junto com
+  ela; opção `accentFromWallpaper` (a chave para desligar). A galáxia do dono dá um âmbar `#B97946` (o núcleo; o resto
+  é cinza). Falta o dono ver se gosta.
 - Depois: rodada de testes guiada (o dono: "deixe para depois"). Hash no menu: o dono não viu utilidade (só explicar).
 
 ## Lote de 20/12 (o dono escolheu no widget; fazer tudo sem perguntar, em ordem)

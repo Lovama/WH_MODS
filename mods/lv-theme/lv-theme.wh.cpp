@@ -2,11 +2,12 @@
 // @id              lv-theme
 // @name            Tema (lv)
 // @description     Uma cor de destaque e um vidro para todos os mods (lv), ajustados num lugar só
-// @version         1.0.3
+// @version         1.1
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         windhawk.exe
 // @license         MIT
+// @compilerOptions -lole32 -luuid -lwindowscodecs -ladvapi32
 // ==/WindhawkMod==
 
 // ==WindhawkModReadme==
@@ -17,6 +18,9 @@ A cor de destaque e o vidro dos mods (lv) num lugar só. Mude aqui e o Context
 Menu, o conversor, o Explorer GPU, o Flip 3D e o Desktop Marquee acompanham.
 
 - **Cor de destaque**: vazio usa a do Windows; ou um código como `#9B5DE5`.
+- **Cor tirada do fundo** (liga e desliga numa chave): a cor de destaque sai da
+  foto do papel de parede (ou do Fundo animado (lv), quando ligado) e muda junto
+  com ela. Desligada, vale a cor de cima.
 - **Vidro** (menu, animação e cartões do conversor): tom, opacidade do véu e
   desfoque.
 
@@ -29,6 +33,9 @@ Sem este mod (ou com ele desligado), cada mod usa os valores de sempre.
 - accent: ""
   $name: Cor de destaque
   $description: Vazio usa a cor de destaque do Windows. Ou um código como #9B5DE5
+- accentFromWallpaper: true
+  $name: Cor tirada do fundo
+  $description: A cor de destaque sai da foto do papel de parede (ou do Fundo animado) e muda junto com ela. Desligue para usar a cor de cima
 - glassTint: "#161616"
   $name: Tom do vidro
   $description: A cor do véu sobre o desfoque
@@ -53,8 +60,13 @@ Sem este mod (ou com ele desligado), cada mod usa os valores de sempre.
 
 #include <windows.h>
 
+#include <shlobj.h>
+#include <wincodec.h>
+
 #include <algorithm>
+#include <cmath>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -63,6 +75,12 @@ constexpr wchar_t kKey[] = L"Software\\Lovama\\Tema";
 enum class Role { None, Launcher, Tool };
 Role g_role = Role::None;
 HANDLE g_toolMutex;
+
+// lv 1.1: accent from the wallpaper (accentFromWallpaper).
+SRWLOCK g_lock = SRWLOCK_INIT;
+DWORD g_wallAccent = 0;        // 0xRRGGBB
+bool g_wallAccentValid = false;
+std::wstring g_wallKey;        // path + write time of the photo it came from
 
 bool ParseHex(std::wstring text, DWORD& rgb) {
     while (!text.empty() && iswspace(text.front())) text.erase(text.begin());
@@ -99,7 +117,12 @@ void WriteTheme() {
         RegSetValueExW(key, name, 0, REG_DWORD, reinterpret_cast<const BYTE*>(&v), sizeof(v));
     };
     DWORD rgb = 0;
-    if (ParseHex(StringSetting(L"accent"), rgb)) put(L"Accent", rgb);
+    AcquireSRWLockShared(&g_lock);
+    const bool fromWall = Wh_GetIntSetting(L"accentFromWallpaper") != 0 && g_wallAccentValid;
+    const DWORD wall = g_wallAccent;
+    ReleaseSRWLockShared(&g_lock);
+    if (fromWall) put(L"Accent", wall);
+    else if (ParseHex(StringSetting(L"accent"), rgb)) put(L"Accent", rgb);
     else RegDeleteValueW(key, L"Accent");
     put(L"GlassTint", ParseHex(StringSetting(L"glassTint"), rgb) ? rgb : 0x161616);
     put(L"GlassVeil", static_cast<DWORD>(std::clamp(Wh_GetIntSetting(L"glassVeil"), 0, 100)));
@@ -114,9 +137,187 @@ void ClearTheme() {
     Broadcast();
 }
 
+// The photo behind the desktop: the Fundo animado (lv) one while its key is
+// there, else the Windows wallpaper (the transcoded copy covers slideshows).
+std::wstring WallpaperPath() {
+    wchar_t buffer[MAX_PATH * 2];
+    DWORD size = sizeof(buffer);
+    if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\Lovama\\Fundo", L"Image", RRF_RT_REG_SZ, nullptr, buffer,
+                     &size) == ERROR_SUCCESS &&
+        GetFileAttributesW(buffer) != INVALID_FILE_ATTRIBUTES)
+        return buffer;
+    size = sizeof(buffer);
+    if (RegGetValueW(HKEY_CURRENT_USER, L"Control Panel\\Desktop", L"WallPaper", RRF_RT_REG_SZ, nullptr, buffer,
+                     &size) == ERROR_SUCCESS &&
+        buffer[0] && GetFileAttributesW(buffer) != INVALID_FILE_ATTRIBUTES)
+        return buffer;
+    PWSTR roaming = nullptr;
+    std::wstring path;
+    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_RoamingAppData, 0, nullptr, &roaming)))
+        path = std::wstring(roaming) + L"\\Microsoft\\Windows\\Themes\\TranscodedWallpaper";
+    CoTaskMemFree(roaming);
+    return GetFileAttributesW(path.c_str()) != INVALID_FILE_ATTRIBUTES ? path : std::wstring();
+}
+
+std::wstring FileKey(const std::wstring& path) {
+    WIN32_FILE_ATTRIBUTE_DATA data{};
+    if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &data)) return path;
+    wchar_t stamp[64];
+    swprintf(stamp, 64, L"|%08X%08X|%08X", data.ftLastWriteTime.dwHighDateTime, data.ftLastWriteTime.dwLowDateTime,
+             data.nFileSizeLow);
+    return path + stamp;
+}
+
+void HslToRgb(float h, float s, float l, float& r, float& g, float& b) {
+    auto hue = [](float p, float q, float t) {
+        if (t < 0) t += 1;
+        if (t > 1) t -= 1;
+        if (t < 1.0f / 6) return p + (q - p) * 6 * t;
+        if (t < 0.5f) return q;
+        if (t < 2.0f / 3) return p + (q - p) * (2.0f / 3 - t) * 6;
+        return p;
+    };
+    const float q = l < 0.5f ? l * (1 + s) : l + s - l * s, p = 2 * l - q;
+    r = hue(p, q, h + 1.0f / 3);
+    g = hue(p, q, h);
+    b = hue(p, q, h - 1.0f / 3);
+}
+
+// The photo's most present vivid color, as an accent that reads on dark
+// surfaces: hue buckets weighted by saturation and brightness (grays and
+// blacks don't vote), the winning bucket's average, then saturation and
+// lightness held in a range (never brighter than 62 % lightness).
+bool AccentFromImage(const std::wstring& path, DWORD& out) {
+    IWICImagingFactory* factory = nullptr;
+    if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&factory))))
+        return false;
+    bool ok = false;
+    IWICBitmapDecoder* decoder = nullptr;
+    IWICBitmapFrameDecode* frame = nullptr;
+    IWICBitmapScaler* scaler = nullptr;
+    IWICFormatConverter* converter = nullptr;
+    UINT w = 0, h = 0;
+    if (SUCCEEDED(factory->CreateDecoderFromFilename(path.c_str(), nullptr, GENERIC_READ,
+                                                     WICDecodeMetadataCacheOnDemand, &decoder)) &&
+        SUCCEEDED(decoder->GetFrame(0, &frame)) && SUCCEEDED(frame->GetSize(&w, &h)) && w && h &&
+        SUCCEEDED(factory->CreateBitmapScaler(&scaler))) {
+        const UINT tw = 96, th = std::max<UINT>(1, static_cast<UINT>(96.0 * h / w));
+        std::vector<BYTE> px(tw * th * 4);
+        if (SUCCEEDED(scaler->Initialize(frame, tw, th, WICBitmapInterpolationModeFant)) &&
+            SUCCEEDED(factory->CreateFormatConverter(&converter)) &&
+            SUCCEEDED(converter->Initialize(scaler, GUID_WICPixelFormat32bppBGRA, WICBitmapDitherTypeNone, nullptr,
+                                            0, WICBitmapPaletteTypeCustom)) &&
+            SUCCEEDED(converter->CopyPixels(nullptr, tw * 4, static_cast<UINT>(px.size()), px.data()))) {
+            constexpr int kBins = 24;
+            double weight[kBins] = {}, sr[kBins] = {}, sg[kBins] = {}, sb[kBins] = {}, total = 0;
+            for (size_t i = 0; i + 3 < px.size(); i += 4) {
+                const float b = px[i] / 255.0f, g = px[i + 1] / 255.0f, r = px[i + 2] / 255.0f;
+                const float mx = std::max({r, g, b}), mn = std::min({r, g, b}), c = mx - mn;
+                if (mx < 0.06f || c < 0.03f) continue;
+                const float sat = c / mx;
+                float hue = mx == r ? std::fmod((g - b) / c + 6.0f, 6.0f) : mx == g ? (b - r) / c + 2 : (r - g) / c + 4;
+                const int bin = std::min(kBins - 1, static_cast<int>(hue / 6.0f * kBins));
+                const double wgt = sat * mx;
+                weight[bin] += wgt;
+                sr[bin] += wgt * r;
+                sg[bin] += wgt * g;
+                sb[bin] += wgt * b;
+                total += wgt;
+            }
+            int best = -1;
+            double bestScore = 0;
+            for (int i = 0; i < kBins; i++) {
+                const double score =
+                    weight[i] + 0.5 * (weight[(i + 1) % kBins] + weight[(i + kBins - 1) % kBins]);
+                if (score > bestScore) bestScore = score, best = i;
+            }
+            // A gray or almost black photo has no color to give.
+            if (best >= 0 && total > 0.0005 * (px.size() / 4)) {
+                double wsum = 0, r = 0, g = 0, b = 0;
+                for (int d = -1; d <= 1; d++) {
+                    const int i = (best + d + kBins) % kBins;
+                    wsum += weight[i], r += sr[i], g += sg[i], b += sb[i];
+                }
+                r /= wsum, g /= wsum, b /= wsum;
+                const float mx = static_cast<float>(std::max({r, g, b})), mn = static_cast<float>(std::min({r, g, b}));
+                float hh = 0;
+                if (mx > mn) {
+                    const float c = mx - mn;
+                    hh = mx == static_cast<float>(r) ? std::fmod(static_cast<float>((g - b) / c) + 6.0f, 6.0f)
+                         : mx == static_cast<float>(g) ? static_cast<float>((b - r) / c) + 2
+                                                       : static_cast<float>((r - g) / c) + 4;
+                    hh /= 6.0f;
+                }
+                float l = (mx + mn) / 2, s = mx == mn ? 0 : (mx - mn) / (1 - std::fabs(2 * l - 1));
+                s = std::clamp(s, 0.45f, 0.85f);
+                l = std::clamp(l, 0.50f, 0.62f);
+                float fr, fg, fb;
+                HslToRgb(hh, s, l, fr, fg, fb);
+                auto byte = [](float v) { return static_cast<DWORD>(std::lround(std::clamp(v, 0.0f, 1.0f) * 255)); };
+                out = (byte(fr) << 16) | (byte(fg) << 8) | byte(fb);
+                ok = true;
+            }
+        }
+    }
+    if (converter) converter->Release();
+    if (scaler) scaler->Release();
+    if (frame) frame->Release();
+    if (decoder) decoder->Release();
+    factory->Release();
+    return ok;
+}
+
+// Recomputes when the photo changed (path or file). True if the accent changed.
+bool RefreshWallAccent() {
+    const std::wstring path = WallpaperPath();
+    const std::wstring key = path.empty() ? std::wstring() : FileKey(path);
+    AcquireSRWLockShared(&g_lock);
+    const bool same = key == g_wallKey;
+    ReleaseSRWLockShared(&g_lock);
+    if (same) return false;
+    DWORD rgb = 0;
+    const bool valid = !path.empty() && AccentFromImage(path, rgb);
+    AcquireSRWLockExclusive(&g_lock);
+    const bool changed = valid != g_wallAccentValid || (valid && rgb != g_wallAccent);
+    g_wallKey = key;
+    g_wallAccent = rgb;
+    g_wallAccentValid = valid;
+    ReleaseSRWLockExclusive(&g_lock);
+    Wh_Log(L"Cor do fundo: %s -> %s #%06X", path.c_str(), valid ? L"ok" : L"sem cor", rgb);
+    return changed;
+}
+
+// Watches the wallpaper (Control Panel\Desktop), the Fundo animado key and
+// the Themes folder (slideshow); waits for the writes to settle, then
+// recomputes. Nothing runs between changes.
 DWORD WINAPI KeepAlive(void*) {
-    Sleep(INFINITE);
-    return 0;
+    CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    if (RefreshWallAccent() && Wh_GetIntSetting(L"accentFromWallpaper")) WriteTheme();
+    HKEY desktop = nullptr, lovama = nullptr;
+    RegOpenKeyExW(HKEY_CURRENT_USER, L"Control Panel\\Desktop", 0, KEY_NOTIFY, &desktop);
+    RegOpenKeyExW(HKEY_CURRENT_USER, L"Software\\Lovama", 0, KEY_NOTIFY, &lovama);
+    HANDLE regEvent = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    std::wstring themes;
+    PWSTR roaming = nullptr;
+    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_RoamingAppData, 0, nullptr, &roaming)))
+        themes = std::wstring(roaming) + L"\\Microsoft\\Windows\\Themes";
+    CoTaskMemFree(roaming);
+    HANDLE folder = themes.empty() ? INVALID_HANDLE_VALUE
+                                   : FindFirstChangeNotificationW(themes.c_str(), FALSE,
+                                                                  FILE_NOTIFY_CHANGE_LAST_WRITE |
+                                                                      FILE_NOTIFY_CHANGE_FILE_NAME);
+    for (;;) {
+        const DWORD filter = REG_NOTIFY_CHANGE_LAST_SET | REG_NOTIFY_THREAD_AGNOSTIC;
+        if (desktop) RegNotifyChangeKeyValue(desktop, FALSE, filter, regEvent, TRUE);
+        if (lovama) RegNotifyChangeKeyValue(lovama, TRUE, filter, regEvent, TRUE);
+        HANDLE handles[2] = {regEvent, folder};
+        const DWORD count = folder != INVALID_HANDLE_VALUE ? 2 : 1;
+        const DWORD wait = WaitForMultipleObjects(count, handles, FALSE, INFINITE);
+        if (wait == WAIT_OBJECT_0 + 1) FindNextChangeNotification(folder);
+        else if (wait != WAIT_OBJECT_0) Sleep(1000);
+        Sleep(700);  // a new wallpaper is written in several steps
+        if (RefreshWallAccent() && Wh_GetIntSetting(L"accentFromWallpaper")) WriteTheme();
+    }
 }
 
 void WINAPI EntryPoint_Hook() {

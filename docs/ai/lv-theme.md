@@ -2,12 +2,12 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **Arquivo:** `mods/lv-theme/lv-theme.wh.cpp` (202 linhas) · versão 1.0.3 · roda em `windhawk.exe`
+- **Arquivo:** `mods/lv-theme/lv-theme.wh.cpp` (403 linhas) · versão 1.1 · roda em `windhawk.exe`
 - **O que faz:** Uma cor de destaque e um vidro para todos os mods (lv), ajustados num lugar só
-- **Configurações** (4): `accent`, `glassTint`, `glassVeil`, `glassBlur`
+- **Configurações** (5): `accent`, `accentFromWallpaper`, `glassTint`, `glassVeil`, `glassBlur`
 - **Ganchos e escutas** (1):
-  - 165: `Wh_SetFunctionHook(reinterpret_cast<BYTE*>(dos) + nt->OptionalHeader.AddressOfEntryPoint,`
-- **Mapa** (12 funções): 63 Role · 67 ParseHex · 79 StringSetting · 86 Broadcast · 91 WriteTheme · 112 ClearTheme · 117 KeepAlive · 122 EntryPoint_Hook · 126 IsWindhawkProcess · 136 Wh_ModInit · 170 Wh_ModAfterInit · 194 Wh_ModSettingsChanged · 198 Wh_ModUninit
+  - 366: `Wh_SetFunctionHook(reinterpret_cast<BYTE*>(dos) + nt->OptionalHeader.AddressOfEntryPoint,`
+- **Mapa** (17 funções): 75 Role · 85 ParseHex · 97 StringSetting · 104 Broadcast · 109 WriteTheme · 135 ClearTheme · 142 WallpaperPath · 162 FileKey · 171 HslToRgb · 190 AccentFromImage · 271 RefreshWallAccent · 293 KeepAlive · 323 EntryPoint_Hook · 327 IsWindhawkProcess · 337 Wh_ModInit · 371 Wh_ModAfterInit · 395 Wh_ModSettingsChanged · 399 Wh_ModUninit
 - **Citado em:** `docs/CONEXOES.md`: 11 (Tema único — `Tema (lv)`) · `docs/TESTES.md`: 220 (Conexões (2026-12-12): Tema, Espiar com ), 407 (Miniaturas da barra (lv) 1.2.1-lv.1 (202)
 
 <!-- /auto -->
