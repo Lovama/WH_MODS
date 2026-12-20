@@ -2,7 +2,7 @@
 // @id              magic-pointer-lv
 // @name            Magic Pointer (lv)
 // @description     Chacoalhe o mouse, selecione qualquer coisa na tela e mande para o app do Claude ou do Gemini
-// @version         1.0.6-lv.8
+// @version         1.0.6-lv.9
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         windhawk.exe
@@ -6363,6 +6363,333 @@ DWORD WINAPI RippleCaptureThreadProc(LPVOID param) {
     return 0;
 }
 
+// lv: the ripple on the GPU. The original shaded every pixel of the wave on
+// the CPU (4.2 ms a frame, worst 9 ms, measured 20/12), on a 15.6 ms timer
+// (~100 fps), and dropped to 2x2 or 3x3 pixel blocks when slow. The same
+// formula now runs in a pixel shader over the captured screen (a texture,
+// uploaded as the capture's stripes arrive), at full resolution, presented
+// through DirectComposition once per compositor frame. Any failure here
+// falls back to the original CPU path.
+struct RippleGpuConstants {
+    float centerX, centerY, radius, sigma;
+    float strength, alpha, edgeWidth, rainbow;
+    float width, height, capTop, capBottom;
+    float light[4];
+    float colors[64][4];
+};
+
+constexpr char kRippleShader[] = R"(
+cbuffer C : register(b0) {
+    float2 center; float radius; float sigma;
+    float strength; float alpha; float edgeWidth; float rainbow;
+    float2 size; float capTop; float capBottom;
+    float4 light;
+    float4 colors[64];
+};
+Texture2D snap : register(t0);
+SamplerState smp : register(s0);
+float4 vs(uint id : SV_VertexID) : SV_Position {
+    float2 uv = float2((id << 1) & 2, id & 2);
+    return float4(uv * float2(2, -2) + float2(-1, 1), 0, 1);
+}
+float4 ps(float4 pos : SV_Position) : SV_Target {
+    float x = pos.x - 0.5, y = pos.y - 0.5;
+    float2 d = float2(x, y) - center;
+    float dist = length(d);
+    float u = (dist - radius) / sigma;
+    float env = exp(-0.5 * u * u);
+    float op = saturate(env * 4.0) * alpha;
+    float la = 0.055 * env * alpha;
+    if (y < capTop || y >= capBottom || (op < 1.5 / 255.0 && la < 0.5 / 255.0)) return 0;
+    float4 c = 0;
+    if (op >= 1.5 / 255.0) {
+        float e = saturate(min(y, size.y - 1 - y) / edgeWidth);
+        if (x < edgeWidth || size.x - 1 - x < edgeWidth)
+            e = min(e, saturate(min(x, size.x - 1 - x) / edgeWidth));
+        float disp = (-strength * u * env) * e * e * (3 - 2 * e) / max(dist, 1.0);
+        float2 s = clamp(float2(x, y) + d * disp, 0, size - 1);
+        c = float4(snap.SampleLevel(smp, (s + 0.5) / size, 0).rgb, 1) * op;
+    }
+    if (la >= 0.5 / 255.0) {
+        float4 l = light;
+        if (rainbow > 0.5) {
+            float ph = atan2(d.y, d.x) / 6.28318530718;
+            l = colors[(uint)((ph - floor(ph)) * 64.0) & 63];
+        }
+        l *= la;
+        c = l + c * (1 - l.a);
+    }
+    return c;
+}
+)";
+
+class RippleGpu {
+  public:
+    ~RippleGpu() { Release(); }
+
+    // Ready for a ripple over this monitor (physical pixels). False: use the CPU.
+    bool Begin(const RECT& monitor) {
+        if (failed_) return false;
+        const int w = monitor.right - monitor.left, h = monitor.bottom - monitor.top;
+        if (w <= 0 || h <= 0 || !EnsureDevice()) return Fail();
+        if (!hwnd_) {
+            hwnd_ = CreateWindowExW(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOREDIRECTIONBITMAP |
+                                        WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+                                    kLayerWindowClass, L"Magic Pointer", WS_POPUP, 0, 0, 1, 1,
+                                    nullptr, nullptr, g_instance, nullptr);
+            if (!hwnd_) return Fail();
+            SetLayeredWindowAttributes(hwnd_, 0, 255, LWA_ALPHA);
+            ConfigurePixelWindow(hwnd_);
+        }
+        if (w != width_ || h != height_) {
+            chain_.Reset(); rtv_.Reset(); snapshot_.Reset(); view_.Reset(); visual_.Reset(); target_.Reset();
+            DXGI_SWAP_CHAIN_DESC1 desc{};
+            desc.Width = w; desc.Height = h;
+            desc.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+            desc.SampleDesc.Count = 1;
+            desc.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
+            desc.BufferCount = 3;  // One frame may wait in the queue: Present never blocks this thread.
+            desc.SwapEffect = DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL;
+            desc.AlphaMode = DXGI_ALPHA_MODE_PREMULTIPLIED;
+            ComPtr<IDXGIDevice> dxgi; ComPtr<IDXGIAdapter> adapter; ComPtr<IDXGIFactory2> factory;
+            ComPtr<ID3D11Texture2D> buffer;
+            D3D11_TEXTURE2D_DESC tex{};
+            tex.Width = w; tex.Height = h; tex.MipLevels = 1; tex.ArraySize = 1;
+            tex.Format = DXGI_FORMAT_B8G8R8A8_UNORM; tex.SampleDesc.Count = 1;
+            tex.Usage = D3D11_USAGE_DEFAULT; tex.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+            if (FAILED(d3d_->QueryInterface(__uuidof(IDXGIDevice), dxgi.PutVoid())) ||
+                FAILED(dxgi->GetAdapter(adapter.Put())) ||
+                FAILED(adapter->GetParent(__uuidof(IDXGIFactory2), factory.PutVoid())) ||
+                FAILED(factory->CreateSwapChainForComposition(d3d_.Get(), &desc, nullptr, chain_.Put())) ||
+                FAILED(chain_->GetBuffer(0, __uuidof(ID3D11Texture2D), buffer.PutVoid())) ||
+                FAILED(d3d_->CreateRenderTargetView(buffer.Get(), nullptr, rtv_.Put())) ||
+                FAILED(d3d_->CreateTexture2D(&tex, nullptr, snapshot_.Put())) ||
+                FAILED(d3d_->CreateShaderResourceView(snapshot_.Get(), nullptr, view_.Put())) ||
+                FAILED(dcomp_->CreateTargetForHwnd(hwnd_, TRUE, target_.Put())) ||
+                FAILED(dcomp_->CreateVisual(visual_.Put())) ||
+                FAILED(visual_->SetContent(chain_.Get())) ||
+                FAILED(target_->SetRoot(visual_.Get())) ||
+                FAILED(dcomp_->Commit())) {
+                return Fail();
+            }
+            width_ = w; height_ = h;
+        }
+        SetWindowPos(hwnd_, HWND_TOPMOST, monitor.left, monitor.top, w, h, SWP_NOACTIVATE);
+        uploadedTop_ = uploadedBottom_ = 0;
+        return true;
+    }
+
+    // Copies the captured rows [top, bottom) not yet on the GPU.
+    void Upload(const Surface& snapshot, int top, int bottom) {
+        if (!snapshot.Valid() || bottom <= top) return;
+        top = std::max(top, 0); bottom = std::min(bottom, height_);
+        auto copy = [&](int a, int b) {
+            if (b <= a) return;
+            const D3D11_BOX box{0, static_cast<UINT>(a), 0, static_cast<UINT>(width_), static_cast<UINT>(b), 1};
+            context_->UpdateSubresource(snapshot_.Get(), 0, &box, snapshot.Row(a),
+                                        static_cast<UINT>(snapshot.Stride()) * 4, 0);
+        };
+        if (uploadedBottom_ <= uploadedTop_) {
+            copy(top, bottom);
+            uploadedTop_ = top; uploadedBottom_ = bottom;
+            return;
+        }
+        if (top < uploadedTop_) { copy(top, uploadedTop_); uploadedTop_ = top; }
+        if (bottom > uploadedBottom_) { copy(uploadedBottom_, bottom); uploadedBottom_ = bottom; }
+    }
+
+    bool Draw(const RippleGpuConstants& constants) {
+        context_->UpdateSubresource(constants_.Get(), 0, nullptr, &constants, 0, 0);
+        const float clear[4] = {0, 0, 0, 0};
+        ID3D11RenderTargetView* rtv = rtv_.Get();
+        context_->OMSetRenderTargets(1, &rtv, nullptr);
+        context_->ClearRenderTargetView(rtv, clear);
+        const D3D11_VIEWPORT viewport{0, 0, static_cast<float>(width_), static_cast<float>(height_), 0, 1};
+        context_->RSSetViewports(1, &viewport);
+        context_->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        context_->IASetInputLayout(nullptr);
+        context_->VSSetShader(vs_.Get(), nullptr, 0);
+        context_->PSSetShader(ps_.Get(), nullptr, 0);
+        ID3D11Buffer* cb = constants_.Get();
+        context_->PSSetConstantBuffers(0, 1, &cb);
+        ID3D11ShaderResourceView* srv = view_.Get();
+        context_->PSSetShaderResources(0, 1, &srv);
+        ID3D11SamplerState* sampler = sampler_.Get();
+        context_->PSSetSamplers(0, 1, &sampler);
+        context_->Draw(3, 0);
+        return SUCCEEDED(chain_->Present(0, 0));
+    }
+
+    // The ripple's own thread: from start for duration ms, one frame per
+    // compositor frame (Present here takes ~3 ms of waiting in windhawk.exe,
+    // measured 20/12, so it must not run on the thread of the other
+    // animations). The window shows after the first frame is presented.
+    struct Run {
+        std::shared_ptr<RippleCapture> capture;
+        float centerX = 0, centerY = 0, scale = 1, maxRadius = 0;
+        double start = 0, duration = 0;
+        GlowPalette glow;
+    };
+    bool StartRun(Run run) {
+        StopRun();
+        run_ = std::move(run);
+        if (!stop_) stop_ = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+        if (!stop_) return false;
+        ResetEvent(stop_);
+        lost_ = false;
+        thread_ = CreateThread(nullptr, 0, RunThread, this, 0, nullptr);
+        if (thread_) SetThreadPriority(thread_, THREAD_PRIORITY_HIGHEST);
+        return thread_ != nullptr;
+    }
+    void StopRun() {
+        if (thread_) {
+            SetEvent(stop_);
+            WaitForSingleObject(thread_, 2000);
+            CloseHandle(thread_);
+            thread_ = nullptr;
+        }
+        run_.capture.reset();
+    }
+    bool Lost() const { return lost_; }
+
+    void Hide() { if (hwnd_) ShowWindow(hwnd_, SW_HIDE); }
+    HWND Hwnd() const { return hwnd_; }
+
+    void Release() {
+        StopRun();
+        if (stop_) { CloseHandle(stop_); stop_ = nullptr; }
+        visual_.Reset(); target_.Reset(); rtv_.Reset(); chain_.Reset(); view_.Reset(); snapshot_.Reset();
+        constants_.Reset(); sampler_.Reset(); vs_.Reset(); ps_.Reset(); dcomp_.Reset(); context_.Reset(); d3d_.Reset();
+        if (hwnd_) { DestroyWindow(hwnd_); hwnd_ = nullptr; }
+        width_ = height_ = 0;
+    }
+
+  private:
+    static DWORD WINAPI RunThread(void* self) {
+        static_cast<RippleGpu*>(self)->RunLoop();
+        return 0;
+    }
+
+    // Same wave as the CPU path (Ripple::Render): position, width, strength
+    // and fades over time, shaded by kRippleShader.
+    void RunLoop() {
+        LvFrameClock clock;
+        LvFrameMeter meter;  // lv-quadros.log, "ripple"
+        bool shown = false;
+        const int w = width_, h = height_;
+        while (WaitForSingleObject(stop_, 0) != WAIT_OBJECT_0) {
+            meter.Begin();
+            const double now = NowMs();
+            const float t = static_cast<float>(std::clamp((now - run_.start) / run_.duration, 0.0, 1.0));
+            const float elapsed = static_cast<float>(now - run_.start);
+            const float travel = t * t * (3.0f - 2.0f * t);
+            const float in = Clamp01(elapsed / 180.0f);
+            const float out = Clamp01((t - 0.55f) / 0.45f);
+            const float fadeIn = in * in * (3.0f - 2.0f * in);
+            const float fadeOut = 1.0f - out * out * (3.0f - 2.0f * out);
+            const int capturedTop = run_.capture->top.load(std::memory_order_acquire);
+            const int capturedBottom = run_.capture->bottom.load(std::memory_order_acquire);
+            Upload(run_.capture->snapshot, capturedTop, capturedBottom);
+            const int margin = static_cast<int>(ceilf(9.0f * run_.scale)) + 2;
+            RippleGpuConstants c{};
+            c.centerX = run_.centerX; c.centerY = run_.centerY;
+            c.radius = travel * run_.maxRadius;
+            c.sigma = (40.0f + 38.0f * travel) * run_.scale;
+            c.strength = 14.0f * run_.scale * fadeIn * fadeOut;
+            c.alpha = fadeIn * fadeOut;
+            c.edgeWidth = 24.0f * run_.scale;
+            c.rainbow = run_.glow.rainbow ? 1.0f : 0.0f;
+            c.width = static_cast<float>(w); c.height = static_cast<float>(h);
+            c.capTop = static_cast<float>(capturedTop > 0 ? capturedTop + margin : 0);
+            c.capBottom = static_cast<float>(capturedBottom < h ? capturedBottom - margin : h);
+            if (capturedBottom <= capturedTop) c.capTop = c.capBottom = 0;
+            for (int i = 0; i < 64; i++) {
+                const Color color = run_.glow.At(i / 64.0f + t * 0.2f);
+                const float a = Clamp01(color.a);
+                c.colors[i][0] = Clamp01(color.r) * a; c.colors[i][1] = Clamp01(color.g) * a;
+                c.colors[i][2] = Clamp01(color.b) * a; c.colors[i][3] = a;
+            }
+            std::copy_n(c.colors[0], 4, c.light);
+            if (!Draw(c)) { lost_ = true; break; }
+            meter.End();
+            if (!shown) { ShowWindowAsync(hwnd_, SW_SHOWNOACTIVATE); shown = true; }
+            if (t >= 1.0f) break;
+            if (!clock.Wait(stop_)) break;
+        }
+        meter.Report(L"ripple");
+    }
+
+    bool Fail() {
+        Wh_Log(L"Ripple on the GPU unavailable; using the CPU");
+        failed_ = true;
+        Release();
+        return false;
+    }
+
+    bool EnsureDevice() {
+        if (dcomp_) return true;
+        using Compile = HRESULT(WINAPI*)(LPCVOID, SIZE_T, LPCSTR, const void*, void*, LPCSTR, LPCSTR, UINT, UINT,
+                                         ID3DBlob**, ID3DBlob**);
+        HMODULE compiler = LoadLibraryExW(L"d3dcompiler_47.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+        const auto compile = compiler ? reinterpret_cast<Compile>(GetProcAddress(compiler, "D3DCompile")) : nullptr;
+        if (!compile) return false;
+        ComPtr<ID3DBlob> vsCode, psCode;
+        if (FAILED(compile(kRippleShader, sizeof(kRippleShader) - 1, "ripple", nullptr, nullptr, "vs", "vs_4_0",
+                           0, 0, vsCode.Put(), nullptr)) ||
+            FAILED(compile(kRippleShader, sizeof(kRippleShader) - 1, "ripple", nullptr, nullptr, "ps", "ps_4_0",
+                           0, 0, psCode.Put(), nullptr))) {
+            return false;
+        }
+        const D3D_FEATURE_LEVEL levels[] = {D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_10_1,
+                                            D3D_FEATURE_LEVEL_10_0};
+        ComPtr<IDXGIDevice> dxgi;
+        D3D11_BUFFER_DESC cb{};
+        cb.ByteWidth = sizeof(RippleGpuConstants);
+        cb.Usage = D3D11_USAGE_DEFAULT;
+        cb.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+        D3D11_SAMPLER_DESC sd{};
+        sd.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
+        sd.AddressU = sd.AddressV = sd.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
+        sd.MaxLOD = D3D11_FLOAT32_MAX;
+        if (FAILED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT,
+                                     levels, 4, D3D11_SDK_VERSION, d3d_.Put(), nullptr, context_.Put())) ||
+            FAILED(d3d_->QueryInterface(__uuidof(IDXGIDevice), dxgi.PutVoid())) ||
+            FAILED(DCompositionCreateDevice(dxgi.Get(), __uuidof(IDCompositionDevice), dcomp_.PutVoid())) ||
+            FAILED(d3d_->CreateVertexShader(vsCode->GetBufferPointer(), vsCode->GetBufferSize(), nullptr, vs_.Put())) ||
+            FAILED(d3d_->CreatePixelShader(psCode->GetBufferPointer(), psCode->GetBufferSize(), nullptr, ps_.Put())) ||
+            FAILED(d3d_->CreateBuffer(&cb, nullptr, constants_.Put())) ||
+            FAILED(d3d_->CreateSamplerState(&sd, sampler_.Put()))) {
+            dcomp_.Reset();
+            return false;
+        }
+        ComPtr<IDXGIDevice1> latency;
+        if (SUCCEEDED(d3d_->QueryInterface(__uuidof(IDXGIDevice1), latency.PutVoid()))) latency->SetMaximumFrameLatency(2);
+        return true;
+    }
+
+    ComPtr<ID3D11Device> d3d_;
+    ComPtr<ID3D11DeviceContext> context_;
+    ComPtr<IDCompositionDevice> dcomp_;
+    ComPtr<IDCompositionTarget> target_;
+    ComPtr<IDCompositionVisual> visual_;
+    ComPtr<IDXGISwapChain1> chain_;
+    ComPtr<ID3D11RenderTargetView> rtv_;
+    ComPtr<ID3D11Texture2D> snapshot_;
+    ComPtr<ID3D11ShaderResourceView> view_;
+    ComPtr<ID3D11Buffer> constants_;
+    ComPtr<ID3D11SamplerState> sampler_;
+    ComPtr<ID3D11VertexShader> vs_;
+    ComPtr<ID3D11PixelShader> ps_;
+    HWND hwnd_ = nullptr;
+    int width_ = 0, height_ = 0;
+    int uploadedTop_ = 0, uploadedBottom_ = 0;
+    bool failed_ = false;
+    HANDLE thread_ = nullptr;
+    HANDLE stop_ = nullptr;
+    Run run_;
+    std::atomic<bool> lost_{false};
+};
+
 class Ripple {
   public:
     static constexpr double kDurationMs = 1650.0;
@@ -6426,13 +6753,27 @@ class Ripple {
             return;
         }
         ResetFrames(surface_.Height());
-        if (capture_->warmed) {
+        gpuActive_ = gpu_.Begin(monitor_);  // lv: the GPU ripple, else the CPU one.
+        if (capture_->warmed && !gpuActive_) {
             window_.AdoptPresented(monitor_.left, monitor_.top, surface_.Width(),
                                    surface_.Height(), 255);
             firstFrame_ = false;
         }
         start_ = std::max(now, NowMs());
         active_ = true;
+        if (gpuActive_) {  // lv: drawn by the GPU ripple's own thread.
+            RippleGpu::Run run;
+            run.capture = capture_;
+            run.centerX = center_.x; run.centerY = center_.y;
+            run.scale = scale_; run.maxRadius = maxRadius_;
+            run.start = start_; run.duration = kDurationMs;
+            run.glow = g_glow;
+            if (gpu_.StartRun(std::move(run))) {
+                g_layersChanged = true;
+                return;
+            }
+            gpuActive_ = false;
+        }
         Render(start_);
         window_.Show();
     }
@@ -6445,6 +6786,16 @@ class Ripple {
             Stop();
             return 1e9;
         }
+        if (gpuActive_) {  // lv: its thread draws; here only its end is awaited.
+            if (gpu_.Lost()) {  // The GPU went away: the CPU path from here on.
+                gpu_.StopRun();
+                gpu_.Hide();
+                gpuActive_ = false;
+                window_.Show();
+            } else {
+                return std::max(1.0, kDurationMs - (now - start_));
+            }
+        }
         Render(now);
         return frameMs_;
     }
@@ -6453,6 +6804,9 @@ class Ripple {
         workers_.Reset();
         active_ = false;
         window_.Hide();
+        gpu_.StopRun();
+        gpu_.Hide();
+        gpuActive_ = false;
         if (capture_) {
             capture_->canceled = true;
             for (int i = 0; i < 100 && capture_->warming; i++) {
@@ -6466,10 +6820,11 @@ class Ripple {
     }
 
     bool Active() const { return active_; }
-    HWND Hwnd() const { return window_.Hwnd(); }
+    HWND Hwnd() const { return gpuActive_ ? gpu_.Hwnd() : window_.Hwnd(); }
     void Destroy() {
         Stop();
         window_.Destroy();
+        gpu_.Release();
     }
 
   private:
@@ -6729,6 +7084,8 @@ class Ripple {
         AdaptQuality(NowMs() - frameStart);
     }
 
+    RippleGpu gpu_;
+    bool gpuActive_ = false;
     LayeredWindow window_;
     Surface surface_;
     std::shared_ptr<RippleCapture> capture_;
@@ -16546,9 +16903,9 @@ DWORD WINAPI WorkerThreadProc(LPVOID) {
     if (!g_timer) {
         return fail(L"CreateWaitableTimerExW");
     }
-    g_rippleTimer = CreateWaitableTimerExW(
-        nullptr, nullptr, g_highResolutionTimer ? CREATE_WAITABLE_TIMER_HIGH_RESOLUTION : 0,
-        TIMER_ALL_ACCESS);
+    // lv: no timer of its own for the ripple: it is drawn on the GPU now and
+    // ticks with the other animations, on the compositor clock (TickAll).
+    g_rippleTimer = nullptr;
 
     RAWINPUTDEVICE device{};
     device.usUsagePage = 0x01;  // HID_USAGE_PAGE_GENERIC

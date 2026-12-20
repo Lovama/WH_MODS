@@ -2,44 +2,44 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **Arquivo:** `mods/magic-pointer/magic-pointer-lv.wh.cpp` (16959 linhas) · versão 1.0.6-lv.8 · roda em `windhawk.exe`
+- **Arquivo:** `mods/magic-pointer/magic-pointer-lv.wh.cpp` (17316 linhas) · versão 1.0.6-lv.9 · roda em `windhawk.exe`
 - **O que faz:** Chacoalhe o mouse, selecione qualquer coisa na tela e mande para o app do Claude ou do Gemini
 - **Configurações** (95): `shake`, `sensitivity`, `hotkey`, `typeToAsk`, `excludedApps`, `fullscreen`, `glowColor`, `glass`, `ripple`, `theme`, `auto`, `light`, `dark`, `auto`, `light`, `dark`, `language`, `auto`, `en`, `pointerSize`, `customCursor`, `dim`, `hint`, `timeout`, `highlight`, `ocr`, `browser`, `default`, `chrome`, `edge`, `firefox`, `brave`, `zen`, `opera`, `vivaldi`, `librewolf`, `waterfox`, `floorp`, `custom`, `default`, `chrome`, `edge`, `firefox`, `brave`, `zen`, `opera`, `vivaldi`, `librewolf`, `waterfox`, `floorp`, `custom`, `browserPath`, `screenshotFolder`, `apiKey`, `model`, `fast`, `balanced`, `smart`, `fast`, `balanced`, `smart`, `suggestions`, `translateTo`, `auto`, `Arabic`, `Bengali`, `Croatian`, `Czech`, `Danish`, `Dutch`, `English`, `Finnish`, `French`, `German`, `Greek`, `Hebrew`, `Hindi`, `Hungarian`, `Indonesian`, `Italian`, `Japanese`, `Korean`, `Norwegian`, `Persian`, `Polish`, `Portuguese`, `Romanian`, `Russian`, `Spanish`, `Swedish`, `Tamil`, `Thai`, `Turkish`, `Ukrainian`, `Vietnamese`
 - **Ganchos e escutas** (7):
-  - 15650: `if (RegisterHotKey(g_messageWindow, id, modifiers, vk)) {`
-  - 15720: `RegisterHotKey(g_messageWindow, kHotkeyEscape, MOD_NOREPEAT, VK_ESCAPE);`
-  - 16017: `if (RegisterHotKey(g_messageWindow, spaceId, spaceModifiers, VK_SPACE)) {`
-  - 16072: `want ? RegisterHotKey(g_messageWindow, kHotkeyCardEscape, MOD_NOREPEAT, VK_ESCAPE) != FALSE`
-  - 16211: `g_foregroundHook = SetWinEventHook(`
-  - 16241: `g_hotkeyRegistered = RegisterHotKey(g_messageWindow, kHotkeyActivate,`
-  - 16781: `Wh_SetFunctionHook(entryPoint, (void*)EntryPoint_Hook, nullptr);`
-- **Mapa** (648 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/magic-pointer/magic-pointer-lv.wh.cpp`): 15483 LvWaitVblank · 15484 LvFrameMs · 16709 EntryPoint_Hook · 16714 Wh_ModInit · 16793 Wh_ModAfterInit · 16854 Wh_ModSettingsChanged · 16862 Wh_ModUninit
-- **Mudanças em relação ao original** (`upstream/magic-pointer`): 941 linhas novas ou trocadas, em 72 trechos. Os maiores:
-  - 12081–12260 (180): class SelectionFlight
+  - 16007: `if (RegisterHotKey(g_messageWindow, id, modifiers, vk)) {`
+  - 16077: `RegisterHotKey(g_messageWindow, kHotkeyEscape, MOD_NOREPEAT, VK_ESCAPE);`
+  - 16374: `if (RegisterHotKey(g_messageWindow, spaceId, spaceModifiers, VK_SPACE)) {`
+  - 16429: `want ? RegisterHotKey(g_messageWindow, kHotkeyCardEscape, MOD_NOREPEAT, VK_ESCAPE) != FALSE`
+  - 16568: `g_foregroundHook = SetWinEventHook(`
+  - 16598: `g_hotkeyRegistered = RegisterHotKey(g_messageWindow, kHotkeyActivate,`
+  - 17138: `Wh_SetFunctionHook(entryPoint, (void*)EntryPoint_Hook, nullptr);`
+- **Mapa** (663 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/magic-pointer/magic-pointer-lv.wh.cpp`): 15840 LvWaitVblank · 15841 LvFrameMs · 17066 EntryPoint_Hook · 17071 Wh_ModInit · 17150 Wh_ModAfterInit · 17211 Wh_ModSettingsChanged · 17219 Wh_ModUninit
+- **Mudanças em relação ao original** (`upstream/magic-pointer`): 1303 linhas novas ou trocadas, em 77 trechos. Os maiores:
+  - 6366–6692 (327): struct RippleGpuConstants
+  - 12438–12617 (180): class SelectionFlight
   - 372–460 (89): struct LvFrameMeter
-  - 9315–9374 (60): AssistantText()
+  - 9672–9731 (60): AssistantText()
   - 2–59 (58): @id              magic-pointer-lv
-  - 14840–14896 (57): const bool flashing = flashHit_ == id;
+  - 15197–15253 (57): const bool flashing = flashHit_ == id;
+  - 6756–6809 (54): Tick()
   - 291–338 (48): struct LvFrameClock
-  - 12450–12496 (47): Tick()
-  - 12836–12881 (46): FinishFlash()
-  - 8584–8621 (38): StripScheme()
-  - 14287–14323 (37): lv: no "add an API key" hint: the questions are asked in the
-  - 15452–15484 (33): struct LvVsync
-  - 16043–16075 (33): CloseCardOnClickOutside()
+  - 12807–12853 (47): Tick()
+  - 13193–13238 (46): FinishFlash()
+  - 8941–8978 (38): StripScheme()
+  - 14644–14680 (37): lv: no "add an API key" hint: the questions are asked in the
+  - 15809–15841 (33): struct LvVsync
+  - 16400–16432 (33): CloseCardOnClickOutside()
   - 4056–4086 (31): DrawAssistantMark()
-  - 9460–9489 (30): BrowserKeysAllowed()
-  - 12957–12985 (29): ResetChips()
-  - 14765–14793 (29): CascadeAlpha()
-  - 8734–8759 (26): if (IsDraftPageUrl(target, CachedElementString(edit.Get(), U
-  - 13374–13394 (21): lv: with no question box, the keys pick an option: arrows or
-  - 14438–14456 (19): DrawAssistantButton()
-  - 15347–15364 (18): lv: the option picked flashes, bold and glowing, then the ca
-  - 15825–15842 (18): lv: the selection flies into its thumbnail.
-  - 12412–12428 (17): FlyInto()
-  - 12374–12388 (15): flashHit_ = -1;
-  - 15554–15567 (14): ArrangeLayers()
-  - 13147–13159 (13): lv: no status line: the option flashes, then it runs and the
+  - 9817–9846 (30): BrowserKeysAllowed()
+  - 13314–13342 (29): ResetChips()
+  - 15122–15150 (29): CascadeAlpha()
+  - 9091–9116 (26): if (IsDraftPageUrl(target, CachedElementString(edit.Get(), U
+  - 13731–13751 (21): lv: with no question box, the keys pick an option: arrows or
+  - 14795–14813 (19): DrawAssistantButton()
+  - 15704–15721 (18): lv: the option picked flashes, bold and glowing, then the ca
+  - 16182–16199 (18): lv: the selection flies into its thumbnail.
+  - 12769–12785 (17): FlyInto()
+  - 12731–12745 (15): flashHit_ = -1;
 - **Citado em:** `docs/TESTES.md`: 114 (magic-pointer-lv 1.0.5-lv.2 (cartão limp), 125 (magic-pointer-lv 1.0.5-lv.3 (voo da sele), 136 (magic-pointer-lv 1.0.5-lv.4 (só pt-BR/in), 448 (Magic Pointer (lv) 1.0.6-lv.6 (2026-12-1)
 
 <!-- /auto -->
@@ -76,3 +76,20 @@
   todas pelo `DwmFlush`): o que falta é o desenho na CPU (`UpdateLayeredWindow`, do original). 180 travado pede
   reescrever o desenho em DComp/GPU (no PLANO, não feito). Atalho para testar: Win+Shift+G.
 - **lv.8 (20/12):** `LvWaitVblank()` usa a peça `lv-relogio` (`g_lvClock.Wait()`). Medido de novo: 155 fps (o limite segue sendo o desenho na CPU).
+- **lv.9 (20/12): o Ripple na GPU.** Medido por partes (sonda temporária, tirada): o `UpdateLayeredWindow` custa só
+  0,1–0,3 ms por quadro; o peso era o **Ripple** (a onda que distorce a tela ao ativar): 4,2 ms de CPU por quadro
+  (pior 9 ms), no temporizador de 15,6 ms (~100 fps), na mesma linha das outras animações (elas caíam para 135 fps),
+  e o `AdaptQuality` baixava para blocos de 2×2/3×3 px quando ficava lento. Agora `RippleGpu` (antes da `class
+  Ripple`): a mesma fórmula num *pixel shader* (`kRippleShader`, compilado com o `D3DCompile` do
+  `d3dcompiler_47.dll`) sobre a tela capturada (textura; as faixas da captura sobem conforme chegam), resolução
+  cheia, numa janela `WS_EX_LAYERED|WS_EX_TRANSPARENT|WS_EX_NOREDIRECTIONBITMAP` com swap chain de composição (3
+  buffers, latência 2). Roda numa **linha própria** (`RunLoop`, peça `lv-relogio`, medidor "ripple"): o `Present`
+  neste processo espera ~3 ms (não é fila cheia: `DO_NOT_WAIT` nunca recusou) e travava a linha principal. A
+  janela aparece depois do primeiro quadro (`ShowWindowAsync`). Sem a GPU (shader, dispositivo, perda do
+  dispositivo), volta ao caminho de CPU do original; o temporizador próprio do Ripple saiu (o de CPU, se usado,
+  anda no `TickAll`). Medido (Win+Shift+G + cursor girando): ripple 179 fps, 1 quadro perdido; o resto 177 fps,
+  trabalho 1,8 ms, 21 de 477 atrasados (antes 135 fps, 113 de 388). O que falta para 180 cravado nas outras
+  partes (pílula, moldura, cartão) é o desenho delas na CPU, do original.
+  - **Armadilha:** o `check.sh` compila só 64 bits; o `windhawk.exe` é 32 bits e só o `install.sh` compila a x86.
+    Uma lambda como função de linha (`CreateThread`) passa no 64 e falha no 32 (precisa `WINAPI`): o install
+    falha e a versão velha continua rodando. Conferir a linha "installed".
