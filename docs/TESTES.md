@@ -627,3 +627,8 @@ Ensaio sem baixar nada: `python tools/test/ilha-contador.py 3`.
 - [ ] Clique num item mostra o arquivo na pasta; botão do meio tira da prateleira; o X tira todos.
 - [ ] Num jogo em tela cheia a aba não aparece; com uma janela maximizada, aparece.
 - [ ] Vidro do painel ao vivo, abrir/fechar deslizando sem pulos.
+
+## Desktop Marquee Fade (lv) lv.7 (2026-12-19)
+
+- [ ] Selecionar ícones na área de trabalho e soltar: o retângulo fica parado e inteiro ~150 ms, depois esmaece suave (~200 ms), sem sumir de uma vez.
+

@@ -2,7 +2,7 @@
 // @id              desktop-marquee-fade-lv
 // @name            Desktop Marquee (lv)
 // @description     Retângulo de seleção da área de trabalho na sua cor de destaque, com fade suave ao soltar
-// @version         1.0.0-lv.6
+// @version         1.0.0-lv.7
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
@@ -31,10 +31,10 @@ Baseado no Desktop Marquee Fade, de angel_lov.
 - speed: 150
   $name: Animation Speed (%)
   $description: Animation speed in percent (50-500). Default is 100.
-- duration: 64
+- duration: 300
   $name: Animation Duration (ms)
   $description: Animation duration in milliseconds (100-2000). Default is 300.
-- delay: 300
+- delay: 150
   $name: Delay before fading (ms)
   $name:pt-BR: Atraso antes de sumir (ms)
   $description: After you release the mouse, the rectangle stays still this long before it starts to fade (0-2000).
@@ -198,6 +198,9 @@ void StepFades() {
         // A window came over the desktop: finish within about 5 frames.
         if (covered && st.durationMs - elapsed > 28.0) st.durationMs = elapsed + 28.0;
         double t = st.durationMs > 0 ? elapsed / st.durationMs : 1.0;
+        // lv.7: during the delay t is negative; unclamped, 1 - EaseInOutCubic(t) went far above 1 and the
+        // BYTE wrapped, so the rectangle showed a random opacity from 0 ms (seen by the owner 19/12).
+        if (t < 0.0) t = 0.0;
         if (t >= 1.0) {
             DestroyWindow(it->first);
             it = g_animations.erase(it);

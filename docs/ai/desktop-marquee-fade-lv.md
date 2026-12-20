@@ -2,25 +2,25 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **Arquivo:** `mods/desktop-marquee-fade/desktop-marquee-fade-lv.wh.cpp` (857 linhas) · versão 1.0.0-lv.6 · roda em `explorer.exe`
+- **Arquivo:** `mods/desktop-marquee-fade/desktop-marquee-fade-lv.wh.cpp` (860 linhas) · versão 1.0.0-lv.7 · roda em `explorer.exe`
 - **O que faz:** Retângulo de seleção da área de trabalho na sua cor de destaque, com fade suave ao soltar
 - **Configurações** (10): `speed`, `duration`, `delay`, `initial_alpha`, `auto_calc_opacity`, `accelerate_if_covered`, `single_instance`, `use_custom_color`, `custom_fill_color`, `custom_border_color`
 - **Ganchos e escutas** (3):
-  - 720: `g_hMouseHook = SetWindowsHookExW(WH_MOUSE_LL, MouseHookProc,`
-  - 813: `WindhawkUtils::SetFunctionHook(GetSysColor, GetSysColor_hook,`
-  - 815: `WindhawkUtils::SetFunctionHook(GetSysColorBrush, GetSysColorBrush_hook,`
-- **Mapa** (31 funções): 77 AnimPayload · 126 AnimState · 137 FadeNowMs · 144 EaseInOutCubic · 152 FadeTickerProc · 178 StepFades · 234 LvThemeValue · 242 ReadAccentColor · 259 IsComctlCaller · 291 IsComctlCallStack · 304 IsSelectionColor · 308 GetSysColor_hook · 316 GetSysColorBrush_hook · 328 RefreshListViewColors · 339 UpdateAccentColor · 352 GetTargetFillColor · 360 GetTargetBorderColor · 372 CalculateSmartAlpha · 388 ParseHexColor · 397 ParseHexColorOrDefault · 404 LoadSettings · 437 PaintMarqueeDIB · 505 OverlayWndProc · 514 GetRealDesktopListView · 541 ManagerWndProc · 683 MouseHookProc · 719 HookThreadProc · 735 WorkerThreadProc · 794 Wh_ModInit · 825 Wh_ModAfterInit · 831 Wh_ModBeforeUninit · 836 Wh_ModSettingsChanged · 840 Wh_ModUninit
-- **Mudanças em relação ao original** (`upstream/desktop-marquee-fade`): 330 linhas novas ou trocadas, em 10 trechos. Os maiores:
-  - 56–365 (310): struct AnimPayload
+  - 723: `g_hMouseHook = SetWindowsHookExW(WH_MOUSE_LL, MouseHookProc,`
+  - 816: `WindhawkUtils::SetFunctionHook(GetSysColor, GetSysColor_hook,`
+  - 818: `WindhawkUtils::SetFunctionHook(GetSysColorBrush, GetSysColorBrush_hook,`
+- **Mapa** (31 funções): 77 AnimPayload · 126 AnimState · 137 FadeNowMs · 144 EaseInOutCubic · 152 FadeTickerProc · 178 StepFades · 237 LvThemeValue · 245 ReadAccentColor · 262 IsComctlCaller · 294 IsComctlCallStack · 307 IsSelectionColor · 311 GetSysColor_hook · 319 GetSysColorBrush_hook · 331 RefreshListViewColors · 342 UpdateAccentColor · 355 GetTargetFillColor · 363 GetTargetBorderColor · 375 CalculateSmartAlpha · 391 ParseHexColor · 400 ParseHexColorOrDefault · 407 LoadSettings · 440 PaintMarqueeDIB · 508 OverlayWndProc · 517 GetRealDesktopListView · 544 ManagerWndProc · 686 MouseHookProc · 722 HookThreadProc · 738 WorkerThreadProc · 797 Wh_ModInit · 828 Wh_ModAfterInit · 834 Wh_ModBeforeUninit · 839 Wh_ModSettingsChanged · 843 Wh_ModUninit
+- **Mudanças em relação ao original** (`upstream/desktop-marquee-fade`): 332 linhas novas ou trocadas, em 10 trechos. Os maiores:
+  - 56–368 (313): struct AnimPayload
   - 2–41 (40): @id              desktop-marquee-fade-lv
-  - 812–847 (36): Wh_ModAfterInit()
-  - 747–765 (19): WaitForSingleObject()
-  - 600–615 (16): if (msg == WM_FADE_TICK) {
-  - 667–680 (14): 
-  - 719–730 (12): HookThreadProc()
-  - 647–649 (3): lv.6: the fade starts after the delay (until then the time i
-  - 545–546 (2): lv: a changed accent is taken before this drag draws anythin
-  - 411–411 (1): g_settingDelay.store(std::max(0, std::min(2000, Wh_GetIntSet
+  - 815–850 (36): Wh_ModAfterInit()
+  - 750–768 (19): WaitForSingleObject()
+  - 603–618 (16): if (msg == WM_FADE_TICK) {
+  - 670–683 (14): 
+  - 722–733 (12): HookThreadProc()
+  - 650–652 (3): lv.6: the fade starts after the delay (until then the time i
+  - 548–549 (2): lv: a changed accent is taken before this drag draws anythin
+  - 414–414 (1): g_settingDelay.store(std::max(0, std::min(2000, Wh_GetIntSet
 - **Citado em:** `docs/TESTES.md`: 104 (desktop-marquee-fade-lv 1.0.0-lv.1 (cor ), 223 (Conexões (2026-12-12): Tema, Espiar com )
 
 <!-- /auto -->
@@ -36,3 +36,9 @@
   fica parado esse tempo e só então começa o fade. Feito adiantando o início (`startQpc` = agora + atraso; o
   tempo negativo dá opacidade cheia). Se outra janela vier para frente durante o atraso, ele é cancelado e o
   fade acelerado começa na hora.
+- **lv.7 (19/12).** Pedido do dono: fica parado **150 ms** e depois esmaece de verdade (não some de vez, não
+  esmaece desde o 0 ms). Dois defeitos: durante o atraso `t` era negativo e `1 - EaseInOutCubic(t)` passava
+  muito de 1, o BYTE da opacidade estourava (opacidade aleatória desde o começo); e duração 64 com velocidade
+  150 dava um fade de 42 ms. Agora `t` preso em 0 no atraso; registro: delay 150, duration 300 (÷ velocidade
+  150 % = fade de 200 ms, EaseInOut).
+
