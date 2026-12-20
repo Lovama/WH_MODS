@@ -26,8 +26,9 @@ Nada meu ficou pela metade. Tudo instalado, commitado e no GitHub. O que existe 
   para conferir o formulário no GitHub e publicar (receita `publicar-release`).
 - [ ] **15. Coluna com o tamanho das pastas:** o oficial `explorer-details-better-file-sizes` 1.6 está ligado;
   falta o dono dizer se basta (fork só se faltar algo).
-- [ ] **Reiniciar o Explorer** para devolver a memória presa pelos testes de 20/12 (o dono autorizou em 20/12;
-  ver se já foi feito: `python tools/saude.py` mostra a memória do Explorer e desde quando ele está ligado).
+- [x] **Explorer reiniciado (20/12 02:21)**: de 2,2 GB / 44 mil alças para 245 MB / 5 mil, 24 mods carregados
+  (Explorer GPU lv.15, Island lv.21, styler corrigido). Ficou um `explorer.exe` "de fábrica" de 19/12 23:59 (PID
+  24140, ~175 MB, sem janela) que pode ter sido de um teste: não fechado por não ter certeza; sai ao reiniciar o PC.
 
 ### Espera algo de fora
 
