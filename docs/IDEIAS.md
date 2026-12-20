@@ -93,6 +93,15 @@ Pedido 19/12: atraso antes do fade do retângulo de seleção da área de trabal
 
 Recusadas em 19/12 (não sugerir de novo): esconder ícones da área de trabalho (44), abaixar o som do jogo fora dele (46, o jogo já faz), brilho por horário, selo de Hz na barra, bloquear Win no jogo (o teclado já tem), resumo da sessão de jogo, atalho para trocar a saída de áudio (usa Win+Ctrl+V), mover janela com o botão do meio, minimizar para a bandeja, pasta recente no Win+E, aviso de queda da internet.
 
+## Pedidos do dono (20/12)
+
+Marcados no widget: 13 (aviso de desfazer), 36 (volume por app) e um novo:
+50. **Shift + X fecha todas:** app com várias janelas abertas; segurar Shift e clicar no X da miniatura da barra
+    fecha todas as janelas daquele app.
+14 (renomear em lote): o dono já tem. Não marcados (não sugerir de novo tão cedo): reabrir pastas depois de
+reiniciar, pastas grandes, busca de arquivos e contas no Win+R, colar sem formatação, saída de áudio na ilha,
+letra e fila, modo jogo, snap animado, aviso de Caps Lock, notificações com vidro.
+
 ## Infraestrutura (detalhes no `docs/PLANO.md`)
 - **C:** peças compartilhadas de vidro e relógio.
 - **G:** medidor de fps padrão.

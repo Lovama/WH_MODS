@@ -2,11 +2,11 @@
 // @id              magic-pointer-lv
 // @name            Magic Pointer (lv)
 // @description     Chacoalhe o mouse, selecione qualquer coisa na tela e mande para o app do Claude ou do Gemini
-// @version         1.0.6-lv.6
+// @version         1.0.6-lv.7
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         windhawk.exe
-// @compilerOptions -luser32 -lgdi32 -lshell32 -ladvapi32 -lole32 -loleaut32 -lwinhttp -limm32 -ld3d11 -ldxgi -ldcomp
+// @compilerOptions -luser32 -lgdi32 -lshell32 -ladvapi32 -lole32 -loleaut32 -lwinhttp -limm32 -ld3d11 -ldxgi -ldcomp -ldwmapi
 // @license         GPL-3.0-only
 // ==/WindhawkMod==
 
@@ -306,6 +306,7 @@ Baseado no Magic Pointer, de Rono.
 #include <dcomp.h>
 #include <inspectable.h>
 #include <winstring.h>
+#include <dwmapi.h>
 
 #include <algorithm>
 #include <atomic>
@@ -320,6 +321,95 @@ Baseado no Magic Pointer, de Rono.
 #include <string>
 #include <utility>
 #include <vector>
+// ==lv-shared lv-quadros== (tools/shared.py copia shared/lv-quadros.h; editar lá, não aqui)
+// lv: frame meter. Begin() when a frame's work starts, End() after its
+// Commit/Present, Report() when the animation or the card ends. Report writes
+// one line to %LOCALAPPDATA%\lv-quadros.log (tools/verify.sh and saude.py show it):
+//   <date> <time> <mod> <what>: N quadros, ritmo X ms (Y fps), pior Z ms, K acima de 1,5 quadro;
+//   trabalho X ms, pior Z ms
+// The pace counts only frames that follow one another (a gap under 100 ms): a
+// glass card redraws when the screen behind it changes, not on a fixed clock
+// (a live wallpaper at 50 fps gives 50 fps), so for glass the number that says
+// "180 Hz safe" is the work: under one frame (5.6 ms).
+// "acima de 1,5 quadro" are the drops; "trabalho" is what the frame cost the
+// thread (a slow Commit shows here: the DWM takes 30 frames/s from a process
+// without the foreground window).
+struct LvFrameMeter {
+    LARGE_INTEGER freq{}, last{}, begin{};
+    int frames = 0, paced = 0, slow = 0;
+    double sumGap = 0, worstGap = 0, sumWork = 0, worstWork = 0;
+
+    static double Now(LARGE_INTEGER f) {
+        LARGE_INTEGER t;
+        QueryPerformanceCounter(&t);
+        return t.QuadPart * 1000.0 / f.QuadPart;
+    }
+    void Begin() {
+        if (!freq.QuadPart) QueryPerformanceFrequency(&freq);
+        QueryPerformanceCounter(&begin);
+    }
+    void End() {
+        if (!begin.QuadPart) return;
+        LARGE_INTEGER now;
+        QueryPerformanceCounter(&now);
+        const double work = (now.QuadPart - begin.QuadPart) * 1000.0 / freq.QuadPart;
+        sumWork += work;
+        if (work > worstWork) worstWork = work;
+        if (last.QuadPart) {
+            const double gap = (begin.QuadPart - last.QuadPart) * 1000.0 / freq.QuadPart;
+            if (gap < 100.0) {
+                paced++;
+                sumGap += gap;
+                if (gap > worstGap) worstGap = gap;
+                if (gap > 1.5 * Period()) slow++;
+            }
+        }
+        last = begin;
+        begin.QuadPart = 0;
+        frames++;
+    }
+    static double Period() {
+        static double period = [] {
+            DWM_TIMING_INFO info{sizeof(info)};
+            LARGE_INTEGER f;
+            QueryPerformanceFrequency(&f);
+            if (SUCCEEDED(DwmGetCompositionTimingInfo(nullptr, &info)) && info.qpcRefreshPeriod)
+                return info.qpcRefreshPeriod * 1000.0 / f.QuadPart;
+            return 1000.0 / 180.0;
+        }();
+        return period;
+    }
+    void Report(const wchar_t* what) {
+        if (frames >= 10) {
+            wchar_t path[MAX_PATH];
+            if (ExpandEnvironmentStringsW(L"%LOCALAPPDATA%\\lv-quadros.log", path, MAX_PATH)) {
+                HANDLE file = CreateFileW(path, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
+                                          OPEN_ALWAYS, 0, nullptr);
+                if (file != INVALID_HANDLE_VALUE) {
+                    SYSTEMTIME t;
+                    GetLocalTime(&t);
+                    const double gap = paced ? sumGap / paced : 0, work = sumWork / frames;
+                    wchar_t text[400];
+                    int n = swprintf(text, 400,
+                                     L"%04u-%02u-%02u %02u:%02u:%02u %s %s: %d quadros, ritmo %.2f ms (%.0f fps), "
+                                     L"pior %.2f ms, %d acima de 1,5 quadro; trabalho %.2f ms, pior %.2f ms\r\n",
+                                     t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond, WH_MOD_ID, what,
+                                     frames, gap, gap > 0 ? 1000.0 / gap : 0.0, worstGap, slow, work, worstWork);
+                    char utf8[1200];
+                    int bytes = n > 0 ? WideCharToMultiByte(CP_UTF8, 0, text, n, utf8, sizeof(utf8), nullptr, nullptr)
+                                      : 0;
+                    DWORD written;
+                    if (bytes > 0) WriteFile(file, utf8, bytes, &written, nullptr);
+                    CloseHandle(file);
+                }
+            }
+            Wh_Log(L"%s: %d quadros, pior ritmo %.2f ms, %d acima de 1,5 quadro, pior trabalho %.2f ms", what, frames,
+                   worstGap, slow, worstWork);
+        }
+        *this = LvFrameMeter{};
+    }
+};
+// ==/lv-shared lv-quadros==
 
 ////////////////////////////////////////////////////////////////////////////////
 // Basics
@@ -5540,7 +5630,7 @@ class HintPill {
                 panel_.SetAlpha(alpha);
                 if (t >= 1.0) {
                     state_ = State::Shown;
-                    return 1000.0 / 60.0;
+                    return 0.0;  // lv: the next vblank (was 60 Hz)
                 }
                 return 0;
             }
@@ -5557,7 +5647,7 @@ class HintPill {
             }
             case State::Shown:
                 panel_.SetUnderlayAlpha(static_cast<BYTE>(255.0f * GlowBreath(now) + 0.5f));
-                return 1000.0 / 60.0;
+                return 0.0;  // lv: the next vblank (was 60 Hz)
             default:
                 return 1e9;
         }
@@ -5810,7 +5900,7 @@ class GlowFrame {
             }
         }
         Render(now);
-        return 1000.0 / 60.0;
+        return 0.0;  // lv: the next vblank (was 60 Hz)
     }
 
     bool Visible() const { return visible_; }
@@ -12396,7 +12486,7 @@ class AskCard {
         }
         panel_.SetUnderlayAlpha(static_cast<BYTE>(
             EaseOutCubic((now - openTime_) / kAppearMs) * GlowBreath(now) * 255.0f + 0.5f));
-        next = std::min(next, 1000.0 / 60.0);
+        next = std::min(next, 0.0);  // lv: the next vblank (was 60 Hz)
         if (selectingAnswer_ && (answerDragPoint_.y < convoRect_.top ||
                                 answerDragPoint_.y >= convoRect_.bottom)) {
             ScrollBy(answerDragPoint_.y < convoRect_.top ? -SI(8) : SI(8));
@@ -15311,7 +15401,45 @@ bool g_rippleTimerArmed;
 bool g_timerArmed;
 double g_timerDue;
 double g_lastTick = -1e9;
-constexpr double kFrameMs = 1000.0 / 60.0;
+// lv: 180 Hz. The original ticked its animations (hint pill, frame, card,
+// overlay) on a fixed 60 Hz timer. Ticks now land just after each vblank:
+// refresh period and phase from DWM, read again at most every 500 ms.
+struct LvVsync {
+    double base = 0, period = 1000.0 / 180.0, readAt = -1e9;
+    void Read(double now) {
+        if (now - readAt < 500.0) return;
+        readAt = now;
+        DWM_TIMING_INFO info{sizeof(info)};
+        LARGE_INTEGER frequency;
+        QueryPerformanceFrequency(&frequency);
+        if (SUCCEEDED(DwmGetCompositionTimingInfo(nullptr, &info)) && info.qpcRefreshPeriod) {
+            const double msPerTick = 1000.0 / static_cast<double>(frequency.QuadPart);
+            base = static_cast<double>(info.qpcVBlank) * msPerTick;
+            period = static_cast<double>(info.qpcRefreshPeriod) * msPerTick;
+        }
+    }
+    // The first vblank after t, plus 0.5 ms so the frame is drawn for it.
+    double After(double t) {
+        Read(NowMs());
+        return base + std::ceil((t - base) / period) * period + 0.5;
+    }
+};
+LvVsync g_lvVsync;
+LvFrameMeter g_lvMeter;  // lv: animation ticks, in lv-quadros.log.
+// lv: a waitable timer in this background process keeps the 15.6 ms system
+// tick (measured: 62 fps), so an animation frame instead waits for the
+// compositor clock in the worker loop. It can return at once in windhawk.exe:
+// under 3 ms, DwmFlush waits for the frame instead.
+bool g_lvVsyncFrame;
+void LvWaitVblank() {
+    using WaitForClock = DWORD(WINAPI*)(UINT, const HANDLE*, DWORD);
+    static const auto waitForClock = reinterpret_cast<WaitForClock>(
+        GetProcAddress(GetModuleHandleW(L"dcomp.dll"), "DCompositionWaitForCompositorClock"));
+    const double start = NowMs();
+    if (waitForClock) waitForClock(0, nullptr, 100);
+    if (NowMs() - start < 3.0) DwmFlush();
+}
+double LvFrameMs() { g_lvVsync.Read(NowMs()); return g_lvVsync.period; }
 constexpr double kHintMs = 4500.0;
 
 float PointerScaleAt(POINT pt) {
@@ -15351,7 +15479,11 @@ void ArmTimer(double due, double now) {
 
 void RequestTick() {
     const double now = NowMs();
-    const double due = std::max(now, g_lastTick + kFrameMs);
+    const double due = std::max(now, g_lvVsync.After(g_lastTick + 1.0));  // lv: next vblank
+    if (due - now <= LvFrameMs() + 1.0) {  // lv: the very next frame waits for the compositor.
+        g_lvVsyncFrame = true;
+        return;
+    }
     if (g_timerArmed && g_timerDue <= due) {
         return;
     }
@@ -15776,7 +15908,7 @@ void OnRippleCapture(std::unique_ptr<RippleCaptureMessage> message) {
         g_ripple.Stop();
         reveal = true;
     } else if (message->first && g_state != PointerState::Off) {
-        g_ripple.Launch(now, g_highResolutionTimer ? 0.0 : kFrameMs);
+        g_ripple.Launch(now, g_highResolutionTimer ? 0.0 : LvFrameMs());
         reveal = reveal || !g_ripple.Active();
         RequestRippleTick();
         RequestTick();
@@ -16137,11 +16269,16 @@ void OnTimer() {
     g_timerArmed = false;
     const double now = NowMs();
     g_lastTick = now;
+    g_lvMeter.Begin();
     const double next = TickAll(now);
     ArrangeLayers();
+    g_lvMeter.End();
+    if (next > 50.0) g_lvMeter.Report(L"animação");  // lv: nothing animating now.
     if (next < 1e8) {
         const double finished = NowMs();
-        ArmTimer(std::max(now + std::max(next, kFrameMs), finished), finished);
+        // lv: an animation frame waits for the next vblank, not 16.7 ms.
+        if (next <= LvFrameMs()) g_lvVsyncFrame = true;
+        else ArmTimer(std::max(now + next, finished), finished);
     }
 }
 
@@ -16399,8 +16536,16 @@ DWORD WINAPI WorkerThreadProc(LPVOID) {
     const DWORD timerCount = g_rippleTimer ? 2 : 1;
     bool running = true;
     while (running) {
-        const DWORD result = MsgWaitForMultipleObjectsEx(
-            timerCount, timers, INFINITE, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+        DWORD result;
+        if (g_lvVsyncFrame) {  // lv: an animation frame, on the compositor clock.
+            g_lvVsyncFrame = false;
+            LvWaitVblank();
+            OnTimer();
+            result = WAIT_OBJECT_0 + timerCount;  // As if input woke the loop.
+        } else {
+            result = MsgWaitForMultipleObjectsEx(
+                timerCount, timers, INFINITE, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+        }
         if (result > WAIT_OBJECT_0 + timerCount) {
             Wh_Log(L"MsgWaitForMultipleObjectsEx failed: %u", GetLastError());
             break;

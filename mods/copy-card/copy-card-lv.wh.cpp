@@ -1,13 +1,13 @@
 // ==WindhawkMod==
 // @id              copy-card-lv
 // @name            Cartão de cópia (lv)
-// @description     As cópias e movimentações do Explorador aparecem num cartão de vidro ao vivo (velocidade, tempo que falta, pausar e cancelar) no lugar da janela do Windows, que continua fazendo o trabalho
-// @version         1.1
+// @description     As cópias e movimentações do Explorador aparecem num cartão de vidro ao vivo (velocidade, tempo que falta, pausar e cancelar) no lugar da janela do Windows, que continua fazendo o trabalho; depois de apagar, mover ou renomear, um aviso de desfazer
+// @version         1.2
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
 // @architecture    x86-64
-// @compilerOptions -ld2d1 -ldwrite -ldcomp -ld3d11 -ldxgi -ldwmapi -lgdi32 -luser32 -lole32 -loleaut32 -luuid -lruntimeobject -lwindowsapp
+// @compilerOptions -ld2d1 -ldwrite -ldcomp -ld3d11 -ldxgi -ldwmapi -lgdi32 -luser32 -lole32 -loleaut32 -luuid -lruntimeobject -lwindowsapp -lshell32
 // @license         MIT
 // ==/WindhawkMod==
 
@@ -24,6 +24,10 @@ Windows**.
 O trabalho continua sendo do Windows: Ctrl+Z na pasta, conflitos ("substituir
 ou ignorar") e o progresso na barra de tarefas são os de sempre. Quando o
 Windows precisa de uma resposta, a janela dele volta sozinha.
+
+Depois de **apagar (para a Lixeira), mover ou renomear** no Explorador, o
+cartão mostra por 4 s um aviso com o botão **Desfazer** (o mesmo Ctrl+Z da
+pasta). Apagar com Shift+Delete não tem volta e não mostra o aviso.
 */
 // ==/WindhawkModReadme==
 
@@ -32,6 +36,9 @@ Windows precisa de uma resposta, a janela dele volta sozinha.
 - enabled: true
   $name: Trocar a janela de progresso pelo cartão
   $name:en: Replace the progress window with the card
+- undoToast: true
+  $name: Aviso de desfazer depois de apagar, mover ou renomear
+  $name:en: Undo notice after deleting, moving or renaming
 */
 // ==/WindhawkModSettings==
 
@@ -141,12 +148,17 @@ namespace direct3d11 = winrt::Windows::Graphics::DirectX::Direct3D11;
 
 #include <uiautomation.h>
 
+#include <shobjidl.h>
+#include <unordered_map>
+
 struct {
     bool enabled = true;
+    bool undoToast = true;
 } g_settings;
 
 void LoadSettings() {
     g_settings.enabled = Wh_GetIntSetting(L"enabled") != 0;
+    g_settings.undoToast = Wh_GetIntSetting(L"undoToast") != 0;
 }
 
 constexpr UINT WM_LV_FRAME = WM_APP + 0x703;   // A new capture frame.
@@ -643,7 +655,200 @@ struct OpInfo {
     std::wstring title, file, speed, remaining, items;
     int percent = -1;
     bool paused = false;
+    bool undo = false;  // The undo notice (1.2): one "Desfazer" button, no bar.
 };
+
+////////////////////////////////////////////////////////////////////////////////
+// The undo notice (1.2, idea 13). Explorer deletes, moves and renames through
+// IFileOperation; its methods are hooked through the vtable of an instance
+// made once (every instance shares it). The kind and items are noted per
+// operation object; after PerformOperations succeeds (nothing aborted, and the
+// operation could be undone: FOF_ALLOWUNDO, which Shift+Delete drops), the card
+// shows the notice for 4 s. "Desfazer" brings the window where it happened to
+// the front and sends it Ctrl+Z (Explorer's own undo).
+
+struct UndoNote {
+    int kind = 0;  // 1 delete, 2 move, 3 rename.
+    int count = 0;
+    std::wstring target;  // Destination folder or new name.
+    DWORD flags = FOF_ALLOWUNDO;
+};
+std::mutex g_undoMutex;
+[[clang::no_destroy]] std::unordered_map<void*, UndoNote> g_undoNotes;
+struct UndoToast {
+    OpInfo info;
+    HWND origin = nullptr;  // The folder window (or desktop) to send Ctrl+Z to.
+    ULONGLONG until = 0;
+};
+[[clang::no_destroy]] UndoToast g_undoToast;  // Under g_undoMutex.
+constexpr ULONGLONG kUndoMs = 4000;
+
+int CountItems(IUnknown* items) {
+    UINT n = 0;
+    ComPtr<IShellItemArray> array;
+    ComPtr<IDataObject> data;
+    if (items && SUCCEEDED(items->QueryInterface(IID_PPV_ARGS(&array))) && SUCCEEDED(array->GetCount(reinterpret_cast<DWORD*>(&n))))
+        return static_cast<int>(n);
+    if (items && SUCCEEDED(items->QueryInterface(IID_PPV_ARGS(&data))) &&
+        SUCCEEDED(SHCreateShellItemArrayFromDataObject(data.Get(), IID_PPV_ARGS(&array))) &&
+        SUCCEEDED(array->GetCount(reinterpret_cast<DWORD*>(&n)))) {
+        return static_cast<int>(n);
+    }
+    return 1;
+}
+
+std::wstring DisplayName(IShellItem* item) {
+    std::wstring out;
+    PWSTR name = nullptr;
+    if (item && SUCCEEDED(item->GetDisplayName(SIGDN_NORMALDISPLAY, &name)) && name) out = name;
+    CoTaskMemFree(name);
+    return out;
+}
+
+void Note(void* op, int kind, int count, std::wstring target) {
+    std::lock_guard lock(g_undoMutex);
+    UndoNote& n = g_undoNotes[op];
+    if (n.kind && n.kind != kind) n.kind = -1;  // Mixed operations: no notice.
+    else n.kind = kind;
+    n.count += count;
+    if (!target.empty()) n.target = std::move(target);
+}
+
+using SetOperationFlags_t = HRESULT(STDMETHODCALLTYPE*)(IFileOperation*, DWORD);
+using RenameItem_t = HRESULT(STDMETHODCALLTYPE*)(IFileOperation*, IShellItem*, LPCWSTR, IFileOperationProgressSink*);
+using RenameItems_t = HRESULT(STDMETHODCALLTYPE*)(IFileOperation*, IUnknown*, LPCWSTR);
+using MoveItem_t = HRESULT(STDMETHODCALLTYPE*)(IFileOperation*, IShellItem*, IShellItem*, LPCWSTR, IFileOperationProgressSink*);
+using MoveItems_t = HRESULT(STDMETHODCALLTYPE*)(IFileOperation*, IUnknown*, IShellItem*);
+using DeleteItem_t = HRESULT(STDMETHODCALLTYPE*)(IFileOperation*, IShellItem*, IFileOperationProgressSink*);
+using DeleteItems_t = HRESULT(STDMETHODCALLTYPE*)(IFileOperation*, IUnknown*);
+using PerformOperations_t = HRESULT(STDMETHODCALLTYPE*)(IFileOperation*);
+using Release_t = ULONG(STDMETHODCALLTYPE*)(IFileOperation*);
+SetOperationFlags_t SetOperationFlags_Original;
+RenameItem_t RenameItem_Original;
+RenameItems_t RenameItems_Original;
+MoveItem_t MoveItem_Original;
+MoveItems_t MoveItems_Original;
+DeleteItem_t DeleteItem_Original;
+DeleteItems_t DeleteItems_Original;
+PerformOperations_t PerformOperations_Original;
+
+HRESULT STDMETHODCALLTYPE SetOperationFlags_Hook(IFileOperation* self, DWORD flags) {
+    {
+        std::lock_guard lock(g_undoMutex);
+        g_undoNotes[self].flags = flags;
+    }
+    return SetOperationFlags_Original(self, flags);
+}
+HRESULT STDMETHODCALLTYPE RenameItem_Hook(IFileOperation* self, IShellItem* item, LPCWSTR name, IFileOperationProgressSink* sink) {
+    HRESULT hr = RenameItem_Original(self, item, name, sink);
+    if (SUCCEEDED(hr)) Note(self, 3, 1, name ? name : L"");
+    return hr;
+}
+HRESULT STDMETHODCALLTYPE RenameItems_Hook(IFileOperation* self, IUnknown* items, LPCWSTR name) {
+    HRESULT hr = RenameItems_Original(self, items, name);
+    if (SUCCEEDED(hr)) Note(self, 3, CountItems(items), name ? name : L"");
+    return hr;
+}
+HRESULT STDMETHODCALLTYPE MoveItem_Hook(IFileOperation* self, IShellItem* item, IShellItem* folder, LPCWSTR name,
+                                        IFileOperationProgressSink* sink) {
+    HRESULT hr = MoveItem_Original(self, item, folder, name, sink);
+    if (SUCCEEDED(hr)) Note(self, 2, 1, DisplayName(folder));
+    return hr;
+}
+HRESULT STDMETHODCALLTYPE MoveItems_Hook(IFileOperation* self, IUnknown* items, IShellItem* folder) {
+    HRESULT hr = MoveItems_Original(self, items, folder);
+    if (SUCCEEDED(hr)) Note(self, 2, CountItems(items), DisplayName(folder));
+    return hr;
+}
+HRESULT STDMETHODCALLTYPE DeleteItem_Hook(IFileOperation* self, IShellItem* item, IFileOperationProgressSink* sink) {
+    HRESULT hr = DeleteItem_Original(self, item, sink);
+    if (SUCCEEDED(hr)) Note(self, 1, 1, L"");
+    return hr;
+}
+HRESULT STDMETHODCALLTYPE DeleteItems_Hook(IFileOperation* self, IUnknown* items) {
+    HRESULT hr = DeleteItems_Original(self, items);
+    if (SUCCEEDED(hr)) Note(self, 1, CountItems(items), L"");
+    return hr;
+}
+
+bool IsFolderWindow(HWND hwnd) {
+    wchar_t name[32];
+    hwnd = hwnd ? GetAncestor(hwnd, GA_ROOT) : nullptr;
+    return hwnd && GetClassNameW(hwnd, name, ARRAYSIZE(name)) &&
+           (!_wcsicmp(name, L"CabinetWClass") || !_wcsicmp(name, L"Progman") || !_wcsicmp(name, L"WorkerW"));
+}
+
+HRESULT STDMETHODCALLTYPE PerformOperations_Hook(IFileOperation* self) {
+    const HWND origin = GetForegroundWindow();
+    HRESULT hr = PerformOperations_Original(self);
+    UndoNote note;
+    {
+        std::lock_guard lock(g_undoMutex);
+        auto it = g_undoNotes.find(self);
+        if (it != g_undoNotes.end()) {
+            note = it->second;
+            g_undoNotes.erase(it);
+        }
+    }
+    Wh_Log(L"Desfazer: PerformOperations hr=%08X tipo=%d itens=%d flags=%08X", static_cast<unsigned>(hr), note.kind,
+           note.count, note.flags);
+    BOOL aborted = FALSE;
+    if (FAILED(hr) || note.kind <= 0 || !note.count || !(note.flags & FOF_ALLOWUNDO) || !g_settings.undoToast ||
+        (SUCCEEDED(self->GetAnyOperationsAborted(&aborted)) && aborted)) {
+        return hr;
+    }
+    OpInfo info;
+    info.undo = true;
+    const std::wstring n = std::to_wstring(note.count);
+    if (note.kind == 1)
+        info.title = note.count == 1 ? L"Movido para a Lixeira" : n + L" itens movidos para a Lixeira";
+    else if (note.kind == 2)
+        info.title = (note.count == 1 ? L"Movido" : n + L" itens movidos") +
+                     (note.target.empty() ? std::wstring() : L" para " + note.target);
+    else
+        info.title = note.count == 1 ? L"Renomeado" + (note.target.empty() ? std::wstring() : L" para " + note.target)
+                                     : n + L" itens renomeados";
+    const bool canUndo = IsFolderWindow(origin);
+    info.file = canUndo ? L"Ctrl+Z na pasta ou o botão desfaz" : L"Ctrl+Z na pasta desfaz";
+    {
+        std::lock_guard lock(g_undoMutex);
+        g_undoToast.info = info;
+        g_undoToast.origin = canUndo ? GetAncestor(origin, GA_ROOT) : nullptr;
+        g_undoToast.until = GetTickCount64() + kUndoMs;
+    }
+    if (HWND w = g_osdWnd) PostMessageW(w, WM_CC_UPDATE, 0, 0);
+    return hr;
+}
+
+// Hooks the shared vtable of IFileOperation (made once on an STA of its own,
+// so the pointer is the object itself and not a proxy).
+void HookFileOperation() {
+    HANDLE t = CreateThread(nullptr, 0, [](LPVOID) -> DWORD {
+        if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED))) return 0;
+        IFileOperation* op = nullptr;
+        if (SUCCEEDED(CoCreateInstance(CLSID_FileOperation, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&op))) && op) {
+            void** vt = *reinterpret_cast<void***>(op);
+            WindhawkUtils::SetFunctionHook(reinterpret_cast<SetOperationFlags_t>(vt[5]), SetOperationFlags_Hook, &SetOperationFlags_Original);
+            WindhawkUtils::SetFunctionHook(reinterpret_cast<RenameItem_t>(vt[12]), RenameItem_Hook, &RenameItem_Original);
+            WindhawkUtils::SetFunctionHook(reinterpret_cast<RenameItems_t>(vt[13]), RenameItems_Hook, &RenameItems_Original);
+            WindhawkUtils::SetFunctionHook(reinterpret_cast<MoveItem_t>(vt[14]), MoveItem_Hook, &MoveItem_Original);
+            WindhawkUtils::SetFunctionHook(reinterpret_cast<MoveItems_t>(vt[15]), MoveItems_Hook, &MoveItems_Original);
+            WindhawkUtils::SetFunctionHook(reinterpret_cast<DeleteItem_t>(vt[18]), DeleteItem_Hook, &DeleteItem_Original);
+            WindhawkUtils::SetFunctionHook(reinterpret_cast<DeleteItems_t>(vt[19]), DeleteItems_Hook, &DeleteItems_Original);
+            WindhawkUtils::SetFunctionHook(reinterpret_cast<PerformOperations_t>(vt[21]), PerformOperations_Hook, &PerformOperations_Original);
+            Wh_Log(L"Desfazer: IFileOperation enganchado (PerformOperations em %p)", vt[21]);
+            op->Release();
+        } else {
+            Wh_Log(L"Desfazer: IFileOperation não foi criado");
+        }
+        CoUninitialize();
+        return 0;
+    }, nullptr, 0, nullptr);
+    if (t) {
+        WaitForSingleObject(t, 3000);
+        CloseHandle(t);
+    }
+}
 
 struct Watched {
     HWND hwnd = nullptr;
@@ -943,6 +1148,7 @@ struct Card {
     ComPtr<ID2D1Bitmap1> blurTarget;
     ComPtr<IDWriteTextFormat> title, text, icon;
     HANDLE closeTimer = nullptr;
+    HANDLE undoTimer = nullptr;  // The undo notice's 4 s ended: update.
 };
 [[clang::no_destroy]] Card g_card;
 
@@ -1049,6 +1255,18 @@ void RenderContent() {
         }
         D2D1_RECT_F bar = BarRect(i);
         const float br = (bar.bottom - bar.top) / 2;
+        if (op.undo) {  // The undo notice: title, the hint, one button.
+            if (g_card.sections[i].hwnd) {
+                D2D1_RECT_F b = ButtonRect(i, 2);
+                if (g_card.hover == i * 3 + 2) {
+                    brush->SetColor(Rgba(0xFFFFFF, 0.10f));
+                    dc->FillRoundedRectangle({b, 4 * s, 4 * s}, brush.Get());
+                }
+                brush->SetColor(Rgba(0xFFFFFF, 0.9f));
+                dc->DrawText(L"\xE7A7", 1, g_card.icon.Get(), b, brush.Get());
+            }
+            continue;
+        }
         brush->SetColor(Rgba(0xFFFFFF, 0.18f));
         dc->FillRoundedRectangle({bar, br, br}, brush.Get());
         std::wstring line;
@@ -1321,7 +1539,15 @@ void OnUpdate() {
             for (int i = 0; i < static_cast<int>(w.ops.size()); i++) shown.push_back({w.hwnd, {i, w.ops[i]}});
         }
     }
-    if (shown.size() > kMaxOps) shown.resize(kMaxOps);
+    if (shown.size() >= kMaxOps) shown.resize(kMaxOps - 1);
+    {
+        std::lock_guard lock(g_undoMutex);  // The undo notice, while it lasts (last section).
+        const ULONGLONG now = GetTickCount64();
+        if (g_undoToast.until > now) {
+            shown.push_back({g_undoToast.origin, {-1, g_undoToast.info}});
+            SetWaitable(g_card.undoTimer, double(g_undoToast.until - now));
+        }
+    }
     if (shown.empty()) {
         if (g_card.phase == Phase::Shown) {
             g_card.phase = Phase::Closing;
@@ -1368,7 +1594,8 @@ void OnUpdate() {
         sec.info = shown[i].second.second;
         if (sec.info.percent < 0) sec.info.percent = lastPercent;
         if (pausedChanged) RenderFill(sec);
-        if (sec.info.percent >= 0) AnimateBar(sec, sec.info.percent / 100.0, appearing && sec.barTo == 0);
+        if (sec.info.undo) AnimateBar(sec, 0, true);  // No bar on the undo notice.
+        else if (sec.info.percent >= 0) AnimateBar(sec, sec.info.percent / 100.0, appearing && sec.barTo == 0);
         repaint = true;
     }
     if (repaint) RenderContent();
@@ -1386,7 +1613,9 @@ void OnUpdate() {
 
 int HitButton(POINT pt) {
     for (int i = 0; i < static_cast<int>(g_card.sections.size()); i++) {
-        for (int b = 0; b < 3; b++) {
+        const bool undo = g_card.sections[i].info.undo;
+        if (undo && !g_card.sections[i].hwnd) continue;
+        for (int b = undo ? 2 : 0; b < 3; b++) {
             D2D1_RECT_F r = ButtonRect(i, b);
             if (pt.x >= r.left && pt.x < r.right && pt.y >= r.top && pt.y < r.bottom) return i * 3 + b;
         }
@@ -1431,7 +1660,27 @@ LRESULT CALLBACK CardWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) 
             case WM_LBUTTONUP: {
                 POINT pt{GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
                 int hit = HitButton(pt);
-                if (hit >= 0 && hit / 3 < static_cast<int>(g_card.sections.size())) {
+                if (hit >= 0 && hit / 3 < static_cast<int>(g_card.sections.size()) &&
+                    g_card.sections[hit / 3].info.undo) {
+                    // Desfazer: the folder window to the front, then Explorer's own Ctrl+Z.
+                    const HWND origin = g_card.sections[hit / 3].hwnd;
+                    {
+                        std::lock_guard lock(g_undoMutex);
+                        g_undoToast.until = 0;
+                    }
+                    if (IsWindow(origin)) {
+                        SetForegroundWindow(origin);
+                        INPUT in[4]{};
+                        for (auto& k : in) k.type = INPUT_KEYBOARD;
+                        in[0].ki.wVk = VK_CONTROL;
+                        in[1].ki.wVk = 'Z';
+                        in[2].ki.wVk = 'Z', in[2].ki.dwFlags = KEYEVENTF_KEYUP;
+                        in[3].ki.wVk = VK_CONTROL, in[3].ki.dwFlags = KEYEVENTF_KEYUP;
+                        SendInput(4, in, sizeof(INPUT));
+                    }
+                    g_card.hover = -1;
+                    OnUpdate();
+                } else if (hit >= 0 && hit / 3 < static_cast<int>(g_card.sections.size())) {
                     const Section& sec = g_card.sections[hit / 3];
                     {
                         std::lock_guard lock(g_dataMutex);
@@ -1480,11 +1729,13 @@ void UiThread() {
     DwmSetWindowAttribute(hwnd, DWMWA_TRANSITIONS_FORCEDISABLED, &noTransitions, sizeof(noTransitions));
     g_card.hwnd = hwnd;
     g_card.closeTimer = CreateWaitableTimerW(nullptr, FALSE, nullptr);
+    g_card.undoTimer = CreateWaitableTimerW(nullptr, FALSE, nullptr);
     g_osdWnd = hwnd;
-    HANDLE waits[2] = {g_quit, g_card.closeTimer};
+    HANDLE waits[3] = {g_quit, g_card.closeTimer, g_card.undoTimer};
     for (;;) {
-        DWORD r = MsgWaitForMultipleObjectsEx(2, waits, INFINITE, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+        DWORD r = MsgWaitForMultipleObjectsEx(3, waits, INFINITE, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
         if (r == WAIT_OBJECT_0) break;
+        if (r == WAIT_OBJECT_0 + 2) OnUpdate();  // The undo notice ended.
         if (r == WAIT_OBJECT_0 + 1 && g_card.phase == Phase::Closing) {
             ShowWindow(hwnd, SW_HIDE);
             g_card.phase = Phase::Hidden;
@@ -1503,6 +1754,7 @@ void UiThread() {
     g_gfx = Gfx{};
     DestroyWindow(hwnd);
     CloseHandle(g_card.closeTimer);
+    CloseHandle(g_card.undoTimer);
     UnregisterClassW(kWindowClass, wc.hInstance);
     winrt::uninit_apartment();
 }
@@ -1557,6 +1809,7 @@ BOOL Wh_ModInit() {
     g_uiThread = LvThread(L"Cópia", [] { UiThread(); });
     g_readerThread = LvThread(L"Cópia: leitura", [] { ReaderThread(); });
     WindhawkUtils::SetFunctionHook(CreateWindowExW, CreateWindowExW_Hook, &CreateWindowExW_Original);
+    HookFileOperation();  // 1.2: the undo notice.
     return TRUE;
 }
 

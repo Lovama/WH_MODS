@@ -2,12 +2,20 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **Arquivo:** `mods/copy-card/copy-card-lv.wh.cpp` (1594 linhas) · versão 1.1 · roda em `explorer.exe` · x86-64
-- **O que faz:** As cópias e movimentações do Explorador aparecem num cartão de vidro ao vivo (velocidade, tempo que falta, pausar e cancelar) no lugar da janela do Windows, que continua fazendo o trabalho
-- **Configurações** (1): `enabled`
-- **Ganchos e escutas** (1):
-  - 1559: `WindhawkUtils::SetFunctionHook(CreateWindowExW, CreateWindowExW_Hook, &CreateWindowExW_Original);`
-- **Mapa** (57 funções): 75 LvHandlerFailed · 102 LvThreadJob · 108 LvThreadStart · 124 LvThread · 137 capture · 138 directx · 139 direct3d11 · 148 LoadSettings · 177 LvFrameMeter · 274 IGraphicsCaptureItemInterop · 278 IDirect3DDxgiInterfaceAccess · 284 Gfx · 298 FamilyExists · 309 EnsureGfx · 361 Rgba · 366 LvThemeValue · 374 ThemeGlass · 379 RefreshTheme · 392 Capture · 413 RequestBorderless · 436 OnFrame · 474 StopCapture · 499 StartCapture · 566 NowMs · 577 SinceMs · 588 EaseInOut · 595 Ease · 606 TargetBitmap · 615 Present · 642 OpInfo · 648 Watched · 657 Command · 667 SetCloak · 695 Name · 703 Id · 711 Invoke · 717 Trim · 726 KnownId · 740 ReaderThread · 909 Phase · 914 Section · 925 Card · 949 Glass · 951 SectionRect · 957 ButtonRect · 964 BarRect · 971 DrawShadowAndVeil · 1022 RenderContent · 1083 RenderBack · 1116 RenderFill · 1134 AnimateBar · 1148 ReleaseVisuals · 1156 BuildVisuals · 1274 CurrentOpacity · 1280 AnimateOpacity · 1292 PlaceWindow · 1308 SetWaitable · 1315 OnUpdate · 1387 HitButton · 1397 CardWndProc · 1462 UiThread · 1513 Watch · 1531 CreateWindowExW_Hook · 1542 FindCopyWindows · 1553 Wh_ModInit · 1563 Wh_ModAfterInit · 1568 Wh_ModUninit · 1592 Wh_ModSettingsChanged
+- **Arquivo:** `mods/copy-card/copy-card-lv.wh.cpp` (1847 linhas) · versão 1.2 · roda em `explorer.exe` · x86-64
+- **O que faz:** As cópias e movimentações do Explorador aparecem num cartão de vidro ao vivo (velocidade, tempo que falta, pausar e cancelar) no lugar da janela do Windows, que continua fazendo o trabalho; depois de apagar, mover ou renomear, um aviso de desfazer
+- **Configurações** (2): `enabled`, `undoToast`
+- **Ganchos e escutas** (9):
+  - 831: `WindhawkUtils::SetFunctionHook(reinterpret_cast<SetOperationFlags_t>(vt[5]), SetOperationFlags_Hook,`
+  - 832: `WindhawkUtils::SetFunctionHook(reinterpret_cast<RenameItem_t>(vt[12]), RenameItem_Hook, &RenameItem_`
+  - 833: `WindhawkUtils::SetFunctionHook(reinterpret_cast<RenameItems_t>(vt[13]), RenameItems_Hook, &RenameIte`
+  - 834: `WindhawkUtils::SetFunctionHook(reinterpret_cast<MoveItem_t>(vt[14]), MoveItem_Hook, &MoveItem_Origin`
+  - 835: `WindhawkUtils::SetFunctionHook(reinterpret_cast<MoveItems_t>(vt[15]), MoveItems_Hook, &MoveItems_Ori`
+  - 836: `WindhawkUtils::SetFunctionHook(reinterpret_cast<DeleteItem_t>(vt[18]), DeleteItem_Hook, &DeleteItem_`
+  - 837: `WindhawkUtils::SetFunctionHook(reinterpret_cast<DeleteItems_t>(vt[19]), DeleteItems_Hook, &DeleteIte`
+  - 838: `WindhawkUtils::SetFunctionHook(reinterpret_cast<PerformOperations_t>(vt[21]), PerformOperations_Hook`
+  - 1811: `WindhawkUtils::SetFunctionHook(CreateWindowExW, CreateWindowExW_Hook, &CreateWindowExW_Original);`
+- **Mapa** (70 funções): 82 LvHandlerFailed · 109 LvThreadJob · 115 LvThreadStart · 131 LvThread · 144 capture · 145 directx · 146 direct3d11 · 159 LoadSettings · 189 LvFrameMeter · 286 IGraphicsCaptureItemInterop · 290 IDirect3DDxgiInterfaceAccess · 296 Gfx · 310 FamilyExists · 321 EnsureGfx · 373 Rgba · 378 LvThemeValue · 386 ThemeGlass · 391 RefreshTheme · 404 Capture · 425 RequestBorderless · 448 OnFrame · 486 StopCapture · 511 StartCapture · 578 NowMs · 589 SinceMs · 600 EaseInOut · 607 Ease · 618 TargetBitmap · 627 Present · 654 OpInfo · 670 UndoNote · 678 UndoToast · 686 CountItems · 700 DisplayName · 708 Note · 735 SetOperationFlags_Hook · 742 RenameItem_Hook · 747 RenameItems_Hook · 752 MoveItem_Hook · 758 MoveItems_Hook · 763 DeleteItem_Hook · 768 DeleteItems_Hook · 774 IsFolderWindow · 781 PerformOperations_Hook · 825 HookFileOperation · 853 Watched · 862 Command · 872 SetCloak · 900 Name · 908 Id · 916 Invoke · 922 Trim · 931 KnownId · 945 ReaderThread · 1114 Phase · 1119 Section · 1130 Card · 1155 Glass · 1157 SectionRect · 1163 ButtonRect · 1170 BarRect · 1177 DrawShadowAndVeil · 1228 RenderContent · 1301 RenderBack · 1334 RenderFill · 1352 AnimateBar · 1366 ReleaseVisuals · 1374 BuildVisuals · 1492 CurrentOpacity · 1498 AnimateOpacity · 1510 PlaceWindow · 1526 SetWaitable · 1533 OnUpdate · 1614 HitButton · 1626 CardWndProc · 1711 UiThread · 1765 Watch · 1783 CreateWindowExW_Hook · 1794 FindCopyWindows · 1805 Wh_ModInit · 1816 Wh_ModAfterInit · 1821 Wh_ModUninit · 1845 Wh_ModSettingsChanged
 
 <!-- /auto -->
 
@@ -47,3 +55,20 @@
   (`tools/shared.py` copia); o mod só define antes os nomes e `kLvCaptureWithFrame`.
 - **Quadros (15/12):** peça `shared/lv-quadros.h`; cada aparição grava uma linha em
   `%LOCALAPPDATA%\lv-quadros.log` (o `verify.sh` mostra a última).
+- **1.2 (20/12): aviso de desfazer (ideia 13).** Depois de apagar (para a Lixeira), mover ou renomear no
+  Explorador, o cartão mostra por 4 s uma seção "Movido para a Lixeira" / "N itens movidos para X" /
+  "Renomeado para X", com o botão Desfazer (glifo E7A7) e a dica "Ctrl+Z na pasta ou o botão desfaz".
+  - **Como detecta:** ganchos na tabela do `IFileOperation` (um objeto criado uma vez numa linha STA própria
+    no `Wh_ModInit`; todos os objetos usam a mesma tabela): `SetOperationFlags` (5), `RenameItem(s)` (12/13),
+    `MoveItem(s)` (14/15), `DeleteItem(s)` (18/19), `PerformOperations` (21). O tipo e os itens ficam por
+    objeto; depois de um `PerformOperations` que deu certo, sem nada abortado e com `FOF_ALLOWUNDO`
+    (Shift+Delete tira: sem aviso), posta `WM_CC_UPDATE`. Copiar não mostra aviso; mistura de tipos também não.
+  - **Desfazer:** a janela da frente na hora da operação (pasta `CabinetWClass` ou área de trabalho) volta para
+    a frente e recebe Ctrl+Z por `SendInput` (o desfazer do próprio Explorer). Sem pasta conhecida, o aviso
+    fica sem botão.
+  - O aviso é a última seção do cartão (as cópias em andamento vêm antes, até 2); temporizador `undoTimer`
+    acorda a linha quando os 4 s acabam.
+  - **Testado:** Delete de verdade num arquivo de teste numa pasta aberta pelo teste → log `PerformOperations
+    tipo=1 itens=1 flags=00000040`, cartão visível, clique real no botão → o arquivo voltou. Mover e renomear
+    pelo mesmo caminho, não testados na tela. Armadilha do teste: há um segundo Explorer (de fábrica) com a
+    sua própria janela `CopyCardLv` escondida; `FindWindow` pode achar essa.

@@ -15,6 +15,25 @@ Co-Authored-By) e push. Ao fechar um lote, mover o que ficou pronto para o
 Regras de sempre: CLAUDE.md (180 Hz, GPU, sem mola, hover instantâneo,
 tamanhos nativos, vidro ao vivo, nada apagado sem volta, pt-BR).
 
+## Lote de 20/12 (o dono escolheu no widget; fazer tudo sem perguntar, em ordem)
+
+- [x] **Medidor de quadros** no Context Menu, Executar (modern-run), Autohide e Magic Pointer. Context Menu não precisa
+  (anima por animações declarativas do DComp, sem laço). Executar lv.6: vidro a 169 fps, trabalho 0,28 ms.
+  Autohide vsync.3: falta medir em uso real (o mouse simulado não dispara). **Magic Pointer lv.7: estava a 60 Hz**
+  (temporizador de 15,6 ms e componentes pedindo 1000/60); agora espera o relógio do compositor: ~150 fps. O resto
+  é o desenho na CPU (`UpdateLayeredWindow` do original): 180 travado pede reescrever o desenho em DComp/GPU.
+- [x] **Volume por app (ideia 36):** pronto (Avisos 1.1). Ctrl + roda sobre o ícone de um app na barra muda só o volume dele, com o
+  cartão de vidro do Avisos (`glass-osd-lv`, que já faz Shift+roda = brilho).
+- [x] **Shift + X na miniatura fecha todas as janelas do app** (pedido novo, 50 nas IDEIAS): app com várias janelas,
+  segurar Shift e clicar no X da miniatura da barra fecha todas dele. Pronto (miniaturas lv.2); falta o dono
+  clicar de verdade (o mouse simulado não abre as miniaturas).
+- [x] **Aviso de desfazer (ideia 13):** pronto (Cartão de cópia 1.2; Delete + Desfazer testados). depois de apagar, mover ou renomear no Explorer, um aviso de vidro "Ctrl+Z
+  para desfazer" por ~4 s, com botão.
+- [ ] **Explorer GPU: cortar os quadros extras** (~250–300/s nas transições; no máximo 1 por vsync, sem atrasar o
+  mouse). O dono confere a tela depois.
+- [ ] **Peças compartilhadas:** relógio de 180 Hz numa peça (com a trava de < 3 ms) e o vidro dos mods antigos.
+- Renomear em lote (14): o dono já tem; não fazer. Os outros itens do widget não foram marcados.
+
 ## Estado em 20/12 (fim da sessão longa de 19–20/12)
 
 Nada meu ficou pela metade. Tudo instalado, commitado e no GitHub. O que existe em aberto espera o dono

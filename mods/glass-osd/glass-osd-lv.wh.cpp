@@ -1,13 +1,13 @@
 // ==WindhawkMod==
 // @id              glass-osd-lv
 // @name            Avisos de vidro (lv)
-// @description     Volume e brilho num cartão de vidro ao vivo embaixo da tela: teclas de volume, roda do mouse na barra (volume) e Shift + roda na barra (brilho, passo de 1%)
-// @version         1.0
+// @description     Volume e brilho num cartão de vidro ao vivo embaixo da tela: teclas de volume, roda do mouse na barra (volume), Ctrl + roda sobre um app (volume só dele) e Shift + roda na barra (brilho, passo de 1%)
+// @version         1.1
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
 // @architecture    x86-64
-// @compilerOptions -ld2d1 -ldwrite -ldcomp -ld3d11 -ldxgi -ldwmapi -lgdi32 -luser32 -lole32 -loleaut32 -luuid -ldxva2 -lruntimeobject -lwindowsapp
+// @compilerOptions -ld2d1 -ldwrite -ldcomp -ld3d11 -ldxgi -ldwmapi -lgdi32 -luser32 -lole32 -loleaut32 -luuid -ldxva2 -lruntimeobject -lwindowsapp -lshell32 -lkernel32
 // @license         MIT
 // ==/WindhawkMod==
 
@@ -21,6 +21,8 @@ desenhado pela GPU, embaixo no centro da tela, com entrada e saída suaves.
 - **Teclas de volume** (e as do teclado multimídia): o cartão de vidro no
   lugar do aviso do Windows.
 - **Roda do mouse na barra de tarefas**: muda o volume (passo de 2%).
+- **Ctrl + roda sobre o ícone de um app na barra**: muda o volume só
+  daquele app (o cartão mostra o ícone dele).
 - **Shift + roda na barra**: muda o brilho do monitor em passos de 1%
   (monitor externo por DDC/CI).
 
@@ -42,6 +44,9 @@ Substitui o mod oficial *Taskbar Volume Control* (deixe-o desligado).
 - taskbarWheel: true
   $name: Roda do mouse na barra muda o volume (com Shift, o brilho)
   $name:en: Mouse wheel over the taskbar changes the volume (with Shift, the brightness)
+- appWheel: true
+  $name: Ctrl + roda sobre um app na barra muda o volume só dele
+  $name:en: Ctrl + wheel over an app on the taskbar changes only its volume
 - holdMs: 1500
   $name: Tempo na tela (ms)
   $name:en: Time on screen (ms)
@@ -62,6 +67,13 @@ Substitui o mod oficial *Taskbar Volume Control* (deixe-o desligado).
 #include <inspectable.h>
 #include <mmdeviceapi.h>
 #include <endpointvolume.h>
+#include <audiopolicy.h>
+#include <uiautomation.h>
+#include <propsys.h>
+#include <shellapi.h>
+#include <shlobj.h>
+#include <tlhelp32.h>
+#include <appmodel.h>
 #include <physicalmonitorenumerationapi.h>
 #include <highlevelmonitorconfigurationapi.h>
 #include <wrl/client.h>
@@ -161,6 +173,7 @@ struct {
     int brightnessStep = 1;
     bool volumeKeys = true;
     bool taskbarWheel = true;
+    bool appWheel = true;
     int holdMs = 1500;
 } g_settings;
 
@@ -169,6 +182,7 @@ void LoadSettings() {
     g_settings.brightnessStep = std::clamp(Wh_GetIntSetting(L"brightnessStep"), 1, 20);
     g_settings.volumeKeys = Wh_GetIntSetting(L"volumeKeys") != 0;
     g_settings.taskbarWheel = Wh_GetIntSetting(L"taskbarWheel") != 0;
+    g_settings.appWheel = Wh_GetIntSetting(L"appWheel") != 0;
     g_settings.holdMs = std::clamp(Wh_GetIntSetting(L"holdMs"), 500, 10000);
 }
 
@@ -177,6 +191,7 @@ constexpr UINT WM_OSD_KEY = WM_APP + 0x501;    // wParam: VK_VOLUME_*.
 constexpr UINT WM_OSD_WHEEL = WM_APP + 0x502;  // wParam: wheel delta, lParam: 1 = Shift (brightness).
 constexpr UINT WM_LV_FRAME = WM_APP + 0x503;   // A new capture frame.
 constexpr UINT WM_OSD_BRIGHT = WM_APP + 0x504; // The brightness thread read the monitor.
+constexpr UINT WM_OSD_APPWHEEL = WM_APP + 0x505; // wParam: wheel delta, lParam: screen point (Ctrl + wheel).
 constexpr wchar_t kWindowClass[] = L"GlassOsdLv";
 
 std::atomic<HWND> g_osdWnd{nullptr};
@@ -785,7 +800,7 @@ void BrightnessThread() {
 //     chrome shadow, theme veil, edges, icon, number, the bar's track
 //     fill   the bar in the accent color; its clip's right edge moves
 
-enum class Kind { Volume, Brightness };
+enum class Kind { Volume, Brightness, App };  // App: one app's audio sessions (Ctrl + wheel).
 enum class Phase { Hidden, Shown, Closing };
 
 constexpr double kInMs = 170.0, kOutMs = 220.0, kBarMs = 140.0, kGlassMs = 160.0;
@@ -810,7 +825,9 @@ struct Card {
     // Opacity at the last phase change, to continue an interrupted exit.
     double opFrom = 0, opTo = 0, opMs = 1;
     LARGE_INTEGER opStart{};
-    int wheelPendingVolume = 0, wheelPendingBright = 0;
+    int wheelPendingVolume = 0, wheelPendingBright = 0, wheelPendingApp = 0;
+    ComPtr<ID2D1Bitmap1> appIcon;  // Kind::App: the app's icon in place of the glyph.
+    std::wstring appIconPath;
     ComPtr<IDCompositionTarget> target;
     ComPtr<IDCompositionVisual2> root, back, chrome, fill;
     ComPtr<IDCompositionEffectGroup> rootFx, backFx;
@@ -907,18 +924,23 @@ void RenderChrome() {
     }
 
     // Icon, track, number.
-    const bool dim = g_card.kind == Kind::Volume && g_card.muted;
+    const bool dim = g_card.kind != Kind::Brightness && g_card.muted;
     const float cy = (c.top + c.bottom) / 2;
     brush->SetColor(Rgba(dim ? 0xFF5A5F : 0xFFFFFF, 0.92f));
-    const wchar_t* glyph = IconFor(g_card.kind, g_card.value, g_card.muted);
-    dc->DrawText(glyph, static_cast<UINT32>(wcslen(glyph)), g_card.icon.Get(),
-                 {c.left + 14 * s, cy - 12 * s, c.left + 14 * s + 24 * s, cy + 12 * s}, brush.Get());
+    if (g_card.kind == Kind::App && g_card.appIcon) {
+        const float x = c.left + 14 * s + 4 * s;  // 16 px icon in the glyph's 24 px box.
+        dc->DrawBitmap(g_card.appIcon.Get(), {x, cy - 8 * s, x + 16 * s, cy + 8 * s}, dim ? 0.5f : 1.0f);
+    } else {
+        const wchar_t* glyph = IconFor(g_card.kind, g_card.value, g_card.muted);
+        dc->DrawText(glyph, static_cast<UINT32>(wcslen(glyph)), g_card.icon.Get(),
+                     {c.left + 14 * s, cy - 12 * s, c.left + 14 * s + 24 * s, cy + 12 * s}, brush.Get());
+    }
     const auto& b = g_card.bar;
     const float br = (b.bottom - b.top) / 2;
     brush->SetColor(Rgba(0xFFFFFF, 0.22f));
     dc->FillRoundedRectangle({b, br, br}, brush.Get());
     wchar_t text[8];
-    int n = wsprintfW(text, L"%d", g_card.value);
+    int n = g_card.value < 0 ? wsprintfW(text, L"\x2014") : wsprintfW(text, L"%d", g_card.value);  // —: app without sound
     brush->SetColor(Rgba(0xFFFFFF, dim ? 0.55f : 0.95f));
     dc->DrawText(text, n, g_card.number.Get(), {b.right + 8 * s, cy - 12 * s, c.right - 16 * s, cy + 12 * s},
                  brush.Get());
@@ -938,7 +960,7 @@ void RenderFill() {
     dc->BeginDraw();
     dc->SetTransform(D2D1::Matrix3x2F::Identity());
     dc->Clear(D2D1::ColorF(0, 0, 0, 0));
-    const bool dim = g_card.kind == Kind::Volume && g_card.muted;
+    const bool dim = g_card.kind != Kind::Brightness && g_card.muted;
     dc->CreateSolidColorBrush(dim ? Rgba(0xFFFFFF, 0.35f) : Rgba(g_glass.accent), &brush);
     const float r = fh / 2.0f;
     dc->FillRoundedRectangle({{0, 0, float(fw), float(fh)}, r, r}, brush.Get());
@@ -1163,9 +1185,9 @@ void Show(Kind kind, int value, bool muted) {
     g_card.muted = muted;
     RenderChrome();
     if (appearing || kindChanged) RenderFill();
-    else if (kind == Kind::Volume) RenderFill();  // Mute changes the fill's color.
-    if (kindChanged && !appearing) g_card.phase = Phase::Shown, g_card.barTo = value / 100.0;
-    AnimateBar(value / 100.0);
+    else if (kind != Kind::Brightness) RenderFill();  // Mute changes the fill's color.
+    if (kindChanged && !appearing) g_card.phase = Phase::Shown, g_card.barTo = std::max(0, value) / 100.0;
+    AnimateBar(std::max(0, value) / 100.0);
     if (appearing) {
         PlaceWindow(monitor);
         StartCapture(monitor);
@@ -1206,6 +1228,268 @@ void OnTimer() {
     }
 }
 
+////////////////////////////////////////////////////////////////////////////////
+// One app's volume (Ctrl + wheel over its taskbar button). The button's UI
+// Automation id is "Appid: <AppUserModelID>"; an audio session belongs to the
+// app when its process (or a parent with the same exe: Chrome, Discord) has
+// that id: packaged app id, a window's explicit id, or the exe path (also in
+// the taskbar's "{known folder}\rest" form).
+
+struct KnownFolder { std::wstring path, guid; };
+const std::vector<KnownFolder>& KnownFolders() {
+    static const std::vector<KnownFolder> list = [] {
+        static const GUID ids[] = {
+            {0x6D809377, 0x6AF0, 0x444B, {0x89, 0x57, 0xA3, 0x77, 0x3F, 0x02, 0x20, 0x0E}},  // ProgramFilesX64
+            {0x7C5A40EF, 0xA0FB, 0x4BFC, {0x87, 0x4A, 0xC0, 0xF2, 0xE0, 0xB9, 0xFA, 0x8E}},  // ProgramFilesX86
+            {0x1AC14E77, 0x02E7, 0x4E5D, {0xB7, 0x44, 0x2E, 0xB1, 0xAE, 0x51, 0x98, 0xB7}},  // System
+            {0xF38BF404, 0x1D43, 0x42F2, {0x93, 0x05, 0x67, 0xDE, 0x0B, 0x28, 0xFC, 0x23}},  // Windows
+            {0x5CD7AEE2, 0x2219, 0x4A67, {0xB8, 0x5D, 0x6C, 0x9C, 0xE1, 0x56, 0x60, 0xCB}},  // UserProgramFiles
+            {0xF1B32785, 0x6FBA, 0x4FCF, {0x9D, 0x55, 0x7B, 0x8E, 0x7F, 0x15, 0x70, 0x91}},  // LocalAppData
+            {0x3EB685DB, 0x65F9, 0x4CF6, {0xA0, 0x3A, 0xE3, 0xEF, 0x65, 0x72, 0x9F, 0x3D}},  // RoamingAppData
+        };
+        std::vector<KnownFolder> out;
+        for (const GUID& id : ids) {
+            PWSTR path = nullptr;
+            if (SUCCEEDED(SHGetKnownFolderPath(id, 0, nullptr, &path)) && path) {
+                wchar_t guid[64];
+                StringFromGUID2(id, guid, ARRAYSIZE(guid));
+                out.push_back({path, guid});
+            }
+            CoTaskMemFree(path);
+        }
+        return out;
+    }();
+    return list;
+}
+
+bool SameId(const std::wstring& a, const std::wstring& b) { return !a.empty() && _wcsicmp(a.c_str(), b.c_str()) == 0; }
+
+std::wstring ProcessPath(DWORD pid) {
+    std::wstring out;
+    if (HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid)) {
+        wchar_t path[MAX_PATH * 2];
+        DWORD n = ARRAYSIZE(path);
+        if (QueryFullProcessImageNameW(h, 0, path, &n)) out.assign(path, n);
+        CloseHandle(h);
+    }
+    return out;
+}
+
+bool ProcessHasId(DWORD pid, const std::wstring& aumid) {
+    if (HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid)) {
+        wchar_t id[130];  // APPLICATION_USER_MODEL_ID_MAX_LENGTH
+        UINT32 len = ARRAYSIZE(id);
+        const bool packaged = GetApplicationUserModelId(h, &len, id) == ERROR_SUCCESS;
+        CloseHandle(h);
+        if (packaged && SameId(id, aumid)) return true;
+    }
+    const std::wstring path = ProcessPath(pid);
+    if (SameId(path, aumid)) return true;
+    for (const auto& kf : KnownFolders()) {
+        if (path.size() > kf.path.size() && _wcsnicmp(path.c_str(), kf.path.c_str(), kf.path.size()) == 0 &&
+            SameId(kf.guid + path.substr(kf.path.size()), aumid)) {
+            return true;
+        }
+    }
+    struct Find { DWORD pid; const std::wstring* aumid; bool found; } find{pid, &aumid, false};
+    EnumWindows([](HWND hwnd, LPARAM param) -> BOOL {
+        auto& f = *reinterpret_cast<Find*>(param);
+        DWORD owner = 0;
+        GetWindowThreadProcessId(hwnd, &owner);
+        if (owner != f.pid) return TRUE;
+        ComPtr<IPropertyStore> store;
+        if (FAILED(SHGetPropertyStoreForWindow(hwnd, IID_PPV_ARGS(&store)))) return TRUE;
+        static const PROPERTYKEY kAppUserModelId = {
+            {0x9F4C2855, 0x9F79, 0x4B39, {0xA8, 0xD0, 0xE1, 0xD4, 0x2D, 0xE1, 0xD5, 0xF3}}, 5};
+        PROPVARIANT value;
+        PropVariantInit(&value);
+        if (SUCCEEDED(store->GetValue(kAppUserModelId, &value)) && value.vt == VT_LPWSTR && value.pwszVal &&
+            SameId(value.pwszVal, *f.aumid)) {
+            f.found = true;
+        }
+        PropVariantClear(&value);
+        return f.found ? FALSE : TRUE;
+    }, reinterpret_cast<LPARAM>(&find));
+    return find.found;
+}
+
+struct AppAudio {
+    std::vector<ComPtr<ISimpleAudioVolume>> volumes;
+    std::wstring exe;  // For the icon.
+};
+
+AppAudio FindAppAudio(const std::wstring& aumid) {
+    AppAudio out;
+    struct Proc { DWORD parent; std::wstring name; };
+    std::vector<std::pair<DWORD, Proc>> procs;
+    if (HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0); snap != INVALID_HANDLE_VALUE) {
+        PROCESSENTRY32W pe{sizeof(pe)};
+        for (BOOL ok = Process32FirstW(snap, &pe); ok; ok = Process32NextW(snap, &pe))
+            procs.push_back({pe.th32ProcessID, {pe.th32ParentProcessID, pe.szExeFile}});
+        CloseHandle(snap);
+    }
+    auto find = [&](DWORD pid) -> const Proc* {
+        for (auto& p : procs) if (p.first == pid) return &p.second;
+        return nullptr;
+    };
+    ComPtr<IMMDeviceEnumerator> enumerator;
+    ComPtr<IMMDeviceCollection> devices;
+    UINT count = 0;
+    if (FAILED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&enumerator))) ||
+        FAILED(enumerator->EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE, &devices)) ||
+        FAILED(devices->GetCount(&count))) {
+        return out;
+    }
+    for (UINT d = 0; d < count; d++) {
+        ComPtr<IMMDevice> device;
+        ComPtr<IAudioSessionManager2> manager;
+        ComPtr<IAudioSessionEnumerator> sessions;
+        int n = 0;
+        if (FAILED(devices->Item(d, &device)) ||
+            FAILED(device->Activate(__uuidof(IAudioSessionManager2), CLSCTX_ALL, nullptr,
+                                    reinterpret_cast<void**>(manager.GetAddressOf()))) ||
+            FAILED(manager->GetSessionEnumerator(&sessions)) || FAILED(sessions->GetCount(&n))) {
+            continue;
+        }
+        for (int i = 0; i < n; i++) {
+            ComPtr<IAudioSessionControl> control;
+            ComPtr<IAudioSessionControl2> control2;
+            DWORD pid = 0;
+            if (FAILED(sessions->GetSession(i, &control)) || FAILED(control.As(&control2)) ||
+                control2->IsSystemSoundsSession() == S_OK || FAILED(control2->GetProcessId(&pid)) || !pid) {
+                continue;
+            }
+            const Proc* self = find(pid);
+            bool match = false;
+            DWORD p = pid;
+            for (int depth = 0; depth < 4 && p && !match; depth++) {
+                match = ProcessHasId(p, aumid);
+                const Proc* info = find(p);
+                const Proc* parent = info ? find(info->parent) : nullptr;
+                // Only up through the same program (its helper processes), never to its launcher.
+                p = info && parent && self && _wcsicmp(parent->name.c_str(), self->name.c_str()) == 0 ? info->parent : 0;
+            }
+            ComPtr<ISimpleAudioVolume> volume;
+            if (match && SUCCEEDED(control.As(&volume))) {
+                out.volumes.push_back(volume);
+                if (out.exe.empty()) out.exe = ProcessPath(pid);
+            }
+        }
+    }
+    return out;
+}
+
+// The app's icon for the card (16 px at the card's scale), drawn by GDI into a
+// 32-bit DIB and premultiplied for D2D.
+ComPtr<ID2D1Bitmap1> AppIconBitmap(const std::wstring& exe) {
+    ComPtr<ID2D1Bitmap1> out;
+    const int px = std::max(16, static_cast<int>(16 * g_card.s + 0.5f));
+    HICON icon = nullptr;
+    if (exe.empty() || FAILED(SHDefExtractIconW(exe.c_str(), 0, 0, &icon, nullptr, MAKELONG(px, px))) || !icon)
+        return out;
+    BITMAPINFO bi{};
+    bi.bmiHeader = {sizeof(BITMAPINFOHEADER), px, -px, 1, 32, BI_RGB};
+    void* bits = nullptr;
+    HDC dc = CreateCompatibleDC(nullptr);
+    HBITMAP dib = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
+    if (dib && bits) {
+        HGDIOBJ old = SelectObject(dc, dib);
+        DrawIconEx(dc, 0, 0, icon, px, px, 0, nullptr, DI_NORMAL);
+        GdiFlush();
+        auto* p = static_cast<BYTE*>(bits);
+        bool anyAlpha = false;
+        for (int i = 0; i < px * px; i++) anyAlpha |= p[i * 4 + 3] != 0;
+        for (int i = 0; i < px * px; i++) {
+            BYTE* c = p + i * 4;
+            if (!anyAlpha) c[3] = 255;  // An old icon without alpha: opaque.
+            c[0] = BYTE(c[0] * c[3] / 255), c[1] = BYTE(c[1] * c[3] / 255), c[2] = BYTE(c[2] * c[3] / 255);
+        }
+        D2D1_BITMAP_PROPERTIES1 props =
+            D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_NONE,
+                                    D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED));
+        g_gfx.res->CreateBitmap({UINT32(px), UINT32(px)}, bits, px * 4, props, &out);
+        SelectObject(dc, old);
+    }
+    if (dib) DeleteObject(dib);
+    DeleteDC(dc);
+    DestroyIcon(icon);
+    return out;
+}
+
+// The app under the point: the taskbar button's "Appid: ..." (walking up from
+// the element under the cursor). Cached for a moment: a wheel turn sends
+// several notches to the same button.
+std::wstring AppIdAt(POINT pt) {
+    static ComPtr<IUIAutomation> automation;
+    static std::wstring lastId;
+    static POINT lastPt{};
+    static ULONGLONG lastAt = 0;
+    const ULONGLONG now = GetTickCount64();
+    if (now - lastAt < 1000 && std::abs(pt.x - lastPt.x) < 4 && std::abs(pt.y - lastPt.y) < 4) {
+        lastAt = now;
+        return lastId;
+    }
+    lastId.clear();
+    lastPt = pt;
+    lastAt = now;
+    if (!automation && FAILED(CoCreateInstance(__uuidof(CUIAutomation), nullptr, CLSCTX_INPROC_SERVER,
+                                               IID_PPV_ARGS(&automation)))) {
+        return lastId;
+    }
+    ComPtr<IUIAutomationElement> element;
+    ComPtr<IUIAutomationTreeWalker> walker;
+    if (FAILED(automation->ElementFromPoint(pt, &element)) || !element ||
+        FAILED(automation->get_RawViewWalker(&walker))) {
+        return lastId;
+    }
+    for (int depth = 0; depth < 6 && element; depth++) {
+        BSTR id = nullptr;
+        if (SUCCEEDED(element->get_CurrentAutomationId(&id)) && id) {
+            std::wstring s(id, SysStringLen(id));
+            SysFreeString(id);
+            if (s.rfind(L"Appid: ", 0) == 0) {
+                s = s.substr(7);
+                while (!s.empty() && s.back() == L' ') s.pop_back();
+                lastId = s;
+                return lastId;
+            }
+        }
+        ComPtr<IUIAutomationElement> parent;
+        if (FAILED(walker->GetParentElement(element.Get(), &parent))) break;
+        element = parent;
+    }
+    return lastId;
+}
+
+void OnAppVolume(int steps, POINT pt) {
+    const std::wstring aumid = AppIdAt(pt);
+    if (aumid.empty()) return;  // Not over an app button: nothing.
+    AppAudio app = FindAppAudio(aumid);
+    Wh_Log(L"Avisos: app %s, %d sessões de áudio, exe %s", aumid.c_str(), static_cast<int>(app.volumes.size()),
+           app.exe.c_str());
+    if (!EnsureGfx()) return;
+    if (app.exe != g_card.appIconPath) {
+        g_card.appIconPath = app.exe;
+        g_card.appIcon = AppIconBitmap(app.exe);
+    }
+    if (app.volumes.empty()) {
+        Show(Kind::App, -1, false);  // The app plays nothing now.
+        return;
+    }
+    float scalar = 0;
+    BOOL mute = FALSE;
+    app.volumes[0]->GetMasterVolume(&scalar);
+    app.volumes[0]->GetMute(&mute);
+    const int value = static_cast<int>(std::lround(scalar * 100.0f)), step = g_settings.volumeStep;
+    int next = steps > 0 ? (value / step + steps) * step : ((value + step - 1) / step + steps) * step;
+    next = std::clamp(next, 0, 100);
+    for (auto& v : app.volumes) {
+        v->SetMasterVolume(next / 100.0f, nullptr);
+        if (steps > 0 && mute) v->SetMute(FALSE, nullptr);
+    }
+    Show(Kind::App, next, mute && steps <= 0);
+}
+
 void OnVolume(int steps, bool toggleMute) {
     int level = 0;
     bool muted = false;
@@ -1241,6 +1525,14 @@ LRESULT CALLBACK OsdWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
                 pending -= notches * WHEEL_DELTA;
                 if (lParam) OnBrightness(notches);
                 else OnVolume(notches, false);
+                return 0;
+            }
+            case WM_OSD_APPWHEEL: {
+                g_card.wheelPendingApp += static_cast<short>(LOWORD(wParam));
+                const int notches = g_card.wheelPendingApp / WHEEL_DELTA;
+                if (!notches) return 0;
+                g_card.wheelPendingApp -= notches * WHEEL_DELTA;
+                OnAppVolume(notches, {GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)});
                 return 0;
             }
             case WM_LV_FRAME:
@@ -1367,6 +1659,18 @@ bool IsTaskbarWindow(HWND hwnd) {
 
 WNDPROC InputSiteWindowProc_Original;
 LRESULT CALLBACK InputSiteWindowProc_Hook(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
+    // Ctrl + wheel over an app's button: that app's volume (the card's thread
+    // finds the app by UI Automation; nothing here waits on it).
+    if (msg == WM_POINTERWHEEL && g_settings.taskbarWheel && g_settings.appWheel && GetCapture() == nullptr &&
+        GetKeyState(VK_CONTROL) < 0 && GetKeyState(VK_MENU) >= 0 && GetKeyState(VK_SHIFT) >= 0) {
+        HWND root = GetAncestor(hwnd, GA_ROOT);
+        HWND osd = g_osdWnd;
+        if (osd && IsTaskbarWindow(root)) {
+            PostMessageW(osd, WM_OSD_APPWHEEL, static_cast<WORD>(GET_WHEEL_DELTA_WPARAM(wParam)),
+                         MAKELPARAM(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)));
+            return 0;
+        }
+    }
     if ((msg == WM_POINTERWHEEL || msg == WM_POINTERHWHEEL) && g_settings.taskbarWheel && GetCapture() == nullptr &&
         GetKeyState(VK_CONTROL) >= 0 && GetKeyState(VK_MENU) >= 0) {
         HWND root = GetAncestor(hwnd, GA_ROOT);

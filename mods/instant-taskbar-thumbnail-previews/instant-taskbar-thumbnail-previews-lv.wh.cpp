@@ -2,13 +2,13 @@
 // @id              instant-taskbar-thumbnail-previews-lv
 // @name            Miniaturas da barra (lv)
 // @description     Miniaturas da barra de tarefas sem atraso, com movimento sem mola e vidro do Tema
-// @version         1.2.1-lv.1
+// @version         1.2.1-lv.2
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @license         MIT
 // @include         explorer.exe
 // @architecture    x86-64
-// @compilerOptions -lole32 -loleaut32 -lruntimeobject
+// @compilerOptions -lole32 -loleaut32 -lruntimeobject -lshell32 -ldwmapi
 // ==/WindhawkMod==
 
 // ==WindhawkModReadme==
@@ -81,6 +81,9 @@ ao passar no botão Iniciar são do mod original, sem mudança.
 
 #include <windows.h>
 #include <winstring.h>
+#include <dwmapi.h>
+#include <propsys.h>
+#include <shellapi.h>
 
 #include <algorithm>
 #include <atomic>
@@ -2403,6 +2406,184 @@ HMODULE GetTaskbarModuleHandle() {
     return GetModuleHandleW(L"Taskbar.dll");
 }
 
+////////////////////////////////////////////////////////////////////////////////
+// lv: Shift + the X of a thumbnail closes every window of that app (the
+// owner's idea 50). The X's handler (TaskItemThumbnailView::OnCloseButtonClicked)
+// runs as usual and marks the next ~0.5 s; the close the taskbar then sends to
+// that window (a posted WM_SYSCOMMAND SC_CLOSE or WM_CLOSE, whichever API) names
+// the window, and the other windows the taskbar would show for the same app
+// (same AppUserModelID, or same exe when the app sets none) get SC_CLOSE too.
+// Save prompts still appear (it is the same close as the X).
+
+std::atomic<ULONGLONG> g_lvCloseAllUntil{0};
+
+std::wstring LvAppIdOf(HWND hwnd) {
+    winrt::com_ptr<IPropertyStore> store;
+    if (SUCCEEDED(SHGetPropertyStoreForWindow(hwnd, IID_PPV_ARGS(store.put())))) {
+        static const PROPERTYKEY kAppUserModelId = {
+            {0x9F4C2855, 0x9F79, 0x4B39, {0xA8, 0xD0, 0xE1, 0xD4, 0x2D, 0xE1, 0xD5, 0xF3}}, 5};
+        PROPVARIANT value;
+        PropVariantInit(&value);
+        std::wstring id;
+        if (SUCCEEDED(store->GetValue(kAppUserModelId, &value)) && value.vt == VT_LPWSTR && value.pwszVal)
+            id = value.pwszVal;
+        PropVariantClear(&value);
+        if (!id.empty()) return id;
+    }
+    DWORD pid = 0;
+    GetWindowThreadProcessId(hwnd, &pid);
+    std::wstring path;
+    if (HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid)) {
+        wchar_t buffer[MAX_PATH * 2];
+        DWORD n = ARRAYSIZE(buffer);
+        if (QueryFullProcessImageNameW(h, 0, buffer, &n)) path.assign(buffer, n);
+        CloseHandle(h);
+    }
+    return path.empty() ? std::wstring() : L"exe:" + path;
+}
+
+bool LvTaskbarShows(HWND hwnd) {
+    if (!IsWindowVisible(hwnd) || GetWindow(hwnd, GW_OWNER)) return false;
+    const LONG_PTR ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+    if ((ex & WS_EX_TOOLWINDOW) && !(ex & WS_EX_APPWINDOW)) return false;
+    DWORD cloaked = 0;  // Another desktop, or a hidden app frame: not on this taskbar.
+    if (SUCCEEDED(DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, &cloaked, sizeof(cloaked))) && cloaked) return false;
+    wchar_t name[64];
+    if (GetClassNameW(hwnd, name, ARRAYSIZE(name)) &&
+        (!_wcsicmp(name, L"Progman") || !_wcsicmp(name, L"WorkerW") || !_wcsicmp(name, L"Shell_TrayWnd") ||
+         !_wcsicmp(name, L"Shell_SecondaryTrayWnd"))) {
+        return false;
+    }
+    return true;
+}
+
+using PostMessageW_t = decltype(&PostMessageW);
+PostMessageW_t LvPostMessageW_Original;
+
+void LvCloseAllLike(HWND closed) {
+    const std::wstring id = LvAppIdOf(closed);
+    if (id.empty()) return;
+    struct Ctx { HWND closed; const std::wstring* id; int count; } ctx{closed, &id, 0};
+    EnumWindows([](HWND hwnd, LPARAM param) -> BOOL {
+        auto& c = *reinterpret_cast<Ctx*>(param);
+        if (hwnd != c.closed && LvTaskbarShows(hwnd) && LvAppIdOf(hwnd) == *c.id) {
+            LvPostMessageW_Original(hwnd, WM_SYSCOMMAND, SC_CLOSE, 0);
+            c.count++;
+        }
+        return TRUE;
+    }, reinterpret_cast<LPARAM>(&ctx));
+    Wh_Log(L"Shift + X: %d outra(s) janela(s) de %s", ctx.count, id.c_str());
+}
+
+// The close the taskbar sends after the X. Cheap unless Shift + X just happened.
+bool LvIsClose(UINT msg, WPARAM wParam) { return msg == WM_CLOSE || (msg == WM_SYSCOMMAND && (wParam & 0xFFF0) == SC_CLOSE); }
+void LvMaybeCloseAll(HWND hwnd, UINT msg, WPARAM wParam, const wchar_t* via) {
+    const ULONGLONG until = g_lvCloseAllUntil.load(std::memory_order_relaxed);
+    if (!until || !LvIsClose(msg, wParam) || GetTickCount64() > until || !hwnd) return;
+    if (!g_lvCloseAllUntil.exchange(0)) return;
+    Wh_Log(L"Shift + X: o fechar veio por %s", via);
+    LvCloseAllLike(GetAncestor(hwnd, GA_ROOT));
+}
+
+// Fallback when no close message was seen: the thumbnail's title (its UI
+// Automation name) found the window at click time; 0.4 s later every window of
+// that app still open gets SC_CLOSE (one held by its save prompt is left alone).
+std::mutex g_lvCloseAllLock;
+std::wstring g_lvCloseAllId;
+std::atomic<HANDLE> g_lvCloseAllTimer{nullptr};
+
+HWND LvWindowTitled(const std::wstring& title) {
+    struct Ctx { const std::wstring* title; HWND found; } ctx{&title, nullptr};
+    EnumWindows([](HWND hwnd, LPARAM param) -> BOOL {
+        auto& c = *reinterpret_cast<Ctx*>(param);
+        if (!LvTaskbarShows(hwnd)) return TRUE;
+        wchar_t text[512];
+        const int n = GetWindowTextW(hwnd, text, ARRAYSIZE(text));
+        if (n > 0 && *c.title == std::wstring(text, n)) {
+            c.found = hwnd;
+            return FALSE;
+        }
+        return TRUE;
+    }, reinterpret_cast<LPARAM>(&ctx));
+    return ctx.found;
+}
+
+VOID CALLBACK LvCloseAllFallback(PVOID, BOOLEAN) {
+    if (HANDLE timer = g_lvCloseAllTimer.exchange(nullptr)) DeleteTimerQueueTimer(nullptr, timer, nullptr);
+    if (!g_lvCloseAllUntil.exchange(0)) return;  // The close message already did it.
+    std::wstring id;
+    {
+        std::lock_guard<std::mutex> lock(g_lvCloseAllLock);
+        id.swap(g_lvCloseAllId);
+    }
+    if (id.empty()) return;
+    struct Ctx { const std::wstring* id; int count; } ctx{&id, 0};
+    EnumWindows([](HWND hwnd, LPARAM param) -> BOOL {
+        auto& c = *reinterpret_cast<Ctx*>(param);
+        if (LvTaskbarShows(hwnd) && IsWindowEnabled(hwnd) && LvAppIdOf(hwnd) == *c.id) {
+            LvPostMessageW_Original(hwnd, WM_SYSCOMMAND, SC_CLOSE, 0);
+            c.count++;
+        }
+        return TRUE;
+    }, reinterpret_cast<LPARAM>(&ctx));
+    Wh_Log(L"Shift + X (pelo título): %d janela(s) de %s", ctx.count, id.c_str());
+}
+
+std::wstring LvThumbnailTitle(void* sender) {
+    try {
+        using namespace winrt::Windows::UI::Xaml;
+        auto element = reinterpret_cast<winrt::Windows::Foundation::IInspectable const*>(sender)->try_as<DependencyObject>();
+        for (int depth = 0; element && depth < 16; depth++) {
+            if (winrt::get_class_name(element) == L"Taskbar.TaskItemThumbnailView")
+                return std::wstring(Automation::AutomationProperties::GetName(element));
+            element = Media::VisualTreeHelper::GetParent(element);
+        }
+    } catch (...) {
+    }
+    return {};
+}
+
+BOOL WINAPI LvPostMessageW_Hook(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
+    LvMaybeCloseAll(hwnd, msg, wParam, L"PostMessageW");
+    return LvPostMessageW_Original(hwnd, msg, wParam, lParam);
+}
+
+using SendMessageTimeoutW_t = decltype(&SendMessageTimeoutW);
+SendMessageTimeoutW_t LvSendMessageTimeoutW_Original;
+LRESULT WINAPI LvSendMessageTimeoutW_Hook(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam, UINT flags, UINT timeout,
+                                          PDWORD_PTR result) {
+    LvMaybeCloseAll(hwnd, msg, wParam, L"SendMessageTimeoutW");
+    return LvSendMessageTimeoutW_Original(hwnd, msg, wParam, lParam, flags, timeout, result);
+}
+
+using SendNotifyMessageW_t = decltype(&SendNotifyMessageW);
+SendNotifyMessageW_t LvSendNotifyMessageW_Original;
+BOOL WINAPI LvSendNotifyMessageW_Hook(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
+    LvMaybeCloseAll(hwnd, msg, wParam, L"SendNotifyMessageW");
+    return LvSendNotifyMessageW_Original(hwnd, msg, wParam, lParam);
+}
+
+using LvOnCloseButtonClicked_t = void(WINAPI*)(void*, void*, void*);
+LvOnCloseButtonClicked_t LvOnCloseButtonClicked_Original;
+void WINAPI LvOnCloseButtonClicked_Hook(void* pThis, void* sender, void* args) {
+    if (GetKeyState(VK_SHIFT) < 0) {
+        const std::wstring title = LvThumbnailTitle(sender);
+        const HWND window = title.empty() ? nullptr : LvWindowTitled(title);
+        Wh_Log(L"Shift + X na miniatura \"%s\" (janela %p)", title.c_str(), window);
+        {
+            std::lock_guard<std::mutex> lock(g_lvCloseAllLock);
+            g_lvCloseAllId = window ? LvAppIdOf(window) : std::wstring();
+        }
+        g_lvCloseAllUntil = GetTickCount64() + 500;
+        HANDLE timer = nullptr;
+        if (!g_lvCloseAllTimer.load() && CreateTimerQueueTimer(&timer, nullptr, LvCloseAllFallback, nullptr, 400, 0,
+                                                               WT_EXECUTEONLYONCE | WT_EXECUTEDEFAULT)) {
+            g_lvCloseAllTimer = timer;
+        }
+    }
+    LvOnCloseButtonClicked_Original(pThis, sender, args);
+}
+
 HMODULE GetTaskbarViewModuleHandle() {
     HMODULE module = GetModuleHandleW(L"Taskbar.View.dll");
     if (!module) {
@@ -2722,6 +2903,8 @@ bool ResolveTaskbarViewSymbols(HMODULE module) {
         {{LR"(public: void __cdecl winrt::Taskbar::implementation::FlyoutFrame::StartEntranceAnimation(void))"}, &LvEntrance_Original, LvEntrance_Hook, true},
         {{LR"(public: void __cdecl winrt::Taskbar::implementation::FlyoutFrame::StartEntranceAnimationOnNextLayout(void))"}, &LvEntranceNext_Original, LvEntranceNext_Hook, true},
         {{LR"(public: void __cdecl winrt::Taskbar::implementation::FlyoutFrame::PlayReinvokeAnimation(void))"}, &LvReinvoke_Original, LvReinvoke_Hook, true},
+        {{LR"(private: void __cdecl winrt::Taskbar::implementation::TaskItemThumbnailView::OnCloseButtonClicked(struct winrt::Windows::Foundation::IInspectable const &,struct winrt::Windows::UI::Xaml::RoutedEventArgs const &))"},
+         &LvOnCloseButtonClicked_Original, LvOnCloseButtonClicked_Hook, true},  // lv: Shift + X
     };
 
     if (!WindhawkUtils::HookSymbols(
@@ -2850,6 +3033,11 @@ bool HookLoadLibraryExW() {
         Wh_Log(L"LoadLibraryExW wasn't found");
         return false;
     }
+
+    // lv: Shift + X on a thumbnail (see LvOnCloseButtonClicked_Hook).
+    WindhawkUtils::SetFunctionHook(PostMessageW, LvPostMessageW_Hook, &LvPostMessageW_Original);
+    WindhawkUtils::SetFunctionHook(SendMessageTimeoutW, LvSendMessageTimeoutW_Hook, &LvSendMessageTimeoutW_Original);
+    WindhawkUtils::SetFunctionHook(SendNotifyMessageW, LvSendNotifyMessageW_Hook, &LvSendNotifyMessageW_Original);
 
     if (!WindhawkUtils::SetFunctionHook(
             loadLibraryExW,
@@ -3075,5 +3263,7 @@ void Wh_ModBeforeUninit() {
 }
 
 void Wh_ModUninit() {
+    // lv: a Shift + X fallback still pending must not run after the code is gone.
+    if (HANDLE timer = g_lvCloseAllTimer.exchange(nullptr)) DeleteTimerQueueTimer(nullptr, timer, INVALID_HANDLE_VALUE);
     Wh_Log(L"Uninitialized");
 }
