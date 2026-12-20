@@ -19,7 +19,9 @@ fala português do Brasil: toda a interface e as respostas em pt-BR.
   conversão pesado vai para a CPU, só onde a GPU não ganha.
 - **Sem mola.** Animações devagar-rápido-devagar (`EaseInOut` cúbico) com um
   leve fade. Nada de overshoot ou bounce.
-- **Ponteiro instantâneo.** Hover aparece e some no mesmo quadro; nunca fade.
+- **Mouse instantâneo.** Tudo o que o mouse faz (hover, clicar, selecionar itens) aparece e some no mesmo
+  quadro. O único atraso + fade é o retângulo de seleção da área de trabalho (Desktop Marquee Fade); qualquer
+  outro fade ligado ao mouse, se houver, no máximo ~50 ms.
 - **Tamanhos nativos do Windows.** Texto 12–14 px Segoe UI Variable a 100%;
   nunca aumentar a interface.
 - **Vidro ao vivo** (captura WGC + blur D2D), com `WDA_EXCLUDEFROMCAPTURE`;

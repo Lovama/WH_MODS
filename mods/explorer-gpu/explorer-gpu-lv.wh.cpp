@@ -2,7 +2,7 @@
 // @id              explorer-gpu-lv
 // @name            Explorer GPU (lv)
 // @description     Explorador de Arquivos desenhado pela GPU: listas fluidas, transições de pasta e aba, cores sólidas em camadas
-// @version         1.2.3-lv.12
+// @version         1.2.3-lv.13
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
@@ -23894,7 +23894,10 @@ void AnimateVisibleSelection(ViewState& state,
     // current opacity, not the old logical flag.
     state.selectionFadeActive = false;
     state.selectionFadeRows.clear();
-    if (!state.visible || !state.detailsViewActive || state.emptyNative ||
+    // lv: selecting is instant (owner's rule: everything the mouse does snaps;
+    // the desktop marquee is the only delay + fade). The original faded the
+    // selection in and out over 260 ms.
+    if (true || !state.visible || !state.detailsViewActive || state.emptyNative ||
         state.rowTransitionActive) {
         UnregisterAnimationWhenIdle(state);
         return;
