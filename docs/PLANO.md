@@ -19,7 +19,7 @@ tamanhos nativos, vidro ao vivo, nada apagado sem volta, pt-BR).
 
 - [ ] **Pedidos de 19/12 (ideias aprovadas 39-43, 45, 47), em ordem:** feitos: Lixeira (Context Menu lv.19),
   atraso do retângulo (lv.6), 45 fechar travado (Window Motion lv.8, clique real com o dono), 39 reabrir aba (Explorer GPU lv.9,
-  Ctrl+Shift+T). Faltam: 42 Downloads organizados, 47 mouse sem atraso nos jogos (medir antes), 43 prateleira
+  Ctrl+Shift+T). 42 coberto pelo "Organizar pasta" (dono). 47 não vale (medido: ganchos somam ~0,1 ms, ver IDEIAS). Faltam: 43 prateleira
   de arquivos, 40 zoom suave, 41 vídeo na miniatura. Window Motion: animações consertadas (lv.8; o gancho em
   contexto falhava com 126 em todo app; vigia do processo central), falta o dono ver.
 - [ ] **Pedidos de 16/12, instalados, falta o dono ver:**

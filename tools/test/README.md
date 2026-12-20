@@ -13,6 +13,7 @@ Compilar uma vez: `tools/test/build.sh` (gera `bin/`, fora do git).
 | `pasteform.ps1 -Out <arquivo>` | Janela com caixa de texto que grava o que foi colado (elevada se aberta pelo shell elevado) |
 | `winmsg.ps1 -Class <classe>` | Retângulo de uma janela, ou tecla/clique por mensagem |
 | `bin/hoverat.exe x y ms ...` | Move o mouse de verdade (o hover do XAML só reage a isso) |
+| `bin/latencia.exe [n] [ms]` | Atraso do mouse do SendInput até a entrada bruta (passa por todos os ganchos de baixo nível): mediana, p99, pior. 19/12: 0,13 / 0,3 / < 0,7 ms com os 7 ganchos |
 | `animacao.py <x0,y0,x1,y1> [--ms N] -- <comando>` | **Fiscal de animação.** Grava cada quadro que o DWM compõe na região (`bin/quadros.exe`, Duplicação da Área de Trabalho, 180 Hz), roda o comando que dispara a animação e julga numa linha: fps, quadros perdidos, mola (passou do ponto/voltou), devagar-rápido-devagar (terços), duração → OK/RUIM. Cartões com `WDA_EXCLUDEFROMCAPTURE` não aparecem: build de teste sem isso |
 | `conversoes.py [destino...] [--office]` | **Teste das conversões.** Cada destino com as amostras pelo `lv-convert.exe --nogui --out` (sem palco), conferindo a saída (existe, abre, formato, tamanho); uma linha por caso. Saídas em `%TEMP%\lv-conversoes`, para a Lixeira no fim. `--office` inclui PDF→Word/texto (abre o Word escondido) |
 | `burst.ps1` + `score.py` | Fotos da barra a cada ~16 ms durante um movimento, e a luminância de cada uma (ver fade, deslize) |

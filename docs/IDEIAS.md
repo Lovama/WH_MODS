@@ -85,10 +85,10 @@ Ao terminar um item, marcar aqui: **(feito em dd/mm)**.
 39. **Reabrir aba fechada:** Ctrl+Shift+T no Explorer reabre a última aba/pasta fechada (Explorer GPU). Aprovada 19/12. Pronto: Explorer GPU (lv) lv.9 (Ctrl+Shift+T).
 40. **Zoom suave das miniaturas:** Ctrl + roda no Explorer cresce e encolhe deslizando a 180 Hz, sem pulos. Aprovada 19/12.
 41. **Vídeo na miniatura:** mouse parado sobre um vídeo toca alguns segundos sem som na miniatura (GPU). Aprovada 19/12.
-42. **Downloads arrumada:** separa a pasta Downloads em Imagens, Vídeos, Instaladores, Compactados… só movendo (Ctrl+Z desfaz). Aprovada 19/12.
+42. **Downloads arrumada:** separa a pasta Downloads em Imagens, Vídeos, Instaladores, Compactados… só movendo (Ctrl+Z desfaz). Aprovada 19/12. Coberta pela ferramenta "Organizar pasta" do lv-convert (o dono: "basta a que existe").
 43. **Prateleira de arquivos:** arrastar um arquivo até a borda da tela guarda numa prateleira de vidro; depois arrasta de volta em outra pasta. Aprovada 19/12.
 45. **Fechar app travado:** dois cliques no X de uma janela "Não está respondendo" fecham o programa na hora. Aprovada 19/12 ("insanamente útil"). Pronto: Window Motion (lv) lv.8, com um clique (o primeiro já é o pedido de fechar).
-47. **Mouse sem atraso no jogo:** com jogo em primeiro plano, os ganchos de mouse/teclado de baixo nível dos mods param. Aprovada 19/12, se valer a pena (o dono não quer o jogo travando).
+47. **Mouse sem atraso no jogo:** com jogo em primeiro plano, os ganchos de mouse/teclado de baixo nível dos mods param. Aprovada 19/12, se valer a pena (o dono não quer o jogo travando). **Não feita (19/12): não vale.** Medido com `tools/test/bin/latencia.exe` (SendInput → WM_INPUT, todos os 7 ganchos ligados): mediana 0,13 ms, p99 0,3 ms, pior < 0,7 ms em 3 × 3000 (um pico isolado de 50 ms numa rodada). Desligar os ganchos no jogo pararia atalhos e não daria ganho perceptível (1 quadro = 5,6 ms).
 Pedido 19/12: atraso antes do fade do retângulo de seleção da área de trabalho (desktop-marquee-fade); "Esvaziar Lixeira" esmaecido no menu do Context Menu (lv) (o menu nativo vem ativado).
 
 Recusadas em 19/12 (não sugerir de novo): esconder ícones da área de trabalho (44), abaixar o som do jogo fora dele (46, o jogo já faz), brilho por horário, selo de Hz na barra, bloquear Win no jogo (o teclado já tem), resumo da sessão de jogo, atalho para trocar a saída de áudio (usa Win+Ctrl+V), mover janela com o botão do meio, minimizar para a bandeja, pasta recente no Win+E, aviso de queda da internet.
