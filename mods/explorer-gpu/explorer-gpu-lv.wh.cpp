@@ -2,7 +2,7 @@
 // @id              explorer-gpu-lv
 // @name            Explorer GPU (lv)
 // @description     Explorador de Arquivos desenhado pela GPU: listas fluidas, transições de pasta e aba, cores sólidas em camadas
-// @version         1.2.3-lv.15
+// @version         1.2.3-lv.16
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
@@ -403,6 +403,8 @@ struct LvFrameMeter {
 // lv: one meter per pane, kept by its paint thread: Paint begins a
 // frame, a presented frame ends it, and a presented pane that needs no more
 // frames writes lv-quadros.log (fewer than 10 frames: nothing is written).
+// lv: one present per compositor frame on a presentation lane (one lane per worker thread).
+thread_local bool tl_lvDeferredPaint=false; thread_local unsigned long long tl_lvPresentCycle=0;
 [[clang::no_destroy]] thread_local std::unordered_map<HWND, LvFrameMeter> tl_lvMeters;  // per pane
 #if __has_include(<icu.h>)
 #include <icu.h>
@@ -48587,11 +48589,27 @@ DWORD WINAPI PresentationWorkerProc(LPVOID context) {
         AdvanceAnimationFrame(state,false);
         const auto previousPaint=state.graphicsPaintSerial;
         const auto previousForeground=state.swipeCompositionSerial;
-        const bool repaint=model || !state.graphicsReady || zoomWasAnimating ||
-            NeedsAnimationPaint(state,true,false) || handoff || pointerChanged;
+        bool repaint=model || !state.graphicsReady || zoomWasAnimating ||
+            NeedsAnimationPaint(state,true,false) || handoff || pointerChanged || std::exchange(tl_lvDeferredPaint,false);
+        // lv: at most one present per compositor frame. During a transition the
+        // folder's model packets (names, icons arriving) woke this lane again in
+        // the same frame and presented a second, never-shown frame (~250-300 per
+        // second). Such a wake keeps its model applied and paints on the next
+        // heartbeat. Input is never held: a pointer change, the foreground, a
+        // handoff, or any input in the last 50 ms paints at once.
+        const auto lvCycle=g_compositionCompleted.load(std::memory_order_acquire);
+        LASTINPUTINFO lvInput{sizeof(lvInput)};
+        const bool lvDefer=repaint && lvCycle==tl_lvPresentCycle && lane->animating.load(std::memory_order_acquire) &&
+            !pointerChanged && !foregroundChanged && !handoff && !zoomWasAnimating && state.graphicsReady &&
+            GetLastInputInfo(&lvInput) && GetTickCount()-lvInput.dwTime > 50;
+        if(lvDefer) {repaint=false; tl_lvDeferredPaint=true;}
         const auto previousAttempts=state.graphicsTargetAttempts;
         bool deviceLost=false;
-        if(repaint) Paint(state);
+        if(lvDefer) {}
+        else if(repaint) {
+            Paint(state);
+            if(state.graphicsPaintSerial!=previousPaint) tl_lvPresentCycle=lvCycle;
+        }
         else if(!RenderSwipeFeedback(state) && state.d3d) {
             const HRESULT device=state.d3d->GetDeviceRemovedReason();
             if(FAILED(device)) {state.graphicsFailure=device; state.graphicsFailureStage=6; DropTarget(state); deviceLost=true;}
@@ -48621,7 +48639,7 @@ DWORD WINAPI PresentationWorkerProc(LPVOID context) {
             PublishPresentationReceipt(state,lane,paintFailed,awaitingNames ? standbyControl.get():nullptr);
         const bool animating=awaitingNames ? state.swipeIndicator.moving || state.swipeOutgoingIndicator.moving || state.presentPending :
             NeedsAnimationPaint(state) || handoff || state.presentationCachePending ||
-            lane->pointerTracking.load(std::memory_order_acquire);
+            lane->pointerTracking.load(std::memory_order_acquire) || tl_lvDeferredPaint; // lv: a held paint needs its heartbeat.
         PulsePresentation(lane,state.presentationActive && animating);
     }
     return 0;

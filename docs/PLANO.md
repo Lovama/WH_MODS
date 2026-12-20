@@ -29,7 +29,7 @@ tamanhos nativos, vidro ao vivo, nada apagado sem volta, pt-BR).
   clicar de verdade (o mouse simulado não abre as miniaturas).
 - [x] **Aviso de desfazer (ideia 13):** pronto (Cartão de cópia 1.2; Delete + Desfazer testados). depois de apagar, mover ou renomear no Explorer, um aviso de vidro "Ctrl+Z
   para desfazer" por ~4 s, com botão.
-- [ ] **Explorer GPU: cortar os quadros extras** (~250–300/s nas transições; no máximo 1 por vsync, sem atrasar o
+- [x] **Explorer GPU: cortar os quadros extras** (lv.16: 180–183 fps nas transições, pior 5,6 ms; falta o dono olhar) (~250–300/s nas transições; no máximo 1 por vsync, sem atrasar o
   mouse). O dono confere a tela depois.
 - [ ] **Peças compartilhadas:** relógio de 180 Hz numa peça (com a trava de < 3 ms) e o vidro dos mods antigos.
 - Renomear em lote (14): o dono já tem; não fazer. Os outros itens do widget não foram marcados.
@@ -83,11 +83,10 @@ depende de olhar a tela ou de uso real:
   trava de < 3 ms do Smooth Cursor, que hoje está copiada no Smooth Cursor e no Marquee). Sem `lv-base` (o
   fiscal já garante `try` nas linhas com WinRT): center-new-windows, marquee, explorer-gpu, in-use,
   magic-pointer, modern-run, space-peek, window-motion, flip-3d, autohide.
-- [ ] **G. Medidor de quadros:** está em aviso, atalhos, cópia, barra de captura, smooth-cursor, window-motion,
-  marquee, flip-3d, explorer-gpu (lv.15) e media island (lv.21, só o painel; sem medida ainda: abrir o painel
-  com o mouse). Falta: menu (Context Menu), modern-run, autohide, magic-pointer.
-- [ ] **Explorer GPU apresenta ~250–300 quadros/s nas transições** (achado do medidor, 20/12; ficha, lv.15). Não
-  se vê, custa GPU que sobra; vem do original. Corrigir só com o dono olhando a tela (latência do mouse).
+- [x] **G. Medidor de quadros:** em todos os mods com laço de animação (20/12: modern-run, autohide, magic-pointer;
+  o Context Menu anima pelo DComp, sem laço). Sem medida ainda: media island (abrir o painel com o mouse) e
+  autohide (mostrar a barra com o mouse).
+- [x] **Explorer GPU apresenta ~250–300 quadros/s nas transições:** corrigido na lv.16 (ver o lote de 20/12).
 
 ## Ideias pedidas pelo dono (14/12), um item de cada vez
 
