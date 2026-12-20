@@ -97,10 +97,8 @@ tamanhos nativos, vidro ao vivo, nada apagado sem volta, pt-BR).
 - [ ] **Rodar `tools/test/cartoes.ps1` com o PC livre** (abre 16 cartões em
   primeiro plano, ~2 min; a primeira rodada, em 14/12, parou porque alguém
   abriu um jogo). Não rodar com jogo aberto.
-- Violações de regra que ficaram (aceitas em `tools/regras-ok.txt`, perguntar
-  ao dono antes de mexer): a física da Media Island é amortecida (não passa do
-  ponto, mas não é EaseInOut); o indicador de deslize do Explorer GPU usa mola;
-  o Flip 3D ainda tem passos de mola do original.
+- [ ] **Molas (dono pediu tirar, 19/12):** Flip 3D (vsync.7) e Media Island (lv.20) já em EaseInOut; falta o
+  Explorer GPU (indicador de deslize e reordenar colunas), depois de juntar a versão 1.2.3 do original.
 
 ## Ideias pedidas pelo dono (14/12), um item de cada vez
 

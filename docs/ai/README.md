@@ -4,7 +4,7 @@ Uma por mod. **Leia a ficha antes de abrir o código**: diz o arquivo, os gancho
 
 | Ficha | Id e versão | O que faz |
 |---|---|---|
-| [Flip 3D Alt+Tab (lv)](alt-tab-flip-3d-vsync.md) | `alt-tab-flip-3d-vsync` 1.8.0-vsync.6 | Alt+Tab com janelas ao vivo em 3D, travado no vsync do monitor, sem flashes ao trocar de janela |
+| [Flip 3D Alt+Tab (lv)](alt-tab-flip-3d-vsync.md) | `alt-tab-flip-3d-vsync` 1.8.0-vsync.7 | Alt+Tab com janelas ao vivo em 3D, travado no vsync do monitor, sem flashes ao trocar de janela |
 | [Barra de captura (lv)](capture-bar-lv.md) | `capture-bar-lv` 1.2 | Win+Shift+S abre uma barra de vidro: recorte, janela, tela inteira, atraso de 3 s, conta-gotas, régua, gravar vídeo (H.264 pela GPU, com o som do PC) e GIF; salva em Capturas e copia |
 | [Centralizar Novas Janelas (lv)](center-new-windows-lv.md) | `center-new-windows-lv` 1.0.1.1-lv.1 | Janelas novas abrem maximizadas quando podem ser maximizadas; as outras abrem centralizadas |
 | [Área de transferência (lv)](clipboard-lv.md) | `clipboard-lv` 1.1 | Histórico da área de transferência em vidro: Win+V abre perto do cursor de texto, com busca, imagens, arquivos e itens fixados |
@@ -16,7 +16,7 @@ Uma por mod. **Leia a ficha antes de abrir o código**: diz o arquivo, os gancho
 | [Avisos de vidro (lv)](glass-osd-lv.md) | `glass-osd-lv` 1.0 | Volume e brilho num cartão de vidro ao vivo embaixo da tela: teclas de volume, roda do mouse na barra (volume) e Shift + roda na barra (brilho, passo de 1%) |
 | [Em uso (lv)](in-use-lv.md) | `in-use-lv` 1.0 | Quando o Windows não deixa ejetar um pendrive ou apagar um arquivo, mostra quem está usando e deixa fechar |
 | [Miniaturas da barra (lv)](instant-taskbar-thumbnail-previews-lv.md) | `instant-taskbar-thumbnail-previews-lv` 1.2.1-lv.1 | Miniaturas da barra de tarefas sem atraso, com movimento sem mola e vidro do Tema |
-| [Media Island (lv)](island-media-controls-lv.md) | `island-media-controls-lv` 1.0.15-lv.19 | Ilha de mídia na barra de tarefas: capa, título e controles, com cartão de vidro ao vivo |
+| [Media Island (lv)](island-media-controls-lv.md) | `island-media-controls-lv` 1.0.15-lv.20 | Ilha de mídia na barra de tarefas: capa, título e controles, com cartão de vidro ao vivo |
 | [Fundo animado (lv)](lv-fundo.md) | `lv-fundo` 1.0 | A sua foto atrás dos ícones, viva e devagar: estrelas cintilando, núcleo respirando, ondas de sombra e uma deriva suave |
 | [Tema (lv)](lv-theme.md) | `lv-theme` 1.0.3 | Uma cor de destaque e um vidro para todos os mods (lv), ajustados num lugar só |
 | [Magic Pointer (lv)](magic-pointer-lv.md) | `magic-pointer-lv` 1.0.6-lv.6 | Chacoalhe o mouse, selecione qualquer coisa na tela e mande para o app do Claude ou do Gemini |

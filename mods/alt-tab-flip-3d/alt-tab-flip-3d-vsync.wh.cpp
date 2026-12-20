@@ -2,7 +2,7 @@
 // @id              alt-tab-flip-3d-vsync
 // @name            Flip 3D Alt+Tab (lv)
 // @description     Alt+Tab com janelas ao vivo em 3D, travado no vsync do monitor, sem flashes ao trocar de janela
-// @version         1.8.0-vsync.6
+// @version         1.8.0-vsync.7
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         windhawk.exe
@@ -382,8 +382,8 @@ Baseado no Alt+Tab Flip 3D, de caliberda.
 - flipSpeed: 100
   $name: Flip speed (%)
   $name:pt-BR: Velocidade da troca (%)
-  $description: Speed of the spring animation when flipping between windows (25-400, default 100)
-  $description:pt-BR: Velocidade da animação de mola ao passar entre as janelas (25-400, padrão 100)
+  $description: Speed of the animation when flipping between windows (25-400, default 100)
+  $description:pt-BR: Velocidade da animação ao passar entre as janelas (25-400, padrão 100)
 - showDelay: 90
   $name: Show delay (ms)
   $name:pt-BR: Atraso para exibir (ms)
@@ -2949,6 +2949,10 @@ class Switcher {
     long long m_target = 0;  // Index of the front item, not wrapped.
     double m_scroll = 0;     // Animated towards m_target.
     double m_velocity = 0;
+    // lv: the flip is EaseInOut (no spring): the offset m_scroll - m_target
+    // goes from m_flipFrom to 0. A change of that offset that this code
+    // didn't make (a new target, a snap) starts a new flip from where it is.
+    double m_flipFrom = 0, m_flipStart = 0, m_flipLast = 0;
     int m_wheelRemainder = 0;
     // Win+Ctrl+Tab is registered as a hotkey (see UpdateHotkeys).
     bool m_hotkeysRegistered = false;
@@ -8040,22 +8044,23 @@ void Switcher::RenderFrame() {
         LoadSessionLargeIcons(kLargeIconFrameBudget);
     }
 
-    // Critically damped spring towards the target. The wheel's selection,
-    // led by the mouse, answers faster.
-    const double omega = 15.0 * m_settings.flipSpeed * (radial ? 1.6 : 1.0);
-    // Small steps: at any refresh rate, each frame takes the same whole
-    // number of them plus a sliver, so the spring moves evenly.
-    constexpr double kStep = 1.0 / 1440;
-    for (double remaining = dt; remaining > 0; remaining -= kStep) {
-        const double h = std::min(remaining, kStep);
-        const double acceleration =
-            omega * omega * (m_target - m_scroll) - 2 * omega * m_velocity;
-        m_velocity += acceleration * h;
-        m_scroll += m_velocity * h;
-    }
-    if (std::fabs(m_target - m_scroll) < 1e-4 &&
-        std::fabs(m_velocity) < 1e-3) {
-        m_scroll = (double)m_target;
+    // lv: EaseInOut cubic towards the target, by the frame's time (no
+    // spring). 260 ms at 100 %; the wheel's selection, led by the mouse,
+    // answers faster. Shifts of m_scroll and m_target together (wrapping,
+    // removed items) keep the offset, so they don't restart it.
+    {
+        const double duration =
+            0.26 / std::max(0.05, (double)m_settings.flipSpeed) / (radial ? 1.6 : 1.0);
+        const double offset = m_scroll - (double)m_target;
+        if (std::fabs(offset - m_flipLast) > 1e-9) {
+            m_flipFrom = offset;
+            m_flipStart = now;
+        }
+        const double p = std::clamp((now - m_flipStart) / duration, 0.0, 1.0);
+        const double eased =
+            p < 0.5 ? 4 * p * p * p : 1 - std::pow(-2 * p + 2, 3) / 2;
+        m_flipLast = p >= 1.0 ? 0.0 : m_flipFrom * (1.0 - eased);
+        m_scroll = (double)m_target + m_flipLast;
         m_velocity = 0;
     }
     // Keep the numbers small; only their value modulo the count matters.

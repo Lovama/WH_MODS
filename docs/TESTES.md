@@ -639,3 +639,7 @@ Ensaio sem baixar nada: `python tools/test/ilha-contador.py 3`.
 - [ ] Em Detalhes, Lista, Ícones pequenos, Lado a lado e Conteúdo: nada toca.
 - [ ] O vídeo cobre a miniatura certinho (mesmo tamanho e cantos), sem tremer, em 180 Hz.
 
+## Sem molas: Flip 3D vsync.7 e Media Island lv.20 (2026-12-19)
+
+- [ ] Alt+Tab (Flip 3D): passar entre janelas com Tab, roda e setas desliza devagar-rápido-devagar, sem passar do ponto; Tabs seguidos rápidos não travam.
+- [ ] Media Island: abrir e fechar o painel, os controles aparecendo, apertar os botões (e play sem mídia), tocar na barra de progresso, o disco ao dar play/pular: tudo sem quicar nem esticar.

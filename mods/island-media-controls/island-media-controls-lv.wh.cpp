@@ -2,7 +2,7 @@
 // @id              island-media-controls-lv
 // @name            Media Island (lv)
 // @description     Ilha de mídia na barra de tarefas: capa, título e controles, com cartão de vidro ao vivo
-// @version         1.0.15-lv.19
+// @version         1.0.15-lv.20
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @license         MIT
@@ -707,9 +707,39 @@ enum class PopupSeekLayer : size_t {
     Count,
 };
 
+// lv.20: no springs (owner's rule): each motion follows its target with an
+// EaseInOut cubic tween by the frame's time. A new target, or a value set from
+// outside (a snap), starts a new tween from where the motion is.
+struct LvTween {
+    double from = 0.0, to = 0.0, t = 1.0, last = 0.0;
+    bool started = false;
+};
+inline double LvEaseInOut(double t) {
+    t = t < 0.0 ? 0.0 : (t > 1.0 ? 1.0 : t);
+    return t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) * (-2 * t + 2) * (-2 * t + 2) / 2;
+}
+// Moves `value` toward `target`; `velocity` gets the tween's speed (0 when it
+// arrives), for code that waits for it to settle. Returns true on arrival.
+inline bool LvFollow(LvTween& tw, double& value, double& velocity, double target, double dt, double duration) {
+    if (!tw.started || target != tw.to || value != tw.last) {
+        tw.from = value; tw.to = target; tw.t = 0.0; tw.started = true;
+    }
+    const double before = value;
+    tw.t = duration > 0 ? tw.t + dt / duration : 1.0;
+    if (tw.t >= 1.0) { tw.t = 1.0; value = target; velocity = 0.0; }
+    else {
+        value = tw.from + (tw.to - tw.from) * LvEaseInOut(tw.t);
+        velocity = dt > 0 ? (value - before) / dt : 0.0;
+        if (velocity == 0.0) velocity = 1e-6 * (target > value ? 1 : -1);  // Still on its way.
+    }
+    tw.last = value;
+    return tw.t >= 1.0;
+}
+
 struct PopupSeekLayerMotion {
     double value = 0.0;
     double velocity = 0.0;
+    LvTween tween;  // lv.20
 };
 
 std::array<PopupSeekLayerMotion,
@@ -1151,6 +1181,7 @@ struct DynamicTransportButtonMotion {
     double seekScaleMultiplier = 1.0;
     bool releasePending = false;
     int failurePhasesRemaining = 0;
+    LvTween scaleTween, translateTween;  // lv.20
 };
 
 void ResetDynamicTransportButtonMotion(DynamicTransportButtonMotion& motion) {
@@ -1169,6 +1200,8 @@ void ResetDynamicTransportButtonMotion(DynamicTransportButtonMotion& motion) {
     motion.seekScaleMultiplier = 1.0;
     motion.releasePending = false;
     motion.failurePhasesRemaining = 0;
+    motion.scaleTween = LvTween{};
+    motion.translateTween = LvTween{};
 }
 
 void NeutralizeDynamicTransportButtonMotion(
@@ -1811,20 +1844,11 @@ struct DiscMotion {
             if(phase==1){angle=from+speed*elapsed;velocity=speed;return;}
             double t=std::clamp(elapsed/duration,0.0,1.0);
             if(phase==3) {
-                // Damped torsion spring (zeta=.72): a restrained overshoot and
-                // rebound before release. Correct only the tiny finite-tail
-                // residual so position and velocity meet the launch segment.
-                auto spring=[&](double time) {
-                    double omega=8.0/duration,decay=.72*omega;
-                    double frequency=omega*std::sqrt(1-.72*.72);
-                    double a=from-home,b=(fromVelocity+decay*a)/frequency;
-                    double c=std::cos(frequency*time),sn=std::sin(frequency*time),e=std::exp(-decay*time);
-                    double value=a*c+b*sn;
-                    return std::array<double,2>{e*value,e*(-decay*value+frequency*(-a*sn+b*c))};
-                };
-                auto current=spring(elapsed),end=spring(duration);
-                angle=home+current[0]-end[0]*(3*t*t-2*t*t*t)-end[1]*duration*(t*t*t-t*t);
-                velocity=current[1]-end[0]*(6*t-6*t*t)/duration-end[1]*(3*t*t-2*t);
+                // lv.20: EaseInOut back to the anticipation angle (no rebound).
+                const double e=t<.5?4*t*t*t:1-std::pow(-2*t+2,3)/2;
+                const double de=t<.5?12*t*t:3*std::pow(-2*t+2,2);
+                angle=from+(home-from)*e;
+                velocity=(home-from)*de/duration;
             } else if(phase==5) {
                 // Critically damped angular momentum: continuous initial
                 // acceleration, fast dissipation, then the motor's steady speed.
@@ -7224,33 +7248,11 @@ void RecordPopupAnimationTiming(double interval,double work,double dock,double p
 bool StepPopupAnimationSpring(double dtSec) {
     dtSec = Clamp(dtSec, 0.0, 0.1); // Account for missed frames; bound only long pauses.
     double speed = Clamp(g_settings.animationSpeed, 0.25, 2.5);
-    // Retain two rebound lobes at a higher natural frequency, so the whole
-    // classic morph settles promptly without losing its elastic character.
-    double stiffness = 520.0 * speed * speed;
-    // This setting controls the physical rebound itself, not merely the jelly
-    // rendering style. Slightly overdamped motion cannot cross either endpoint.
-    // lv: with the elastic effect, the damping ratio goes from 1 (no
-    // overshoot) at 0% elasticity to the original 0.53 (two visible
-    // rebounds) at 100%. 22.8 = sqrt(520), the critical damping per speed.
-    double dampingRatio =
-        g_settings.classicMorphScaleAnimation
-            ? 1.0 - 0.47 * (g_settings.popupElasticity / 100.0)
-            : 48.0 / (2.0 * 22.8);
-    double damping = dampingRatio * 2.0 * 22.8 * speed;
-
-    int substeps = std::max(1, static_cast<int>(std::ceil(dtSec / (1.0 / 120.0))));
-    double step = dtSec / static_cast<double>(substeps);
-    for (int i = 0; i < substeps; ++i) {
-        double acceleration =
-            (g_popupAnimationTarget - g_popupAnimationProgress) * stiffness -
-            g_popupAnimationVelocity * damping;
-        g_popupAnimationVelocity += acceleration * step;
-        g_popupAnimationProgress += g_popupAnimationVelocity * step;
-        g_popupAnimationProgress = Clamp(g_popupAnimationProgress, -0.08, 1.08);
-    }
-    bool settled =
-        std::abs(g_popupAnimationTarget - g_popupAnimationProgress) < 0.001 &&
-        std::abs(g_popupAnimationVelocity) < 0.02;
+    // lv.20: EaseInOut cubic, 300 ms at speed 1 (the old spring settled in
+    // about that); no rebound whatever the elastic setting says.
+    static LvTween tween;
+    bool settled = LvFollow(tween, g_popupAnimationProgress, g_popupAnimationVelocity,
+                            g_popupAnimationTarget, dtSec, 0.30 / speed);
     if (settled) {
         g_popupAnimationProgress = g_popupAnimationTarget;
         g_popupAnimationVelocity = 0.0;
@@ -7270,6 +7272,8 @@ bool PopupMorphInFlight() {
 double PopupProgress() {
     // Preserve the familiar smooth morph inside the range, then expose only a
     // small fraction of the physical spring overshoot to avoid host clipping.
+    // lv.20: the progress is already EaseInOut and never leaves [0, 1].
+    return Clamp(g_popupAnimationProgress, 0.0, 1.0);
     if (g_popupAnimationProgress > 1.0) {
         return 1.0 + (g_popupAnimationProgress - 1.0) * 0.38;
     }
@@ -7341,7 +7345,7 @@ double PopupControlMorphProgress(double progress) {
 }
 
 double PopupElasticDeformation() {
-    if (!g_settings.classicMorphScaleAnimation) {
+    if (true) {  // lv.20: no jelly stretch (it came from the spring's velocity).
         return 0.0;
     }
     // The native Liquid Glass backdrop now mirrors this exact deformation in
@@ -12501,41 +12505,11 @@ bool StepPopupSeekFeedback(double dtSec) {
     double speed = Clamp(g_settings.animationSpeed, 0.25, 2.5);
     double dt = Clamp(dtSec, 0.0, 0.05);
     double target = g_popupSeekFeedbackPressed ? 1.0 : 0.0;
-    double omega = (g_popupSeekFeedbackPressed ? 28.0 : 24.0) * speed;
-    // Match the elastic family of the side island and expanded morph, with
-    // one restrained rebound. Integrate analytically so frame rate does not
-    // change the feel, and keep velocity when the gesture reverses.
-    double dampingRatio = g_settings.classicMorphScaleAnimation ? 0.64 : 1.0;
-    double decayRate = omega * dampingRatio;
-    double decay = std::exp(-decayRate * dt);
+    // lv.20: EaseInOut, 110 ms pressing and 150 ms letting go; no rebound.
+    double duration = (g_popupSeekFeedbackPressed ? 0.11 : 0.15) / speed;
     bool settled = true;
-    for (auto& motion : g_popupSeekLayerMotions) {
-        double offset = motion.value - target;
-        double next;
-        if (dampingRatio < 1.0) {
-            double frequency = omega * std::sqrt(1.0 - dampingRatio * dampingRatio);
-            double sine = std::sin(frequency * dt);
-            double cosine = std::cos(frequency * dt);
-            next = target + decay * (offset * cosine +
-                (motion.velocity + decayRate * offset) / frequency * sine);
-            motion.velocity = decay * (motion.velocity * cosine -
-                (decayRate * motion.velocity + omega * omega * offset) /
-                    frequency * sine);
-        } else {
-            double c = motion.velocity + omega * offset;
-            next = target + (offset + c * dt) * decay;
-            motion.velocity = (motion.velocity - omega * c * dt) * decay;
-        }
-        motion.value = Clamp(next, -0.12, 1.12);
-        if (motion.value != next) motion.velocity = 0.0;
-        if (std::abs(target - motion.value) < 0.001 &&
-            std::abs(motion.velocity) < 0.02) {
-            motion.value = target;
-            motion.velocity = 0.0;
-        } else {
-            settled = false;
-        }
-    }
+    for (auto& motion : g_popupSeekLayerMotions)
+        if (!LvFollow(motion.tween, motion.value, motion.velocity, target, dt, duration)) settled = false;
     return settled;
 }
 
@@ -20927,36 +20901,17 @@ bool StepDynamicTransportButtonMotion(DynamicTransportButtonMotion& motion,
         return true;
     }
 
-    int substeps = std::max(
-        1, static_cast<int>(std::ceil(dtSec / (1.0 / 120.0))));
-    double step = dtSec / static_cast<double>(substeps);
-    for (int i = 0; i < substeps; ++i) {
-        double stiffness = 520.0 * speed * speed;
-        double damping =
-            motion.failurePhasesRemaining > 0 && motion.direction == 0
-                ? 29.0 * speed
-                : 26.0 * speed;
-        motion.scaleVelocity +=
-            ((motion.scaleTarget - motion.scaleValue) * stiffness -
-             motion.scaleVelocity * damping) * step;
-        motion.scaleValue += motion.scaleVelocity * step;
-        motion.scaleValue = Clamp(motion.scaleValue, 0.76, 1.18);
-        motion.scaleVelocity = Clamp(motion.scaleVelocity, -18.0, 18.0);
-
+    // lv.20: EaseInOut toward each target (press, release, the no-media
+    // shake as alternating targets); the old velocity kicks are dropped.
+    {
+        const double step = dtSec;
+        motion.scaleVelocity = motion.translateVelocity = 0.0;
         bool rejectingNavigation =
             motion.failurePhasesRemaining > 0 && motion.direction != 0;
-        double translationStiffness =
-            (rejectingNavigation ? 1100.0 : 455.0) * speed * speed;
-        double translationDamping =
-            (rejectingNavigation ? 50.0 : 24.0) * speed;
-        motion.translateVelocity +=
-            ((motion.translateTarget - motion.translateValue) *
-                 translationStiffness -
-             motion.translateVelocity * translationDamping) * step;
-        motion.translateValue += motion.translateVelocity * step;
-        motion.translateValue = Clamp(motion.translateValue, -8.0, 8.0);
-        motion.translateVelocity = Clamp(motion.translateVelocity, -80.0, 80.0);
-
+        LvFollow(motion.scaleTween, motion.scaleValue, motion.scaleVelocity, motion.scaleTarget, step,
+                 (motion.failurePhasesRemaining > 0 ? 0.09 : 0.16) / speed);
+        LvFollow(motion.translateTween, motion.translateValue, motion.translateVelocity, motion.translateTarget,
+                 step, (rejectingNavigation ? 0.07 : 0.14) / speed);
         bool reachedCurrentTarget =
             std::abs(motion.scaleTarget - motion.scaleValue) < 0.004 &&
             std::abs(motion.translateTarget - motion.translateValue) < 0.06;
@@ -21196,17 +21151,10 @@ void OnDynamicCompactRendering(
         bool glowRevealSettled =
             std::abs(glowTarget - g_dynamicMainGlowRevealProgress) < 0.0001;
 
-        double stiffness = 205.0 * speed * speed;
-        double damping = 20.5 * speed;
-        int revealSteps = std::max(1, static_cast<int>(std::ceil(dtSec * 120.0)));
-        double revealDt = dtSec / revealSteps;
-        for (int i = 0; i < revealSteps; ++i) {
-            double acceleration =
-                (g_dynamicTransportTargetReveal - g_dynamicTransportReveal) * stiffness -
-                g_dynamicTransportRevealVelocity * damping;
-            g_dynamicTransportRevealVelocity += acceleration * revealDt;
-            g_dynamicTransportReveal += g_dynamicTransportRevealVelocity * revealDt;
-        }
+        // lv.20: EaseInOut, 320 ms at speed 1, no overshoot.
+        static LvTween revealTween;
+        LvFollow(revealTween, g_dynamicTransportReveal, g_dynamicTransportRevealVelocity,
+                 g_dynamicTransportTargetReveal, dtSec, 0.32 / speed);
         g_dynamicTransportReveal =
             Clamp(g_dynamicTransportReveal, -0.08, 1.08);
 
