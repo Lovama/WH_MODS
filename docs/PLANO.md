@@ -19,8 +19,8 @@ tamanhos nativos, vidro ao vivo, nada apagado sem volta, pt-BR).
 
 - [ ] **Pedidos de 19/12 (ideias aprovadas 39-43, 45, 47), em ordem:** feitos: Lixeira (Context Menu lv.19),
   atraso do retângulo (lv.6), 45 fechar travado (Window Motion lv.8, clique real com o dono), 39 reabrir aba (Explorer GPU lv.9,
-  Ctrl+Shift+T). 42 coberto pelo "Organizar pasta" (dono). 47 não vale (medido: ganchos somam ~0,1 ms, ver IDEIAS). 43 prateleira (Área de transferência 1.1). Faltam:
-  40 zoom suave, 41 vídeo na miniatura. Window Motion: animações consertadas (lv.8; o gancho em
+  Ctrl+Shift+T). 42 coberto pelo "Organizar pasta" (dono). 47 não vale (medido: ganchos somam ~0,1 ms, ver IDEIAS). 43 prateleira (Área de transferência 1.1). 40 já existia (zoom animado do Explorer
+  GPU). Falta: 41 vídeo na miniatura. Window Motion: animações consertadas (lv.8; o gancho em
   contexto falhava com 126 em todo app; vigia do processo central), falta o dono ver.
 - [ ] **Pedidos de 16/12, instalados, falta o dono ver:**
   - **Context Menu (lv) 1.0-lv.18: "Abrir no Terminal" vira submenu** (Prompt de comando, PowerShell 7,
