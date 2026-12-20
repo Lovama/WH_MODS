@@ -188,3 +188,30 @@ converter/tools/clip.inc|timer|Sleep(20);
 converter/tools/media.inc|timer|while (withSound && !audio.done && f->playing && f->wantGen == gen && !f->stop) Sleep(10);
 converter/tools/ui.inc|timer|for (int i = 0; i < 5 && !OpenClipboard(owner); i++) Sleep(10);
 converter/tools/ui.inc|timer|for (int i = 0; i < 5 && !OpenClipboard(owner); i++) Sleep(10);
+# explorer-gpu 1.2.3-lv.11 (19/12): nomes antigos (spring = variável; SpringLoad = abrir pasta segurando um arrasto); hover instantâneo pela g_animateHover
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|hover|inline const AnimationDuration kHoverAnimationDurationMs{80.};
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|hover|X(hoverAnimationActive) X(hoverFromRow) X(hoverToRow) X(hoverFromHeight) X(hoverToHeight) \
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|mola|X(horizontalScrollbarPublished) X(columnTransitionActive) X(columnTransitionSpring) \
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|hover|X(horizontalScrollbarHot) X(hoverAnimationActive) X(hoverFromRow) X(hoverToRow) X(hoverFromHeight) \
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|hover|pane->keyboardSelectionAnimating || pane->selectionFadeActive || pane->hoverAnimationActive ||
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|mola|bool spring = false, bool viewMode = false, bool fit = false) {
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|mola|if (AnimationDurationScale() <= 0.) {spring.value=spring.target; spring.velocity=0.; return spring;}
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|mola|if(t>=1.) {spring.value=spring.target; spring.velocity=0.; return spring;}
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|mola|const double from=spring.value, to=spring.target, delta=to-from;
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|mola|double m=spring.velocity*kDuration;
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|mola|spring.value=(2*t3-3*t2+1)*from+(t3-2*t2+t)*m+(-2*t3+3*t2)*to;
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|mola|spring.velocity=((6*t2-6*t)*from+(3*t2-4*t+1)*m+(-6*t2+6*t)*to)/kDuration;
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|mola|int springRow_ = -1;
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|mola|std::wstring springPath_, currentPath_;
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|mola|ULONGLONG springStarted_ = 0;
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|mola|void SpringLoad(ViewState& s, int row) {
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|mola|springRow_ = -1; springPath_.clear();
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|mola|if (row != springRow_ || springPath_ != s.entries[size_t(row)].path) {
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|mola|springRow_ = row; springPath_ = s.entries[size_t(row)].path; springStarted_ = now;
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|mola|if (now - springStarted_ < hover) return;
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|mola|springRow_ = -1; springPath_.clear();
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|mola|springRow_ = -1; springPath_.clear();
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|mola|springRow_ = -1; springPath_.clear();
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|mola|SpringLoad(*s, HitItem(*s, point));
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|hover|!state.hoverAnimationActive) return false;
+mods/explorer-gpu/explorer-gpu-lv.wh.cpp|hover|int(pointerChanged),int(repaint),int(state.hoverAnimationActive),

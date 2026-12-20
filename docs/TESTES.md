@@ -643,3 +643,10 @@ Ensaio sem baixar nada: `python tools/test/ilha-contador.py 3`.
 
 - [ ] Alt+Tab (Flip 3D): passar entre janelas com Tab, roda e setas desliza devagar-rápido-devagar, sem passar do ponto; Tabs seguidos rápidos não travam.
 - [ ] Media Island: abrir e fechar o painel, os controles aparecendo, apertar os botões (e play sem mídia), tocar na barra de progresso, o disco ao dar play/pular: tudo sem quicar nem esticar.
+
+## Explorer GPU (lv) 1.2.3-lv.11: original novo + sem molas (2026-12-19)
+
+- [ ] Tudo de antes continua: hover instantâneo, entrada da pasta, fade entre abas, cores, Ctrl+Shift+T, vídeo na miniatura, confirmar ao fechar abas, espaço dos discos, mais novo primeiro.
+- [ ] Novidades: em Detalhes, a setinha antes das pastas abre o conteúdo na própria lista; em Lista, as pastas abrem em colunas lado a lado; arrastar com o botão direito pergunta copiar/mover/atalho; Shift+roda rola de lado.
+- [ ] Texto da grade do tamanho do Windows (agora pela opção nova "Grid text size", 100 %).
+- [ ] Seleção com as setas e o deslize de voltar/avançar (touchpad) andam devagar-rápido-devagar, sem passar do ponto.
