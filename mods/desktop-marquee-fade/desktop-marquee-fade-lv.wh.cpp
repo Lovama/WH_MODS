@@ -2,7 +2,7 @@
 // @id              desktop-marquee-fade-lv
 // @name            Desktop Marquee (lv)
 // @description     Retângulo de seleção da área de trabalho na sua cor de destaque, com fade suave ao soltar
-// @version         1.0.0-lv.9
+// @version         1.0.0-lv.10
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
@@ -64,6 +64,54 @@ Baseado no Desktop Marquee Fade, de angel_lov.
 // ==/WindhawkModSettings==
 
 #include <map>
+// ==lv-shared lv-relogio== (tools/shared.py copia shared/lv-relogio.h; editar lá, não aqui)
+// lv: the 180 Hz clock. Wait() returns once per compositor frame (the monitor's
+// rate, vsync), for animation loops that run on a thread of their own.
+// DCompositionWaitForCompositorClock can return at once (seen in windhawk.exe and
+// in Smooth Cursor: 1939 "fps"): a frame that comes back under 3 ms after the
+// previous one waits for the composition with DwmFlush instead. The 3 ms are
+// counted from the previous frame, not from the start of the wait, so a frame
+// with long work and a legitimately short wait is not held back.
+// Never call Wait() on a thread that owns windows or hooks that must stay
+// responsive (Explorer's STA, a low-level mouse hook): it blocks.
+#include <dwmapi.h>
+
+struct LvFrameClock {
+    LARGE_INTEGER last{};
+
+    // Waits for the next frame. false: stop was signalled (stop may be null).
+    bool Wait(HANDLE stop = nullptr, DWORD timeoutMs = 100) {
+        using WaitClock = DWORD(WINAPI*)(UINT, const HANDLE*, DWORD);
+        static const WaitClock waitClock = [] {
+            HMODULE dcomp = GetModuleHandleW(L"dcomp.dll");
+            if (!dcomp) dcomp = LoadLibraryExW(L"dcomp.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+            return dcomp ? reinterpret_cast<WaitClock>(GetProcAddress(dcomp, "DCompositionWaitForCompositorClock"))
+                         : nullptr;
+        }();
+        static const LONGLONG freq = [] {
+            LARGE_INTEGER f;
+            QueryPerformanceFrequency(&f);
+            return f.QuadPart;
+        }();
+        bool flush = !waitClock;
+        if (waitClock) {
+            const DWORD r = stop ? waitClock(1, &stop, timeoutMs) : waitClock(0, nullptr, timeoutMs);
+            if (stop && r == WAIT_OBJECT_0) return false;
+            LARGE_INTEGER now;
+            QueryPerformanceCounter(&now);
+            flush = last.QuadPart && (now.QuadPart - last.QuadPart) * 1000 < 3 * freq;
+        }
+        if (flush) {
+            DwmFlush();
+            if (stop && WaitForSingleObject(stop, 0) == WAIT_OBJECT_0) return false;
+        }
+        QueryPerformanceCounter(&last);
+        return true;
+    }
+    // After an idle stretch (optional: a frame long after the last one never flushes).
+    void Reset() { last.QuadPart = 0; }
+};
+// ==/lv-shared lv-relogio==
 #include <atomic>
 #include <algorithm>
 #include <cmath>
@@ -239,34 +287,17 @@ double EaseInOutCubic(double t) {
 // thread (which also owns the low-level mouse hook, so it must never wait
 // on the clock itself) to step the fades.
 DWORD WINAPI FadeTickerProc(LPVOID) {
-    using WaitClockFn = DWORD(WINAPI*)(UINT, const HANDLE*, DWORD);
-    HMODULE dcomp = LoadLibraryW(L"dcomp.dll");
-    auto waitClock = dcomp ? reinterpret_cast<WaitClockFn>(
-        GetProcAddress(dcomp, "DCompositionWaitForCompositorClock")) : nullptr;
+    LvFrameClock clock;  // lv: the shared 180 Hz clock (shared/lv-relogio.h).
     HANDLE idle[2] = {g_fadeStop, g_fadeWake};
     for (;;) {
         if (g_fadeCount.load() == 0) {
             if (WaitForMultipleObjects(2, idle, FALSE, INFINITE) == WAIT_OBJECT_0) break;
             continue;
         }
-        if (waitClock) {
-            const double before = FadeNowMs();
-            DWORD r = waitClock(1, &g_fadeStop, 100);
-            if (r == WAIT_OBJECT_0) break;
-            // lv: the compositor clock can return at once (seen in Smooth Cursor,
-            // 1939 "fps"): a tick under 3 ms waits for vsync instead.
-            if (FadeNowMs() - before < 3.0) {
-                DwmFlush();
-                if (WaitForSingleObject(g_fadeStop, 0) == WAIT_OBJECT_0) break;
-            }
-        } else {
-            DwmFlush();
-            if (WaitForSingleObject(g_fadeStop, 0) == WAIT_OBJECT_0) break;
-        }
+        if (!clock.Wait(g_fadeStop)) break;
         if (!g_fadeTickPending.exchange(true) && g_hManagerWnd)
             PostMessageW(g_hManagerWnd, WM_FADE_TICK, 0, 0);
     }
-    if (dcomp) FreeLibrary(dcomp);
     return 0;
 }
 

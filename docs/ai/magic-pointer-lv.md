@@ -2,44 +2,44 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **Arquivo:** `mods/magic-pointer/magic-pointer-lv.wh.cpp` (16917 linhas) · versão 1.0.6-lv.7 · roda em `windhawk.exe`
+- **Arquivo:** `mods/magic-pointer/magic-pointer-lv.wh.cpp` (16959 linhas) · versão 1.0.6-lv.8 · roda em `windhawk.exe`
 - **O que faz:** Chacoalhe o mouse, selecione qualquer coisa na tela e mande para o app do Claude ou do Gemini
 - **Configurações** (95): `shake`, `sensitivity`, `hotkey`, `typeToAsk`, `excludedApps`, `fullscreen`, `glowColor`, `glass`, `ripple`, `theme`, `auto`, `light`, `dark`, `auto`, `light`, `dark`, `language`, `auto`, `en`, `pointerSize`, `customCursor`, `dim`, `hint`, `timeout`, `highlight`, `ocr`, `browser`, `default`, `chrome`, `edge`, `firefox`, `brave`, `zen`, `opera`, `vivaldi`, `librewolf`, `waterfox`, `floorp`, `custom`, `default`, `chrome`, `edge`, `firefox`, `brave`, `zen`, `opera`, `vivaldi`, `librewolf`, `waterfox`, `floorp`, `custom`, `browserPath`, `screenshotFolder`, `apiKey`, `model`, `fast`, `balanced`, `smart`, `fast`, `balanced`, `smart`, `suggestions`, `translateTo`, `auto`, `Arabic`, `Bengali`, `Croatian`, `Czech`, `Danish`, `Dutch`, `English`, `Finnish`, `French`, `German`, `Greek`, `Hebrew`, `Hindi`, `Hungarian`, `Indonesian`, `Italian`, `Japanese`, `Korean`, `Norwegian`, `Persian`, `Polish`, `Portuguese`, `Romanian`, `Russian`, `Spanish`, `Swedish`, `Tamil`, `Thai`, `Turkish`, `Ukrainian`, `Vietnamese`
 - **Ganchos e escutas** (7):
-  - 15608: `if (RegisterHotKey(g_messageWindow, id, modifiers, vk)) {`
-  - 15678: `RegisterHotKey(g_messageWindow, kHotkeyEscape, MOD_NOREPEAT, VK_ESCAPE);`
-  - 15975: `if (RegisterHotKey(g_messageWindow, spaceId, spaceModifiers, VK_SPACE)) {`
-  - 16030: `want ? RegisterHotKey(g_messageWindow, kHotkeyCardEscape, MOD_NOREPEAT, VK_ESCAPE) != FALSE`
-  - 16169: `g_foregroundHook = SetWinEventHook(`
-  - 16199: `g_hotkeyRegistered = RegisterHotKey(g_messageWindow, kHotkeyActivate,`
-  - 16739: `Wh_SetFunctionHook(entryPoint, (void*)EntryPoint_Hook, nullptr);`
-- **Mapa** (646 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/magic-pointer/magic-pointer-lv.wh.cpp`): 15434 LvWaitVblank · 15442 LvFrameMs · 16667 EntryPoint_Hook · 16672 Wh_ModInit · 16751 Wh_ModAfterInit · 16812 Wh_ModSettingsChanged · 16820 Wh_ModUninit
-- **Mudanças em relação ao original** (`upstream/magic-pointer`): 899 linhas novas ou trocadas, em 71 trechos. Os maiores:
-  - 12033–12212 (180): class SelectionFlight
-  - 324–412 (89): struct LvFrameMeter
-  - 9267–9326 (60): AssistantText()
+  - 15650: `if (RegisterHotKey(g_messageWindow, id, modifiers, vk)) {`
+  - 15720: `RegisterHotKey(g_messageWindow, kHotkeyEscape, MOD_NOREPEAT, VK_ESCAPE);`
+  - 16017: `if (RegisterHotKey(g_messageWindow, spaceId, spaceModifiers, VK_SPACE)) {`
+  - 16072: `want ? RegisterHotKey(g_messageWindow, kHotkeyCardEscape, MOD_NOREPEAT, VK_ESCAPE) != FALSE`
+  - 16211: `g_foregroundHook = SetWinEventHook(`
+  - 16241: `g_hotkeyRegistered = RegisterHotKey(g_messageWindow, kHotkeyActivate,`
+  - 16781: `Wh_SetFunctionHook(entryPoint, (void*)EntryPoint_Hook, nullptr);`
+- **Mapa** (648 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/magic-pointer/magic-pointer-lv.wh.cpp`): 15483 LvWaitVblank · 15484 LvFrameMs · 16709 EntryPoint_Hook · 16714 Wh_ModInit · 16793 Wh_ModAfterInit · 16854 Wh_ModSettingsChanged · 16862 Wh_ModUninit
+- **Mudanças em relação ao original** (`upstream/magic-pointer`): 941 linhas novas ou trocadas, em 72 trechos. Os maiores:
+  - 12081–12260 (180): class SelectionFlight
+  - 372–460 (89): struct LvFrameMeter
+  - 9315–9374 (60): AssistantText()
   - 2–59 (58): @id              magic-pointer-lv
-  - 14792–14848 (57): const bool flashing = flashHit_ == id;
-  - 12402–12448 (47): Tick()
-  - 12788–12833 (46): FinishFlash()
-  - 15404–15442 (39): struct LvVsync
-  - 8536–8573 (38): StripScheme()
-  - 14239–14275 (37): lv: no "add an API key" hint: the questions are asked in the
-  - 16001–16033 (33): CloseCardOnClickOutside()
-  - 4008–4038 (31): DrawAssistantMark()
-  - 9412–9441 (30): BrowserKeysAllowed()
-  - 12909–12937 (29): ResetChips()
-  - 14717–14745 (29): CascadeAlpha()
-  - 8686–8711 (26): if (IsDraftPageUrl(target, CachedElementString(edit.Get(), U
-  - 13326–13346 (21): lv: with no question box, the keys pick an option: arrows or
-  - 14390–14408 (19): DrawAssistantButton()
-  - 15299–15316 (18): lv: the option picked flashes, bold and glowing, then the ca
-  - 15783–15800 (18): lv: the selection flies into its thumbnail.
-  - 12364–12380 (17): FlyInto()
-  - 12326–12340 (15): flashHit_ = -1;
-  - 15512–15525 (14): ArrangeLayers()
-  - 13099–13111 (13): lv: no status line: the option flashes, then it runs and the
-  - 12616–12627 (12): enum Hit
+  - 14840–14896 (57): const bool flashing = flashHit_ == id;
+  - 291–338 (48): struct LvFrameClock
+  - 12450–12496 (47): Tick()
+  - 12836–12881 (46): FinishFlash()
+  - 8584–8621 (38): StripScheme()
+  - 14287–14323 (37): lv: no "add an API key" hint: the questions are asked in the
+  - 15452–15484 (33): struct LvVsync
+  - 16043–16075 (33): CloseCardOnClickOutside()
+  - 4056–4086 (31): DrawAssistantMark()
+  - 9460–9489 (30): BrowserKeysAllowed()
+  - 12957–12985 (29): ResetChips()
+  - 14765–14793 (29): CascadeAlpha()
+  - 8734–8759 (26): if (IsDraftPageUrl(target, CachedElementString(edit.Get(), U
+  - 13374–13394 (21): lv: with no question box, the keys pick an option: arrows or
+  - 14438–14456 (19): DrawAssistantButton()
+  - 15347–15364 (18): lv: the option picked flashes, bold and glowing, then the ca
+  - 15825–15842 (18): lv: the selection flies into its thumbnail.
+  - 12412–12428 (17): FlyInto()
+  - 12374–12388 (15): flashHit_ = -1;
+  - 15554–15567 (14): ArrangeLayers()
+  - 13147–13159 (13): lv: no status line: the option flashes, then it runs and the
 - **Citado em:** `docs/TESTES.md`: 114 (magic-pointer-lv 1.0.5-lv.2 (cartão limp), 125 (magic-pointer-lv 1.0.5-lv.3 (voo da sele), 136 (magic-pointer-lv 1.0.5-lv.4 (só pt-BR/in), 448 (Magic Pointer (lv) 1.0.6-lv.6 (2026-12-1)
 
 <!-- /auto -->
@@ -75,3 +75,4 @@
   vblank`); o das `.ani` (jiffies) ficou. Medido: 151–153 fps, trabalho ~1,5 ms. As esperas estão certas (620,
   todas pelo `DwmFlush`): o que falta é o desenho na CPU (`UpdateLayeredWindow`, do original). 180 travado pede
   reescrever o desenho em DComp/GPU (no PLANO, não feito). Atalho para testar: Win+Shift+G.
+- **lv.8 (20/12):** `LvWaitVblank()` usa a peça `lv-relogio` (`g_lvClock.Wait()`). Medido de novo: 155 fps (o limite segue sendo o desenho na CPU).

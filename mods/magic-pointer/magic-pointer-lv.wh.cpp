@@ -2,7 +2,7 @@
 // @id              magic-pointer-lv
 // @name            Magic Pointer (lv)
 // @description     Chacoalhe o mouse, selecione qualquer coisa na tela e mande para o app do Claude ou do Gemini
-// @version         1.0.6-lv.7
+// @version         1.0.6-lv.8
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         windhawk.exe
@@ -288,6 +288,54 @@ Baseado no Magic Pointer, de Rono.
 // ==/WindhawkModSettings==
 
 #include <windowsx.h>
+// ==lv-shared lv-relogio== (tools/shared.py copia shared/lv-relogio.h; editar lá, não aqui)
+// lv: the 180 Hz clock. Wait() returns once per compositor frame (the monitor's
+// rate, vsync), for animation loops that run on a thread of their own.
+// DCompositionWaitForCompositorClock can return at once (seen in windhawk.exe and
+// in Smooth Cursor: 1939 "fps"): a frame that comes back under 3 ms after the
+// previous one waits for the composition with DwmFlush instead. The 3 ms are
+// counted from the previous frame, not from the start of the wait, so a frame
+// with long work and a legitimately short wait is not held back.
+// Never call Wait() on a thread that owns windows or hooks that must stay
+// responsive (Explorer's STA, a low-level mouse hook): it blocks.
+#include <dwmapi.h>
+
+struct LvFrameClock {
+    LARGE_INTEGER last{};
+
+    // Waits for the next frame. false: stop was signalled (stop may be null).
+    bool Wait(HANDLE stop = nullptr, DWORD timeoutMs = 100) {
+        using WaitClock = DWORD(WINAPI*)(UINT, const HANDLE*, DWORD);
+        static const WaitClock waitClock = [] {
+            HMODULE dcomp = GetModuleHandleW(L"dcomp.dll");
+            if (!dcomp) dcomp = LoadLibraryExW(L"dcomp.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+            return dcomp ? reinterpret_cast<WaitClock>(GetProcAddress(dcomp, "DCompositionWaitForCompositorClock"))
+                         : nullptr;
+        }();
+        static const LONGLONG freq = [] {
+            LARGE_INTEGER f;
+            QueryPerformanceFrequency(&f);
+            return f.QuadPart;
+        }();
+        bool flush = !waitClock;
+        if (waitClock) {
+            const DWORD r = stop ? waitClock(1, &stop, timeoutMs) : waitClock(0, nullptr, timeoutMs);
+            if (stop && r == WAIT_OBJECT_0) return false;
+            LARGE_INTEGER now;
+            QueryPerformanceCounter(&now);
+            flush = last.QuadPart && (now.QuadPart - last.QuadPart) * 1000 < 3 * freq;
+        }
+        if (flush) {
+            DwmFlush();
+            if (stop && WaitForSingleObject(stop, 0) == WAIT_OBJECT_0) return false;
+        }
+        QueryPerformanceCounter(&last);
+        return true;
+    }
+    // After an idle stretch (optional: a frame long after the last one never flushes).
+    void Reset() { last.QuadPart = 0; }
+};
+// ==/lv-shared lv-relogio==
 #include <shellapi.h>
 #include <objbase.h>
 #include <oleauto.h>
@@ -15431,14 +15479,8 @@ LvFrameMeter g_lvMeter;  // lv: animation ticks, in lv-quadros.log.
 // compositor clock in the worker loop. It can return at once in windhawk.exe:
 // under 3 ms, DwmFlush waits for the frame instead.
 bool g_lvVsyncFrame;
-void LvWaitVblank() {
-    using WaitForClock = DWORD(WINAPI*)(UINT, const HANDLE*, DWORD);
-    static const auto waitForClock = reinterpret_cast<WaitForClock>(
-        GetProcAddress(GetModuleHandleW(L"dcomp.dll"), "DCompositionWaitForCompositorClock"));
-    const double start = NowMs();
-    if (waitForClock) waitForClock(0, nullptr, 100);
-    if (NowMs() - start < 3.0) DwmFlush();
-}
+LvFrameClock g_lvClock;  // lv: the shared 180 Hz clock (shared/lv-relogio.h).
+void LvWaitVblank() { g_lvClock.Wait(); }
 double LvFrameMs() { g_lvVsync.Read(NowMs()); return g_lvVsync.period; }
 constexpr double kHintMs = 4500.0;
 

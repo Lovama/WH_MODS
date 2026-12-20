@@ -2,7 +2,7 @@
 // @id              smooth-scroll-lv
 // @name            Rolagem suave (lv)
 // @description     A roda do mouse nas listas antigas (painel de navegação do Explorer, Regedit, Painel de Controle, MMC) rola devagar-rápido-devagar, linha a linha no ritmo do monitor, sem saltos de 3 linhas
-// @version         1.0
+// @version         1.1
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
@@ -37,6 +37,54 @@ de fora. Navegadores e apps modernos também.
 // ==/WindhawkModSettings==
 
 #include <windhawk_utils.h>
+// ==lv-shared lv-relogio== (tools/shared.py copia shared/lv-relogio.h; editar lá, não aqui)
+// lv: the 180 Hz clock. Wait() returns once per compositor frame (the monitor's
+// rate, vsync), for animation loops that run on a thread of their own.
+// DCompositionWaitForCompositorClock can return at once (seen in windhawk.exe and
+// in Smooth Cursor: 1939 "fps"): a frame that comes back under 3 ms after the
+// previous one waits for the composition with DwmFlush instead. The 3 ms are
+// counted from the previous frame, not from the start of the wait, so a frame
+// with long work and a legitimately short wait is not held back.
+// Never call Wait() on a thread that owns windows or hooks that must stay
+// responsive (Explorer's STA, a low-level mouse hook): it blocks.
+#include <dwmapi.h>
+
+struct LvFrameClock {
+    LARGE_INTEGER last{};
+
+    // Waits for the next frame. false: stop was signalled (stop may be null).
+    bool Wait(HANDLE stop = nullptr, DWORD timeoutMs = 100) {
+        using WaitClock = DWORD(WINAPI*)(UINT, const HANDLE*, DWORD);
+        static const WaitClock waitClock = [] {
+            HMODULE dcomp = GetModuleHandleW(L"dcomp.dll");
+            if (!dcomp) dcomp = LoadLibraryExW(L"dcomp.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+            return dcomp ? reinterpret_cast<WaitClock>(GetProcAddress(dcomp, "DCompositionWaitForCompositorClock"))
+                         : nullptr;
+        }();
+        static const LONGLONG freq = [] {
+            LARGE_INTEGER f;
+            QueryPerformanceFrequency(&f);
+            return f.QuadPart;
+        }();
+        bool flush = !waitClock;
+        if (waitClock) {
+            const DWORD r = stop ? waitClock(1, &stop, timeoutMs) : waitClock(0, nullptr, timeoutMs);
+            if (stop && r == WAIT_OBJECT_0) return false;
+            LARGE_INTEGER now;
+            QueryPerformanceCounter(&now);
+            flush = last.QuadPart && (now.QuadPart - last.QuadPart) * 1000 < 3 * freq;
+        }
+        if (flush) {
+            DwmFlush();
+            if (stop && WaitForSingleObject(stop, 0) == WAIT_OBJECT_0) return false;
+        }
+        QueryPerformanceCounter(&last);
+        return true;
+    }
+    // After an idle stretch (optional: a frame long after the last one never flushes).
+    void Reset() { last.QuadPart = 0; }
+};
+// ==/lv-shared lv-relogio==
 
 #include <windows.h>
 #include <commctrl.h>
@@ -207,11 +255,9 @@ void Subclass(HWND hwnd) {
 // The frame loop: sleeps on an event while no list moves; while one does, it
 // wakes once per compositor frame (the monitor's rate) and sends the lines
 // due by then.
-using WaitForCompositorClock_t = DWORD(WINAPI*)(UINT, const HANDLE*, DWORD);
 
 void FrameThread() {
-    auto waitClock = reinterpret_cast<WaitForCompositorClock_t>(GetProcAddress(
-        LoadLibraryExW(L"dcomp.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32), "DCompositionWaitForCompositorClock"));
+    LvFrameClock clock;  // The shared 180 Hz clock (shared/lv-relogio.h), with the < 3 ms guard.
     HANDLE idle[2] = {g_quit, g_wake};
     for (;;) {
         bool active;
@@ -223,12 +269,7 @@ void FrameThread() {
             if (WaitForMultipleObjects(2, idle, FALSE, INFINITE) == WAIT_OBJECT_0) return;
             continue;
         }
-        if (waitClock) {
-            if (waitClock(1, &g_quit, 100) == WAIT_OBJECT_0) return;
-        } else {
-            DwmFlush();
-            if (WaitForSingleObject(g_quit, 0) == WAIT_OBJECT_0) return;
-        }
+        if (!clock.Wait(g_quit)) return;
         const double now = NowMs(), duration = std::max(1, g_durationMs.load());
         std::lock_guard lock(g_mutex);
         for (auto it = g_anims.begin(); it != g_anims.end();) {

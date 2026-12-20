@@ -80,6 +80,8 @@ fala português do Brasil: toda a interface e as respostas em pt-BR.
   (o dono testa). Antes, tentar automatizar: `tools/test/rede.ps1` (comportamento:
   janelas, Explorer, teclas), `cartoes.ps1` (cartões), `conversoes.py`, `janelas.py`
   (vazamento por janela do Explorer), `animacao.py` (curva/fps na tela).
+- Relógio: todo laço de animação numa linha própria espera o quadro com a peça `lv-relogio`
+  (`LvFrameClock clock; ... if (!clock.Wait(stop)) break;`), nunca uma cópia da espera do compositor.
 - Medidor de quadros: todo laço de animação novo usa a peça `lv-quadros`
   (`Begin`/`End`/`Report`); o `saude.py` lê o `%LOCALAPPDATA%\lv-quadros.log`. Ritmo
   abaixo de 5 ms = laço sem esperar (erro); nos mods de vidro o ritmo é o da captura
@@ -127,7 +129,8 @@ tools/                   check, install, build-converter, conflicts, upstream-ch
                          shared (peças), upstream-merge (original novo → fork)
 tools/githooks/          trava de commit
 shared/                  peças compartilhadas (lv-base: LvHandlerFailed, LvThread; lv-vidro: o vidro
-                         ao vivo dos cartões; lv-quadros: medidor de quadros → lv-quadros.log)
+                         ao vivo dos cartões; lv-quadros: medidor de quadros → lv-quadros.log;
+                         lv-relogio: LvFrameClock, o relógio de 180 Hz para laços de animação)
 tools/test/              ferramentas de teste (hospedeiro da DLL, teclas, mouse, fotos, dumps)
 .claude/skills/          receitas: testar-cartao, mod-novo, queda-explorer, publicar-release
 docs/ai/                 uma ficha por mod (ler antes do código)
