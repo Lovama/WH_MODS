@@ -30,4 +30,5 @@ Compilar uma vez: `tools/test/build.sh` (gera `bin/`, fora do git).
 Armadilha: abrir uma janela de teste com `explorer.exe <arquivo>` cria um Explorer "de fábrica" a mais,
 com todos os mods carregados de novo. Prefira janelas abertas direto pelo shell.
 
-| `rede.ps1 [-Only maisnovo,reabrir,maximizar,centralizar]` | **Testes do dono feitos sozinhos** (20/12): mais novo primeiro e de novo depois de ordenar por nome (Explorer GPU), Ctrl+Shift+T reabre a pasta fechada, Win+E e Paint maximizados, Executar sem maximizar (Centralizar). Abre e fecha só as próprias janelas; teclas de verdade: PC livre, ~40 s |
+| `rede.ps1 [-Only maisnovo,maximizar-e,reabrir,maximizar,animacao,centralizar]` | **Testes do dono feitos sozinhos** (20/12): mais novo primeiro e de novo depois de ordenar por nome (Explorer GPU), Ctrl+Shift+T reabre a pasta fechada, Win+E e Paint maximizados, abrir/fechar janela anima a ≥ 165 fps (Window Motion, pelo `lv-quadros.log`), Executar sem maximizar (Centralizar). Abre e fecha só as próprias janelas; teclas de verdade: PC livre, ~40 s |
+| `janelas.py [N=10]` | **Vazamento por janela do Explorer** (20/12): abre e fecha N janelas (Win+E) e mostra MB, alças, GDI e USER que cada uma deixou no Explorer principal. Normal: < 1 MB e ~63 alças. Para achar o culpado: `versoes.py desligar <id>`, esperar ~6 s, medir de novo. Teclas de verdade: PC livre |

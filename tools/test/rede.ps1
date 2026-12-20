@@ -1,7 +1,7 @@
 ﻿# Testes de comportamento da rede que antes ficavam para o dono (docs/TESTES.md), feitos sozinhos:
 # janelas abertas pelo próprio shell (Win+E, Win+R, Bloco de Notas), lidas pelo COM e pelo user32, e fechadas
 # no fim. Não toca nas janelas que já estavam abertas. Uma linha por teste e um resumo.
-#   powershell -NoProfile -File tools/test/rede.ps1 [-Only maisnovo,reabrir,maximizar,centralizar]
+#   powershell -NoProfile -File tools/test/rede.ps1 [-Only maisnovo,reabrir,maximizar,animacao,centralizar]
 # Abre janelas em primeiro plano e aperta teclas de verdade (SendInput): PC livre, ~40 s.
 param([string[]]$Only = @())
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
@@ -111,6 +111,21 @@ if (Want 'maximizar') {
     Close-Hwnd $h
   }
   Start-Sleep -Milliseconds 800
+}
+
+# Window Motion lv.9: abrir e fechar uma janela anima (o medidor grava "animação" no lv-quadros.log a cada uma),
+# a ~180 fps. Abre e fecha um Paint.
+if (Want 'animacao') {
+  $qlog = Join-Path $env:LOCALAPPDATA 'lv-quadros.log'
+  $since = if (Test-Path $qlog) { (Get-Content $qlog -Encoding UTF8).Count } else { 0 }
+  $before = [RT]::Top('MSPaintApp')
+  Start-Process mspaint.exe; Start-Sleep -Seconds 3
+  [RT]::Top('MSPaintApp') | Where-Object { $before -notcontains $_ } | ForEach-Object { Close-Hwnd $_ }
+  Start-Sleep -Seconds 2
+  $lines = @(Get-Content $qlog -Encoding UTF8 | Select-Object -Skip $since | Where-Object { $_ -match 'window-motion-lv anima' })
+  $fps = @($lines | ForEach-Object { if ($_ -match '\((\d+) fps\)') { [int]$Matches[1] } })
+  $ok = $lines.Count -ge 1 -and @($fps | Where-Object { $_ -lt 165 }).Count -eq 0
+  Say 'animacao' $ok "$($lines.Count) animação(ões) de janela, fps: $($fps -join ', ')"
 }
 
 # Centralizar lv.1: uma janela que não maximiza (Executar) abre como antes, sem maximizar.

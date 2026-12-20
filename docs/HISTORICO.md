@@ -299,3 +299,68 @@ Feito: `clipboard-lv` 1.0 + cartão `clip` (`converter/tools/clip.inc`).
 - Não eram culpados: Miniaturas da barra, Clique no medidor, os estilos novos do relógio no Styler
   (todos desligados um de cada vez e a queda continuava).
 
+## 15–16/12: queda ao ligar, vazamento antigo, cartões (movido do PLANO em 20/12)
+
+- **Queda ao ligar o PC (15/12):** era o Taskbar Smooth Motion (lv): usava as propriedades do `UIElement` do
+  ícone antes de o Windows pegar o visual para a animação de aperto; `GetElementVisual` falhava (E_ACCESSDENIED)
+  no primeiro clique num botão da barra. Corrigido na lv.5. Reproduz sem reiniciar: `tools/test/clique-barra.ps1`.
+  Testado pelo dono reiniciando o PC. Dumps do Explorer pequenos (`DumpType=1`, backup
+  `backups/LocalDumps-explorer-20261215.reg`), em `%LOCALAPPDATA%\CrashDumps`.
+- **Vazamento de 14/12 (reinstalar mods):** a Barra de captura deixava o dispositivo D3D vivo a cada recarga
+  (~20 linhas do `nvwgf2umx.dll`). Em 19/12 não reproduzia mais (3 reinstalações: 214 linhas e ~707 MB antes e
+  depois). Não confundir com o vazamento por janela de 20/12 (abaixo), que era outro.
+- **`tools/test/cartoes.ps1` (20/12): 16 de 16 OK**, 177–179 fps. O teste mandava o Esc só para `LvConvertTool`
+  (Espiar = `LvPeek`, opções = `LvConvertOptions`) e o resumo herdava o código de saída do cartão anterior.
+- **Pedidos de 16/12:** Context Menu lv.18 ("Abrir no Terminal" em submenu, Shift = administrador); Bolinha
+  suave (`smooth-cursor-lv`). Falta o dono ver (TESTES).
+
+## 19–20/12: pedidos 39–47, molas, original 1.2.3 do Explorer GPU, vazamento por janela, melhorias
+
+Uma sessão longa (com compactações). O que ficou, por mod (detalhes nas Notas de cada ficha):
+
+- **Pedidos de 19/12** (ideias 39–43, 45, 47; ver IDEIAS): Lixeira "Esvaziar" (Context Menu lv.19); atraso do
+  retângulo (Marquee lv.6–8; depois o dono ajustou ele mesmo: atraso 50, fade 150, velocidade 100 — **não mexer**);
+  45 fechar programa travado com o X (Window Motion lv.8, que também voltou a animar: o gancho em contexto
+  falhava com 126); 39 Ctrl+Shift+T (Explorer GPU lv.9); 43 prateleira de arquivos (Área de transferência 1.1);
+  41 vídeo na miniatura (Explorer GPU lv.10); 40 já existia; 42 coberto pelo Organizar pasta; 47 não vale.
+- **Molas tiradas (19/12):** Flip 3D vsync.7 (troca entre janelas por EaseInOut pelo tempo do quadro), Media
+  Island lv.20 (`LvTween`/`LvFollow`), Explorer GPU (seleção pelo teclado e indicador de deslize viraram
+  Hermite cúbico com tangente limitada a [0, 3·distância]).
+- **Explorer GPU 1.2.3-lv.11–15:** mistura de 3 vias à mão com o original 1.2.3 (24 conflitos; o
+  `upstream-merge.py` recusa fork de 3 originais). lv.12: a cor de destaque voltou a ser a do DWM (o original
+  passou a usar a `UISettings`, mais clara, rosada). lv.13: seleção instantânea (o original esmaecia 260 ms).
+  lv.14: curva enfatizada do Material → devagar-rápido-devagar; seta de ordenar 50 ms. lv.15: medidor de quadros.
+- **Regra nova do dono (20/12):** tudo o que o mouse faz é instantâneo; o único atraso + fade é o retângulo da
+  área de trabalho; outro fade de mouse no máximo ~50 ms. Está no CLAUDE.md e na memória.
+- **Vazamento por janela do Explorer (20/12):** +16 MB e +450 alças por janela aberta e fechada. Achado
+  desligando um mod por vez (`tools/test/janelas.py`): o oficial **Windows 11 File Explorer Styler 1.7.2**,
+  mesmo sem regras. Causa e correção do autor: issue 7662 do windhawk-mods (IID da interface de diagnóstica do
+  WinUI 3.2.1). Com o "sim" do dono, rodando a versão corrigida do autor como `local@windows-11-file-explorer-
+  styler` (o oficial desligado). Medido: 0,65 MB e 63 alças por janela. Ver PLANO para voltar ao oficial.
+- **Melhorias de 20/12 (o dono escolheu e disse "sem perguntar"):** Smooth Cursor 1.1 (o relógio do compositor
+  voltava na hora no `windhawk.exe`: 1939 fps → 180); Centralizar lv.2 (Paint cria a janela visível antes do
+  `ShowWindow`: agora maximiza também); medidor `lv-quadros` no Window Motion lv.9, retângulo lv.9, Flip 3D
+  vsync.8 e Explorer GPU lv.15; `tools/test/rede.ps1` (testes do dono feitos sozinhos).
+
+### Lições desta rodada (para não repetir)
+
+- `DCompositionWaitForCompositorClock` pode voltar na hora (num processo de ferramenta do `windhawk.exe`):
+  todo laço que espera por ele deve medir o intervalo e cair no `DwmFlush` se voltou em < 3 ms. O medidor
+  `lv-quadros` é o que pega isso (ritmo < 5 ms).
+- Ler o `lv-quadros.log`: nos mods de vidro (aviso, barra) o "ritmo" é o da captura do fundo, não defeito; o
+  que vale é o trabalho (< 5,6 ms). O Flip 3D não redesenha parado (ritmo ~80 fps é normal; ver o log
+  "Session"). No Explorer GPU o desenho roda numa linha e o "fim da animação" em outra: o medidor é por painel,
+  na linha do desenho.
+- Vazamento de memória do Explorer: medir por ação (`tools/test/janelas.py`), não por reinstalação; bisseção
+  desligando mods (`versoes.py desligar/ligar`, ~6 s para recarregar). Contar linhas por módulo
+  (`alcas.py --linhas`): janela fechada que deixa uma linha do `Microsoft.UI.Xaml` viva = a interface inteira
+  presa. Processos `explorer.exe /factory` sem janela que não saem são o mesmo sintoma.
+- O shell elevado enxerga as janelas do Explorer pelo COM (`Shell.Application.Windows()`), lê
+  `Document.SortColumns`, navega com `Navigate2`. O Bloco de Notas do Windows 11 abre como aba numa janela
+  existente (não serve para testar janela nova; usar o Paint). Há janelas do dono abertas (Bloco de Notas,
+  `D:\`): nunca fechar janela que não foi aberta pelo teste.
+- Instalar código de outra pessoa no Explorer (mesmo do autor original) precisa do "sim" explícito do dono: o
+  modo automático recusa sem isso.
+- `tools/install.sh` só aceita mod local; um mod oficial corrigido vira `local@<id>` (copiar `Settings` com
+  `reg copy` antes, e desligar o oficial com `versoes.py desligar`).
+

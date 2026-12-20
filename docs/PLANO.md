@@ -15,110 +15,59 @@ Co-Authored-By) e push. Ao fechar um lote, mover o que ficou pronto para o
 Regras de sempre: CLAUDE.md (180 Hz, GPU, sem mola, hover instantâneo,
 tamanhos nativos, vidro ao vivo, nada apagado sem volta, pt-BR).
 
-## Em aberto
+## Estado em 20/12 (fim da sessão longa de 19–20/12)
 
-- [ ] **Pedidos de 19/12 (ideias aprovadas 39-43, 45, 47), em ordem:** feitos: Lixeira (Context Menu lv.19),
-  atraso do retângulo (lv.6), 45 fechar travado (Window Motion lv.8, clique real com o dono), 39 reabrir aba (Explorer GPU lv.9,
-  Ctrl+Shift+T). 42 coberto pelo "Organizar pasta" (dono). 47 não vale (medido: ganchos somam ~0,1 ms, ver IDEIAS). 43 prateleira (Área de transferência 1.1). 40 já existia (zoom animado do Explorer
-  GPU). 41 vídeo na miniatura (Explorer GPU lv.10). Todos os pedidos de 19/12 feitos; falta o dono ver (TESTES). Window Motion: animações consertadas (lv.8; o gancho em
-  contexto falhava com 126 em todo app; vigia do processo central), falta o dono ver.
-- [ ] **Pedidos de 16/12, instalados, falta o dono ver:**
-  - **Context Menu (lv) 1.0-lv.18: "Abrir no Terminal" vira submenu** (Prompt de comando, PowerShell 7,
-    Windows PowerShell, Ubuntu (WSL), Git Bash, Developer PowerShell; Shift no clique = administrador).
-    Os dois itens soltos da primeira versão saíram, a pedido do dono. Carregou, sem quedas; o menu aberto
-    e o UAC não foram vistos por mim. Era a ideia 18 recusada; agora pedida.
-  - **Bolinha suave (lv) 1.0** (`smooth-cursor-lv`, novo, em `windhawk.exe`): a bolinha dos ponteiros
-    dele (`busy.ani`/`working.ani`, 10 quadros/s) redesenhada a cada quadro do monitor, igual ao arquivo.
-    Medido: 180 fps, 0 perdidos, 0,38 ms por quadro (o de segundo plano; o de ocupado não disparado).
-  - Testes em `docs/TESTES.md`. Commit depois do OK.
-- [ ] **Clique no medidor (lv) 1.1: o cantinho abre o Gerenciador** (15/12): esquerdo Processos, direito
-  Desempenho, meio Detalhes (gancho de mouse de baixo nível; testado com cliques simulados). Falta o dono usar.
-- [ ] **Luzes RGB (lv) 1.0: falta o dono ver** (15/12): apaga as memórias e a RTX ao ligar; modos nas
-  configurações do Windhawk; motor OpenRGB 1.1 portátil escondido (ficha `rgb-lights-lv`, testes em TESTES.md).
-  Desligar confirmado pelo dono (15/12); falta ver ao reiniciar e os outros modos.
-- [ ] **Fundo animado (lv) 1.0: falta o dono ver** (15/12): a foto dele (Via Láctea 4K) atrás dos ícones,
-  quase parada: estrelas cintilando e núcleo respirando, só tirando luz (`lv-fundo.exe`, fora do Explorer;
-  o mod `lv-fundo` só vigia e grava as configurações). O prisma saiu (guardado em `fundo/prisma/`).
-  Poeira e brilho saíram (o dono: nada brilhoso, preto de OLED). 16/12: "parecia imóvel" → núcleo
-  clareando (segundos ajustáveis), cintilar forte, ondas de sombra, deriva lenta, velocidade até 1000%.
-  0,21 ms de GPU (um passo só); 180,0 fps na tela, 0 perdidos (`tools/test/fundo.py`, `fundo/MEDIDAS.md`). Falta: o dono ver; commit depois do OK.
-  Testes em `docs/TESTES.md`.
-- [ ] **Instant Taskbar Thumbnail Previews (lv): religado, falta ver ao ligar o PC** (14/12; não era
-  ele a queda de 15/12, ver abaixo): com ele, o
-  mouse fica a ~1 fps e com 500 ms de atraso nos primeiros minutos depois de
-  ligar. Achar a causa no código (ganchos em `HoverFlyoutModel`/`TaskbarHost`
-  da `Taskbar.View.dll`; nomes com `tools/test/simbolos.py`), corrigir e pedir
-  ao dono um teste ao ligar o PC. Até lá o original também fica desligado.
-  **Análise do código (15/12):**
-  - O código nosso do fork (entrada sem mola e vidro do Tema) só roda quando o cartão de
-    miniaturas abre. Nada nele toca o mouse nem roda ao ligar.
-  - O que roda ao ligar é do original: o gancho em `LoadLibraryExW` resolve os símbolos da
-    `Taskbar.View.dll` na linha que a carrega (a da barra). Se isso demora, a barra fica
-    parada esse tempo.
-  - **O mouse do sistema inteiro a ~1 fps / 500 ms** é o sinal de um gancho de mouse de baixo
-    nível (`WH_MOUSE_LL`) cuja linha não responde: o Windows espera o tempo-limite em cada
-    evento. No Explorer, o que fica sempre ligado é o do **Desktop Marquee Fade (lv)**. Até a
-    lv.4, a mesma linha do gancho fazia o pré-teste do clique: `LVM_HITTEST` à área de trabalho
-    (até 50 ms) e, quando a cor de destaque muda, `WM_SYSCOLORCHANGE` (até 200 ms). Os dois só
-    esperam se a linha da área de trabalho estiver ocupada, como logo depois de ligar.
-  - **(a) feito, 15/12: Marquee 1.0.0-lv.5**, o gancho numa linha só dele, que só anota e
-    posta. Medido (`SendInput` + `GetCursorPos`): o cursor segue em 0,1–0,3 ms, também com uma
-    janela travada sob o clique. Mas a lv.4 deu o mesmo (0,2 ms) nesse caso: o `WindowFromPoint`
-    não espera janela de outra linha, então esse caminho da hipótese caiu. Os 50/200 ms acima
-    não explicam 500 ms por evento: a causa do mouse lento **continua sem confirmação**.
-  - **Religado (15/12 14:11):** o dono ligou o fork (1.2.1-lv.1; o original segue desligado) e
-    reiniciou o Explorer, com o Marquee lv.5: o mouse não travou. Falta só a prova do PC
-    ligando (o sintoma original era nos primeiros minutos depois de ligar o Windows). Se travar
-    ao ligar: desligar o Marquee primeiro, para saber se a lv.5 era a peça que faltava.
-- [x] **Queda ao ligar o PC (achada e corrigida em 15/12)**: era o Taskbar Smooth Motion (lv),
-  que usava no ícone as propriedades do `UIElement` antes de o Windows pegar o visual dele para a
-  animação de aperto; o `GetElementVisual` do Windows falhava (E_ACCESSDENIED) no primeiro clique
-  num botão da barra. Corrigido na lv.5 (ficha). Reproduz sem reiniciar:
-  `tools/test/clique-barra.ps1`. **Testado pelo dono em 15/12:** reiniciou o PC, sem nenhuma queda.
-  Dumps do Explorer agora **pequenos** (`DumpType=1`, cópia da chave em
-  `backups/LocalDumps-explorer-20261215.reg`); o Windows guarda só os últimos (3 agora, 122 MB
-  em `%LOCALAPPDATA%\CrashDumps`).
-- [x] **Vazamento do Explorer (14/12) — não reproduz mais (19/12):** 3 reinstalações da Barra de captura e 2 de
-  Explorer GPU, Área de transferência e Barra de downloads: 214 linhas da NVIDIA e ~707 MB antes e depois. Histórico:: ~1 GB privados e 267 linhas do driver da NVIDIA
-  (`nvwgf2umx.dll`) depois de umas 40 instalações de mods. Medido com
-  `tools/test/alcas.py --linhas`: a origem é a Barra de captura, que a cada recarga do mod
-  deixa o dispositivo D3D vivo (~20 linhas + memória). O uso normal não vaza (abrir e
-  fechar 5 vezes e 1500 movimentos: mesma contagem); o Aviso de vidro, com o mesmo código,
-  também não. Falta achar quem segura as 255 referências do dispositivo ao descarregar
-  (ficha da Barra de captura, 1.2). Enquanto isso, reiniciar o Explorer depois de muitas
-  instalações seguidas.
-- [ ] **Vazamento do Explorer: corrigido (20/12), falta voltar ao oficial quando sair.** Cada janela do Explorer
-  aberta e fechada deixava ~16 MB e ~450 alças (o Explorer chegava a 900 MB em 3 h). Desligando um mod por vez:
-  era o oficial **Windows 11 File Explorer Styler 1.7.2**, mesmo sem regras. Causa: issue 7662 do windhawk-mods
-  (o WinUI 3.2.1 do Explorer responde a interface de diagnóstica por outro IID; nada era solto). O autor
-  corrigiu (commit `160a426` em m417z/my-windhawk-mods) para a próxima atualização. Com o "sim" do dono:
-  oficial **desligado (não apagado)**, `local@windows-11-file-explorer-styler` 1.7.2-fix160a426 instalado com as
-  20 regras copiadas (backup em `backups/windows-11-file-explorer-styler-2026-12-20.reg`). Medido: 5,9 → 1,0 →
-  0,65 MB e 63 alças por janela (sem o styler: 75). Cores conferidas. **Quando o `upstream-check`/Windhawk
-  mostrar o styler oficial acima de 1.7.2:** ligar o oficial (`python tools/versoes.py ligar
-  windows-11-file-explorer-styler`), desligar o local, medir com Win+E ×10. Nenhum mod nosso depende dele.
-  Os Explorers "de fábrica" que ficaram presos antes (sem janela, ~170 MB cada) só saem fechando-os ou
-  reiniciando o Explorer; o principal só devolve a memória presa ao reiniciar.
-- [x] **Melhorias de 20/12 (pedido do dono, sem perguntas):** Smooth Cursor 1.1 (1939 → 180 fps), Explorer GPU
-  lv.13/14 (seleção instantânea, curvas devagar-rápido-devagar, seta de ordenar 50 ms), Centralizar lv.2 (Paint
-  maximizado), medidor de quadros no Window Motion lv.9, no retângulo lv.9 e no Flip 3D vsync.8,
-  `tools/test/rede.ps1` (6 testes do dono automáticos). Quadros lentos: o resto do `lv-quadros.log` é o ritmo
-  da captura nos mods de vidro (aviso, barra) e 1–2 quadros ao abrir o fundo, não defeito.
-- [ ] **Testes do dono** que faltam (detalhes em `docs/TESTES.md`): ejetar
-  um pendrive em uso de verdade (Em uso); capa ampliada e um download de
-  verdade (Media Island / Progresso na ilha); miniaturas da barra; Win+V no
-  dia a dia.
-- [ ] **Release v1.6 do conversor** (`release/lv-convert-1.6-win-x64.zip`):
-  aprovada; espera o "pronto" do dono para conferir o formulário no GitHub e
-  publicar.
-- [x] **`tools/test/cartoes.ps1` rodado (20/12): todos os 16 OK**, 177–179 fps, 1–2 quadros lentos cada (o começo),
-  pior 44 ms; zero erros. Antes: o teste mandava o Esc só para `LvConvertTool` (Espiar = `LvPeek`, opções =
-  `LvConvertOptions`) e o resumo herdava o código de saída do cartão anterior: corrigidos. Era: (abre 16 cartões em
-  primeiro plano, ~2 min; a primeira rodada, em 14/12, parou porque alguém
-  abriu um jogo). Não rodar com jogo aberto.
-- [ ] **Molas tiradas e original 1.2.3 do Explorer GPU (19/12), falta o dono ver:** Flip 3D vsync.7, Media
-  Island lv.20, Explorer GPU 1.2.3-lv.11 (original novo junto: pastas na lista, colunas lado a lado, arrastar com
-  o direito; seleção e deslize sem mola). Testes em TESTES.
+Nada meu ficou pela metade. Tudo instalado, commitado e no GitHub. O que existe em aberto espera o dono
+(ver ou decidir) ou algo de fora. Resumo do que foi feito: `docs/HISTORICO.md`, seção "19–20/12".
+
+### Espera decisão do dono
+
+- [ ] **Release v1.6 do conversor** (`release/lv-convert-1.6-win-x64.zip`): aprovada; espera o "pronto" do dono
+  para conferir o formulário no GitHub e publicar (receita `publicar-release`).
+- [ ] **15. Coluna com o tamanho das pastas:** o oficial `explorer-details-better-file-sizes` 1.6 está ligado;
+  falta o dono dizer se basta (fork só se faltar algo).
+- [ ] **Reiniciar o Explorer** para devolver a memória presa pelos testes de 20/12 (o dono autorizou em 20/12;
+  ver se já foi feito: `python tools/saude.py` mostra a memória do Explorer e desde quando ele está ligado).
+
+### Espera algo de fora
+
+- [ ] **File Explorer Styler: voltar ao oficial quando sair a versão nova.** Hoje roda a versão corrigida do
+  autor como `local@windows-11-file-explorer-styler` (1.7.2-fix160a426, código em
+  `C:\ProgramData\Windhawk\ModsSource\local@windows-11-file-explorer-styler.wh.cpp`); o oficial está desligado,
+  não apagado; backup `backups/windows-11-file-explorer-styler-2026-12-20.reg`. Causa: vazamento de ~16 MB por
+  janela (issue 7662 do windhawk-mods; HISTORICO 19–20/12). **Quando o Windhawk/`upstream-check` mostrar o
+  oficial acima de 1.7.2:** `python tools/versoes.py ligar windows-11-file-explorer-styler`, desligar o local,
+  medir com `python tools/test/janelas.py 10` (três vezes; deve cair para < 1 MB por janela). Nenhum mod nosso
+  depende dele.
+
+### Falta o dono ver (o código está pronto e instalado; lista em `docs/TESTES.md`)
+
+O que dava para testar sozinho já passou para `tools/test/rede.ps1` e está marcado `[x]` no TESTES. O resto
+depende de olhar a tela ou de uso real:
+- Barra de downloads flutuante (`taskbar-progress-lv` 1.2): um download de verdade.
+- Prateleira da Área de transferência (1.1): arrastar até a borda direita.
+- Window Motion lv.8/lv.9: animações de abrir/fechar; fechar um programa travado com o X.
+- Explorer GPU 1.2.3-lv.15: novidades do original (pastas na lista, colunas lado a lado, arrastar com o
+  direito), seleção instantânea, curvas, vídeo na miniatura.
+- Flip 3D vsync.8 e Media Island lv.20 sem mola.
+- Clique no medidor 1.3 (direito no cantinho = Luz noturna).
+- Antigos: Context Menu lv.18 (Terminal em submenu), Bolinha suave, Luzes RGB, Fundo animado, Instant Taskbar
+  Thumbnail Previews ao ligar o PC (se o mouse travar nos primeiros minutos: desligar primeiro o Marquee; ver a
+  ficha), microfone no Island, atalhos por segurar Win, cartão de cópia, rolagem suave, avisos de volume e
+  brilho, barra de captura, Shift+roda = brilho; ejetar pendrive em uso (Em uso); Win+V no dia a dia.
+
+### Técnico em aberto (posso fazer quando o dono pedir melhorias)
+
+- [ ] **C. Peças compartilhadas:** `lv-base` e `lv-vidro` estão nos mods novos. Faltam o vidro dos mods antigos
+  (Island, menu, conversor; divergentes, comparar e conferir na tela) e o relógio do compositor numa peça (com a
+  trava de < 3 ms do Smooth Cursor, que hoje está copiada no Smooth Cursor e no Marquee). Sem `lv-base` (o
+  fiscal já garante `try` nas linhas com WinRT): center-new-windows, marquee, explorer-gpu, in-use,
+  magic-pointer, modern-run, space-peek, window-motion, flip-3d, autohide.
+- [ ] **G. Medidor de quadros:** está em aviso, atalhos, cópia, barra de captura, smooth-cursor, window-motion,
+  marquee, flip-3d, explorer-gpu (lv.15) e media island (lv.21, só o painel; sem medida ainda: abrir o painel
+  com o mouse). Falta: menu (Context Menu), modern-run, autohide, magic-pointer.
+- [ ] **Explorer GPU apresenta ~250–300 quadros/s nas transições** (achado do medidor, 20/12; ficha, lv.15). Não
+  se vê, custa GPU que sobra; vem do original. Corrigir só com o dono olhando a tela (latência do mouse).
 
 ## Ideias pedidas pelo dono (14/12), um item de cada vez
 
@@ -165,56 +114,11 @@ Situação em 15/12: todos feitos e instalados; os testes estão em `docs/TESTES
 - [ ] 34. Barra de captura: pronto (`capture-bar-lv` 1.2, instalado); falta o teste do dono
 - [ ] 35. Shift + roda do mouse na barra muda o brilho: pronto (no `glass-osd-lv` 1.0); falta o teste do dono
 
-## Sistema por trás: a lista completa (2026-12-14)
+## Ferramentas prontas do "sistema por trás" (14–15/12; detalhes no HISTORICO, grupo I)
 
-O dono pediu a lista inteira de uma vez, para não ter que perguntar de novo.
-Feito nesta rodada (ver HISTORICO, grupo I): fiscal das regras, conferir depois
-de instalar, saúde no começo da sessão, trava de commit, voltar versão
-(`versoes.py`), vigia de laço de quedas (tarefa `lv-vigia`), amostras do
-Explorer para vazamentos, retrato das configurações (`config.py`), amostras e
-teste de todos os cartões (`cartoes.ps1`), conflitos de ganchos em toda
-compilação, limpeza dos registros, originais novos no resumo.
-
-Falta, cada um numa **sessão própria** (o dono abre):
-- [ ] **C. Peças compartilhadas**: o mecanismo está pronto (14/12:
-  `shared/`, `tools/shared.py`, `check.sh` e trava) com a peça `lv-base`
-  (`LvHandlerFailed` + `LvThread`, testada) na Media Island, no Styler e no
-  Smooth Motion. **15/12: peça `lv-vidro`** (o vidro ao vivo inteiro, ~330 linhas) nos 4
-  mods de vidro novos (Aviso, Atalhos, Cartão de cópia, Barra de captura), que eram cópias
-  idênticas; `tools/test/mods-novos.py` 19/19 depois. Falta: o vidro dos mods mais antigos
-  (Island, menu, conversor; divergentes, comparar antes e conferir na tela) e o relógio do
-  compositor (`DCompositionWaitForCompositorClock`). O `EaseInOutCubic` fica copiado
-  (3 linhas, tipos diferentes em cada mod).
-- F (feito, 14/12): `python tools/upstream-merge.py <id>` mistura o original
-  novo com o fork (3 vias, sobe a versão, lista os conflitos por cabeçalho,
-  Readme e código; `--aplicar` depois de resolver). Todo fork tem a base em
-  `upstream/`. O vigia avisa no resumo quando sai versão nova. Magic Pointer
-  1.0.6 misturado.
-- [ ] **G. Medidor de fps padrão**: **15/12: peça `shared/lv-quadros.h`** (`LvFrameMeter`:
-  `Begin`/`End` em cada quadro, `Report` quando o cartão some) nos 4 mods de vidro novos.
-  Grava em `%LOCALAPPDATA%\lv-quadros.log`; o `verify.sh` mostra a última medida do mod e o
-  `saude.py` avisa trabalho acima de 5,6 ms por quadro. Medido: aviso 0,5 ms, barra 1,3 ms
-  (pior 4,3). O ritmo do vidro segue a tela atrás (papel de parede animado a ~50 fps), por isso
-  o alerta é pelo trabalho. Falta pôr nos mods mais antigos (Island, menu, Explorer GPU),
-  cada um com o seu laço de quadros.
-- [x] **H. Fiscal de animação na tela** (15/12): `tools/test/animacao.py` + `bin/quadros.exe`
-  (Duplicação da Área de Trabalho: cada quadro do DWM, com a hora). Julga fps, perdidos, mola e
-  devagar-rápido-devagar numa linha. Conferido: o Aviso de vidro (build sem a exclusão da captura)
-  deu 180 fps, 0 perdidos, terços 0,22/0,55/0,21, 3 de 3 OK; um fade linear do Tk a 60 Hz deu
-  RUIM (86 fps, 9 perdidos, terços iguais). Próximo uso: as animações da barra (Smooth Motion,
-  Island) com o `hoverat.exe` disparando.
-- [x] **I. Teste das conversões** (15/12): `tools/test/conversoes.py`, 20 casos (imagens, PDF,
-  vídeo, áudio, zip) pelo `lv-convert.exe --nogui --out`, 20/20 OK. O PDF→Word/texto fica no
-  `--office` (abre o Word), ainda não rodado. Dois achados eram do teste, não do conversor:
-  `pdfmerge` junta imagens (não PDFs), e `pdfsmall` recusa um PDF que já é pequeno.
-- J (feito o que dava, 14/12): as 3 quedas de 12/12 (2× `std::terminate` em
-  `libc++.whl`, 1× `lv-stage`) não têm mais dump nem a DLL daquela hora, e não
-  voltaram. Para a próxima: o `build-converter.sh` guarda cada `lv-stage` com o
-  mapa (`saude.py` mostra a função); o fiscal tem a regra `linha` (linha de
-  execução com WinRT sem `try`, a causa do `std::terminate`), e os 50 pontos
-  de hoje passam. Proteger também o que as linhas chamam vai para o C.
-
-Esperando decisão do dono: religar o Windhawk; dumps completos (LocalDumps).
+Fiscal das regras, verify depois de instalar, saúde no começo da sessão, trava de commit, `versoes.py`, vigia
+(`lv-vigia`), `config.py`, `cartoes.ps1`, `upstream-merge.py`, `animacao.py` (fiscal de animação na tela),
+`conversoes.py` (20 conversões), `rede.ps1` (testes do dono), `janelas.py` (vazamento por janela).
 
 ## Depois (só se o dono pedir)
 

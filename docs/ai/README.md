@@ -12,11 +12,11 @@ Uma por mod. **Leia a ficha antes de abrir o código**: diz o arquivo, os gancho
 | [Context Menu (lv)](context-menu-lv.md) | `context-menu-lv` 1.0-lv.19 | Menu do botão direito em vidro desfocado ao vivo, desenhado pela GPU no Explorer, na área de trabalho e na barra de tarefas: animações suaves, itens organizados |
 | [Cartão de cópia (lv)](copy-card-lv.md) | `copy-card-lv` 1.1 | As cópias e movimentações do Explorador aparecem num cartão de vidro ao vivo (velocidade, tempo que falta, pausar e cancelar) no lugar da janela do Windows, que continua fazendo o trabalho |
 | [Desktop Marquee (lv)](desktop-marquee-fade-lv.md) | `desktop-marquee-fade-lv` 1.0.0-lv.9 | Retângulo de seleção da área de trabalho na sua cor de destaque, com fade suave ao soltar |
-| [Explorer GPU (lv)](explorer-gpu-lv.md) | `explorer-gpu-lv` 1.2.3-lv.14 | Explorador de Arquivos desenhado pela GPU: listas fluidas, transições de pasta e aba, cores sólidas em camadas |
+| [Explorer GPU (lv)](explorer-gpu-lv.md) | `explorer-gpu-lv` 1.2.3-lv.15 | Explorador de Arquivos desenhado pela GPU: listas fluidas, transições de pasta e aba, cores sólidas em camadas |
 | [Avisos de vidro (lv)](glass-osd-lv.md) | `glass-osd-lv` 1.0 | Volume e brilho num cartão de vidro ao vivo embaixo da tela: teclas de volume, roda do mouse na barra (volume) e Shift + roda na barra (brilho, passo de 1%) |
 | [Em uso (lv)](in-use-lv.md) | `in-use-lv` 1.0 | Quando o Windows não deixa ejetar um pendrive ou apagar um arquivo, mostra quem está usando e deixa fechar |
 | [Miniaturas da barra (lv)](instant-taskbar-thumbnail-previews-lv.md) | `instant-taskbar-thumbnail-previews-lv` 1.2.1-lv.1 | Miniaturas da barra de tarefas sem atraso, com movimento sem mola e vidro do Tema |
-| [Media Island (lv)](island-media-controls-lv.md) | `island-media-controls-lv` 1.0.15-lv.20 | Ilha de mídia na barra de tarefas: capa, título e controles, com cartão de vidro ao vivo |
+| [Media Island (lv)](island-media-controls-lv.md) | `island-media-controls-lv` 1.0.15-lv.21 | Ilha de mídia na barra de tarefas: capa, título e controles, com cartão de vidro ao vivo |
 | [Fundo animado (lv)](lv-fundo.md) | `lv-fundo` 1.0 | A sua foto atrás dos ícones, viva e devagar: estrelas cintilando, núcleo respirando, ondas de sombra e uma deriva suave |
 | [Tema (lv)](lv-theme.md) | `lv-theme` 1.0.3 | Uma cor de destaque e um vidro para todos os mods (lv), ajustados num lugar só |
 | [Magic Pointer (lv)](magic-pointer-lv.md) | `magic-pointer-lv` 1.0.6-lv.6 | Chacoalhe o mouse, selecione qualquer coisa na tela e mande para o app do Claude ou do Gemini |

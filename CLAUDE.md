@@ -29,7 +29,9 @@ fala português do Brasil: toda a interface e as respostas em pt-BR.
 - **Qualidade máxima** (sombras, filtros, blur): a GPU sobra.
 - Nada que apague dados sem volta: Lixeira, `FOF_ALLOWUNDO` (Ctrl+Z na pasta)
   ou uma cópia nova ao lado do original.
-- Antes de mudar um mod, perguntar ao dono o que ele quer (com opções).
+- Antes de mudar um mod, perguntar ao dono o que ele quer (com opções). Quando ele já escolheu uma lista
+  e disse para fazer tudo (20/12: "sem ficar perguntando"), seguir até o fim com padrões sensatos dentro
+  destas regras e só perguntar o que for irreversível, publicar, ou decisão só dele.
 
 ## Como trabalhar aqui
 
@@ -75,7 +77,13 @@ fala português do Brasil: toda a interface e as respostas em pt-BR.
   `mod-novo` (também fork e versão nova), `queda-explorer`, `publicar-release`.
 - Testes: as ferramentas ficam em `tools/test/` (README lá). Não recriar no
   scratchpad. O que só se confirma vendo a tela vai para `docs/TESTES.md`
-  (o dono testa).
+  (o dono testa). Antes, tentar automatizar: `tools/test/rede.ps1` (comportamento:
+  janelas, Explorer, teclas), `cartoes.ps1` (cartões), `conversoes.py`, `janelas.py`
+  (vazamento por janela do Explorer), `animacao.py` (curva/fps na tela).
+- Medidor de quadros: todo laço de animação novo usa a peça `lv-quadros`
+  (`Begin`/`End`/`Report`); o `saude.py` lê o `%LOCALAPPDATA%\lv-quadros.log`. Ritmo
+  abaixo de 5 ms = laço sem esperar (erro); nos mods de vidro o ritmo é o da captura
+  do fundo e o que vale é o trabalho (< 5,6 ms).
 - Antes de mexer no registro de um mod, exportar a chave para `backups/`
   (só local, no `.gitignore`). Git Bash converte `/y` e `HKLM\…` em caminhos:
   `MSYS_NO_PATHCONV=1 reg …`. A chave de um mod é
@@ -96,6 +104,12 @@ fala português do Brasil: toda a interface e as respostas em pt-BR.
     e os fps de lá não valem.
   - Um erro numa ferramenta do conversor derruba o Explorer (ela roda dentro
     dele): testar pelo hospedeiro da DLL antes de instalar (`testar-cartao`).
+  - `DCompositionWaitForCompositorClock` pode voltar na hora (visto no `windhawk.exe`):
+    medir o intervalo e cair no `DwmFlush` se voltou em < 3 ms.
+  - O dono deixa janelas abertas (Bloco de Notas, pastas): teste só fecha o que ele
+    mesmo abriu. O Bloco de Notas abre como aba; para "janela nova" usar o Paint.
+  - Mods oficiais em uso também entram na investigação (vazamentos, quedas). Hoje
+    o File Explorer Styler roda como `local@` com a correção do autor (ver PLANO).
 
 ## Mapa
 
