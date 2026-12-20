@@ -66,8 +66,8 @@ Ao terminar um item, marcar aqui: **(feito em dd/mm)**.
 29. **Clipboard: fixar e procurar:** Fixar itens e buscar no histórico.
     - **Já existe** no Clipboard (lv): busca e itens fixados.
 30. **Run Dialog: contas e unidades:** No Win+R, "15*3" ou "10 km em milhas" mostra o resultado enquanto digita; Enter copia.
-31. **Tema (lv): cor do papel de parede:** A cor de destaque dos mods vem do papel de parede e muda junto com ele.
-32. **Magic Pointer: atalhos por app:** Ações diferentes do Magic Pointer em cada app.
+31. **Tema (lv): cor do papel de parede:** A cor de destaque dos mods vem do papel de parede e muda junto com ele. **(feito e recusado em 20/12: o dono prefere o roxo)**
+32. **Magic Pointer: atalhos por app:** Ações diferentes do Magic Pointer em cada app. **(feito em 20/12, lv.10)**
 33. **Explorer GPU: pastas grandes mais rápidas:** Medir quanto demora para abrir pastas com milhares de arquivos (fotos, Downloads) e achar o gargalo: ler a pasta, ordenar, medir os textos, decodificar miniaturas ou subir para a GPU. Otimizar o maior e mostrar o tempo antes e depois. Só vale se o dono sente lentidão em pastas grandes.
 
 ## Pedidos novos do dono (14/12)

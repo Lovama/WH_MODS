@@ -43,6 +43,12 @@ mudou, sem apagar.
 | Investigar a memória do Explorer de novo | 20/12 | "você já não fez isso?": feito em P-008 |
 | Mover o Windhawk para outro disco | 20/12 | já está no NVMe (C:) |
 
+Oferecidas num widget e **não escolhidas** (IDEIAS, 19/12: "não sugerir de novo tão cedo"): reabrir pastas depois
+de reiniciar, pastas grandes no Explorer GPU (33), busca de arquivos e contas no Win+R (30), colar sem formatação,
+saída de áudio na ilha (3), letra e fila no Island (28), modo jogo (23), snap animado (11; o Window Motion deixa o
+snap com o Windows por escolha dele), aviso de Caps Lock (26), notificações com vidro (25). Em 20/12 ele também
+pulou o campo "o que ainda te irrita no Windows".
+
 PowerToys: Shortcut Guide, Always On Top e Alt Window Cycle estão desligados no PC dele (por isso os mods do
 mesmo tipo valem só no estilo de vidro).
 
