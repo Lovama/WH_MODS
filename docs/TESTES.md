@@ -632,3 +632,10 @@ Ensaio sem baixar nada: `python tools/test/ilha-contador.py 3`.
 
 - [ ] Selecionar ícones na área de trabalho e soltar: o retângulo fica parado e inteiro ~150 ms, depois esmaece suave (~200 ms), sem sumir de uma vez.
 
+## Explorer GPU (lv) lv.10: vídeo na miniatura (2026-12-19)
+
+- [ ] Pasta com vídeos em ícones médios, grandes ou extra grandes: mouse parado ~0,5 s sobre um vídeo toca uma prévia sem som na miniatura (pulando entre trechos), entrando com um fade curto.
+- [ ] Tirar o mouse, clicar, rolar ou digitar: o vídeo some na hora e volta a miniatura.
+- [ ] Em Detalhes, Lista, Ícones pequenos, Lado a lado e Conteúdo: nada toca.
+- [ ] O vídeo cobre a miniatura certinho (mesmo tamanho e cantos), sem tremer, em 180 Hz.
+

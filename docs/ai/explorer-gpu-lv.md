@@ -2,63 +2,63 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **Arquivo:** `mods/explorer-gpu/explorer-gpu-lv.wh.cpp` (43801 linhas) · versão 1.1.1-lv.9 · roda em `explorer.exe` · x86-64
+- **Arquivo:** `mods/explorer-gpu/explorer-gpu-lv.wh.cpp` (44223 linhas) · versão 1.1.1-lv.10 · roda em `explorer.exe` · x86-64
 - **O que faz:** Explorador de Arquivos desenhado pela GPU: listas fluidas, transições de pasta e aba, cores sólidas em camadas
 - **Configurações** (11): `Appearance`, `Selection`, `Hover`, `Navigation`, `Gestures`, `Columns`, `Motion`, `Colors`, `ConfirmClose`, `theme`, `enableLogging`
 - **Ganchos e escutas** (25):
-  - 26268: `IShellView::SelectItem(NULL)`
-  - 26279: `IFolderView2::SelectAndPositionItems(0)`
-  - 31580: `mouseHook_=SetWindowsHookExW(WH_MOUSE,TrackMouse,nullptr,GetCurrentThreadId());`
-  - 31590: `nativeVisualHook_=SetWinEventHook(EVENT_OBJECT_DESTROY,EVENT_OBJECT_HIDE,nullptr,NativePreviewVisibi`
-  - 33044: `subscription->hook = SetWindowsHookExW(WH_GETMESSAGE,`
-  - 33126: `HWINEVENTHOOK hook = SetWinEventHook(EVENT_OBJECT_CREATE,`
-  - 33791: `state.clipboardListenerInstalled = AddClipboardFormatListener(hwnd) != FALSE;`
-  - 40484: `candidatePresentationHook=SetWinEventHook(EVENT_OBJECT_CREATE,EVENT_OBJECT_PARENTCHANGE,`
-  - 40491: `candidatePresentationMessages=SetWindowsHookExW(WH_CALLWNDPROC,NativeSurfaceMessages,nullptr,`
-  - 40498: `candidateHook = SetWinEventHook(EVENT_OBJECT_CREATE,`
-  - 40504: `candidateSelectionHook = SetWinEventHook(EVENT_OBJECT_FOCUS,`
-  - 40507: `candidateForegroundHook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND,`
-  - 43447: `HHOOK hook = SetWindowsHookExW(WH_GETMESSAGE, LvReopenKeyHook, nullptr, threadId);`
-  - 43703: `if (!WindhawkUtils::SetFunctionHook(ShowWindow, NativeShowWindowHook, &g_showWindowOriginal) ||`
-  - 43704: `!WindhawkUtils::SetFunctionHook(ShowWindowAsync, NativeShowWindowAsyncHook, &g_showWindowAsyncOrigin`
-  - 43705: `!WindhawkUtils::SetFunctionHook(SetWindowPos, NativeSetWindowPosHook, &g_setWindowPosOriginal) ||`
-  - 43706: `!WindhawkUtils::SetFunctionHook(DeferWindowPos, NativeDeferWindowPosHook, &g_deferWindowPosOriginal)`
-  - 43708: `if (!WindhawkUtils::SetFunctionHook(DispatchMessageW,DispatchHook,&g_dispatchOriginal))`
-  - 43713: `WindhawkUtils::SetFunctionHook(TranslateAcceleratorW,`
-  - 43717: `const bool getDcHooked = WindhawkUtils::SetFunctionHook(GetDC, GetDcHook, &g_getDcOriginal);`
-  - 43719: `WindhawkUtils::SetFunctionHook(ReleaseDC, ReleaseDcHook, &g_releaseDcOriginal);`
-  - 43723: `WindhawkUtils::SetFunctionHook(reinterpret_cast<NewMenuInvoke_t>(invoke),`
-  - 43726: `WindhawkUtils::SetFunctionHook(CreateWindowExW, LvCreateWindowExWHook, &g_lvCreateWindowExWOriginal)`
-  - 43729: `WindhawkUtils::SetFunctionHook(reinterpret_cast<LvCreateViewWindow3_t>(createView),`
-  - 43738: `if(!structureEvent || !WindhawkUtils::SetFunctionHook(structureEvent,RaiseStructureEventHook,&g_rais`
-- **Mapa** (1298 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/explorer-gpu/explorer-gpu-lv.wh.cpp`): 1244 RegisterFrameHookReleaseMessage · 1390 LvParseHex · 1402 LvRefreshDarkApps · 3079 GetDcHook · 3084 ReleaseDcHook · 6864 NativeShowWindowHook · 6872 NativeShowWindowAsyncHook · 6881 NativeSetWindowPosHook · 6889 NativeDeferWindowPosHook · 7048 RaiseStructureEventHook · 7738 LvThemeValue · 23775 LvEaseAnimation · 23791 LvClearRootEffect · 23800 LvPrimeRootHidden · 23810 LvAnimateRoot · 23828 LvBeginFramePolicies · 23848 LvEntranceAmount · 23862 LvEnsureListBackground · 23908 LvOnPresented · 23924 LvDriveSpaceText · 32997 ColdAttachGetMessageHook · 33249 FrameHookCleanupSubclass · 33264 ReleaseFrameHookResources · 33365 ReleaseFrameShellViewHook · 33385 ReleaseAllFrameShellViewHooks · 33396 ClearFrameShellViewHooks · 41420 NewMenuInvokeHook · 41743 TranslateAcceleratorHook · 41812 DispatchHook · 42871 LvAccentColor · 42884 LvSheetElapsedMs · 42888 LvSheetAnimating · 42891 LvSheetAmount · 42897 LvSheetHit · 42905 LvSheetChoose · 42921 LvSheetRender · 42988 LvSheetProc · 43051 LvRegisterSheetClass · 43067 LvSheetCaptureBackdrop · 43115 LvSheetBuildShadow · 43142 LvSheetCreateGraphics · 43191 LvRunCloseSheet · 43260 LvCountExplorerTabs · 43271 LvConfirmCloseFallback · 43291 LvApplyFrameColor · 43320 LvIsTabHost · 43326 LvTabBrowser · 43330 LvTabFolder · 43343 LvReopenRemember · 43351 LvReopenTabClosed · 43375 LvReopenLast · 43396 LvReopenArrived · 43415 LvReopenKeyHook · 43437 LvReopenHookThread · 43455 LvTabSubclass · 43469 LvReopenEnumTabs · 43477 LvReopenShutdown · 43490 LvConfirmCloseSubclass · 43527 LvNavTreeSubclass · 43547 LvIsExplorerNavTree · 43553 LvAttachNavTree · 43561 LvDetachNavTree · 43567 LvNavEnumChildren · 43572 LvCreateWindowExWHook · 43591 LvConfirmEnumFrames · 43611 LvNewestFirstApplies · 43630 LvSortNewestFirst · 43648 LvCreateViewWindow3Hook · 43664 LvCreateViewWindow3Address · 43681 Wh_ModInit · 43743 Wh_ModAfterInit · 43747 Wh_ModSettingsChanged · 43758 Wh_ModBeforeUninit · 43765 Wh_ModUninit
-- **Mudanças em relação ao original** (`upstream/gpu-accelerated-explorer-view, file-explorer-content-animation-pro, confirm-closing-multiple-explorer-tabs`): 1270 linhas novas ou trocadas, em 41 trechos. Os maiores:
-  - 42829–43680 (852): struct LvSheet
-  - 23762–23942 (181): LvClearRootEffect()
-  - 141–199 (59): - reopenClosedTab: true
+  - 26281: `IShellView::SelectItem(NULL)`
+  - 26292: `IFolderView2::SelectAndPositionItems(0)`
+  - 31593: `mouseHook_=SetWindowsHookExW(WH_MOUSE,TrackMouse,nullptr,GetCurrentThreadId());`
+  - 31603: `nativeVisualHook_=SetWinEventHook(EVENT_OBJECT_DESTROY,EVENT_OBJECT_HIDE,nullptr,NativePreviewVisibi`
+  - 33458: `subscription->hook = SetWindowsHookExW(WH_GETMESSAGE,`
+  - 33540: `HWINEVENTHOOK hook = SetWinEventHook(EVENT_OBJECT_CREATE,`
+  - 34205: `state.clipboardListenerInstalled = AddClipboardFormatListener(hwnd) != FALSE;`
+  - 40904: `candidatePresentationHook=SetWinEventHook(EVENT_OBJECT_CREATE,EVENT_OBJECT_PARENTCHANGE,`
+  - 40911: `candidatePresentationMessages=SetWindowsHookExW(WH_CALLWNDPROC,NativeSurfaceMessages,nullptr,`
+  - 40918: `candidateHook = SetWinEventHook(EVENT_OBJECT_CREATE,`
+  - 40924: `candidateSelectionHook = SetWinEventHook(EVENT_OBJECT_FOCUS,`
+  - 40927: `candidateForegroundHook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND,`
+  - 43867: `HHOOK hook = SetWindowsHookExW(WH_GETMESSAGE, LvReopenKeyHook, nullptr, threadId);`
+  - 44123: `if (!WindhawkUtils::SetFunctionHook(ShowWindow, NativeShowWindowHook, &g_showWindowOriginal) ||`
+  - 44124: `!WindhawkUtils::SetFunctionHook(ShowWindowAsync, NativeShowWindowAsyncHook, &g_showWindowAsyncOrigin`
+  - 44125: `!WindhawkUtils::SetFunctionHook(SetWindowPos, NativeSetWindowPosHook, &g_setWindowPosOriginal) ||`
+  - 44126: `!WindhawkUtils::SetFunctionHook(DeferWindowPos, NativeDeferWindowPosHook, &g_deferWindowPosOriginal)`
+  - 44128: `if (!WindhawkUtils::SetFunctionHook(DispatchMessageW,DispatchHook,&g_dispatchOriginal))`
+  - 44133: `WindhawkUtils::SetFunctionHook(TranslateAcceleratorW,`
+  - 44137: `const bool getDcHooked = WindhawkUtils::SetFunctionHook(GetDC, GetDcHook, &g_getDcOriginal);`
+  - 44139: `WindhawkUtils::SetFunctionHook(ReleaseDC, ReleaseDcHook, &g_releaseDcOriginal);`
+  - 44143: `WindhawkUtils::SetFunctionHook(reinterpret_cast<NewMenuInvoke_t>(invoke),`
+  - 44146: `WindhawkUtils::SetFunctionHook(CreateWindowExW, LvCreateWindowExWHook, &g_lvCreateWindowExWOriginal)`
+  - 44149: `WindhawkUtils::SetFunctionHook(reinterpret_cast<LvCreateViewWindow3_t>(createView),`
+  - 44158: `if(!structureEvent || !WindhawkUtils::SetFunctionHook(structureEvent,RaiseStructureEventHook,&g_rais`
+- **Mapa** (1305 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/explorer-gpu/explorer-gpu-lv.wh.cpp`): 1255 RegisterFrameHookReleaseMessage · 1401 LvParseHex · 1413 LvRefreshDarkApps · 3091 GetDcHook · 3096 ReleaseDcHook · 6876 NativeShowWindowHook · 6884 NativeShowWindowAsyncHook · 6893 NativeSetWindowPosHook · 6901 NativeDeferWindowPosHook · 7060 RaiseStructureEventHook · 7750 LvThemeValue · 23788 LvEaseAnimation · 23804 LvClearRootEffect · 23813 LvPrimeRootHidden · 23823 LvAnimateRoot · 23841 LvBeginFramePolicies · 23861 LvEntranceAmount · 23875 LvEnsureListBackground · 23921 LvOnPresented · 23937 LvDriveSpaceText · 31910 LvIsVideoPath · 31922 LvVideoFade · 31932 LvVideoRun · 32163 LvVideoStop · 32184 LvVideoPlaying · 32192 LvVideoStopFor · 32196 LvVideoHover · 33411 ColdAttachGetMessageHook · 33663 FrameHookCleanupSubclass · 33678 ReleaseFrameHookResources · 33779 ReleaseFrameShellViewHook · 33799 ReleaseAllFrameShellViewHooks · 33810 ClearFrameShellViewHooks · 41840 NewMenuInvokeHook · 42163 TranslateAcceleratorHook · 42232 DispatchHook · 43291 LvAccentColor · 43304 LvSheetElapsedMs · 43308 LvSheetAnimating · 43311 LvSheetAmount · 43317 LvSheetHit · 43325 LvSheetChoose · 43341 LvSheetRender · 43408 LvSheetProc · 43471 LvRegisterSheetClass · 43487 LvSheetCaptureBackdrop · 43535 LvSheetBuildShadow · 43562 LvSheetCreateGraphics · 43611 LvRunCloseSheet · 43680 LvCountExplorerTabs · 43691 LvConfirmCloseFallback · 43711 LvApplyFrameColor · 43740 LvIsTabHost · 43746 LvTabBrowser · 43750 LvTabFolder · 43763 LvReopenRemember · 43771 LvReopenTabClosed · 43795 LvReopenLast · 43816 LvReopenArrived · 43835 LvReopenKeyHook · 43857 LvReopenHookThread · 43875 LvTabSubclass · 43889 LvReopenEnumTabs · 43897 LvReopenShutdown · 43910 LvConfirmCloseSubclass · 43947 LvNavTreeSubclass · 43967 LvIsExplorerNavTree · 43973 LvAttachNavTree · 43981 LvDetachNavTree · 43987 LvNavEnumChildren · 43992 LvCreateWindowExWHook · 44011 LvConfirmEnumFrames · 44031 LvNewestFirstApplies · 44050 LvSortNewestFirst · 44068 LvCreateViewWindow3Hook · 44084 LvCreateViewWindow3Address · 44101 Wh_ModInit · 44163 Wh_ModAfterInit · 44167 Wh_ModSettingsChanged · 44178 Wh_ModBeforeUninit · 44185 Wh_ModUninit
+- **Mudanças em relação ao original** (`upstream/gpu-accelerated-explorer-view, file-explorer-content-animation-pro, confirm-closing-multiple-explorer-tabs`): 1693 linhas novas ou trocadas, em 45 trechos. Os maiores:
+  - 43249–44100 (852): struct LvSheet
+  - 31875–32282 (408): ItemTipHoverMoved()
+  - 23775–23955 (181): LvClearRootEffect()
+  - 146–204 (59): - reopenClosedTab: true
   - 2–44 (43): @id              explorer-gpu-lv
-  - 35893–35926 (34): struct Query
-  - 1383–1406 (24): LvParseHex()
-  - 7736–7753 (18): LvThemeValue()
-  - 24546–24561 (16): int lvRank = 0; // lv: on-screen order for the entrance casc
+  - 36307–36340 (34): struct Query
+  - 1394–1417 (24): LvParseHex()
+  - 7748–7765 (18): LvThemeValue()
+  - 24559–24574 (16): int lvRank = 0; // lv: on-screen order for the entrance casc
   - 72–84 (13): - zebraStripes: false
-  - 5017–5026 (10): lv: folder entrance and tab fade. Only lvTabFadeSerial cross
-  - 8118–8127 (10): g_animateHover.store(false); // lv: hover snaps on the frame
-  - 5827–5835 (9): EaseInOutCubic()
-  - 24748–24755 (8): lv: free space, size and percentage under each drive's bar.
-  - 38781–38787 (7): if (!PresentationVisible(state)) {
-  - 20565–20570 (6): lv: pointer feedback is instant; the thumb snaps to its hove
-  - 43725–43730 (6): lv: confirm closing several tabs (optional; Explorer works w
-  - 43744–43749 (6): Wh_ModSettingsChanged()
-  - 21636–21639 (4): lv: zero start tangent = smoothstep (slow-fast-slow); repeat
-  - 43767–43770 (4): EnumWindows(LvConfirmEnumFrames, 0);
-  - 1527–1528 (2): std::atomic<bool> g_lvNewestFirst{true};  // lv: folders ope
-  - 6074–6075 (2): return state.lvEntranceActive || state.lvRootEffect ||
-  - 8003–8004 (2): static const UINT themeChanged = RegisterWindowMessageW(L"Lv
-  - 8100–8101 (2): g_lvNewestFirst.store(intSetting(L"Columns.newestFirst") != 
-  - 5295–5295 (1): X()
-  - 5896–5896 (1): group.fraction = group.from + (group.to-group.from)*EaseInOu
-- **Citado em:** `docs/CONEXOES.md`: 41 (Posição exata de um item — Explorer GPU), 88 (Vidro próprio — Translucent Windows) · `docs/TESTES.md`: 38 (explorer-gpu-lv 1.1.1-lv.1 (curvas sem m), 54 (explorer-gpu-lv 1.1.1-lv.4 (tudo de uma ), 203 (context-menu-lv 1.0-lv.13 + explorer-gpu), 221 (Conexões (2026-12-12): Tema, Espiar com ), 591 (Explorer GPU (lv) lv.8: pastas do mais n), 616 (Explorer GPU (lv) lv.9: reabrir aba fech)
+  - 8130–8141 (12): g_animateHover.store(false); // lv: hover snaps on the frame
+  - 5029–5038 (10): lv: folder entrance and tab fade. Only lvTabFadeSerial cross
+  - 5839–5847 (9): EaseInOutCubic()
+  - 24761–24768 (8): lv: free space, size and percentage under each drive's bar.
+  - 39201–39207 (7): if (!PresentationVisible(state)) {
+  - 264–269 (6): #include <d3d11_4.h>
+  - 20578–20583 (6): lv: pointer feedback is instant; the thumb snaps to its hove
+  - 36368–36373 (6): lv: apertar, rolar, digitar, esconder ou fechar a lista para
+  - 44145–44150 (6): lv: confirm closing several tabs (optional; Explorer works w
+  - 44164–44169 (6): Wh_ModSettingsChanged()
+  - 44187–44192 (6): LvVideoStop();  // lv
+  - 117–121 (5): - videoPreview: true
+  - 21649–21652 (4): lv: zero start tangent = smoothstep (slow-fast-slow); repeat
+  - 1538–1540 (3): std::atomic<bool> g_lvNewestFirst{true};  // lv: folders ope
+  - 6086–6087 (2): return state.lvEntranceActive || state.lvRootEffect ||
+- **Citado em:** `docs/CONEXOES.md`: 41 (Posição exata de um item — Explorer GPU), 88 (Vidro próprio — Translucent Windows) · `docs/TESTES.md`: 38 (explorer-gpu-lv 1.1.1-lv.1 (curvas sem m), 54 (explorer-gpu-lv 1.1.1-lv.4 (tudo de uma ), 203 (context-menu-lv 1.0-lv.13 + explorer-gpu), 221 (Conexões (2026-12-12): Tema, Espiar com ), 591 (Explorer GPU (lv) lv.8: pastas do mais n), 616 (Explorer GPU (lv) lv.9: reabrir aba fech), 635 (Explorer GPU (lv) lv.10: vídeo na miniat)
 
 <!-- /auto -->
 
@@ -99,3 +99,20 @@
   - abrir: `WM_COMMAND 0xA21B` (o Ctrl+T do Explorer, aba nova na frente) e, no próximo título da janela com outra
     aba ativa, `BrowseObject` nela. O "abrir em nova aba" (0x400, do clique do meio) abria atrás.
   - Testado com teclas de verdade (Documentos → aba nova em C:\Windows → Ctrl+W → Ctrl+Shift+T: 2 abas, título Windows).
+- **Vídeo na miniatura (lv.10, 19/12, ideia 41):** `Hover.videoPreview` (ligada). Decisões do dono: espera de
+  **500 ms**, **prévia em pulos** (~2 s de 10, 30, 50, 70 e 90 %, em laço; vídeo com menos de 12 s toca inteiro
+  em laço), só em **ícones médios a extra grandes** (`gridView`, modo FVM_ICON/FVM_THUMBNAIL, ícone ≥ 40 px a 96 dpi).
+  Bloco `// ==== lv video` logo depois do `ItemTipHoverMoved`, que chama `LvVideoHover` a cada mudança de hover.
+  - Uma janela `LvVideoPeek` (dona: a janela do Explorador; `WS_EX_TRANSPARENT`, então o hover da lista continua),
+    do tamanho da miniatura encaixada no quadrado do ícone, com os cantos de `ThumbnailCornerRadius`.
+  - Linha de execução própria: espera 500 ms no evento de parada, abre com Media Foundation (`IMFSourceReader`,
+    D3D11 + DXGI device manager, processamento de vídeo da GPU já reduzindo para o tamanho da miniatura em BGRA),
+    copia cada quadro para uma superfície DComp e entrega no tique de `DCompositionWaitForCompositorClock`
+    (o quadro só aparece no tique em que é devido). Entra com fade EaseInOut de 120 ms; sai na hora.
+  - Para: hover em outro item, clique, roda, tecla, menu, lista escondida/fechada, mouse fora (mensagens no
+    `OverlayProc`). Um vídeo por vez em todo o Explorer; a janela de outra linha de execução fecha com `WM_CLOSE`.
+  - Só abre com o ícone inteiro visível na lista. Formatos que o Windows não decodifica (sem a extensão de
+    vídeo instalada) simplesmente não tocam.
+  - Testado (`scratchpad/video/videotest.ps1`, integridade média): janela aos ~500 ms no lugar exato da
+    miniatura 16:9, quatro fotos seguidas diferentes (o vídeo anda), some ao tirar o mouse.
+

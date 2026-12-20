@@ -2,12 +2,12 @@
 // @id              explorer-gpu-lv
 // @name            Explorer GPU (lv)
 // @description     Explorador de Arquivos desenhado pela GPU: listas fluidas, transições de pasta e aba, cores sólidas em camadas
-// @version         1.1.1-lv.9
+// @version         1.1.1-lv.10
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
 // @architecture    x86-64
-// @compilerOptions -ldcomp -ld3d11 -ldxgi -ld2d1 -lshell32 -lole32 -loleaut32 -luuid -lshlwapi -luser32 -lgdi32 -lwindowscodecs -ldwmapi -luxtheme -lpropsys -lcomctl32 -lruntimeobject -lninput
+// @compilerOptions -ldcomp -ld3d11 -ldxgi -ld2d1 -lshell32 -lole32 -loleaut32 -luuid -lshlwapi -luser32 -lgdi32 -lwindowscodecs -ldwmapi -luxtheme -lpropsys -lcomctl32 -lruntimeobject -lninput -lmfplat -lmfreadwrite -lmfuuid
 // @license         GPL-2.0
 // ==/WindhawkMod==
 
@@ -114,6 +114,11 @@ Multiple Explorer Tabs, de Kitsune.
     - hoverSelectedOpacity: 100
       $name: Hover over selected item opacity (%)
       $description: Higher = stronger highlight; lower = subtler highlight.
+    - videoPreview: true
+      $name: Video preview in thumbnails
+      $name:pt-BR: Vídeo na miniatura
+      $description: Resting the mouse on a video (medium to extra large icons) plays a silent preview in its thumbnail.
+      $description:pt-BR: Mouse parado sobre um vídeo (ícones médios a extra grandes) toca uma prévia sem som na miniatura.
   $name: Mouse hover
 - Navigation:
     - showNativeViewToggleButton: true
@@ -256,6 +261,12 @@ Multiple Explorer Tabs, de Kitsune.
 #include <commoncontrols.h>
 #include <vssym32.h>
 #include <wincodec.h>
+#include <d3d11_4.h>
+#include <mfapi.h>
+#include <mfidl.h>
+#include <mfreadwrite.h>
+#include <memory>
+#include <climits>
 #include <deque>
 #include <unordered_map>
 #include <unordered_set>
@@ -1525,6 +1536,7 @@ enum class SortKind { Name, Modified, Type, Size, Created, Accessed, Extension, 
 enum class FolderPlacement { ExplorerDefault, AlwaysTop, AlwaysBottom, Mixed };
 std::atomic<FolderPlacement> g_folderPlacement{FolderPlacement::ExplorerDefault};
 std::atomic<bool> g_lvNewestFirst{true};  // lv: folders open newest first (Columns.newestFirst).
+std::atomic<bool> g_lvVideoPreview{true};  // lv: Hover.videoPreview (vídeo na miniatura).
 std::atomic<bool> g_lvReopenTab{true};    // lv: Ctrl+Shift+T reopens a closed tab (Gestures.reopenClosedTab).
 struct ShellGroupSpec {
     PROPERTYKEY key{};
@@ -8126,6 +8138,7 @@ bool LoadSettings() {
     LvRefreshDarkApps();
     g_lvConfirmDefaultClose.store(_wcsicmp(stringSetting(L"ConfirmClose.defaultButton").get(), L"closeTabs") == 0);
     g_detailedItemTips.store(intSetting(L"Hover.detailedTooltips") != 0);
+    g_lvVideoPreview.store(intSetting(L"Hover.videoPreview") != 0);  // lv
     g_selectionAlpha.store(std::clamp(intSetting(L"Selection.selectionOpacity"), 0, 100));
     g_hoverAlpha.store(std::clamp(intSetting(L"Hover.hoverOpacity"), 0, 100));
     g_bothAlpha.store(std::clamp(intSetting(L"Hover.hoverSelectedOpacity"), 0, 100));
@@ -31859,13 +31872,414 @@ void HideItemTip(ViewState& state, bool suppress) {
             SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER);
 }
 
+void LvVideoHover(ViewState& state, int row);  // lv: vídeo na miniatura.
 void ItemTipHoverMoved(ViewState& state, int row) {
+    LvVideoHover(state, row);  // lv
     auto& tip = state.itemTip;
     const std::wstring* item = row >= 0 && static_cast<size_t>(row) < state.entries.size() ?
         &state.entries[static_cast<size_t>(row)].path : nullptr;
     if (!tip.item.empty() && (!item || *item != tip.item)) HideItemTip(state);
     if (!tip.suppressed.empty() && (!item || *item != tip.suppressed)) tip.suppressed.clear();
 }
+
+// ==== lv video (ideia 41, 19/12) ===============================================
+// Mouse parado 500 ms sobre um vídeo (ícones médios a extra grandes): a miniatura toca uma prévia sem som,
+// ~2 s de cada trecho (10, 30, 50, 70 e 90 %) e repete. Decisões do dono. Uma janela por cima da miniatura
+// (dona: a janela do Explorador; transparente ao mouse, então o hover da lista continua), com a imagem do
+// vídeo decodificada pela GPU (Media Foundation + D3D11) e entregue a cada tique do relógio do compositor.
+// Um vídeo por vez em todo o Explorer. A janela é criada na linha de execução da lista; a decodificação roda
+// numa linha própria, que só usa SetWindowPos assíncrono (nunca espera a linha da lista).
+constexpr wchar_t kLvVideoClass[] = L"LvVideoPeek";
+bool g_lvVideoClassRegistered = false;
+
+struct LvVideoJob {
+    std::wstring path;
+    HWND hwnd = nullptr;
+    HANDLE stop = nullptr;
+    RECT icon{};       // Quadrado do ícone, na tela.
+    float radiusMax = 8.f, dpiScale = 1.f;
+};
+struct LvVideoPlayer {
+    HWND overlay = nullptr, hwnd = nullptr;
+    HANDLE thread = nullptr, stop = nullptr;
+    std::wstring path;
+};
+LvVideoPlayer g_lvVideo;  // Só tocado pelas linhas de execução das listas (uma por vez segura o vídeo).
+SRWLOCK g_lvVideoLock = SRWLOCK_INIT;
+
+bool LvIsVideoPath(const std::wstring& path) {
+    const size_t dot = path.find_last_of(L'.');
+    if (dot == std::wstring::npos || path.find(L'\\', dot) != std::wstring::npos) return false;
+    static const wchar_t* const kExt[] = {L".mp4", L".m4v", L".mov", L".mkv", L".webm", L".avi", L".wmv",
+                                          L".mpg", L".mpeg", L".ts",  L".m2ts", L".mts", L".3gp", L".flv"};
+    const wchar_t* ext = path.c_str() + dot;
+    for (const auto* e : kExt)
+        if (!_wcsicmp(ext, e)) return true;
+    return false;
+}
+
+// DComp: EaseInOut cúbico (devagar-rápido-devagar) de 0 a 1 em `ms`, em dois trechos cúbicos.
+ComPtr<IDCompositionAnimation> LvVideoFade(IDCompositionDevice* dcomp, double ms) {
+    ComPtr<IDCompositionAnimation> a;
+    if (FAILED(dcomp->CreateAnimation(&a))) return nullptr;
+    const float d = float(ms / 1000.0), h = d / 2;
+    a->AddCubic(0.0, 0.0f, 0.0f, 0.0f, 4.0f / (d * d * d));
+    a->AddCubic(h, 0.5f, 3.0f / d, -6.0f / (d * d), 4.0f / (d * d * d));
+    a->End(d, 1.0f);
+    return a;
+}
+
+void LvVideoRun(LvVideoJob job) {
+    // A espera de 500 ms: sair dela (mouse saiu, apertou) cancela sem abrir nada.
+    if (WaitForSingleObject(job.stop, 500) != WAIT_TIMEOUT) return;
+    if (FAILED(CoInitializeEx(nullptr, COINIT_MULTITHREADED))) return;
+    if (FAILED(MFStartup(MF_VERSION, MFSTARTUP_LITE))) {
+        CoUninitialize();
+        return;
+    }
+    [&] {
+        auto stopped = [&] { return WaitForSingleObject(job.stop, 0) == WAIT_OBJECT_0; };
+        ComPtr<ID3D11Device> device;
+        ComPtr<ID3D11DeviceContext> context;
+        const D3D_FEATURE_LEVEL levels[] = {D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_10_1};
+        if (FAILED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr,
+                                     D3D11_CREATE_DEVICE_BGRA_SUPPORT | D3D11_CREATE_DEVICE_VIDEO_SUPPORT, levels,
+                                     ARRAYSIZE(levels), D3D11_SDK_VERSION, &device, nullptr, &context)))
+            return;
+        ComPtr<ID3D11Multithread> mt;
+        if (SUCCEEDED(device.As(&mt))) mt->SetMultithreadProtected(TRUE);
+        UINT token = 0;
+        ComPtr<IMFDXGIDeviceManager> manager;
+        if (FAILED(MFCreateDXGIDeviceManager(&token, &manager)) || FAILED(manager->ResetDevice(device.Get(), token)))
+            return;
+        ComPtr<IMFAttributes> attrs;
+        MFCreateAttributes(&attrs, 4);
+        attrs->SetUnknown(MF_SOURCE_READER_D3D_MANAGER, manager.Get());
+        attrs->SetUINT32(MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS, TRUE);
+        attrs->SetUINT32(MF_SOURCE_READER_ENABLE_ADVANCED_VIDEO_PROCESSING, TRUE);
+        ComPtr<IMFSourceReader> reader;
+        if (FAILED(MFCreateSourceReaderFromURL(job.path.c_str(), attrs.Get(), &reader))) {
+            Wh_Log(L"[lv video] não abriu %s", job.path.c_str());
+            return;
+        }
+        constexpr DWORD kVideo = DWORD(MF_SOURCE_READER_FIRST_VIDEO_STREAM);
+        reader->SetStreamSelection(DWORD(MF_SOURCE_READER_ALL_STREAMS), FALSE);
+        reader->SetStreamSelection(kVideo, TRUE);
+        ComPtr<IMFMediaType> native;
+        UINT32 vw = 0, vh = 0, parN = 1, parD = 1;
+        if (FAILED(reader->GetNativeMediaType(kVideo, 0, &native)) ||
+            FAILED(MFGetAttributeSize(native.Get(), MF_MT_FRAME_SIZE, &vw, &vh)) || !vw || !vh)
+            return;
+        MFGetAttributeRatio(native.Get(), MF_MT_PIXEL_ASPECT_RATIO, &parN, &parD);
+        const double aspect = double(vw) * (parN ? parN : 1) / (double(vh) * (parD ? parD : 1));
+        // Cabe no quadrado do ícone, centrado (como a miniatura que o Explorer GPU desenha).
+        const int side = std::min(job.icon.right - job.icon.left, job.icon.bottom - job.icon.top);
+        int fw = aspect >= 1 ? side : int(std::lround(side * aspect));
+        int fh = aspect >= 1 ? int(std::lround(side / aspect)) : side;
+        fw = std::max(2, fw & ~1);
+        fh = std::max(2, fh & ~1);
+        const int px = job.icon.left + (job.icon.right - job.icon.left - fw) / 2;
+        const int py = job.icon.top + (job.icon.bottom - job.icon.top - fh) / 2;
+        // Saída BGRA já no tamanho da miniatura (o processador de vídeo da GPU reduz); se recusar, no tamanho
+        // original e a composição reduz.
+        ComPtr<IMFMediaType> out;
+        MFCreateMediaType(&out);
+        out->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video);
+        out->SetGUID(MF_MT_SUBTYPE, MFVideoFormat_ARGB32);
+        MFSetAttributeSize(out.Get(), MF_MT_FRAME_SIZE, UINT32(fw), UINT32(fh));
+        UINT32 sw = UINT32(fw), sh = UINT32(fh);
+        if (FAILED(reader->SetCurrentMediaType(kVideo, nullptr, out.Get()))) {
+            out->DeleteItem(MF_MT_FRAME_SIZE);
+            if (FAILED(reader->SetCurrentMediaType(kVideo, nullptr, out.Get()))) return;
+            sw = vw;
+            sh = vh;
+        }
+        ComPtr<IMFMediaType> current;
+        if (SUCCEEDED(reader->GetCurrentMediaType(kVideo, &current))) MFGetAttributeSize(current.Get(), MF_MT_FRAME_SIZE, &sw, &sh);
+        PROPVARIANT var;
+        PropVariantInit(&var);
+        LONGLONG duration = 0;
+        if (SUCCEEDED(reader->GetPresentationAttribute(DWORD(MF_SOURCE_READER_MEDIASOURCE), MF_PD_DURATION, &var)) &&
+            var.vt == VT_UI8)
+            duration = LONGLONG(var.uhVal.QuadPart);
+        PropVariantClear(&var);
+        // Trechos: 2 s de 10, 30, 50, 70 e 90 % num vídeo longo; num curto (< 12 s), ele todo em laço.
+        std::vector<LONGLONG> starts;
+        LONGLONG segment = 20000000;
+        if (duration >= 120000000) {
+            for (int pct : {10, 30, 50, 70, 90}) starts.push_back(duration * pct / 100);
+        } else {
+            starts.push_back(0);
+            segment = duration > 0 ? duration : LLONG_MAX;
+        }
+        ComPtr<IDXGIDevice> dxgi;
+        ComPtr<IDCompositionDevice> dcomp;
+        ComPtr<IDCompositionTarget> target;
+        ComPtr<IDCompositionVisual> visual;
+        ComPtr<IDCompositionSurface> surface;
+        ComPtr<IDCompositionRectangleClip> clip;
+        ComPtr<IDCompositionEffectGroup> fx;
+        if (FAILED(device.As(&dxgi)) ||
+            FAILED(DCompositionCreateDevice(dxgi.Get(), IID_PPV_ARGS(&dcomp))) ||
+            FAILED(dcomp->CreateTargetForHwnd(job.hwnd, TRUE, &target)) || FAILED(dcomp->CreateVisual(&visual)) ||
+            FAILED(dcomp->CreateSurface(sw, sh, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_ALPHA_MODE_IGNORE, &surface)) ||
+            FAILED(dcomp->CreateRectangleClip(&clip)) || FAILED(dcomp->CreateEffectGroup(&fx)))
+            return;
+        visual->SetContent(surface.Get());
+        if (sw != UINT32(fw) || sh != UINT32(fh)) {
+            ComPtr<IDCompositionScaleTransform> scale;
+            if (SUCCEEDED(dcomp->CreateScaleTransform(&scale))) {
+                scale->SetScaleX(float(fw) / sw);
+                scale->SetScaleY(float(fh) / sh);
+                visual->SetTransform(scale.Get());
+            }
+            visual->SetBitmapInterpolationMode(DCOMPOSITION_BITMAP_INTERPOLATION_MODE_LINEAR);
+        }
+        // Os mesmos cantos da miniatura (ThumbnailCornerRadius), num visual pai sem escala.
+        ComPtr<IDCompositionVisual> root;
+        dcomp->CreateVisual(&root);
+        const float radius = std::min(job.radiusMax * job.dpiScale, std::min(fw, fh) * .2f);
+        clip->SetLeft(0.0f);
+        clip->SetTop(0.0f);
+        clip->SetRight(float(fw));
+        clip->SetBottom(float(fh));
+        clip->SetTopLeftRadiusX(radius);
+        clip->SetTopLeftRadiusY(radius);
+        clip->SetTopRightRadiusX(radius);
+        clip->SetTopRightRadiusY(radius);
+        clip->SetBottomLeftRadiusX(radius);
+        clip->SetBottomLeftRadiusY(radius);
+        clip->SetBottomRightRadiusX(radius);
+        clip->SetBottomRightRadiusY(radius);
+        root->SetClip(clip.Get());
+        fx->SetOpacity(0.0f);
+        root->SetEffect(fx.Get());
+        root->AddVisual(visual.Get(), FALSE, nullptr);
+        target->SetRoot(root.Get());
+        // Relógio: o tique do compositor (180 Hz aqui); sem ele, o vblank da saída.
+        using WaitClock_t = DWORD(WINAPI*)(UINT, const HANDLE*, DWORD);
+        static const auto waitClock = reinterpret_cast<WaitClock_t>(
+            GetProcAddress(GetModuleHandleW(L"dcomp.dll"), "DCompositionWaitForCompositorClock"));
+        ComPtr<IDXGIAdapter> adapter;
+        ComPtr<IDXGIOutput> output;
+        if (!waitClock && SUCCEEDED(dxgi->GetAdapter(&adapter))) adapter->EnumOutputs(0, &output);
+        auto tick = [&] {
+            if (waitClock) waitClock(1, &job.stop, 100);
+            else if (output) output->WaitForVBlank();
+            else WaitForSingleObject(job.stop, 5);
+        };
+        ComPtr<ID3D11Texture2D> upload;  // Só se a decodificação vier pela CPU.
+        auto present = [&](IMFSample* sample) {
+            ComPtr<IMFMediaBuffer> buffer;
+            if (FAILED(sample->GetBufferByIndex(0, &buffer))) return false;
+            ComPtr<ID3D11Texture2D> source;
+            UINT sub = 0;
+            ComPtr<IMFDXGIBuffer> gpu;
+            if (SUCCEEDED(buffer.As(&gpu))) {
+                gpu->GetResource(IID_PPV_ARGS(&source));
+                gpu->GetSubresourceIndex(&sub);
+            }
+            if (!source) {
+                if (!upload) {
+                    D3D11_TEXTURE2D_DESC d{sw, sh, 1, 1, DXGI_FORMAT_B8G8R8A8_UNORM, {1, 0}, D3D11_USAGE_DEFAULT,
+                                           D3D11_BIND_SHADER_RESOURCE, 0, 0};
+                    if (FAILED(device->CreateTexture2D(&d, nullptr, &upload))) return false;
+                }
+                BYTE* bits = nullptr;
+                DWORD length = 0;
+                LONG pitch = LONG(sw * 4);
+                ComPtr<IMF2DBuffer> twoD;
+                if (SUCCEEDED(buffer.As(&twoD)) && SUCCEEDED(twoD->Lock2D(&bits, &pitch))) {
+                    context->UpdateSubresource(upload.Get(), 0, nullptr, bits, UINT(std::abs(pitch)), 0);
+                    twoD->Unlock2D();
+                } else if (SUCCEEDED(buffer->Lock(&bits, nullptr, &length))) {
+                    context->UpdateSubresource(upload.Get(), 0, nullptr, bits, sw * 4, 0);
+                    buffer->Unlock();
+                } else {
+                    return false;
+                }
+                source = upload;
+                sub = 0;
+            }
+            ComPtr<ID3D11Texture2D> dest;
+            POINT offset{};
+            if (FAILED(surface->BeginDraw(nullptr, IID_PPV_ARGS(&dest), &offset))) return false;
+            const D3D11_BOX box{0, 0, 0, sw, sh, 1};
+            context->CopySubresourceRegion(dest.Get(), 0, UINT(offset.x), UINT(offset.y), 0, source.Get(), sub, &box);
+            surface->EndDraw();
+            return true;
+        };
+        bool shown = false;
+        int empty = 0;  // Trechos seguidos sem nenhum quadro: o arquivo não decodifica; desiste.
+        for (size_t seg = 0; !stopped(); seg = (seg + 1) % starts.size()) {
+            PROPVARIANT at;
+            PropVariantInit(&at);
+            at.vt = VT_I8;
+            at.hVal.QuadPart = starts[seg];
+            if (starts.size() > 1 || seg == 0) reader->SetCurrentPosition(GUID_NULL, at);
+            LONGLONG base = -1;
+            LARGE_INTEGER origin{}, now{}, freq{};
+            QueryPerformanceFrequency(&freq);
+            for (;;) {
+                if (stopped()) return;
+                DWORD stream = 0, flags = 0;
+                LONGLONG ts = 0;
+                ComPtr<IMFSample> sample;
+                if (FAILED(reader->ReadSample(kVideo, 0, &stream, &flags, &ts, &sample)) ||
+                    (flags & (MF_SOURCE_READERF_ENDOFSTREAM | MF_SOURCE_READERF_ERROR)))
+                    break;
+                if (!sample) continue;
+                if (base < 0) {
+                    base = ts;
+                    QueryPerformanceCounter(&origin);
+                }
+                const LONGLONG due = ts - base;  // 100 ns desde o começo do trecho.
+                if (due >= segment) break;
+                // Espera o tique em que este quadro já é devido (nunca adiantado, nunca girando sem esperar).
+                for (;;) {
+                    QueryPerformanceCounter(&now);
+                    const LONGLONG elapsed = (now.QuadPart - origin.QuadPart) * 10000000 / freq.QuadPart;
+                    if (elapsed >= due) break;
+                    tick();
+                    if (stopped()) return;
+                }
+                if (!present(sample.Get())) return;
+                if (!shown) {
+                    shown = true;
+                    if (auto a = LvVideoFade(dcomp.Get(), 120.0)) fx->SetOpacity(a.Get());
+                    SetWindowPos(job.hwnd, nullptr, px, py, fw, fh,
+                                 SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_SHOWWINDOW | SWP_ASYNCWINDOWPOS);
+                }
+                dcomp->Commit();
+            }
+            empty = base < 0 ? empty + 1 : 0;
+            if (empty >= int(starts.size())) return;
+        }
+    }();
+    MFShutdown();
+    CoUninitialize();
+}
+
+void LvVideoStop() {
+    AcquireSRWLockExclusive(&g_lvVideoLock);
+    LvVideoPlayer old = std::exchange(g_lvVideo, {});
+    ReleaseSRWLockExclusive(&g_lvVideoLock);
+    if (old.stop) SetEvent(old.stop);
+    const bool mine = old.hwnd && GetWindowThreadProcessId(old.hwnd, nullptr) == GetCurrentThreadId();
+    if (old.hwnd && IsWindow(old.hwnd))  // Some no mesmo quadro (o ponteiro saiu): nada de fade na saída.
+        SetWindowPos(old.hwnd, nullptr, 0, 0, 0, 0, SWP_HIDEWINDOW | SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE |
+                                                       SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_ASYNCWINDOWPOS);
+    if (old.thread) {
+        WaitForSingleObject(old.thread, 3000);
+        CloseHandle(old.thread);
+    }
+    if (old.stop) CloseHandle(old.stop);
+    // Criada por outra janela do Explorer (outra linha de execução): ela mesma fecha (WM_CLOSE do DefWindowProc).
+    if (old.hwnd && IsWindow(old.hwnd)) {
+        if (mine) DestroyWindow(old.hwnd);
+        else PostMessageW(old.hwnd, WM_CLOSE, 0, 0);
+    }
+}
+
+bool LvVideoPlaying(HWND overlay, const std::wstring* path) {
+    AcquireSRWLockShared(&g_lvVideoLock);
+    const bool same = g_lvVideo.overlay && (!overlay || g_lvVideo.overlay == overlay) &&
+                      (!path || g_lvVideo.path == *path);
+    ReleaseSRWLockShared(&g_lvVideoLock);
+    return same;
+}
+
+void LvVideoStopFor(HWND overlay) {
+    if (overlay && LvVideoPlaying(overlay, nullptr)) LvVideoStop();
+}
+
+void LvVideoHover(ViewState& state, int row) {
+    const Entry* entry = row >= 0 && static_cast<size_t>(row) < state.entries.size() ?
+        &state.entries[static_cast<size_t>(row)] : nullptr;
+    if (!entry) {
+        LvVideoStopFor(state.hwnd);
+        return;
+    }
+    if (LvVideoPlaying(state.hwnd, &entry->path)) return;
+    if (LvVideoPlaying(nullptr, nullptr)) LvVideoStop();
+    if ( !g_lvVideoPreview.load(std::memory_order_relaxed) || g_unloading.load()) return;
+    const float dpiScale = ViewDpi(state) / 96.f;
+    if (!state.gridView || (state.layoutNativeMode != FVM_ICON && state.layoutNativeMode != FVM_THUMBNAIL) ||
+        state.iconPx < 40.f * dpiScale || !state.visible || !state.inScope || !state.pointerInside ||
+        state.pointingDevice == PointingDevice::Touch || state.shellDragRunning || state.mousePressActive ||
+        state.marqueeActive || PointerDragActive(state) || state.rename.editor || !TabOwnsActiveView(state) ||
+        entry->path.starts_with(L"windhawk:pidl:") || !LvIsVideoPath(entry->path))
+        return;
+    const auto geometry = RenameItemGeometry(state, row);
+    RECT client{};
+    ViewClientRect(state, &client);
+    const D2D1_RECT_F& r = geometry.icon;
+    RECT icon{LONG(std::floor(state.rtlLayout ? client.right - r.right : r.left)), LONG(std::floor(r.top)),
+              LONG(std::ceil(state.rtlLayout ? client.right - r.left : r.right)), LONG(std::ceil(r.bottom))};
+    // Só com o ícone inteiro visível na lista (meio rolado para fora, o vídeo passaria por cima de outras partes).
+    if (icon.left < client.left || icon.top < client.top || icon.right > client.right || icon.bottom > client.bottom)
+        return;
+    MapWindowPoints(state.hwnd, nullptr, reinterpret_cast<POINT*>(&icon), 2);
+    const HINSTANCE module = OverlayModuleInstance();
+    if (!g_lvVideoClassRegistered) {
+        WNDCLASSEXW wc{sizeof(wc)};
+        wc.lpfnWndProc = DefWindowProcW;  // Nada deste DLL na janela.
+        wc.hInstance = module;
+        wc.lpszClassName = kLvVideoClass;
+        g_lvVideoClassRegistered = RegisterClassExW(&wc) != 0 || GetLastError() == ERROR_CLASS_ALREADY_EXISTS;
+    }
+    const HWND hwnd = CreateWindowExW(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW |
+                                          WS_EX_NOREDIRECTIONBITMAP,
+                                      kLvVideoClass, L"", WS_POPUP, icon.left, icon.top, 1, 1, state.frameHwnd,
+                                      nullptr, module, nullptr);
+    if (!hwnd) return;
+    SetLayeredWindowAttributes(hwnd, 0, 255, LWA_ALPHA);
+    SetPropW(hwnd, L"LvMotionSkip", reinterpret_cast<HANDLE>(1));
+    BOOL noTransitions = TRUE;
+    DwmSetWindowAttribute(hwnd, DWMWA_TRANSITIONS_FORCEDISABLED, &noTransitions, sizeof(noTransitions));
+    const DWM_WINDOW_CORNER_PREFERENCE corners = DWMWCP_DONOTROUND;
+    DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, &corners, sizeof(corners));
+    LvVideoJob job;
+    job.path = entry->path;
+    job.hwnd = hwnd;
+    job.icon = icon;
+    job.radiusMax = g_thumbnailCornerRadius96;
+    job.dpiScale = dpiScale;
+    job.stop = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    HANDLE stopCopy = nullptr;
+    DuplicateHandle(GetCurrentProcess(), job.stop, GetCurrentProcess(), &stopCopy, 0, FALSE, DUPLICATE_SAME_ACCESS);
+    if (!job.stop || !stopCopy) {
+        if (job.stop) CloseHandle(job.stop);
+        DestroyWindow(hwnd);
+        return;
+    }
+    LvVideoPlayer player;
+    player.overlay = state.hwnd;
+    player.hwnd = hwnd;
+    player.stop = job.stop;
+    player.path = entry->path;
+    job.stop = stopCopy;  // A linha de execução tem a sua cópia.
+    player.thread = CreateThread(nullptr, 0, [](void* p) -> DWORD {
+        std::unique_ptr<LvVideoJob> j(static_cast<LvVideoJob*>(p));
+        try {
+            LvVideoRun(*j);
+        } catch (...) {
+            Wh_Log(L"[lv video] exceção na prévia");
+        }
+        CloseHandle(j->stop);
+        return 0;
+    }, new LvVideoJob(job), 0, nullptr);
+    if (!player.thread) {
+        CloseHandle(stopCopy);
+        CloseHandle(player.stop);
+        DestroyWindow(hwnd);
+        return;
+    }
+    AcquireSRWLockExclusive(&g_lvVideoLock);
+    g_lvVideo = std::move(player);
+    ReleaseSRWLockExclusive(&g_lvVideoLock);
+}
+// ==== fim do lv video ==========================================================
 
 // Explorer's own tooltips use its dark visual style when the app is dark.
 HTHEME OpenItemTipTheme(const ViewState& state, HWND hwnd) {
@@ -35951,6 +36365,12 @@ LRESULT CALLBACK OverlayProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) 
          msg==WM_MBUTTONDOWN || msg==WM_POINTERDOWN)) {
         s->keyboardSectionKey.reset(); Redraw(*s);
     }
+    // lv: apertar, rolar, digitar, esconder ou fechar a lista para o vídeo da miniatura na hora.
+    if (s && ((msg >= WM_LBUTTONDOWN && msg <= WM_MOUSELAST && msg != WM_LBUTTONUP && msg != WM_RBUTTONUP &&
+               msg != WM_MBUTTONUP && msg != WM_XBUTTONUP) || msg == WM_POINTERDOWN || msg == WM_KEYDOWN ||
+              msg == WM_SYSKEYDOWN || msg == WM_CANCELMODE || msg == WM_CONTEXTMENU || msg == WM_DESTROY ||
+              (msg == WM_SHOWWINDOW && !wParam) || msg == WM_MOUSELEAVE || msg == WM_SIZE))
+        LvVideoStopFor(hwnd);
     if (s && !s->itemTip.item.empty()) {
         // Pressing, wheeling or typing dismisses the hovered item's tooltip
         // until another item is hovered; hiding this view just hides it.
@@ -43764,6 +44184,8 @@ void Wh_ModBeforeUninit() {
 }
 void Wh_ModUninit() {
     g_unloading.store(true);
+    LvVideoStop();  // lv
+    if (g_lvVideoClassRegistered) UnregisterClassW(kLvVideoClass, OverlayModuleInstance());
     EnumWindows(LvConfirmEnumFrames, 0);
     LvReopenShutdown();  // lv
     if (g_lvSheetClassRegistered && UnregisterClassW(kLvSheetClass, g_lvSheetModule))
