@@ -2,7 +2,7 @@
 // @id              explorer-gpu-lv
 // @name            Explorer GPU (lv)
 // @description     Explorador de Arquivos desenhado pela GPU: listas fluidas, transições de pasta e aba, cores sólidas em camadas
-// @version         1.2.3-lv.16
+// @version         1.2.3-lv.17
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
@@ -26974,6 +26974,87 @@ bool ResizeTarget(ViewState& state, UINT width, UINT height) {
     return true;
 }
 
+// ==== lv spare device
+// D3D11CreateDevice takes 23-28 ms here (measured 20/12): the first frame of
+// every new window or tab waited for it. One device is kept ready, made on a
+// background thread, and handed to the next pane that needs one; taking it
+// starts making the next. An ID3D11Device is free-threaded, and its immediate
+// context is used only by the pane's own thread after the handoff. A device
+// removed meanwhile (driver reset) is dropped, and the pane makes its own.
+SRWLOCK g_lvSpareLock = SRWLOCK_INIT;
+ID3D11Device* g_lvSpareDevice = nullptr;  // owned reference
+HANDLE g_lvSpareThread = nullptr;
+DWORD WINAPI LvSpareDeviceProc(void*) {
+    ID3D11Device* device = nullptr;
+    // Wait for the pane that took the last one to finish its opening: making a
+    // device holds the driver's lock, and its first frames would wait for it.
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+    for (int i = 0; i < 15 && !g_unloading.load(std::memory_order_acquire); ++i) Sleep(100);
+    if (!g_unloading.load(std::memory_order_acquire))
+        D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT,
+            nullptr, 0, D3D11_SDK_VERSION, &device, nullptr, nullptr);
+    // Warm it: the driver finishes a new device lazily, on its first submitted
+    // work (measured: the first Present then took 16-21 ms). Draw once with
+    // D2D into a small bitmap and flush, here, off the pane's thread.
+    if (device) {
+        ComPtr<IDXGIDevice> dxgi; ComPtr<ID2D1Factory1> factory; ComPtr<ID2D1Device> d2d;
+        ComPtr<ID2D1DeviceContext> dc; ComPtr<ID2D1Bitmap1> bitmap; ComPtr<ID2D1SolidColorBrush> brush;
+        const auto props = D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_TARGET,
+            D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED));
+        if (SUCCEEDED(device->QueryInterface(IID_PPV_ARGS(&dxgi))) &&
+            SUCCEEDED(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, IID_PPV_ARGS(&factory))) &&
+            SUCCEEDED(factory->CreateDevice(dxgi.Get(), &d2d)) &&
+            SUCCEEDED(d2d->CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE, &dc)) &&
+            SUCCEEDED(dc->CreateBitmap(D2D1::SizeU(64, 64), nullptr, 0, props, &bitmap)) &&
+            SUCCEEDED(dc->CreateSolidColorBrush(D2D1::ColorF(0.5f, 0.5f, 0.5f, 0.5f), &brush))) {
+            dc->SetTarget(bitmap.Get());
+            dc->BeginDraw();
+            dc->Clear(D2D1::ColorF(0, 0));
+            dc->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(4, 4, 60, 60), 6, 6), brush.Get());
+            dc->FillEllipse(D2D1::Ellipse(D2D1::Point2F(32, 32), 12, 12), brush.Get());
+            dc->EndDraw();
+            dc->SetTarget(nullptr);
+        }
+        ComPtr<ID3D11DeviceContext> immediate; device->GetImmediateContext(&immediate);
+        if (immediate) immediate->Flush();
+    }
+    AcquireSRWLockExclusive(&g_lvSpareLock);
+    if (device && !g_lvSpareDevice && !g_unloading.load(std::memory_order_acquire)) std::swap(device, g_lvSpareDevice);
+    ReleaseSRWLockExclusive(&g_lvSpareLock);
+    if (device) device->Release();
+    return 0;
+}
+void LvRefillSpareDevice() {
+    if (g_unloading.load(std::memory_order_acquire)) return;
+    AcquireSRWLockExclusive(&g_lvSpareLock);
+    bool start = !g_lvSpareDevice;
+    if (start && g_lvSpareThread) {
+        if (WaitForSingleObject(g_lvSpareThread, 0) == WAIT_OBJECT_0) { CloseHandle(g_lvSpareThread); g_lvSpareThread = nullptr; }
+        else start = false;  // Already making one.
+    }
+    if (start) g_lvSpareThread = CreateThread(nullptr, 0, LvSpareDeviceProc, nullptr, 0, nullptr);
+    ReleaseSRWLockExclusive(&g_lvSpareLock);
+}
+bool LvTakeSpareDevice(ComPtr<ID3D11Device>& out) {
+    AcquireSRWLockExclusive(&g_lvSpareLock);
+    ID3D11Device* device = std::exchange(g_lvSpareDevice, nullptr);
+    ReleaseSRWLockExclusive(&g_lvSpareLock);
+    if (device && FAILED(device->GetDeviceRemovedReason())) { device->Release(); device = nullptr; }
+    if (device) out.Attach(device);
+    return device != nullptr;
+}
+void LvSpareDeviceShutdown() {
+    AcquireSRWLockExclusive(&g_lvSpareLock);
+    HANDLE thread = std::exchange(g_lvSpareThread, nullptr);
+    ReleaseSRWLockExclusive(&g_lvSpareLock);
+    if (thread) { WaitForSingleObject(thread, 5000); CloseHandle(thread); }
+    AcquireSRWLockExclusive(&g_lvSpareLock);
+    ID3D11Device* device = std::exchange(g_lvSpareDevice, nullptr);
+    ReleaseSRWLockExclusive(&g_lvSpareLock);
+    if (device) device->Release();
+}
+// ==== lv spare device end
+
 bool EnsureTarget(ViewState& state) {
     if(state.presenter && !state.presentationOnly) {
         if(state.textFormatsDirty || !state.textFormat || !state.headerFormat) MakeTextFormats(state);
@@ -26995,9 +27076,11 @@ bool EnsureTarget(ViewState& state) {
         // This is a genuine alpha-composited GPU surface, not an HWND render
         // target whose transparent clear might appear black over Explorer.
         UINT flags = D3D11_CREATE_DEVICE_BGRA_SUPPORT;
-        HRESULT graphicsHr = D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE,
+        // lv: a ready device from the spare (see lv spare device); else make one.
+        HRESULT graphicsHr = LvTakeSpareDevice(state.d3d) ? S_OK : D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE,
             nullptr, flags, nullptr, 0, D3D11_SDK_VERSION, state.d3d.GetAddressOf(),
             nullptr, nullptr);
+        if (SUCCEEDED(graphicsHr)) LvRefillSpareDevice();
         if (FAILED(graphicsHr)) {
             graphicsHr = D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP,
                 nullptr, flags, nullptr, 0, D3D11_SDK_VERSION,
@@ -48591,17 +48674,18 @@ DWORD WINAPI PresentationWorkerProc(LPVOID context) {
         const auto previousForeground=state.swipeCompositionSerial;
         bool repaint=model || !state.graphicsReady || zoomWasAnimating ||
             NeedsAnimationPaint(state,true,false) || handoff || pointerChanged || std::exchange(tl_lvDeferredPaint,false);
-        // lv: at most one present per compositor frame. During a transition the
-        // folder's model packets (names, icons arriving) woke this lane again in
-        // the same frame and presented a second, never-shown frame (~250-300 per
-        // second). Such a wake keeps its model applied and paints on the next
-        // heartbeat. Input is never held: a pointer change, the foreground, a
-        // handoff, or any input in the last 50 ms paints at once.
+        // lv: at most one present per compositor frame (owner's rule: 180, never
+        // more). During a transition the folder's model packets and input (pointer
+        // moves at 1000 Hz, wheel) woke this lane again in the same frame and
+        // presented a second frame (~250-300 per second). A wake in a frame that
+        // already presented keeps its model and pointer state applied and paints
+        // on the next heartbeat, at most one refresh later (5.6 ms); the first
+        // wake of a frame, input included, still paints at once. Only a handoff
+        // (the settled scene of a finished transition) and the swipe foreground
+        // are never held.
         const auto lvCycle=g_compositionCompleted.load(std::memory_order_acquire);
-        LASTINPUTINFO lvInput{sizeof(lvInput)};
-        const bool lvDefer=repaint && lvCycle==tl_lvPresentCycle && lane->animating.load(std::memory_order_acquire) &&
-            !pointerChanged && !foregroundChanged && !handoff && !zoomWasAnimating && state.graphicsReady &&
-            GetLastInputInfo(&lvInput) && GetTickCount()-lvInput.dwTime > 50;
+        const bool lvDefer=repaint && lvCycle==tl_lvPresentCycle && !foregroundChanged && !handoff &&
+            state.graphicsReady;
         if(lvDefer) {repaint=false; tl_lvDeferredPaint=true;}
         const auto previousAttempts=state.graphicsTargetAttempts;
         bool deviceLost=false;
@@ -60641,6 +60725,7 @@ void Wh_ModUninit() {
     if (g_lvVideoClassRegistered) UnregisterClassW(kLvVideoClass, OverlayModuleInstance());
     EnumWindows(LvConfirmEnumFrames, 0);
     LvReopenShutdown();  // lv
+    LvSpareDeviceShutdown();  // lv
     if (g_lvSheetClassRegistered && UnregisterClassW(kLvSheetClass, g_lvSheetModule))
         g_lvSheetClassRegistered = false;
     StopColdAttachObserver();
