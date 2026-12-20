@@ -2,44 +2,44 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **Arquivo:** `mods/magic-pointer/magic-pointer-lv.wh.cpp` (17316 linhas) · versão 1.0.6-lv.9 · roda em `windhawk.exe`
+- **Arquivo:** `mods/magic-pointer/magic-pointer-lv.wh.cpp` (17412 linhas) · versão 1.0.6-lv.10 · roda em `windhawk.exe`
 - **O que faz:** Chacoalhe o mouse, selecione qualquer coisa na tela e mande para o app do Claude ou do Gemini
-- **Configurações** (95): `shake`, `sensitivity`, `hotkey`, `typeToAsk`, `excludedApps`, `fullscreen`, `glowColor`, `glass`, `ripple`, `theme`, `auto`, `light`, `dark`, `auto`, `light`, `dark`, `language`, `auto`, `en`, `pointerSize`, `customCursor`, `dim`, `hint`, `timeout`, `highlight`, `ocr`, `browser`, `default`, `chrome`, `edge`, `firefox`, `brave`, `zen`, `opera`, `vivaldi`, `librewolf`, `waterfox`, `floorp`, `custom`, `default`, `chrome`, `edge`, `firefox`, `brave`, `zen`, `opera`, `vivaldi`, `librewolf`, `waterfox`, `floorp`, `custom`, `browserPath`, `screenshotFolder`, `apiKey`, `model`, `fast`, `balanced`, `smart`, `fast`, `balanced`, `smart`, `suggestions`, `translateTo`, `auto`, `Arabic`, `Bengali`, `Croatian`, `Czech`, `Danish`, `Dutch`, `English`, `Finnish`, `French`, `German`, `Greek`, `Hebrew`, `Hindi`, `Hungarian`, `Indonesian`, `Italian`, `Japanese`, `Korean`, `Norwegian`, `Persian`, `Polish`, `Portuguese`, `Romanian`, `Russian`, `Spanish`, `Swedish`, `Tamil`, `Thai`, `Turkish`, `Ukrainian`, `Vietnamese`
+- **Configurações** (96): `shake`, `sensitivity`, `hotkey`, `typeToAsk`, `appActions`, `excludedApps`, `fullscreen`, `glowColor`, `glass`, `ripple`, `theme`, `auto`, `light`, `dark`, `auto`, `light`, `dark`, `language`, `auto`, `en`, `pointerSize`, `customCursor`, `dim`, `hint`, `timeout`, `highlight`, `ocr`, `browser`, `default`, `chrome`, `edge`, `firefox`, `brave`, `zen`, `opera`, `vivaldi`, `librewolf`, `waterfox`, `floorp`, `custom`, `default`, `chrome`, `edge`, `firefox`, `brave`, `zen`, `opera`, `vivaldi`, `librewolf`, `waterfox`, `floorp`, `custom`, `browserPath`, `screenshotFolder`, `apiKey`, `model`, `fast`, `balanced`, `smart`, `fast`, `balanced`, `smart`, `suggestions`, `translateTo`, `auto`, `Arabic`, `Bengali`, `Croatian`, `Czech`, `Danish`, `Dutch`, `English`, `Finnish`, `French`, `German`, `Greek`, `Hebrew`, `Hindi`, `Hungarian`, `Indonesian`, `Italian`, `Japanese`, `Korean`, `Norwegian`, `Persian`, `Polish`, `Portuguese`, `Romanian`, `Russian`, `Spanish`, `Swedish`, `Tamil`, `Thai`, `Turkish`, `Ukrainian`, `Vietnamese`
 - **Ganchos e escutas** (7):
-  - 16007: `if (RegisterHotKey(g_messageWindow, id, modifiers, vk)) {`
-  - 16077: `RegisterHotKey(g_messageWindow, kHotkeyEscape, MOD_NOREPEAT, VK_ESCAPE);`
-  - 16374: `if (RegisterHotKey(g_messageWindow, spaceId, spaceModifiers, VK_SPACE)) {`
-  - 16429: `want ? RegisterHotKey(g_messageWindow, kHotkeyCardEscape, MOD_NOREPEAT, VK_ESCAPE) != FALSE`
-  - 16568: `g_foregroundHook = SetWinEventHook(`
-  - 16598: `g_hotkeyRegistered = RegisterHotKey(g_messageWindow, kHotkeyActivate,`
-  - 17138: `Wh_SetFunctionHook(entryPoint, (void*)EntryPoint_Hook, nullptr);`
-- **Mapa** (663 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/magic-pointer/magic-pointer-lv.wh.cpp`): 15840 LvWaitVblank · 15841 LvFrameMs · 17066 EntryPoint_Hook · 17071 Wh_ModInit · 17150 Wh_ModAfterInit · 17211 Wh_ModSettingsChanged · 17219 Wh_ModUninit
-- **Mudanças em relação ao original** (`upstream/magic-pointer`): 1303 linhas novas ou trocadas, em 77 trechos. Os maiores:
-  - 6366–6692 (327): struct RippleGpuConstants
-  - 12438–12617 (180): class SelectionFlight
-  - 372–460 (89): struct LvFrameMeter
-  - 9672–9731 (60): AssistantText()
-  - 2–59 (58): @id              magic-pointer-lv
-  - 15197–15253 (57): const bool flashing = flashHit_ == id;
-  - 6756–6809 (54): Tick()
-  - 291–338 (48): struct LvFrameClock
-  - 12807–12853 (47): Tick()
-  - 13193–13238 (46): FinishFlash()
-  - 8941–8978 (38): StripScheme()
-  - 14644–14680 (37): lv: no "add an API key" hint: the questions are asked in the
-  - 15809–15841 (33): struct LvVsync
-  - 16400–16432 (33): CloseCardOnClickOutside()
-  - 4056–4086 (31): DrawAssistantMark()
-  - 9817–9846 (30): BrowserKeysAllowed()
-  - 13314–13342 (29): ResetChips()
-  - 15122–15150 (29): CascadeAlpha()
-  - 9091–9116 (26): if (IsDraftPageUrl(target, CachedElementString(edit.Get(), U
-  - 13731–13751 (21): lv: with no question box, the keys pick an option: arrows or
-  - 14795–14813 (19): DrawAssistantButton()
-  - 15704–15721 (18): lv: the option picked flashes, bold and glowing, then the ca
-  - 16182–16199 (18): lv: the selection flies into its thumbnail.
-  - 12769–12785 (17): FlyInto()
-  - 12731–12745 (15): flashHit_ = -1;
+  - 16096: `if (RegisterHotKey(g_messageWindow, id, modifiers, vk)) {`
+  - 16173: `RegisterHotKey(g_messageWindow, kHotkeyEscape, MOD_NOREPEAT, VK_ESCAPE);`
+  - 16470: `if (RegisterHotKey(g_messageWindow, spaceId, spaceModifiers, VK_SPACE)) {`
+  - 16525: `want ? RegisterHotKey(g_messageWindow, kHotkeyCardEscape, MOD_NOREPEAT, VK_ESCAPE) != FALSE`
+  - 16664: `g_foregroundHook = SetWinEventHook(`
+  - 16694: `g_hotkeyRegistered = RegisterHotKey(g_messageWindow, kHotkeyActivate,`
+  - 17234: `Wh_SetFunctionHook(entryPoint, (void*)EntryPoint_Hook, nullptr);`
+- **Mapa** (664 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/magic-pointer/magic-pointer-lv.wh.cpp`): 11958 LvAppActions · 15929 LvWaitVblank · 15930 LvFrameMs · 17162 EntryPoint_Hook · 17167 Wh_ModInit · 17246 Wh_ModAfterInit · 17307 Wh_ModSettingsChanged · 17315 Wh_ModUninit
+- **Mudanças em relação ao original** (`upstream/magic-pointer`): 1399 linhas novas ou trocadas, em 80 trechos. Os maiores:
+  - 6377–6703 (327): struct RippleGpuConstants
+  - 12519–12698 (180): class SelectionFlight
+  - 381–469 (89): struct LvFrameMeter
+  - 11941–12019 (79): enum class
+  - 2–75 (74): @id              magic-pointer-lv
+  - 9683–9742 (60): AssistantText()
+  - 15286–15342 (57): const bool flashing = flashHit_ == id;
+  - 6767–6820 (54): Tick()
+  - 300–347 (48): struct LvFrameClock
+  - 13274–13321 (48): FinishFlash()
+  - 12888–12934 (47): Tick()
+  - 8952–8989 (38): StripScheme()
+  - 14733–14769 (37): lv: no "add an API key" hint: the questions are asked in the
+  - 13397–13431 (35): ResetChips()
+  - 15898–15930 (33): struct LvVsync
+  - 16496–16528 (33): CloseCardOnClickOutside()
+  - 4067–4097 (31): DrawAssistantMark()
+  - 9828–9857 (30): BrowserKeysAllowed()
+  - 15211–15239 (29): CascadeAlpha()
+  - 9102–9127 (26): if (IsDraftPageUrl(target, CachedElementString(edit.Get(), U
+  - 13820–13840 (21): lv: with no question box, the keys pick an option: arrows or
+  - 14884–14902 (19): DrawAssistantButton()
+  - 15793–15810 (18): lv: the option picked flashes, bold and glowing, then the ca
+  - 16278–16295 (18): lv: the selection flies into its thumbnail.
+  - 12850–12866 (17): FlyInto()
 - **Citado em:** `docs/TESTES.md`: 114 (magic-pointer-lv 1.0.5-lv.2 (cartão limp), 125 (magic-pointer-lv 1.0.5-lv.3 (voo da sele), 136 (magic-pointer-lv 1.0.5-lv.4 (só pt-BR/in), 448 (Magic Pointer (lv) 1.0.6-lv.6 (2026-12-1)
 
 <!-- /auto -->
@@ -93,3 +93,10 @@
   - **Armadilha:** o `check.sh` compila só 64 bits; o `windhawk.exe` é 32 bits e só o `install.sh` compila a x86.
     Uma lambda como função de linha (`CreateThread`) passa no 64 e falha no 32 (precisa `WINAPI`): o install
     falha e a versão velha continua rodando. Conferir a linha "installed".
+- **lv.10 (20/12): ações conforme o app** (opção `appActions`, ligada). O dono pediu "ações diferentes em cada
+  app" e mandou seguir sem perguntar. Ao chamar o ponteiro (`ActivatePointer`) guarda o `.exe` da janela da frente
+  (`g_lvSourceApp`, fora o próprio `windhawk.exe`); `LvAppActions` dá até duas opções por tipo de app (terminal,
+  editor de código, navegador, Excel, conversa/e-mail, texto), que entram **antes** das opções de sempre no modo
+  sem API (`ResetChips`). Cada uma é um `Chip` com `prompt`: com a caixa vazia, esse pedido é escrito no
+  assistente usado por último (ícone dele), como sempre **sem Enter**; com texto digitado, vale o texto. Só en e
+  pt-BR. Falta o dono testar (TESTES).

@@ -659,3 +659,9 @@ Ensaio sem baixar nada: `python tools/test/ilha-contador.py 3`.
 - [ ] Context Menu lv.20: o vidro do menu igual a antes (desfoque ao vivo, tema), abrir, submenu e fechar.
 - [ ] Magic Pointer lv.8 (Win+Shift+G): mais liso que antes (~150 quadros/s; 180 travado pede reescrever o desenho).
 - [ ] Smooth Scroll 1.1, Smooth Cursor 1.2, Marquee lv.10: iguais a antes (relógio novo, compartilhado).
+## Lote 2 de 20/12: 180 fps em tudo, Ripple na GPU, ações por app
+
+- [ ] Explorer GPU lv.17: abrir janela (Win+E) e aba nova (Ctrl+T) aparece sem travadinha; passar o mouse durante uma transição continua respondendo na hora (agora no máximo 1 quadro por ciclo do monitor).
+- [ ] Window Motion lv.10: abrir, minimizar, maximizar e fechar janelas iguais a antes (relógio novo).
+- [ ] Magic Pointer lv.9 (Win+Shift+G): a onda (Ripple) igual a antes, só mais lisa e nítida (agora na GPU, 180 fps, sem blocos quando o PC está ocupado).
+- [ ] Magic Pointer lv.10, ações por app: selecionar algo num terminal → "Explicar este erro" / "Explicar este comando"; no VS Code → "Explicar este código" / "Achar o erro"; no navegador → "Resumir isto" / "Isso é verdade?"; no Excel → "Explicar esta fórmula" / "Escrever uma fórmula"; no WhatsApp/Discord/Outlook → "Sugerir resposta" / "Melhorar este texto"; no Word/Bloco de Notas → "Melhorar este texto" / "Corrigir o português". Clicar escreve o pedido no Claude (ou Gemini, o último usado), sem Enter. Desligar: opção "Ações conforme o app".

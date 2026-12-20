@@ -2,7 +2,7 @@
 // @id              magic-pointer-lv
 // @name            Magic Pointer (lv)
 // @description     Chacoalhe o mouse, selecione qualquer coisa na tela e mande para o app do Claude ou do Gemini
-// @version         1.0.6-lv.9
+// @version         1.0.6-lv.10
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         windhawk.exe
@@ -64,6 +64,15 @@ Baseado no Magic Pointer, de Rono.
     this off to keep your typing in the app you were using
   $name:pt-BR: "Digitar para perguntar"
   $description:pt-BR: "Depois de chamar o ponteiro, basta começar a digitar para fazer uma pergunta sem selecionar nada. O cartão abre com o seu texto e sem imagem. Desative para que o que você digita fique no aplicativo que estava usando"
+- appActions: true
+  $name: Actions for the app
+  $description: >-
+    The card offers options that fit the app the selection came from: explain
+    or debug code in editors and terminals, summarize in browsers, explain a
+    formula in Excel, improve a text or suggest a reply in Word, mail and chat
+    apps. They type the request into Claude or Gemini (the last one used)
+  $name:pt-BR: "Ações conforme o app"
+  $description:pt-BR: "O cartão oferece opções que combinam com o app de onde veio a seleção: explicar ou achar o erro no código em editores e terminais, resumir em navegadores, explicar uma fórmula no Excel, melhorar um texto ou sugerir uma resposta no Word, no e-mail e nos apps de conversa. Elas escrevem o pedido no Claude ou no Gemini (o último usado)"
 - excludedApps: [""]
   $name: Excluded apps
   $description: >-
@@ -1141,6 +1150,7 @@ struct Settings {
     std::wstring model;
     bool suggestions = false;
     std::wstring translateTo;
+    bool appActions = true;  // lv
 };
 
 std::wstring GetStringSetting(PCWSTR name) {
@@ -1200,6 +1210,7 @@ Settings LoadSettings() {
     s.apiKey = GetApiKeySetting(L"apiKey");
     s.model = GetStringSetting(L"model");
     s.suggestions = Wh_GetIntSetting(L"suggestions") != 0;
+    s.appActions = Wh_GetIntSetting(L"appActions") != 0;
     s.translateTo = GetStringSetting(L"translateTo");
     return s;
 }
@@ -11935,7 +11946,77 @@ std::atomic<int> g_lastAssistant{0};
 struct Chip {
     std::wstring label;
     ChipAction action;
+    std::wstring prompt = {};  // lv: typed into the assistant when the box is empty.
 };
+
+// lv: the app in front when the pointer was summoned (its .exe, lowercase),
+// for the options that fit it (appActions).
+std::wstring g_lvSourceApp;
+
+// lv: options for the app the selection came from. Each one types its request
+// into the assistant last used; never Enter (the owner's rule).
+std::vector<std::pair<std::wstring, std::wstring>> LvAppActions(const std::wstring& exe) {
+    const bool en = UiIsEnglish();
+    auto is = [&](std::initializer_list<const wchar_t*> names) {
+        for (const wchar_t* name : names)
+            if (exe == name) return true;
+        return false;
+    };
+    std::vector<std::pair<std::wstring, std::wstring>> out;
+    auto add = [&](const wchar_t* enLabel, const wchar_t* ptLabel, const wchar_t* enPrompt, const wchar_t* ptPrompt) {
+        out.push_back({en ? enLabel : ptLabel, en ? enPrompt : ptPrompt});
+    };
+    if (is({L"windowsterminal.exe", L"wt.exe", L"cmd.exe", L"powershell.exe", L"pwsh.exe", L"conhost.exe",
+            L"openconsole.exe", L"wsl.exe", L"bash.exe", L"mintty.exe"})) {
+        add(L"Explain this error", L"Explicar este erro",
+            L"Explain this error: what caused it and how do I fix it?",
+            L"Explique este erro: o que causou e como eu corrijo?");
+        add(L"Explain this command", L"Explicar este comando",
+            L"Explain what this command and its output mean.",
+            L"Explique o que este comando e a saída dele significam.");
+    } else if (is({L"code.exe", L"cursor.exe", L"devenv.exe", L"idea64.exe", L"pycharm64.exe", L"clion64.exe",
+                   L"rider64.exe", L"webstorm64.exe", L"sublime_text.exe", L"notepad++.exe", L"zed.exe",
+                   L"windsurf.exe", L"studio64.exe"})) {
+        add(L"Explain this code", L"Explicar este código",
+            L"Explain this code: what it does and how it works.",
+            L"Explique este código: o que ele faz e como funciona.");
+        add(L"Find the bug", L"Achar o erro",
+            L"Is there a bug here? Explain the cause and how to fix it.",
+            L"Tem algum erro aqui? Explique a causa e como corrigir.");
+    } else if (is({L"chrome.exe", L"msedge.exe", L"firefox.exe", L"brave.exe", L"opera.exe", L"vivaldi.exe",
+                   L"zen.exe", L"librewolf.exe", L"floorp.exe", L"waterfox.exe", L"arc.exe"})) {
+        add(L"Summarize this", L"Resumir isto",
+            L"Summarize this in a few short points.",
+            L"Resuma isto em poucos pontos curtos.");
+        add(L"Is this true?", L"Isso é verdade?",
+            L"Is this accurate? Point out anything that looks wrong or misleading.",
+            L"Isso está correto? Aponte o que parecer errado ou enganoso.");
+    } else if (is({L"excel.exe", L"scalc.exe", L"soffice.bin"})) {
+        add(L"Explain this formula", L"Explicar esta fórmula",
+            L"Explain this formula or table: what it calculates, step by step.",
+            L"Explique esta fórmula ou tabela: o que ela calcula, passo a passo.");
+        add(L"Write a formula", L"Escrever uma fórmula",
+            L"Write an Excel formula for this. Explain where to put it.",
+            L"Escreva uma fórmula do Excel para isto. Explique onde colocar.");
+    } else if (is({L"whatsapp.exe", L"whatsapp.root.exe", L"discord.exe", L"telegram.exe", L"ms-teams.exe",
+                   L"teams.exe", L"slack.exe", L"signal.exe", L"outlook.exe", L"olk.exe", L"thunderbird.exe"})) {
+        add(L"Suggest a reply", L"Sugerir resposta",
+            L"Suggest a short, natural reply to this message.",
+            L"Sugira uma resposta curta e natural para esta mensagem.");
+        add(L"Improve this text", L"Melhorar este texto",
+            L"Rewrite this text so it reads clear and natural, keeping its meaning.",
+            L"Reescreva este texto para ficar claro e natural, mantendo o sentido.");
+    } else if (is({L"winword.exe", L"notepad.exe", L"wordpad.exe", L"swriter.exe", L"obsidian.exe",
+                   L"notion.exe", L"onenote.exe"})) {
+        add(L"Improve this text", L"Melhorar este texto",
+            L"Rewrite this text so it reads clear and natural, keeping its meaning.",
+            L"Reescreva este texto para ficar claro e natural, mantendo o sentido.");
+        add(L"Fix the grammar", L"Corrigir o português",
+            L"Fix spelling and grammar in this text. Show only the corrected text.",
+            L"Corrija a ortografia e a gramática deste texto. Mostre só o texto corrigido.");
+    }
+    return out;
+}
 
 struct TextBlock {
     enum class Kind { Paragraph, Heading, Bullet, Code, Quote, Rule, Table, Math };
@@ -13199,6 +13280,8 @@ class AskCard {
             return true;
         }
         const ChipAction action = chips_[index].action;
+        // lv: an option for the app types its own request when the box is empty.
+        const std::wstring question = BrowserQuestion().empty() ? chips_[index].prompt : BrowserQuestion();
         if (action == ChipAction::CopyText && CopyableText().empty() && HasPendingOcr() &&
             now - flashStart_ < 4000) {
             return false;
@@ -13206,10 +13289,10 @@ class AskCard {
         flashHit_ = -1;
         switch (action) {
             case ChipAction::AskInBrowser:
-                AskInBrowser(now, BrowserQuestion(), kAssistantGemini);
+                AskInBrowser(now, question, kAssistantGemini);
                 return true;  // Closes once the draft is in the app.
             case ChipAction::AskInClaude:
-                AskInBrowser(now, BrowserQuestion(), kAssistantClaude);
+                AskInBrowser(now, question, kAssistantClaude);
                 return true;
             case ChipAction::Lens:
                 OpenLens(now);
@@ -13339,6 +13422,12 @@ class AskCard {
             return;
         }
         if (!HasAiKey()) {
+            if (g_settings.appActions) {  // lv: options for the app the selection came from.
+                const ChipAction assistant = g_lastAssistant.load() == kAssistantGemini ? ChipAction::AskInBrowser
+                                                                                        : ChipAction::AskInClaude;
+                for (auto& [label, prompt] : LvAppActions(g_lvSourceApp))
+                    chips_.push_back({label, assistant, prompt});
+            }
             chips_.push_back({Tr(Str::AskInClaude), ChipAction::AskInClaude});
             chips_.push_back({Tr(Str::AskInGemini), ChipAction::AskInBrowser});
             chips_.push_back({Tr(Str::SearchWithLens), ChipAction::Lens});
@@ -16063,6 +16152,13 @@ void ActivatePointer(POINT pt, double now) {
     }
     g_frame.HideNow();
     StopAutoscroll();
+    {  // lv: the app in front, for the options that fit it (appActions).
+        std::wstring path = ProcessPathOfWindow(GetAncestor(GetForegroundWindow(), GA_ROOT));
+        const size_t slash = path.find_last_of(L"\\/");
+        if (slash != std::wstring::npos) path = path.substr(slash + 1);
+        for (wchar_t& c : path) c = towlower(c);
+        if (path != L"windhawk.exe") g_lvSourceApp = path;
+    }
     g_pointerScale = PointerScaleAt(pt);
     g_pointerMonitor = MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST);
     g_cursors.SetScale(g_pointerScale);
