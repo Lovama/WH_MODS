@@ -2,7 +2,7 @@
 // @id              window-motion-lv
 // @name            Window Motion (lv)
 // @description     Animações de janela pela GPU, travadas no monitor: abrir, minimizar, maximizar e fechar
-// @version         1.0-lv.7
+// @version         1.0-lv.8
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         *
@@ -84,6 +84,11 @@ Animações de janela desenhadas pela GPU, no ritmo do monitor.
 - excludedApps: [""]
   $name: Programs without animations
   $description: File names, for example game.exe
+- killHung: true
+  $name: The X closes a frozen program at once
+  $name:pt-BR: O X fecha um programa travado na hora
+  $description: On a window that says "Not responding", clicking its X ends the program at once instead of waiting for it (unsaved work in it is lost)
+  $description:pt-BR: Numa janela "Não está respondendo", clicar no X fecha o programa na hora, sem esperar por ele (o que não foi salvo nele se perde)
 - debugLog: false
   $name: Detailed log
 */
@@ -204,6 +209,7 @@ struct Settings {
     bool dragLift;
     bool shadow;
     bool debugLog;
+    bool killHung;  // lv.8
 };
 
 Settings g_settings;
@@ -242,6 +248,7 @@ void LoadSettings() {
     g_settings.dragLift = false;
     g_settings.shadow = Wh_GetIntSetting(L"shadow");
     g_settings.debugLog = Wh_GetIntSetting(L"debugLog");
+    g_settings.killHung = Wh_GetIntSetting(L"killHung");
 }
 
 void RegisterMessages() {
@@ -284,6 +291,199 @@ bool GetPhysicalRects(HWND hwnd, RECT* window, RECT* visible) {
 // Agent: runs inside each app. It only decides when a window is about to
 // change in a way that gets an animation, hides (cloaks) the real window while
 // the animation process plays its image, and shows it again when told to.
+
+// lv: clicking the X of a window that stopped responding closes the program at once. When an app hangs, the
+// DWM puts a "Ghost" window (dwm.exe) in its place, titled "(Não está respondendo)". A click on the ghost's X
+// hides it and Windows then waits for the program in the background (later it may ask "Fechar o programa /
+// Aguardar"). Here: the ghost was hidden, not minimized, and 300 ms later the program still does not answer
+// -> it is ended. (The click cannot be simulated in a test: the ghost is dwm's, and Windows drops simulated
+// input to it; only the real mouse works.) Measured 19/12: with a program frozen, a low-level mouse hook gets no input at all, so this
+// follows the ghost's window events (out of context, nothing waits) instead of the mouse.
+namespace hung {
+
+constexpr UINT kCheckMs = 300;
+
+DWORD g_threadId = 0;
+HANDLE g_thread = nullptr;
+HWINEVENTHOOK g_eventHook = nullptr;
+
+struct Ghost {
+    HWND ghost;
+    HWND app;
+    DWORD pid;
+    ULONGLONG minimizedAt;
+};
+std::vector<Ghost> g_ghosts;
+struct Pending {
+    HWND app;
+    DWORD pid;
+    UINT_PTR timer;
+};
+std::vector<Pending> g_pending;
+
+using HungWindowFromGhostWindow_t = HWND(WINAPI*)(HWND);
+HungWindowFromGhostWindow_t g_hungFromGhost = nullptr;
+
+bool IsGhost(HWND hwnd) {
+    wchar_t cls[16];
+    return hwnd && GetClassNameW(hwnd, cls, ARRAYSIZE(cls)) && wcscmp(cls, L"Ghost") == 0;
+}
+
+std::wstring ProcessName(HANDLE process) {
+    wchar_t path[MAX_PATH];
+    DWORD size = MAX_PATH;
+    if (!QueryFullProcessImageNameW(process, 0, path, &size)) return L"";
+    std::wstring name(path, size);
+    name = name.substr(name.find_last_of(L'\\') + 1);
+    for (auto& c : name) c = static_cast<wchar_t>(towlower(c));
+    return name;
+}
+
+// A window of the process that still does not answer (IsHungAppWindow asks the system, sends nothing).
+struct FrozenSearch {
+    DWORD pid;
+    bool found;
+};
+BOOL CALLBACK FindFrozenOf(HWND hwnd, LPARAM param) {
+    auto* search = reinterpret_cast<FrozenSearch*>(param);
+    DWORD pid = 0;
+    if (GetWindowThreadProcessId(hwnd, &pid) && pid == search->pid && IsHungAppWindow(hwnd)) {
+        search->found = true;
+        return FALSE;
+    }
+    return TRUE;
+}
+
+bool EndProgram(HWND app, DWORD pid) {
+    if (!pid || pid == GetCurrentProcessId()) return true;
+    DWORD appPid = 0;
+    FrozenSearch search{pid, IsWindow(app) && GetWindowThreadProcessId(app, &appPid) && appPid == pid &&
+                                 IsHungAppWindow(app)};
+    if (!search.found) EnumWindows(FindFrozenOf, reinterpret_cast<LPARAM>(&search));
+    if (g_settings.debugLog) Wh_Log(L"hung: check pid %u: still frozen %d", pid, search.found);
+    if (!search.found) return true;  // It answered again, or closed by itself.
+    HANDLE process = OpenProcess(PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    if (!process) {
+        Wh_Log(L"hung: cannot open %u (%u)", pid, GetLastError());
+        return true;
+    }
+    const std::wstring name = ProcessName(process);
+    // The shell and the system stay: ending them is not "closing an app".
+    static const wchar_t* const kNever[] = {L"explorer.exe", L"dwm.exe",  L"csrss.exe",    L"winlogon.exe",
+                                            L"windhawk.exe", L"lsass.exe", L"services.exe", L"sihost.exe"};
+    bool protectedName = name.empty();
+    for (const wchar_t* n : kNever) protectedName |= name == n;
+    if (protectedName) {
+        Wh_Log(L"hung: %s is not ended", name.c_str());
+    } else if (TerminateProcess(process, 1)) {
+        Wh_Log(L"hung: closed the frozen %s (%u)", name.c_str(), pid);
+    } else {
+        Wh_Log(L"hung: ending %s failed (%u)", name.c_str(), GetLastError());
+    }
+    CloseHandle(process);
+    return true;
+}
+
+void CALLBACK OnEvent(HWINEVENTHOOK, DWORD event, HWND hwnd, LONG idObject, LONG idChild, DWORD, DWORD) {
+    try {
+        if (idObject != OBJID_WINDOW || idChild != CHILDID_SELF || !hwnd) return;
+        auto it = std::find_if(g_ghosts.begin(), g_ghosts.end(), [&](const Ghost& g) { return g.ghost == hwnd; });
+        switch (event) {
+            case EVENT_SYSTEM_FOREGROUND:
+            case EVENT_OBJECT_SHOW: {
+                if (it != g_ghosts.end() || !IsGhost(hwnd) || !g_hungFromGhost) return;
+                HWND app = g_hungFromGhost(hwnd);
+                DWORD pid = 0;
+                if (app && GetWindowThreadProcessId(app, &pid) && pid) g_ghosts.push_back({hwnd, app, pid, 0});
+                if (g_settings.debugLog) {
+                    FrozenSearch search{pid, false};
+                    EnumWindows(FindFrozenOf, reinterpret_cast<LPARAM>(&search));
+                    HANDLE process = OpenProcess(PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+                    Wh_Log(L"hung: ghost %p for %p (pid %u, frozen %d, can end %d)", hwnd, app, pid, search.found,
+                           process != nullptr);
+                    if (process) CloseHandle(process);
+                }
+                return;
+            }
+            case EVENT_SYSTEM_MINIMIZESTART:
+                if (it != g_ghosts.end()) it->minimizedAt = GetTickCount64();
+                return;
+            case EVENT_OBJECT_HIDE:
+            case EVENT_OBJECT_DESTROY: {
+                if (it == g_ghosts.end()) return;
+                const Ghost g = *it;
+                g_ghosts.erase(it);
+                if (g_settings.debugLog)
+                    Wh_Log(L"hung: ghost %p %s", hwnd, event == EVENT_OBJECT_HIDE ? L"hidden" : L"gone");
+                // Minimized (now or just before) is not a close; a destroyed ghost may be the app recovering.
+                if (event != EVENT_OBJECT_HIDE || (g.minimizedAt && GetTickCount64() - g.minimizedAt < 1000))
+                    return;
+                const UINT_PTR timer = SetTimer(nullptr, 0, kCheckMs, nullptr);
+                if (timer) g_pending.push_back({g.app, g.pid, timer});
+                return;
+            }
+        }
+    } catch (...) {
+        Wh_Log(L"hung: event handler failed");
+    }
+}
+
+DWORD WINAPI ThreadProc(LPVOID) {
+    try {
+        g_hungFromGhost = reinterpret_cast<HungWindowFromGhostWindow_t>(
+            GetProcAddress(GetModuleHandleW(L"user32.dll"), "HungWindowFromGhostWindow"));
+        MSG msg;
+        PeekMessageW(&msg, nullptr, WM_USER, WM_USER, PM_NOREMOVE);  // The thread's queue exists now.
+        // Foreground (0x0003) up to hide (0x8003): the events between are filtered in OnEvent.
+        g_eventHook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_OBJECT_HIDE, nullptr, OnEvent, 0, 0,
+                                      WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+        for (HWND g = FindWindowExW(nullptr, nullptr, L"Ghost", nullptr); g;
+             g = FindWindowExW(nullptr, g, L"Ghost", nullptr))
+            if (IsWindowVisible(g)) OnEvent(nullptr, EVENT_OBJECT_SHOW, g, OBJID_WINDOW, CHILDID_SELF, 0, 0);
+        while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
+            if (msg.message == WM_TIMER && !msg.hwnd) {
+                auto it = std::find_if(g_pending.begin(), g_pending.end(),
+                                       [&](const Pending& p) { return p.timer == msg.wParam; });
+                if (it != g_pending.end()) {
+                    KillTimer(nullptr, it->timer);
+                    const Pending pending = *it;
+                    g_pending.erase(it);
+                    try {
+                        EndProgram(pending.app, pending.pid);
+                    } catch (...) {
+                        Wh_Log(L"hung: ending failed");
+                    }
+                }
+                continue;
+            }
+            TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+        }
+    } catch (...) {
+        Wh_Log(L"hung: thread failed");
+    }
+    for (const Pending& p : g_pending) KillTimer(nullptr, p.timer);
+    g_pending.clear();
+    g_ghosts.clear();
+    if (g_eventHook) UnhookWinEvent(g_eventHook);
+    g_eventHook = nullptr;
+    return 0;
+}
+
+void Start() {
+    if (g_thread) return;
+    g_thread = CreateThread(nullptr, 0, ThreadProc, nullptr, 0, &g_threadId);
+}
+
+void Stop() {
+    if (!g_thread) return;
+    for (int i = 0; i < 50 && !PostThreadMessageW(g_threadId, WM_QUIT, 0, 0); i++) Sleep(50);
+    WaitForSingleObject(g_thread, 5000);
+    CloseHandle(g_thread);
+    g_thread = nullptr;
+}
+
+}  // namespace hung
 
 namespace agent {
 
@@ -1130,6 +1330,17 @@ bool IsExcludedByUser() {
     }
 }
 
+// lv.8: the frozen-program watch runs in one process only, the Explorer.
+bool InExplorer() {
+    wchar_t path[MAX_PATH];
+    const DWORD n = GetModuleFileNameW(nullptr, path, MAX_PATH);
+    if (!n || n == MAX_PATH) return false;
+    const wchar_t* name = wcsrchr(path, L'\\');
+    return name && _wcsicmp(name + 1, L"explorer.exe") == 0;
+}
+
+bool g_passive = false;  // lv.8: the animations could not start here; only the frozen-program watch runs.
+
 bool Init() {
     if (IsExcludedByUser()) {
         return false;
@@ -1144,16 +1355,25 @@ bool Init() {
                                    WINEVENT_INCONTEXT);
     if (!g_createHook) {
         Wh_Log(L"SetWinEventHook failed: %u", GetLastError());
+        // lv.8: loaded into an Explorer already running, this fails (126, also in lv.7). The frozen-program
+        // watch does not need it: the Explorer keeps the mod with the animations off (no window is cloaked).
+        if (InExplorer() && g_settings.killHung) {
+            g_passive = true;
+            return true;
+        }
         return false;
     }
     return true;
 }
 
+
 void AfterInit() {
-    EnumWindows(EnumOwnWindowsProc, 0);
+    if (!g_passive) EnumWindows(EnumOwnWindowsProc, 0);
+    if (g_settings.killHung && InExplorer()) hung::Start();
 }
 
 void Uninit() {
+    hung::Stop();
     g_unloading = true;
     if (g_createHook) {
         UnhookWinEvent(g_createHook);
@@ -3031,6 +3251,10 @@ void Wh_ModAfterInit() {
 
 void Wh_ModSettingsChanged() {
     LoadSettings();
+    if (g_role == Role::Agent && agent::InExplorer()) {
+        if (g_settings.killHung) hung::Start();
+        else hung::Stop();
+    }
     if (g_role == Role::Central) {
         central::SettingsChanged();
     }

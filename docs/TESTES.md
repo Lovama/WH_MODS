@@ -603,3 +603,9 @@ Ensaio sem baixar nada: `python tools/test/ilha-contador.py 3`.
 
 - [ ] Arrastar na área de trabalho e soltar: o retângulo fica parado ~0,3 s e depois some com o fade.
 - [ ] Soltar e logo clicar numa janela: o retângulo some rápido, sem esperar.
+
+## Window Motion (lv) lv.8: fechar programa travado (2026-12-19)
+
+- [ ] Um programa que trava ("Não está respondendo" no título): clicar no X dele fecha o programa em ~0,3 s, sem a pergunta "Aguardar".
+- [ ] Minimizar a janela travada: o programa continua aberto.
+- [ ] Um programa que volta a responder sozinho: continua aberto.

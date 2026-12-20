@@ -87,7 +87,7 @@ Ao terminar um item, marcar aqui: **(feito em dd/mm)**.
 41. **Vídeo na miniatura:** mouse parado sobre um vídeo toca alguns segundos sem som na miniatura (GPU). Aprovada 19/12.
 42. **Downloads arrumada:** separa a pasta Downloads em Imagens, Vídeos, Instaladores, Compactados… só movendo (Ctrl+Z desfaz). Aprovada 19/12.
 43. **Prateleira de arquivos:** arrastar um arquivo até a borda da tela guarda numa prateleira de vidro; depois arrasta de volta em outra pasta. Aprovada 19/12.
-45. **Fechar app travado:** dois cliques no X de uma janela "Não está respondendo" fecham o programa na hora. Aprovada 19/12 ("insanamente útil").
+45. **Fechar app travado:** dois cliques no X de uma janela "Não está respondendo" fecham o programa na hora. Aprovada 19/12 ("insanamente útil"). Pronto: Window Motion (lv) lv.8, com um clique (o primeiro já é o pedido de fechar).
 47. **Mouse sem atraso no jogo:** com jogo em primeiro plano, os ganchos de mouse/teclado de baixo nível dos mods param. Aprovada 19/12, se valer a pena (o dono não quer o jogo travando).
 Pedido 19/12: atraso antes do fade do retângulo de seleção da área de trabalho (desktop-marquee-fade); "Esvaziar Lixeira" esmaecido no menu do Context Menu (lv) (o menu nativo vem ativado).
 
