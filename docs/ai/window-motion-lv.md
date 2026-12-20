@@ -2,16 +2,16 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **Arquivo:** `mods/window-motion/window-motion-lv.wh.cpp` (3415 linhas) · versão 1.0-lv.9 · roda em `*`
+- **Arquivo:** `mods/window-motion/window-motion-lv.wh.cpp` (3522 linhas) · versão 1.0-lv.10 · roda em `*`
 - **O que faz:** Animações de janela pela GPU, travadas no monitor: abrir, minimizar, maximizar e fechar
 - **Configurações** (14): `open`, `dialog`, `minimize`, `swellMs`, `maximize`, `maximizeMs`, `close`, `closeMs`, `showDesktopCascade`, `cascadeStepMs`, `shadow`, `excludedApps`, `killHung`, `debugLog`
 - **Ganchos e escutas** (5):
-  - 528: `g_eventHook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_OBJECT_HIDE, nullptr, OnEvent, 0, 0,`
-  - 1367: `HHOOK hook = SetWindowsHookExW(WH_CALLWNDPROC, TrackHookProc, nullptr,`
-  - 1446: `if (!WindhawkUtils::SetFunctionHook(CreateWindowExW, CreateWindowExW_Hook, &g_createWindowExWOrigina`
-  - 1447: `!WindhawkUtils::SetFunctionHook(CreateWindowExA, CreateWindowExA_Hook, &g_createWindowExAOriginal)) `
-  - 3282: `Wh_SetFunctionHook(entryPoint, (void*)EntryPoint_Hook, nullptr);`
-- **Mapa** (105 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/window-motion/window-motion-lv.wh.cpp`): 1347 TrackHookProc · 1426 CreateWindowExW_Hook · 1434 CreateWindowExA_Hook · 3223 EntryPoint_Hook · 3237 Wh_ModInit · 3367 Wh_ModAfterInit · 3382 Wh_ModSettingsChanged · 3393 Wh_ModUninit
+  - 576: `g_eventHook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_OBJECT_HIDE, nullptr, OnEvent, 0, 0,`
+  - 1415: `HHOOK hook = SetWindowsHookExW(WH_CALLWNDPROC, TrackHookProc, nullptr,`
+  - 1494: `if (!WindhawkUtils::SetFunctionHook(CreateWindowExW, CreateWindowExW_Hook, &g_createWindowExWOrigina`
+  - 1495: `!WindhawkUtils::SetFunctionHook(CreateWindowExA, CreateWindowExA_Hook, &g_createWindowExAOriginal)) `
+  - 3389: `Wh_SetFunctionHook(entryPoint, (void*)EntryPoint_Hook, nullptr);`
+- **Mapa** (111 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/window-motion/window-motion-lv.wh.cpp`): 1395 TrackHookProc · 1474 CreateWindowExW_Hook · 1482 CreateWindowExA_Hook · 1789 LvTickProc · 1801 LvTickStart · 1810 LvTickStop · 1818 LvWaitForTick · 3330 EntryPoint_Hook · 3344 Wh_ModInit · 3474 Wh_ModAfterInit · 3489 Wh_ModSettingsChanged · 3500 Wh_ModUninit
 - **Citado em:** `docs/TESTES.md`: 222 (Conexões (2026-12-12): Tema, Espiar com ), 245 (Ferramentas (2026-12-13): context-menu-l), 607 (Window Motion (lv) lv.8: fechar programa)
 
 <!-- /auto -->
@@ -66,3 +66,14 @@
     voltou em ~2 s e a animação seguiu. Ferramenta: `wmopen.ps1` (scratchpad; mede a sobreposição).
 - **lv.9 (20/12): medidor de quadros** (`shared/lv-quadros.h`): cada animação grava uma linha "animação" no
   `lv-quadros.log`. Medido: 40 e 60 quadros, ritmo 5,52 ms (181 fps), 0 perdidos, trabalho até 4,4 ms.
+- **lv.10 (20/12): o relógio do compositor (folga por quadro).** O medidor mostrava "trabalho" de até 4,8–5,5 ms
+  (o quadro tem 5,6). Medido por partes (sonda temporária, tirada): miniaturas 0,05 ms, `BeginDraw` 0,03, desenho
+  0,1, e o **`Commit` do DComp 5,45 ms**: espera, não conta. O relógio próprio (`NextSlot`: vblank + 20 % do
+  quadro, pelo `DwmGetCompositionTimingInfo`) acordava logo depois de o compositor pegar o quadro, e cada `Commit`
+  esperava o próximo, com a linha surda às mensagens dos apps. Agora uma linha `LvTick` (peça `lv-relogio`,
+  `TIME_CRITICAL`) espera o relógio do compositor enquanto há animação e sinaliza `g_lvTick` uma vez por quadro; a
+  linha da animação espera esse evento com `MsgWaitForMultipleObjectsEx` (continua atendendo os apps) e usa
+  `Now()` como tempo do quadro. Sem a linha (falhou ao criar), volta ao `NextSlot`/`WaitForSlot` antigo.
+  Medido: `Commit` 2,1 ms com sombra/imagem (o DWM só pega a transação ~2 ms depois do tique; continua sendo
+  espera) e ~0 sem; conta real ~0,25 ms; 180–183 fps, 0 perdidos. O "trabalho" do `lv-quadros.log` deste mod
+  inclui essa espera do `Commit`.

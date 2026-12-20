@@ -15,6 +15,16 @@ Co-Authored-By) e push. Ao fechar um lote, mover o que ficou pronto para o
 Regras de sempre: CLAUDE.md (180 Hz, GPU, sem mola, hover instantâneo,
 tamanhos nativos, vidro ao vivo, nada apagado sem volta, pt-BR).
 
+## Lote 2 de 20/12 (widget; "fazer tudo, sem ficar perguntando")
+
+- [x] **Explorer GPU lv.17:** teto de 180 também com o mouse; dispositivo de reserva (janela/aba nova sem os 21–44 ms).
+- [ ] **Window Motion:** achar por que alguns quadros gastam 4,8 ms e dar folga.
+- [ ] **Magic Pointer:** desenho pela GPU (DComp), travado em 180 fps (o dono: "todos os mods já deveriam ser pela GPU").
+- [ ] **Magic Pointer:** ações diferentes em cada app.
+- [ ] **Flip 3D:** alternar só entre janelas do mesmo app; o dono sugeriu **Ctrl+Alt+Tab** (em vez de Alt+`).
+- [ ] **Tema (lv):** cor de destaque tirada do papel de parede, mudando junto, **com um desligar fácil** (o dono quer ver).
+- Depois: rodada de testes guiada (o dono: "deixe para depois"). Hash no menu: o dono não viu utilidade (só explicar).
+
 ## Lote de 20/12 (o dono escolheu no widget; fazer tudo sem perguntar, em ordem)
 
 - [x] **Medidor de quadros** no Context Menu, Executar (modern-run), Autohide e Magic Pointer. Context Menu não precisa

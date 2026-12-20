@@ -2,7 +2,7 @@
 // @id              window-motion-lv
 // @name            Window Motion (lv)
 // @description     Animações de janela pela GPU, travadas no monitor: abrir, minimizar, maximizar e fechar
-// @version         1.0-lv.9
+// @version         1.0-lv.10
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         *
@@ -95,6 +95,54 @@ Animações de janela desenhadas pela GPU, no ritmo do monitor.
 // ==/WindhawkModSettings==
 
 #include <windhawk_utils.h>
+// ==lv-shared lv-relogio== (tools/shared.py copia shared/lv-relogio.h; editar lá, não aqui)
+// lv: the 180 Hz clock. Wait() returns once per compositor frame (the monitor's
+// rate, vsync), for animation loops that run on a thread of their own.
+// DCompositionWaitForCompositorClock can return at once (seen in windhawk.exe and
+// in Smooth Cursor: 1939 "fps"): a frame that comes back under 3 ms after the
+// previous one waits for the composition with DwmFlush instead. The 3 ms are
+// counted from the previous frame, not from the start of the wait, so a frame
+// with long work and a legitimately short wait is not held back.
+// Never call Wait() on a thread that owns windows or hooks that must stay
+// responsive (Explorer's STA, a low-level mouse hook): it blocks.
+#include <dwmapi.h>
+
+struct LvFrameClock {
+    LARGE_INTEGER last{};
+
+    // Waits for the next frame. false: stop was signalled (stop may be null).
+    bool Wait(HANDLE stop = nullptr, DWORD timeoutMs = 100) {
+        using WaitClock = DWORD(WINAPI*)(UINT, const HANDLE*, DWORD);
+        static const WaitClock waitClock = [] {
+            HMODULE dcomp = GetModuleHandleW(L"dcomp.dll");
+            if (!dcomp) dcomp = LoadLibraryExW(L"dcomp.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+            return dcomp ? reinterpret_cast<WaitClock>(GetProcAddress(dcomp, "DCompositionWaitForCompositorClock"))
+                         : nullptr;
+        }();
+        static const LONGLONG freq = [] {
+            LARGE_INTEGER f;
+            QueryPerformanceFrequency(&f);
+            return f.QuadPart;
+        }();
+        bool flush = !waitClock;
+        if (waitClock) {
+            const DWORD r = stop ? waitClock(1, &stop, timeoutMs) : waitClock(0, nullptr, timeoutMs);
+            if (stop && r == WAIT_OBJECT_0) return false;
+            LARGE_INTEGER now;
+            QueryPerformanceCounter(&now);
+            flush = last.QuadPart && (now.QuadPart - last.QuadPart) * 1000 < 3 * freq;
+        }
+        if (flush) {
+            DwmFlush();
+            if (stop && WaitForSingleObject(stop, 0) == WAIT_OBJECT_0) return false;
+        }
+        QueryPerformanceCounter(&last);
+        return true;
+    }
+    // After an idle stretch (optional: a frame long after the last one never flushes).
+    void Reset() { last.QuadPart = 0; }
+};
+// ==/lv-shared lv-relogio==
 #include <dwmapi.h>  // lv: lv-quadros below.
 // ==lv-shared lv-quadros== (tools/shared.py copia shared/lv-quadros.h; editar lá, não aqui)
 // lv: frame meter. Begin() when a frame's work starts, End() after its
@@ -1726,6 +1774,55 @@ HWND g_shadowWnd;  // Below it: the shadows (DirectComposition).
 RECT g_overlayRect{};
 bool g_overlayVisible;
 FrameClock g_clock;
+
+// lv: the frame tick. A thread of its own waits on the compositor clock
+// (shared/lv-relogio.h) while an animation runs and signals g_lvTick once per
+// frame; the animation thread waits for that event while still handling the
+// apps' messages. The old wake (vblank + 20 % of a frame, by the DWM timing)
+// fell just after the compositor took the frame: every Commit then waited a
+// whole frame for the next one (measured 20/12: Commit 5.45 ms of a 5.53 ms
+// frame), with the thread deaf to messages meanwhile.
+HANDLE g_lvTick = nullptr;      // auto-reset: one per compositor frame
+HANDLE g_lvTickWanted = nullptr; // manual-reset: set while the overlay animates
+HANDLE g_lvTickStop = nullptr;
+HANDLE g_lvTickThread = nullptr;
+DWORD WINAPI LvTickProc(void*) {
+    LvFrameClock clock;
+    const HANDLE idle[2] = {g_lvTickStop, g_lvTickWanted};
+    for (;;) {
+        if (WaitForMultipleObjects(2, idle, FALSE, INFINITE) != WAIT_OBJECT_0 + 1) return 0;
+        clock.Reset();
+        while (WaitForSingleObject(g_lvTickWanted, 0) == WAIT_OBJECT_0) {
+            if (!clock.Wait(g_lvTickStop)) return 0;
+            SetEvent(g_lvTick);
+        }
+    }
+}
+bool LvTickStart() {
+    g_lvTick = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    g_lvTickWanted = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    g_lvTickStop = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    if (g_lvTick && g_lvTickWanted && g_lvTickStop)
+        g_lvTickThread = CreateThread(nullptr, 0, LvTickProc, nullptr, 0, nullptr);
+    if (g_lvTickThread) SetThreadPriority(g_lvTickThread, THREAD_PRIORITY_TIME_CRITICAL);
+    return g_lvTickThread != nullptr;
+}
+void LvTickStop() {
+    if (g_lvTickStop) SetEvent(g_lvTickStop);
+    if (g_lvTickThread) { WaitForSingleObject(g_lvTickThread, 2000); CloseHandle(g_lvTickThread); g_lvTickThread = nullptr; }
+    for (HANDLE* h : {&g_lvTick, &g_lvTickWanted, &g_lvTickStop})
+        if (*h) { CloseHandle(*h); *h = nullptr; }
+}
+bool PumpMessages();
+// Waits for the next frame tick, handling messages meanwhile. false: quit.
+bool LvWaitForTick() {
+    SetEvent(g_lvTickWanted);
+    for (;;) {
+        const DWORD result = MsgWaitForMultipleObjectsEx(1, &g_lvTick, 100, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+        if (result == WAIT_OBJECT_0 || result == WAIT_TIMEOUT) return true;
+        if (!PumpMessages()) return false;
+    }
+}
 int g_burstAnimations;
 double g_lastMinimizeEvent;
 int g_minimizeCascade;
@@ -3135,11 +3232,13 @@ DWORD WINAPI ThreadProc(void*) {
     if (!timer) {
         timer = CreateWaitableTimerExW(nullptr, nullptr, 0, TIMER_ALL_ACCESS);
     }
+    const bool lvTicks = LvTickStart();  // lv
     Wh_Log(L"Animation process ready");
 
     bool running = true;
     while (running) {
         if (g_items.empty()) {
+            if (lvTicks) ResetEvent(g_lvTickWanted);  // lv: the tick thread sleeps.
             HideOverlay();
             MSG msg;
             BOOL result = GetMessageW(&msg, nullptr, 0, 0);
@@ -3151,8 +3250,15 @@ DWORD WINAPI ThreadProc(void*) {
             running = PumpMessages();
             continue;
         }
-        double slot = NextSlot(g_clock);
-        running = WaitForSlot(timer, slot);
+        double slot;
+        if (lvTicks) {  // lv: right after the compositor's frame (see g_lvTick).
+            running = LvWaitForTick();
+            slot = Now();
+            if (g_clock.lastSlot && slot <= g_clock.lastSlot) slot = g_clock.lastSlot + g_clock.period / 2;
+        } else {
+            slot = NextSlot(g_clock);
+            running = WaitForSlot(timer, slot);
+        }
         if (running && !g_items.empty()) {
             g_meter.Begin();  // lv: lv-quadros.log, like the other 180 Hz mods.
             RenderFrame(slot);
@@ -3171,6 +3277,7 @@ DWORD WINAPI ThreadProc(void*) {
     }
     g_items.clear();
     HideOverlay();
+    LvTickStop();  // lv
     ReleaseGraphics();
     if (timer) {
         CloseHandle(timer);
