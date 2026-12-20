@@ -2,7 +2,7 @@
 // @id              explorer-gpu-lv
 // @name            Explorer GPU (lv)
 // @description     Explorador de Arquivos desenhado pela GPU: listas fluidas, transições de pasta e aba, cores sólidas em camadas
-// @version         1.2.3-lv.11
+// @version         1.2.3-lv.12
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
@@ -10392,13 +10392,15 @@ unsigned long long ReadAccentPalette(bool highContrast,unsigned long long previo
     DWORD dwm = 0; BOOL opaque = FALSE;
     COLORREF accent = GetSysColor(COLOR_HIGHLIGHT);
     if (!ValidRgb(accent)) accent = RGB(0,120,215);
+    // lv: the title-bar (DWM) color first, as before 1.2.3: the owner wants
+    // the deep purple he chose (#680081 here); UISettings' Accent is a lighter
+    // shade of the same palette (#A94DC1) that reads pink. UISettings only
+    // when DWM gives nothing.
     COLORREF system = CLR_INVALID;
-    const bool haveSystem=ReadSystemAccent(system) ||
-        ValidRgb(system = g_systemAccent.load(std::memory_order_relaxed));
-    if (haveSystem)
-        accent = system;
-    else if (SUCCEEDED(DwmGetColorizationColor(&dwm, &opaque)) && (dwm >> 24))
+    if (SUCCEEDED(DwmGetColorizationColor(&dwm, &opaque)) && (dwm >> 24))
         accent = RGB((dwm>>16)&255,(dwm>>8)&255,dwm&255);
+    else if (ReadSystemAccent(system) || ValidRgb(system = g_systemAccent.load(std::memory_order_relaxed)))
+        accent = system;
     if (const DWORD theme = LvThemeValue(L"Accent", 0xFFFFFFFF); theme != 0xFFFFFFFF)
         accent = RGB((theme>>16)&255,(theme>>8)&255,theme&255);
     if(highContrast) accent=GetSysColor(COLOR_HIGHLIGHT);
