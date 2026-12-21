@@ -495,6 +495,7 @@ struct ToolUi {
     std::wstring title, subtitle;
     float width = 460, maxHeight = 600;  // DIPs.
     bool popup = false;  // Painel passageiro (Win+V): sem botão na barra, por cima das janelas.
+    bool fixed = false;  // Sem o X e sem arrastar (Desligar: o dono, 21/12); Esc ainda fecha.
     virtual ~ToolUi() = default;
     virtual float WantHeight() = 0;      // DIPs.
     virtual void Layout() {}             // Depois que a escala do monitor é conhecida.
@@ -529,13 +530,14 @@ LRESULT CALLBACK ToolProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             POINT p{GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
             ScreenToClient(hwnd, &p);
             if (!InCard(p)) return HTTRANSPARENT;
-            if (!tw.down && p.y < t.card.top + 62 * t.s && !InRect(p, t.CloseRect()) && !ui->Interactive(p))
+            if (!ui->fixed && !tw.down && p.y < t.card.top + 62 * t.s && !InRect(p, t.CloseRect()) &&
+                !ui->Interactive(p))
                 return HTCAPTION;
             return HTCLIENT;
         }
         case WM_MOUSEMOVE: {
             POINT p{GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
-            t.hoverX = InRect(p, t.CloseRect());
+            t.hoverX = !ui->fixed && InRect(p, t.CloseRect());
             ui->Move(p);
             if (!t.tracking) {
                 TRACKMOUSEEVENT tme{sizeof(tme), TME_LEAVE, hwnd, 0};
@@ -561,7 +563,7 @@ LRESULT CALLBACK ToolProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             tw.down = false;
             ReleaseCapture();
             if (!was) return 0;
-            if (InRect(p, t.CloseRect())) ToolClose();
+            if (!ui->fixed && InRect(p, t.CloseRect())) ToolClose();
             else ui->Up(p);
             return 0;
         }
@@ -621,7 +623,7 @@ bool ToolStep(double dt) {
          Rgba(0xFFFFFF, 0.95f));
     Text(ui.subtitle, t.fDetail.Get(), {t.card.left + 20 * s, t.card.top + 42 * s, t.card.right - 20 * s, t.card.top + 60 * s},
          Rgba(0xFFFFFF, 0.62f));
-    DrawCloseButton();
+    if (!ui.fixed) DrawCloseButton();
     t.dc->PushAxisAlignedClip(t.card, D2D1_ANTIALIAS_MODE_ALIASED);
     ui.Draw(dt);
     t.dc->PopAxisAlignedClip();

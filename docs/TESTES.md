@@ -678,3 +678,4 @@ Ensaio sem baixar nada: `python tools/test/ilha-contador.py 3`.
 - [ ] Glass OSD 1.3, disco: quando um disco ficar abaixo de 10% livre aparece o aviso vermelho "C: N GB livres" (o C: está com 6% hoje: ao ligar só avisa abaixo de 5%). O texto cabe no cartão?
 - [ ] Glass OSD 1.3, GPU: num jogo pesado a GPU passando de 80 °C não aparece nada durante o jogo; ao sair, se passou, "GPU chegou a N °C". Fora de jogo, "GPU a N °C" na hora. Padrões nas opções do Avisos (0 desliga).
 - [ ] Segurar Win 1.0.2: as seis linhas novas em "Mods (lv)" (Ctrl+Alt+Tab, Alt+F4, Ctrl+Shift+T, Ctrl+Roda num app, Shift+Clique no X, 2 cliques no X) aparecem, nenhuma cortada; as teclas e o texto não se encostam.
+- [ ] Desligar (Alt+F4): o cartão não tem X e não sai do lugar arrastando o título; Esc fecha.

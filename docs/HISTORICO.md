@@ -494,3 +494,5 @@ Commits: o dos registros. Push: sim.
 Pedido do dono: "O mod de atalhos está atualizado com os novos atalhos?" → não; "pode adicionar".
 - **Segurar Win 1.0.2:** seis atalhos dos mods que faltavam desde 19/12; 3 colunas de 22 linhas. verify OK.
 - Lição: atalho novo num mod entra no mesmo commit no cartão de atalhos (nota na ficha dele).
+- **Cartão Desligar sem X e sem arrastar** ("não quero que tenha o X... nem que possa ser mexido"): `fixed` no
+  `ToolUi`, só no `power`. 177 fps. Push dos dois com o "pode mandar" dele.

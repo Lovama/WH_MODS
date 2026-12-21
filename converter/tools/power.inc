@@ -2,7 +2,7 @@
 // "Desligar" (destino `power`): o cartão que troca a caixa antiga "Desligar o Windows" (Alt+F4 na área de
 // trabalho). O Context Menu (lv) intercepta o ExitWindowsDialog do shell32 e abre este cartão. Quatro botões
 // grandes: Desligar, Reiniciar, Suspender, Bloquear. Setas escolhem, Enter faz, Esc fecha; o mouse é na hora.
-// A ação roda depois que o cartão fecha (o Suspender não volta com o cartão na tela).
+// Sem o X e sem arrastar (`fixed`). A ação roda depois que o cartão fecha (o Suspender não volta com o cartão na tela).
 // Com uma atualização esperando o reinício (a mesma chave que o Windows Update deixa), aparece a linha "Instalar
 // a atualização" (marcada, como o "Atualizar e desligar" do Windows; A troca): Desligar e Reiniciar a instalam.
 // LVCONVERT_POWER_DRY=1: só registra no log (testes: nunca desligar o PC de verdade).
@@ -205,6 +205,7 @@ int RunPower(HINSTANCE inst) {
     ui.width = 460;
     ui.maxHeight = ui.WantHeight();
     ui.popup = true;
+    ui.fixed = true;  // Sem X e sem arrastar (o dono, 21/12): Esc fecha.
     const int r = RunToolWindow(inst, ui);
     if (ui.chosen >= 0) DoPowerAction(ui.chosen, ui.update && ui.install);
     return r;
