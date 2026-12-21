@@ -455,3 +455,5 @@ Claude em 97% (zera segunda 07:00) para não deixar um mod pela metade.
 ## 21/12: lote 3, continuação ("meus créditos voltaram, continue")
 - **53 Bateria:** Glass OSD 1.2. O Windows só sabe a bateria dos Galaxy Buds (quando conectados); o mouse
   Logitech fica no G HUB. Posto no aviso de vidro em vez do Island (dito ao dono).
+- **56 Dicas de vidro:** Taskbar Styler lv.6, duas regras no DockLike (`WindhawkBlur`, cantos 8, borda clara).
+  O "na hora" não deu: o XAML do sistema não deixa mudar o atraso da dica (dito ao dono).

@@ -2,7 +2,7 @@
 // @id              windows-11-taskbar-styler-lv
 // @name            Taskbar Styler (lv)
 // @description     Temas para a barra de tarefas do Windows 11, com o DockLike ajustado
-// @version         1.11.2-lv.5
+// @version         1.11.2-lv.6
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
@@ -346,6 +346,17 @@ const Theme g_themeDockLike = {{
     ThemeTargetStyles{L"Taskbar.Gripper#GripperControl", {
         L"Width=Auto",
         L"MinWidth=24"}},
+    // lv.6 (ideia 56): the taskbar's tooltips (tray icons, Start, search, the clock) as the lv glass cards: a
+    // live blur of what is behind (WindhawkBlur), dark veil (no brightening), 8 px corners, the cards' light
+    // top edge. Text stays the native 12 px.
+    ThemeTargetStyles{L"ToolTip", {
+        L"Background=Transparent",
+        L"BorderThickness=0"}},
+    ThemeTargetStyles{L"ToolTip > ContentPresenter#LayoutRoot", {
+        L"Background:=<WindhawkBlur BlurAmount=\"18\" TintColor=\"#B8161616\"/>",
+        L"BorderThickness=1",
+        L"CornerRadius=8",
+        L"BorderBrush:=<LinearGradientBrush StartPoint=\"0,0\" EndPoint=\"0,1\"><GradientStop Color=\"#26FFFFFF\" Offset=\"0\" /><GradientStop Color=\"#12FFFFFF\" Offset=\"0.35\" /><GradientStop Color=\"#0BFFFFFF\" Offset=\"1\" /></LinearGradientBrush>"}},
 }, {
     L"DockTopGap=0",
     L"DockBottomGap=0",

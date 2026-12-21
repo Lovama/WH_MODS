@@ -25,10 +25,7 @@ metade.
 
 - [x] **58 Desligar de vidro:** Context Menu lv.21 + cartão `power` (falta o dono ver o Alt+F4 de verdade).
 - [x] **52 Win+D como uma cortina:** Window Motion lv.11 (falta o dono ver).
-- [ ] **56 Dicas de vidro na barra.** Ainda não começado. Ponto de partida: as dicas da barra do Windows 11 são
-  `ToolTip` do XAML num `Popup` (bandeja, Iniciar, pesquisa; os apps já têm a miniatura na hora). Ver primeiro se o
-  Taskbar Styler (lv) alcança o `ToolTip` (vidro por estilo, sem código); o atraso não tem propriedade pública no
-  XAML do sistema: investigar antes de prometer "na hora".
+- [x] **56 Dicas de vidro:** Taskbar Styler lv.6, no tema DockLike (o atraso continua o do Windows).
 - [ ] **57 Menu Iniciar a 180 fps pela GPU.** Ainda não começado. Manter o tema LiquidGlass do Start Menu Styler
   oficial; o mod novo (ou fork) anima só a entrada/saída (StartMenuExperienceHost, composição XAML), medir com
   `lv-quadros`.
