@@ -106,13 +106,13 @@ letra e fila, modo jogo, snap animado, aviso de Caps Lock, notificações com vi
 ## Lote de 20/12 (noite): sugestões novas
 
 51. **Alt + arrastar:** segurar Alt e arrastar de qualquer ponto move a janela (direito redimensiona). Não escolhida.
-52. **Win+D mais bonito:** as janelas somem e voltam juntas, num movimento só (Window Motion). **Escolhida (20/12).**
-53. **Bateria dos aparelhos no Island:** nível ao passar o mouse e aviso abaixo de 15%. **Escolhida (20/12).**
+52. **Win+D mais bonito:** as janelas somem e voltam juntas, num movimento só (Window Motion). **Feito (21/12, Window Motion lv.11).**
+53. **Bateria dos aparelhos no Island:** nível ao passar o mouse e aviso abaixo de 15%. **Feito (21/12, Glass OSD 1.2, no aviso de vidro).**
 54. **Câmera em uso no Island.** **Recusada (20/12).**
 55. **Cronômetro e timer no Island** (pelo Win+R). Não escolhida.
-56. **Dicas (tooltips) de vidro na barra:** na hora, no estilo dos cartões. **Escolhida (20/12).**
-57. **Menu Iniciar a 180 fps pela GPU** (o tema é o do Start Menu Styler). **Escolhida (20/12).**
-58. **Desligar/Reiniciar de vidro** (Alt+F4 na área de trabalho). **Escolhida (20/12).**
+56. **Dicas (tooltips) de vidro na barra:** na hora, no estilo dos cartões. **Feito (21/12, Taskbar Styler lv.6; atraso do Windows).**
+57. **Menu Iniciar a 180 fps pela GPU** (o tema é o do Start Menu Styler). **Medido (21/12): já 180 fps; curva espera o dono.**
+58. **Desligar/Reiniciar de vidro** (Alt+F4 na área de trabalho). **Feito (20/12, Context Menu lv.21).**
 59. **Lupa suave (Win + roda).** Não escolhida.
 60. **Lixeira na barra.** Não escolhida.
 

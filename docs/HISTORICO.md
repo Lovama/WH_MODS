@@ -457,3 +457,5 @@ Claude em 97% (zera segunda 07:00) para não deixar um mod pela metade.
   Logitech fica no G HUB. Posto no aviso de vidro em vez do Island (dito ao dono).
 - **56 Dicas de vidro:** Taskbar Styler lv.6, duas regras no DockLike (`WindhawkBlur`, cantos 8, borda clara).
   O "na hora" não deu: o XAML do sistema não deixa mudar o atraso da dica (dito ao dono).
+- **57 Menu Iniciar:** medido, já abre a 180 fps pela GPU; nada a acelerar. Perguntado ao dono se quer trocar a
+  curva (mod novo no processo do Iniciar).
