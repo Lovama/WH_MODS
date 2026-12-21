@@ -672,3 +672,8 @@ Ensaio sem baixar nada: `python tools/test/ilha-contador.py 3`.
 - [ ] Window Motion lv.11: Win+D com várias janelas abertas: elas deslizam juntas para a borda mais próxima, encolhendo e sumindo; Win+D de novo: voltam pelo mesmo caminho. Bonito? Rápido/lento demais (300 ms)?
 - [ ] Glass OSD 1.2: conectar os Galaxy Buds: em até 30 s aparece o aviso de vidro com a bateria (ícone de pilha + barra + número). Abaixo de 15%, vermelho.
 - [ ] Taskbar Styler lv.6: passar o mouse nos ícones da bandeja, no relógio, no Iniciar: a dica é de vidro escuro com cantos redondos (bom em cima do papel de parede claro também?). O atraso para aparecer é o do Windows.
+## 21/12: atualizar e desligar, disco cheio, GPU quente
+
+- [ ] Context Menu lv.22: quando o Windows Update pedir reinício, Alt+F4 na área de trabalho mostra "Há uma atualização esperando o reinício." e a linha marcada "Instalar a atualização ao desligar ou reiniciar". Desligar com ela marcada instala (como o "Atualizar e desligar"); desmarcada (clique ou A), desliga sem instalar.
+- [ ] Glass OSD 1.3, disco: quando um disco ficar abaixo de 10% livre aparece o aviso vermelho "C: N GB livres" (o C: está com 6% hoje: ao ligar só avisa abaixo de 5%). O texto cabe no cartão?
+- [ ] Glass OSD 1.3, GPU: num jogo pesado a GPU passando de 80 °C não aparece nada durante o jogo; ao sair, se passou, "GPU chegou a N °C". Fora de jogo, "GPU a N °C" na hora. Padrões nas opções do Avisos (0 desliga).

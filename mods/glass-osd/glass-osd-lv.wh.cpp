@@ -1,8 +1,8 @@
 // ==WindhawkMod==
 // @id              glass-osd-lv
 // @name            Avisos de vidro (lv)
-// @description     Volume e brilho num cartão de vidro ao vivo embaixo da tela: teclas de volume, roda do mouse na barra (volume), Ctrl + roda sobre um app (volume só dele) e Shift + roda na barra (brilho, passo de 1%); bateria dos fones sem fio ao conectar e quando acaba
-// @version         1.2
+// @description     Volume e brilho num cartão de vidro ao vivo embaixo da tela: teclas de volume, roda do mouse na barra (volume), Ctrl + roda sobre um app (volume só dele) e Shift + roda na barra (brilho, passo de 1%); bateria dos fones sem fio ao conectar e quando acaba; disco quase cheio e GPU quente
+// @version         1.3
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
@@ -52,6 +52,16 @@ Substitui o mod oficial *Taskbar Volume Control* (deixe-o desligado).
   $name:en: Battery of wireless headphones and devices
   $description: Ao conectar um aparelho Bluetooth que informa a bateria ao Windows (fones como os Galaxy Buds), o aviso mostra o nível; abaixo de 15% e de 5%, avisa em vermelho
   $description:en: When a Bluetooth device that reports its battery to Windows connects (headphones such as Galaxy Buds), the card shows its level; below 15% and 5% it warns in red
+- diskLow: 10
+  $name: Aviso de disco quase cheio (% livre)
+  $name:en: Nearly full disk warning (% free)
+  $description: Um disco fixo que fica abaixo deste espaço livre mostra o aviso (e de novo abaixo da metade dele); ao ligar o PC, só se já estiver abaixo da metade. 0 desliga
+  $description:en: A fixed disk that falls below this much free space shows the card (and again below half of it); at startup only if already below half. 0 turns it off
+- gpuHot: 80
+  $name: Aviso de GPU quente (°C)
+  $name:en: Hot GPU warning (°C)
+  $description: Placa NVIDIA neste calor ou mais mostra o aviso; com um jogo em tela cheia, espera ele sair e mostra a maior temperatura. 0 desliga
+  $description:en: An NVIDIA card at this heat or more shows the card; with a full-screen game it waits for it to close and shows the peak. 0 turns it off
 - holdMs: 1500
   $name: Tempo na tela (ms)
   $name:en: Time on screen (ms)
@@ -183,6 +193,8 @@ struct {
     bool appWheel = true;
     int holdMs = 1500;
     bool battery = true;
+    int diskLow = 10;  // % free; 0: off.
+    int gpuHot = 80;   // °C; 0: off.
 } g_settings;
 
 void LoadSettings() {
@@ -193,6 +205,8 @@ void LoadSettings() {
     g_settings.appWheel = Wh_GetIntSetting(L"appWheel") != 0;
     g_settings.holdMs = std::clamp(Wh_GetIntSetting(L"holdMs"), 500, 10000);
     g_settings.battery = Wh_GetIntSetting(L"battery") != 0;
+    g_settings.diskLow = std::clamp(Wh_GetIntSetting(L"diskLow"), 0, 50);
+    g_settings.gpuHot = std::clamp(Wh_GetIntSetting(L"gpuHot"), 0, 110);
 }
 
 // Messages to the card's window (its own thread, "Avisos").
@@ -202,6 +216,7 @@ constexpr UINT WM_LV_FRAME = WM_APP + 0x503;   // A new capture frame.
 constexpr UINT WM_OSD_BRIGHT = WM_APP + 0x504; // The brightness thread read the monitor.
 constexpr UINT WM_OSD_APPWHEEL = WM_APP + 0x505; // wParam: wheel delta, lParam: screen point (Ctrl + wheel).
 constexpr UINT WM_OSD_BATTERY = WM_APP + 0x506;  // wParam: level (0-100), lParam: 1 = low (warn).
+constexpr UINT WM_OSD_ALERT = WM_APP + 0x507;    // wParam: 0 disk, 1 GPU; lParam: disk (letter << 16 | GB free), GPU °C.
 constexpr wchar_t kWindowClass[] = L"GlassOsdLv";
 
 std::atomic<HWND> g_osdWnd{nullptr};
@@ -210,6 +225,7 @@ HANDLE g_keysThread = nullptr;
 DWORD g_keysThreadId = 0;
 HANDLE g_brightThread = nullptr;
 HANDLE g_batteryThread = nullptr;
+HANDLE g_systemThread = nullptr;
 HANDLE g_brightWake = nullptr;  // Auto-reset: a new brightness target.
 HANDLE g_quit = nullptr;        // Manual-reset: the mod is unloading.
 
@@ -821,7 +837,10 @@ void BrightnessThread() {
 //     chrome shadow, theme veil, edges, icon, number, the bar's track
 //     fill   the bar in the accent color; its clip's right edge moves
 
-enum class Kind { Volume, Brightness, App, Battery };  // App: one app's audio sessions (Ctrl + wheel).
+enum class Kind { Volume, Brightness, App, Battery, Disk, GpuHot };  // App: one app's audio sessions (Ctrl + wheel).
+// Disk, GpuHot (1.3): a warning with a text in place of the bar and the number (g_alertText).
+bool IsAlert(Kind k) { return k == Kind::Disk || k == Kind::GpuHot; }
+[[clang::no_destroy]] std::wstring g_alertText;
 enum class Phase { Hidden, Shown, Closing };
 
 constexpr double kInMs = 170.0, kOutMs = 220.0, kBarMs = 140.0, kGlassMs = 160.0;
@@ -856,7 +875,7 @@ struct Card {
     ComPtr<IDCompositionRectangleClip> backClip, fillClip;
     ComPtr<IDCompositionSurface> backSurface, chromeSurface, fillSurface;
     ComPtr<ID2D1Bitmap1> blurTarget;
-    ComPtr<IDWriteTextFormat> number, icon;
+    ComPtr<IDWriteTextFormat> number, icon, label;
     HANDLE timer = nullptr;  // Waitable: hold, then exit, then stop the capture.
     int timerStage = 0;      // 1: hold ended -> exit. 2: exit ended -> hide. 3: idle -> stop capture.
 };
@@ -873,6 +892,8 @@ void SetTimerStage(int stage, double ms) {
 
 const wchar_t* IconFor(Kind kind, int value, bool muted) {
     if (kind == Kind::Brightness) return L"\xE706";
+    if (kind == Kind::Disk) return L"\xEDA2";    // HardDrive
+    if (kind == Kind::GpuHot) return L"\xE7BA";  // Warning
     if (kind == Kind::Battery) {  // Battery0..Battery9, full: Battery10.
         static const wchar_t levels[11][2] = {{0xE850, 0}, {0xE851, 0}, {0xE852, 0}, {0xE853, 0}, {0xE854, 0}, {0xE855, 0},
                                               {0xE856, 0}, {0xE857, 0}, {0xE858, 0}, {0xE859, 0}, {0xE83F, 0}};
@@ -951,7 +972,7 @@ void RenderChrome() {
 
     // Icon, track, number.
     const bool dim = g_card.kind != Kind::Brightness && g_card.muted;
-    const bool lowBattery = g_card.kind == Kind::Battery && g_card.value < 15;
+    const bool lowBattery = (g_card.kind == Kind::Battery && g_card.value < 15) || IsAlert(g_card.kind);
     const float cy = (c.top + c.bottom) / 2;
     brush->SetColor(Rgba(dim || lowBattery ? 0xFF5A5F : 0xFFFFFF, 0.92f));
     if (g_card.kind == Kind::App && g_card.appIcon) {
@@ -963,6 +984,15 @@ void RenderChrome() {
                      {c.left + 14 * s, cy - 12 * s, c.left + 14 * s + 24 * s, cy + 12 * s}, brush.Get());
     }
     const auto& b = g_card.bar;
+    if (IsAlert(g_card.kind)) {  // The text in the place of the bar and the number.
+        brush->SetColor(Rgba(0xFFFFFF, 0.95f));
+        dc->DrawText(g_alertText.c_str(), static_cast<UINT32>(g_alertText.size()), g_card.label.Get(),
+                     {b.left - 4 * s, cy - 12 * s, c.right - 16 * s, cy + 12 * s}, brush.Get());
+        dc->EndDraw();
+        dc->SetTarget(nullptr);
+        Present(g_card.chromeSurface.Get(), chrome.Get());
+        return;
+    }
     const float br = (b.bottom - b.top) / 2;
     brush->SetColor(Rgba(0xFFFFFF, 0.22f));
     dc->FillRoundedRectangle({b, br, br}, brush.Get());
@@ -987,6 +1017,12 @@ void RenderFill() {
     dc->BeginDraw();
     dc->SetTransform(D2D1::Matrix3x2F::Identity());
     dc->Clear(D2D1::ColorF(0, 0, 0, 0));
+    if (IsAlert(g_card.kind)) {  // No bar.
+        dc->EndDraw();
+        dc->SetTarget(nullptr);
+        Present(g_card.fillSurface.Get(), bmp.Get());
+        return;
+    }
     const bool dim = g_card.kind != Kind::Brightness && g_card.muted;
     const bool lowBattery = g_card.kind == Kind::Battery && g_card.value < 15;
     dc->CreateSolidColorBrush(dim ? Rgba(0xFFFFFF, 0.35f) : lowBattery ? Rgba(0xFF5A5F) : Rgba(g_glass.accent), &brush);
@@ -1087,7 +1123,9 @@ bool BuildVisuals(HMONITOR monitor) {
     if (!make(g_gfx.textFamily.c_str(), DWRITE_FONT_WEIGHT_SEMI_BOLD, 14.0f * s, DWRITE_TEXT_ALIGNMENT_TRAILING,
               g_card.number) ||
         !make(g_gfx.iconFamily.c_str(), DWRITE_FONT_WEIGHT_NORMAL, kIconPx * s, DWRITE_TEXT_ALIGNMENT_CENTER,
-              g_card.icon)) {
+              g_card.icon) ||
+        !make(g_gfx.textFamily.c_str(), DWRITE_FONT_WEIGHT_NORMAL, 13.0f * s, DWRITE_TEXT_ALIGNMENT_LEADING,
+              g_card.label)) {
         ReleaseVisuals();
         return false;
     }
@@ -1617,6 +1655,116 @@ void BatteryThread() {
     } while (WaitForSingleObject(g_quit, 30000) == WAIT_TIMEOUT);
 }
 
+////////////////////////////////////////////////////////////////////////////////
+// 1.3: warnings of the system. Every 30 s: the free space of each fixed disk and the NVIDIA card's temperature
+// (NVML, nvml.dll of the driver, loaded only when the GPU warning is on). A disk warns when it falls below
+// `diskLow`% free and again below half of that; at start only if already below half (C: at 6% would show at
+// every start otherwise). The GPU warns at `gpuHot` °C and again only after cooling 5 °C. With a full-screen
+// app in front (a game, a presentation) nothing shows: the disk waits, the GPU keeps its peak and shows
+// "chegou a" when the game closes.
+
+bool FullScreenInFront() {
+    QUERY_USER_NOTIFICATION_STATE state{};
+    return SUCCEEDED(SHQueryUserNotificationState(&state)) &&
+           (state == QUNS_BUSY || state == QUNS_RUNNING_D3D_FULL_SCREEN || state == QUNS_PRESENTATION_MODE);
+}
+
+struct Nvml {
+    HMODULE dll = nullptr;
+    void* device = nullptr;
+    int (*getTemp)(void*, int, unsigned*) = nullptr;
+    int (*shutdown)() = nullptr;
+    bool Open() {
+        if (dll) return device != nullptr;
+        dll = LoadLibraryExW(L"nvml.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+        if (!dll) return false;
+        auto init = reinterpret_cast<int (*)()>(GetProcAddress(dll, "nvmlInit_v2"));
+        auto byIndex = reinterpret_cast<int (*)(unsigned, void**)>(GetProcAddress(dll, "nvmlDeviceGetHandleByIndex_v2"));
+        getTemp = reinterpret_cast<int (*)(void*, int, unsigned*)>(GetProcAddress(dll, "nvmlDeviceGetTemperature"));
+        shutdown = reinterpret_cast<int (*)()>(GetProcAddress(dll, "nvmlShutdown"));
+        if (!init || !byIndex || !getTemp || !shutdown || init() != 0) {
+            shutdown = nullptr;
+            return false;
+        }
+        if (byIndex(0, &device) != 0) device = nullptr;
+        return device != nullptr;
+    }
+    int Temperature() {  // -1: none.
+        unsigned t = 0;
+        return device && getTemp(device, 0 /* NVML_TEMPERATURE_GPU */, &t) == 0 ? int(t) : -1;
+    }
+    void Close() {
+        if (shutdown) shutdown();
+        if (dll) FreeLibrary(dll);
+        *this = Nvml{};
+    }
+};
+
+void SystemThread() {
+    struct DiskStep {
+        wchar_t letter;
+        int step;  // 0 fine, 1 below diskLow, 2 below half of it.
+    };
+    std::vector<DiskStep> disks;
+    Nvml nvml;
+    bool first = true, gpuArmed = true;
+    int gpuPeak = -1;  // Hot while a full-screen app was in front: shown when it leaves.
+    do {
+        HWND h = g_osdWnd;
+        const bool busy = FullScreenInFront();
+        if (g_settings.diskLow > 0) {
+            const DWORD mask = GetLogicalDrives();
+            for (int i = 2; i < 26; i++) {  // C: on.
+                if (!(mask & (1u << i))) continue;
+                const wchar_t root[] = {wchar_t(L'A' + i), L':', L'\\', 0};
+                if (GetDriveTypeW(root) != DRIVE_FIXED) continue;
+                ULARGE_INTEGER avail{}, total{}, freeBytes{};
+                if (!GetDiskFreeSpaceExW(root, &avail, &total, &freeBytes) || !total.QuadPart) continue;
+                const double pct = 100.0 * double(freeBytes.QuadPart) / double(total.QuadPart);
+                const double half = g_settings.diskLow / 2.0;
+                int step = pct < half ? 2 : pct < g_settings.diskLow ? 1 : 0;
+                auto it = std::find_if(disks.begin(), disks.end(), [&](auto& d) { return d.letter == root[0]; });
+                const int before = it == disks.end() ? (first ? 1 : 0) : it->step;
+                if (it == disks.end()) {
+                    disks.push_back({root[0], 0});
+                    it = disks.end() - 1;
+                } else if (step < it->step && pct < (it->step == 2 ? half : double(g_settings.diskLow)) + 1.0) {
+                    step = it->step;  // 1 point of margin: a disk around the line does not warn again and again.
+                }
+                if (step > before) {
+                    if (busy || !h) continue;  // Later: the step stays where it was.
+                    const int gb = int(std::min<ULONGLONG>(freeBytes.QuadPart >> 30, 0xFFFF));
+                    Wh_Log(L"Avisos: disco %c: %.1f%% livre (%d GB)", root[0], pct, gb);
+                    PostMessageW(h, WM_OSD_ALERT, 0, (LPARAM(root[0]) << 16) | gb);
+                }
+                it->step = step;
+            }
+        }
+        if (g_settings.gpuHot > 0 && nvml.Open()) {
+            const int t = nvml.Temperature();
+            if (first) Wh_Log(L"Avisos: GPU %d C ao ligar (NVML)", t);
+            if (t >= g_settings.gpuHot && gpuArmed) {
+                if (busy || !h) {
+                    gpuPeak = std::max(gpuPeak, t);
+                } else {
+                    Wh_Log(L"Avisos: GPU a %d C", t);
+                    PostMessageW(h, WM_OSD_ALERT, 1, t);
+                    gpuArmed = false;
+                    gpuPeak = -1;
+                }
+            } else if (gpuPeak >= 0 && !busy && h) {
+                Wh_Log(L"Avisos: GPU chegou a %d C", gpuPeak);
+                PostMessageW(h, WM_OSD_ALERT, 2, gpuPeak);
+                gpuPeak = -1;
+                gpuArmed = t >= 0 && t <= g_settings.gpuHot - 5;
+            }
+            if (!gpuArmed && t >= 0 && t <= g_settings.gpuHot - 5 && gpuPeak < 0) gpuArmed = true;
+        }
+        first = false;
+    } while (WaitForSingleObject(g_quit, 30000) == WAIT_TIMEOUT);
+    nvml.Close();
+}
+
 LRESULT CALLBACK OsdWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
     try {
         switch (msg) {
@@ -1654,6 +1802,19 @@ LRESULT CALLBACK OsdWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
             case WM_OSD_BATTERY:
                 Show(Kind::Battery, int(wParam), false, lParam ? 4000 : 2500);
                 return 0;
+            case WM_OSD_ALERT: {
+                wchar_t text[64];
+                if (wParam == 0) {
+                    swprintf_s(text, L"%c: %d GB livres", wchar_t(lParam >> 16), int(lParam & 0xFFFF));
+                } else if (wParam == 1) {
+                    swprintf_s(text, L"GPU a %d \u00B0C", int(lParam));
+                } else {
+                    swprintf_s(text, L"GPU chegou a %d \u00B0C", int(lParam));
+                }
+                g_alertText = text;
+                Show(wParam == 0 ? Kind::Disk : Kind::GpuHot, 0, false, 5000);
+                return 0;
+            }
             case WM_OSD_BRIGHT:
                 if (lParam && g_brightTarget >= 0) Show(Kind::Brightness, g_brightTarget, false);
                 return 0;
@@ -1853,6 +2014,7 @@ BOOL Wh_ModInit() {
     g_osdThread = LvThread(L"Avisos", [] { OsdThread(); });
     g_brightThread = LvThread(L"Avisos: brilho", [] { BrightnessThread(); });
     g_batteryThread = LvThread(L"Avisos: bateria", [] { BatteryThread(); });
+    g_systemThread = LvThread(L"Avisos: sistema", [] { SystemThread(); });
     g_keysThread = LvThread(L"Avisos: teclas", [] { KeysThread(); }, &g_keysThreadId);
     g_initialized = true;
     return TRUE;
@@ -1866,7 +2028,7 @@ void Wh_ModUninit() {
     LvGlassJoinAccess();  // The shared glass's access request may still be waiting (shared/lv-vidro.h).
     if (g_keysThreadId) PostThreadMessageW(g_keysThreadId, WM_QUIT, 0, 0);
     if (g_quit) SetEvent(g_quit);
-    for (HANDLE* t : {&g_keysThread, &g_osdThread, &g_brightThread, &g_batteryThread}) {
+    for (HANDLE* t : {&g_keysThread, &g_osdThread, &g_brightThread, &g_batteryThread, &g_systemThread}) {
         if (*t) {
             WaitForSingleObject(*t, 5000);
             CloseHandle(*t);

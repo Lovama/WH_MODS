@@ -10,7 +10,7 @@
 - **`converter/tools/media.inc`** (1023 linhas, 37 funções): 9 MediaInfo · 22 ProbeMedia · 62 MakeVideoManager · 82 AskUpright · 105 OpenFrameReader · 127 CopyFrame · 149 Seek · 158 MakeTimer · 159 SleepUntil · 184 AudioOut · 328 VideoFeed · 370 VideoFeedThread · 537 ThumbFeed · 566 ThumbFeedThread · 638 NRect · 644 TurnRect · 649 UnturnRect · 652 AudioPeaks · 704 TrimEdit · 719 EditText · 730 ParseEdit · 774 CropPixels · 786 GpuCrop · 876 CpuCropNv12 · 917 CroppedType · 934 FrameStamp · 943 SaveFramePng
 - **`converter/tools/organize.inc`** (244 linhas, 12 funções): 7 OrgCategory · 27 OrgGroup · 33 OrganizeUi · 232 RunOrganize
 - **`converter/tools/peek.inc`** (1328 linhas, 33 funções): 17 PeekKind · 19 PeekEntry · 26 PeekLoad · 53 ZipU16 · 54 ZipU32 · 55 ZipU64 · 58 ArchiveName · 70 ReadZipListing · 151 StartPiped · 184 ReadTarListing · 246 FinishEntries · 305 PeekLoader · 497 PeekFile · 531 PeekSession · 551 PeekMedia · 553 PeekPosition · 560 PeekPlaying · 565 ClosePeekFile · 585 OpenPeekFile · 680 PeekSync · 774 PeekContentSize · 835 PeekWantRect · 849 SameRect · 855 PeekDrawTurned · 871 DrawMediaBar · 906 DrawWave · 938 DrawArchive · 969 PeekStep · 1084 PeekGo · 1099 PeekTimeAt · 1104 PeekToggle · 1128 PeekSeekTo · 1134 PeekHit · 1143 PeekMove · 1158 PeekDown · 1173 PeekUp · 1199 PeekProc · 1255 RunPeek
-- **`converter/tools/power.inc`** (151 linhas, 12 funções): 8 PowerAction · 21 PowerUi · 98 EnableShutdownPrivilege · 109 DoPowerAction · 141 RunPower
+- **`converter/tools/power.inc`** (211 linhas, 16 funções): 11 PowerAction · 24 EnvIsOne · 29 PowerUpdatePending · 39 PowerUi · 145 EnableShutdownPrivilege · 156 DoPowerAction · 200 RunPower
 - **`converter/tools/rename.inc`** (648 linhas, 30 funções): 15 RenameItem · 25 CaseText · 41 SeparatorText · 55 DateLoad · 61 SameText · 65 ReplaceNoCase · 80 TrimName · 86 StampText · 94 RenameStep · 98 RenameUi · 611 RunRename
 - **`converter/tools/trim.inc`** (945 linhas, 51 funções): 18 ClockText · 27 SpanText · 38 Chip · 47 DrawChip · 67 FrameSave · 73 TrimSeg · 77 TrimUi · 930 RunTrim
 - **`converter/tools/ui.inc`** (730 linhas, 64 funções): 13 TextWidth · 22 Thousands · 28 Count · 32 DateText · 41 ClipboardText · 54 SetClipboard · 66 ShowInFolder · 84 Button · 92 DrawButton · 112 LayoutFooter · 125 DrawCheck · 144 DrawSpinner · 150 Segmented · 216 TextBox · 239 BoxLayout · 245 BoxPad · 247 CaretX · 255 BoxHit · 264 WordChar · 265 WordLeft · 270 WordRight · 277 BoxErase · 284 BoxInsert · 305 BoxKey · 351 BoxDown · 372 BoxDrag · 376 DrawTextBox · 439 Scroller · 494 ToolUi · 515 ToolWin · 522 ToolClose · 524 ToolProc · 603 ToolStep · 635 GrabForeground · 651 RunToolWindow · 695 FileOpJob · 702 RunFileOp · 726 ItemOf
@@ -43,7 +43,7 @@
 | `mark` | Marca d'água… | cartão no Explorer (prévia = resultado) + worker; "(marca)" ao lado | pronto (1.7) |
 | `organize` | Organizar pasta | cartão no Explorer, `IFileOperation` (Ctrl+Z desfaz) | pronto |
 | `dupes` | Achar duplicados | cartão no Explorer: Idênticos (SHA-256) ou Parecidas (dHash); vai para a Lixeira | pronto |
-| `power` | Desligar (Alt+F4) | cartão de vidro (popup): Desligar, Reiniciar, Suspender, Bloquear; aberto pelo Context Menu (lv) lv.21 no lugar do `ExitWindowsDialog`; `LVCONVERT_POWER_DRY=1` só registra | pronto (20/12) |
+| `power` | Desligar (Alt+F4) | cartão de vidro (popup): Desligar, Reiniciar, Suspender, Bloquear; aberto pelo Context Menu (lv) lv.21+ no lugar do `ExitWindowsDialog`; com atualização esperando, oferece instalá-la (21/12); `LVCONVERT_POWER_DRY=1` só registra | pronto (20/12) |
 
 Onde aparecem (context-menu-lv 1.0-lv.17, `MakeToolsGroup`): Quem está
 usando? sempre ("…o disco?" na raiz de um disco); Renomear com 2+ itens; Limpar só com fotos (jpg, png, webp,
@@ -66,3 +66,11 @@ pelo Win+V do mod `clipboard-lv`, com `--near` (abaixo do cursor de texto) e
   `LVCONVERT_POWER_DRY=1` (só grava `desligar: <ação> (teste, nada feito)` no log). Medido: 173–178 fps no
   hospedeiro, 180 fps no Explorer. Armadilha do teste: passar `-Actions 'a','b'` ao `card.ps1` por
   `powershell -Command "& ..."` (pelo `-File` a lista vira uma palavra só e nenhuma tecla chega).
+- **21/12: `power` com atualização esperando (ideia 61).** `PowerUpdatePending()` lê a mesma chave do Windows Update
+  (`...\WindowsUpdate\Auto Update\RebootRequired`); com ela, subtítulo "Há uma atualização esperando o reinício."
+  e uma linha com caixa marcada "Instalar a atualização ao desligar ou reiniciar" (clique ou tecla A troca).
+  Marcada, Desligar/Reiniciar usam `InitiateShutdownW(SHUTDOWN_INSTALL_UPDATES | POWEROFF/RESTART)` (sem o
+  híbrido, como o "Atualizar e desligar" do Windows), carregada do advapi32 na hora (o build não liga o advapi32);
+  se falhar, cai no `ExitWindowsEx` sem instalar. Suspender e Bloquear não mudam. Teste:
+  `LVCONVERT_POWER_UPDATE=1` finge a atualização. Medido no hospedeiro: 175–178 fps; Enter → "Desligar, instalando
+  a atualização (teste)"; A + seta + Enter → "Reiniciar (teste)"; sem atualização a tecla A não faz nada.

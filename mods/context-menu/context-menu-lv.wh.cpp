@@ -2,7 +2,7 @@
 // @id              context-menu-lv
 // @name            Context Menu (lv)
 // @description     Menu do botão direito em vidro desfocado ao vivo, desenhado pela GPU no Explorer, na área de trabalho e na barra de tarefas: animações suaves, itens organizados
-// @version         1.0-lv.21
+// @version         1.0-lv.22
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
@@ -95,7 +95,7 @@ Requer o lv-convert em `%LOCALAPPDATA%\Programs\lv-convert`
   $description: Submenu com Quem está usando?, Renomear em lote, Limpar dados da foto, Marca d'água, Cortar vídeo, Organizar pasta e Achar duplicados (com o lv-convert)
 - powerCard: true
   $name: Desligar de vidro (Alt+F4)
-  $description: Alt+F4 na área de trabalho abre um cartão de vidro com Desligar, Reiniciar, Suspender e Bloquear no lugar da caixa antiga (com o lv-convert). Com uma atualização esperando a reinicialização, abre a caixa do Windows
+  $description: Alt+F4 na área de trabalho abre um cartão de vidro com Desligar, Reiniciar, Suspender e Bloquear no lugar da caixa antiga (com o lv-convert). Com uma atualização esperando o reinício, o cartão oferece instalá-la
 */
 // ==/WindhawkModSettings==
 
@@ -3625,18 +3625,10 @@ void StartConvert(WarmConverter& w, const std::wstring& target, const std::vecto
 
 // lv.21: Alt+F4 on the desktop (or the taskbar) calls shell32's ExitWindowsDialog (ordinal 60): the old
 // "Shut Down Windows" box. It becomes the glass card `power` of lv-stage (Desligar, Reiniciar, Suspender,
-// Bloquear). With an update waiting for the restart, Windows' own box stays: it offers "Atualizar e ...".
+// Bloquear). lv.22: with an update waiting for the restart the card itself offers to install it (before, the
+// hook left Windows' own box for that).
 using ExitWindowsDialog_t = void(WINAPI*)(HWND);
 ExitWindowsDialog_t ExitWindowsDialog_Original;
-
-bool UpdateWaitsForRestart() {
-    HKEY key = nullptr;
-    const bool waits = RegOpenKeyExW(HKEY_LOCAL_MACHINE,
-                                     L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\WindowsUpdate\\Auto Update\\RebootRequired",
-                                     0, KEY_READ, &key) == ERROR_SUCCESS;
-    if (key) RegCloseKey(key);
-    return waits;
-}
 
 HWND OpenPowerCard() {
     HWND found = nullptr;
@@ -3657,7 +3649,7 @@ HWND OpenPowerCard() {
 }
 
 void WINAPI ExitWindowsDialog_Hook(HWND owner) {
-    if (g_settings.powerCard && !UpdateWaitsForRestart()) {
+    if (g_settings.powerCard) {
         if (HWND open = OpenPowerCard()) {
             SetForegroundWindow(open);
             return;

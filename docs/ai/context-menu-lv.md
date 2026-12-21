@@ -2,14 +2,14 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **Arquivo:** `mods/context-menu/context-menu-lv.wh.cpp` (4901 linhas) · versão 1.0-lv.21 · roda em `explorer.exe` · x86-64
+- **Arquivo:** `mods/context-menu/context-menu-lv.wh.cpp` (4893 linhas) · versão 1.0-lv.22 · roda em `explorer.exe` · x86-64
 - **O que faz:** Menu do botão direito em vidro desfocado ao vivo, desenhado pela GPU no Explorer, na área de trabalho e na barra de tarefas: animações suaves, itens organizados
 - **Configurações** (10): `iconRow`, `groupPrograms`, `animate`, `glass`, `askAssistants`, `terminalHere`, `quickNew`, `convert`, `tools`, `powerCard`
 - **Ganchos e escutas** (3):
-  - 4856: `Wh_SetFunctionHook(reinterpret_cast<void*>(TrackPopupMenuEx), reinterpret_cast<void*>(TrackPopupMenu`
-  - 4858: `Wh_SetFunctionHook(reinterpret_cast<void*>(TrackPopupMenu), reinterpret_cast<void*>(TrackPopupMenu_H`
-  - 4862: `Wh_SetFunctionHook(exitDialog, reinterpret_cast<void*>(ExitWindowsDialog_Hook),`
-- **Mapa** (182 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/context-menu/context-menu-lv.wh.cpp`): 107 LvHandlerFailed · 140 LvThreadStart · 156 LvThread · 344 LvThemeValue · 417 LvGlassJoinAccess · 3659 ExitWindowsDialog_Hook · 3783 RuntimeKey · 4429 RunLoop · 4627 RunMenu · 4812 TrackPopupMenuEx_Hook · 4819 TrackPopupMenu_Hook · 4841 Wh_ModInit · 4869 Wh_ModUninit · 4897 Wh_ModSettingsChanged
+  - 4848: `Wh_SetFunctionHook(reinterpret_cast<void*>(TrackPopupMenuEx), reinterpret_cast<void*>(TrackPopupMenu`
+  - 4850: `Wh_SetFunctionHook(reinterpret_cast<void*>(TrackPopupMenu), reinterpret_cast<void*>(TrackPopupMenu_H`
+  - 4854: `Wh_SetFunctionHook(exitDialog, reinterpret_cast<void*>(ExitWindowsDialog_Hook),`
+- **Mapa** (181 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/context-menu/context-menu-lv.wh.cpp`): 107 LvHandlerFailed · 140 LvThreadStart · 156 LvThread · 344 LvThemeValue · 417 LvGlassJoinAccess · 3651 ExitWindowsDialog_Hook · 3775 RuntimeKey · 4421 RunLoop · 4619 RunMenu · 4804 TrackPopupMenuEx_Hook · 4811 TrackPopupMenu_Hook · 4833 Wh_ModInit · 4861 Wh_ModUninit · 4889 Wh_ModSettingsChanged
 - **Citado em:** `docs/CONEXOES.md`: 244 (Alt+F4 → cartão Desligar (20/12)) · `docs/TESTES.md`: 157 (context-menu-lv 1.0-lv.1 (substitui o Ni), 172 (context-menu-lv 1.0-lv.12 + lv-convert 1), 203 (context-menu-lv 1.0-lv.13 + explorer-gpu), 220 (Conexões (2026-12-12): Tema, Espiar com ), 245 (Ferramentas (2026-12-13): context-menu-l), 306 (Conversor: caber em um tamanho, juntar v), 547 (Context Menu (lv) 1.0-lv.18 e Bolinha su), 597 (Context Menu (lv) lv.19: Lixeira (2026-1) · `docs/HISTORICO.md`: 80 (Grupo B: Conversor (lv-convert.cpp, cont)
 
 <!-- /auto -->
@@ -48,3 +48,7 @@
   (`...\WindowsUpdate\Auto Update\RebootRequired`: a caixa do Windows oferece "Atualizar e desligar"). Alt+F4 de
   novo com o cartão aberto: o foco volta a ele. Testado com `WM_CLOSE` na `Shell_TrayWnd` (abre igual ao Alt+F4):
   180 fps, primeiro plano, Esc fecha. `WM_CLOSE` no `Progman` não abre nada (o Alt+F4 de verdade fica no TESTES).
+- **lv.22 (21/12): o cartão também com atualização esperando (pedido do dono, ideia 61).** O gancho não cai mais
+  na caixa do Windows quando existe a `RebootRequired`: o próprio cartão mostra a linha "Instalar a atualização
+  ao desligar ou reiniciar" (ver a ficha do lv-convert). A caixa do Windows fica só para `powerCard` desligada ou
+  sem `lv-stage.dll`. Instalado: verify OK; `WM_CLOSE` na `Shell_TrayWnd` → cartão em primeiro plano, Esc fecha.

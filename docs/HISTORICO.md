@@ -459,3 +459,18 @@ Claude em 97% (zera segunda 07:00) para não deixar um mod pela metade.
   O "na hora" não deu: o XAML do sistema não deixa mudar o atraso da dica (dito ao dono).
 - **57 Menu Iniciar:** medido, já abre a 180 fps pela GPU; nada a acelerar. Perguntado ao dono se quer trocar a
   curva (mod novo no processo do Iniciar).
+
+## 21/12 tarde: atualizar e desligar, disco cheio, GPU quente, Explorer medido
+Pedido do dono (formulário): atualizar e desligar "fazer", avisos de disco e GPU "fazer", medir o Explorer,
+release "pronto, publicar"; rede no medidor "não", áreas virtuais "não uso". "Após atualize github, cheque tudo e
+veja se os mods estão ok".
+- **Context Menu lv.22 + cartão `power`:** com atualização esperando, o cartão abre (antes caía na caixa do Windows)
+  com a linha "Instalar a atualização" marcada → `InitiateShutdownW(SHUTDOWN_INSTALL_UPDATES)`. 175–178 fps no
+  hospedeiro; Explorer: primeiro plano, Esc fecha.
+- **Glass OSD 1.3:** disco abaixo de 10%/5% livre e GPU NVIDIA ≥ 80 °C (NVML), nada durante jogo em tela cheia (a
+  GPU mostra o pico depois). Achado: o C: do dono está com 6,1% livre (29 GB), por isso ao ligar só avisa abaixo
+  de 5%. Mensagens falsas: três cartões, 0,45 ms de trabalho.
+- **Explorer por janela (`janelas.py`):** 1ª rodada +11 MB/janela (aquecimento depois de reinstalar dois mods),
+  2ª +2,6 MB, 3ª (20 janelas) +0,95 MB e 71 alças: igual ao normal do Windows. O "+43 MB/h" do saude.py eram as
+  reinstalações. Lição: medir três rodadas antes de chamar de vazamento.
+Ficou: o dono ver o texto dos avisos e o cartão com atualização (TESTES).

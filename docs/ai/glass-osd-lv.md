@@ -2,14 +2,14 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **Arquivo:** `mods/glass-osd/glass-osd-lv.wh.cpp` (1883 linhas) · versão 1.2 · roda em `explorer.exe` · x86-64
-- **O que faz:** Volume e brilho num cartão de vidro ao vivo embaixo da tela: teclas de volume, roda do mouse na barra (volume), Ctrl + roda sobre um app (volume só dele) e Shift + roda na barra (brilho, passo de 1%); bateria dos fones sem fio ao conectar e quando acaba
-- **Configurações** (7): `volumeStep`, `brightnessStep`, `volumeKeys`, `taskbarWheel`, `appWheel`, `battery`, `holdMs`
+- **Arquivo:** `mods/glass-osd/glass-osd-lv.wh.cpp` (2045 linhas) · versão 1.3 · roda em `explorer.exe` · x86-64
+- **O que faz:** Volume e brilho num cartão de vidro ao vivo embaixo da tela: teclas de volume, roda do mouse na barra (volume), Ctrl + roda sobre um app (volume só dele) e Shift + roda na barra (brilho, passo de 1%); bateria dos fones sem fio ao conectar e quando acaba; disco quase cheio e GPU quente
+- **Configurações** (9): `volumeStep`, `brightnessStep`, `volumeKeys`, `taskbarWheel`, `appWheel`, `battery`, `diskLow`, `gpuHot`, `holdMs`
 - **Ganchos e escutas** (3):
-  - 1751: `g_keyHook = SetWindowsHookExW(WH_KEYBOARD_LL, KeyboardProc, self, 0);`
-  - 1813: `WindhawkUtils::SetFunctionHook(wndProc, InputSiteWindowProc_Hook, &InputSiteWindowProc_Original);`
-  - 1848: `WindhawkUtils::SetFunctionHook(p, CreateWindowInBand_Hook, &CreateWindowInBand_Original);`
-- **Mapa** (67 funções): 111 LvHandlerFailed · 138 LvThreadJob · 144 LvThreadStart · 160 LvThread · 173 capture · 174 directx · 175 direct3d11 · 188 LoadSettings · 232 LvFrameMeter · 329 IGraphicsCaptureItemInterop · 333 IDirect3DDxgiInterfaceAccess · 339 Gfx · 353 FamilyExists · 364 EnsureGfx · 416 Rgba · 421 LvThemeValue · 429 ThemeGlass · 434 RefreshTheme · 447 Capture · 469 RequestBorderless · 494 LvGlassJoinAccess · 501 OnFrame · 539 StopCapture · 564 StartCapture · 631 NowMs · 642 SinceMs · 653 EaseInOut · 660 Ease · 671 TargetBitmap · 680 Present · 705 WithEndpointVolume · 721 ChangeVolume · 755 BrightnessThread · 824 Kind · 825 Phase · 831 Card · 866 SetTimerStage · 874 IconFor · 888 Glass · 890 RenderChrome · 979 RenderFill · 1000 RenderBack · 1033 ReleaseVisuals · 1042 BuildVisuals · 1138 CurrentOpacity · 1144 AnimateOpacity · 1158 AnimateBar · 1174 PlaceWindow · 1192 Show · 1236 OnTimer · 1266 KnownFolder · 1267 KnownFolders · 1293 SameId · 1295 ProcessPath · 1306 ProcessHasId · 1344 AppAudio · 1349 FindAppAudio · 1412 AppIconBitmap · 1450 AppIdAt · 1492 OnAppVolume · 1521 OnVolume · 1527 OnBrightness · 1552 BatteryDevice · 1557 ReadBatteries · 1586 BatteryThread · 1620 OsdWndProc · 1671 OsdThread · 1733 KeyboardProc · 1747 KeysThread · 1764 IsTaskbarWindow · 1771 InputSiteWindowProc_Hook · 1801 HookInputSite · 1818 HookExistingTaskbar · 1830 CreateWindowInBand_Hook · 1844 Wh_ModInit · 1861 Wh_ModAfterInit · 1865 Wh_ModUninit · 1881 Wh_ModSettingsChanged
+  - 1912: `g_keyHook = SetWindowsHookExW(WH_KEYBOARD_LL, KeyboardProc, self, 0);`
+  - 1974: `WindhawkUtils::SetFunctionHook(wndProc, InputSiteWindowProc_Hook, &InputSiteWindowProc_Original);`
+  - 2009: `WindhawkUtils::SetFunctionHook(p, CreateWindowInBand_Hook, &CreateWindowInBand_Original);`
+- **Mapa** (73 funções): 121 LvHandlerFailed · 148 LvThreadJob · 154 LvThreadStart · 170 LvThread · 183 capture · 184 directx · 185 direct3d11 · 200 LoadSettings · 248 LvFrameMeter · 345 IGraphicsCaptureItemInterop · 349 IDirect3DDxgiInterfaceAccess · 355 Gfx · 369 FamilyExists · 380 EnsureGfx · 432 Rgba · 437 LvThemeValue · 445 ThemeGlass · 450 RefreshTheme · 463 Capture · 485 RequestBorderless · 510 LvGlassJoinAccess · 517 OnFrame · 555 StopCapture · 580 StartCapture · 647 NowMs · 658 SinceMs · 669 EaseInOut · 676 Ease · 687 TargetBitmap · 696 Present · 721 WithEndpointVolume · 737 ChangeVolume · 771 BrightnessThread · 840 Kind · 842 IsAlert · 844 Phase · 850 Card · 885 SetTimerStage · 893 IconFor · 909 Glass · 911 RenderChrome · 1009 RenderFill · 1036 RenderBack · 1069 ReleaseVisuals · 1078 BuildVisuals · 1176 CurrentOpacity · 1182 AnimateOpacity · 1196 AnimateBar · 1212 PlaceWindow · 1230 Show · 1274 OnTimer · 1304 KnownFolder · 1305 KnownFolders · 1331 SameId · 1333 ProcessPath · 1344 ProcessHasId · 1382 AppAudio · 1387 FindAppAudio · 1450 AppIconBitmap · 1488 AppIdAt · 1530 OnAppVolume · 1559 OnVolume · 1565 OnBrightness · 1590 BatteryDevice · 1595 ReadBatteries · 1624 BatteryThread · 1666 FullScreenInFront · 1672 Nvml · 1703 SystemThread · 1768 OsdWndProc · 1832 OsdThread · 1894 KeyboardProc · 1908 KeysThread · 1925 IsTaskbarWindow · 1932 InputSiteWindowProc_Hook · 1962 HookInputSite · 1979 HookExistingTaskbar · 1991 CreateWindowInBand_Hook · 2005 Wh_ModInit · 2023 Wh_ModAfterInit · 2027 Wh_ModUninit · 2043 Wh_ModSettingsChanged
 
 <!-- /auto -->
 
@@ -60,3 +60,15 @@
   estiver baixa. Ícone: Battery0–9/Battery10 da Fluent. Chave `battery`. **Só o que o Windows sabe:** os Galaxy
   Buds2 Pro do dono informam (quando conectados); o mouse Logitech (receptor do G HUB) não. Testado com mensagens
   falsas (80% e 9%): os dois cartões abriram, trabalho 0,45 ms, Explorer inteiro. Com os fones reais: TESTES.
+- **1.3 (21/12): disco quase cheio e GPU quente (pedido do dono, ideia 62).** Linha nova "Avisos: sistema", a cada
+  30 s. Disco: cada disco fixo (C: em diante); avisa ao cair abaixo de `diskLow`% livre (padrão 10) e de novo abaixo
+  da metade (5%), com 1 ponto de folga para não repetir em volta da linha; **ao ligar, só abaixo da metade**: o C:
+  do dono já está com 6,1% livre (29 GB de 476) e avisaria a cada Explorer. GPU: `nvml.dll` do driver NVIDIA
+  (`LoadLibraryEx` só com o aviso ligado; `nvmlInit_v2`, aparelho 0, `nvmlDeviceGetTemperature`); avisa a partir de
+  `gpuHot` °C (padrão 80) e só de novo depois de esfriar 5 °C. **Com app em tela cheia na frente**
+  (`SHQueryUserNotificationState`: ocupado, D3D em tela cheia, apresentação) nada aparece: o disco espera; a GPU
+  guarda o pico e mostra "GPU chegou a N °C" quando o jogo fecha. O cartão: ícone vermelho (HardDrive EDA2 /
+  Warning E7BA) e um texto no lugar da barra e do número (`g_alertText`, Segoe 13 px), 5 s na tela;
+  `WM_OSD_ALERT` (wParam 0 disco, 1 GPU, 2 pico). Medido: NVML leu 57 °C; mensagens falsas (C: 29 GB, 84 °C,
+  pico 86 °C) abriram os três cartões, trabalho 0,45 ms, sem erros. O texto na tela: TESTES (o cartão fica fora
+  das capturas).

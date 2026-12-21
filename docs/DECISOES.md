@@ -62,6 +62,13 @@ Iniciar "a 180fps, acelere com GPU obviamente", **8** Desligar/Reiniciar de vidr
 câmera em uso: **não**. 1 (Alt+arrastar), 5 (cronômetro), 9 (lupa), 10 (Lixeira na barra): não escolhidas.
 O Menu Iniciar já tem o oficial Start Menu Styler (tema LiquidGlass): a 7 é só o movimento, sem trocar o tema.
 
+## Lista de 21/12 (formulário)
+
+"Atualizar e desligar" no cartão de desligar: **fazer**. Avisos de disco quase cheio e GPU quente: **fazer** (os
+limites 10% e 80 °C foram os da sugestão). Velocidade da internet no medidor: **não**. Áreas de trabalho virtuais:
+**"não uso"**. Medir o Explorer por janela: **medir**. Release v1.6 do conversor: **"pronto, publicar"**. E: "após
+atualize github, cheque tudo e veja se os mods estão ok".
+
 ## Escolhas por mod
 
 - **Desktop Marquee:** atraso 50, fade 150, velocidade 100, ajustados por ele (19/12). **Não mexer.**

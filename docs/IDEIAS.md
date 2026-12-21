@@ -116,6 +116,13 @@ letra e fila, modo jogo, snap animado, aviso de Caps Lock, notificações com vi
 59. **Lupa suave (Win + roda).** Não escolhida.
 60. **Lixeira na barra.** Não escolhida.
 
+## Lista de 21/12 (o dono escolheu no formulário)
+
+61. **Desligar de vidro com "Atualizar e desligar":** com atualização esperando, o cartão oferece instalá-la. **Feito (21/12, Context Menu lv.22 + cartão `power`).**
+62. **Avisos do sistema:** disco quase cheio e GPU quente no aviso de vidro. **Feito (21/12, Glass OSD 1.3).**
+63. **Velocidade da internet no medidor da barra.** **Recusada (21/12: "não").**
+64. **Pontos das áreas de trabalho virtuais na barra (item 4).** **Recusada (21/12: "não uso").**
+
 ## Infraestrutura (detalhes no `docs/PLANO.md`)
 - **C:** peças compartilhadas de vidro e relógio.
 - **G:** medidor de fps padrão.

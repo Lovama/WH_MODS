@@ -1,6 +1,6 @@
 # Painel do projeto
 
-Atualizado em 20/12/2026, fim da tarde. **Primeiro arquivo de toda sessão.** Mostra só o que está vivo; cabe numa
+Atualizado em 21/12/2026, tarde. **Primeiro arquivo de toda sessão.** Mostra só o que está vivo; cabe numa
 tela. Quem mantém é a IA, ao terminar cada coisa (regras no `CLAUDE.md`, "Gerente do projeto").
 
 | Arquivo | Para quê |
@@ -20,15 +20,6 @@ Antes de sugerir ou investigar qualquer coisa: `python tools/jafeito.py <palavra
 28 mods do Windhawk (um deles liga o fundo animado) + o conversor (`lv-convert`), todos instalados e no GitHub. Explorer sem
 quedas há 3 dias. Todos os laços de animação no relógio de 180 Hz e medidos (`lv-quadros.log`). Nada meu pela
 metade.
-
-## Em andamento: lote 3 (20/12 noite; o dono escolheu, fazer todos; retomado 21/12)
-
-- [x] **58 Desligar de vidro:** Context Menu lv.21 + cartão `power` (falta o dono ver o Alt+F4 de verdade).
-- [x] **52 Win+D como uma cortina:** Window Motion lv.11 (falta o dono ver).
-- [x] **56 Dicas de vidro:** Taskbar Styler lv.6, no tema DockLike (o atraso continua o do Windows).
-- [x] **57 Menu Iniciar a 180 fps:** medido 21/12 (`animacao.py` 760,300,1160,700, Win e Esc, duas vezes): abrir
-  179–183 fps, 0 perdidos, ~130 ms; fechar 139–169 fps com 1–4 perdidos (pode ser o fundo animado na região). Já é
-  GPU (composição do Windows). A curva não é devagar-rápido-devagar (terços 0,32/0,05/0,60). Curva: o dono deixou como está (21/12).
 
 ## Monitorando
 
@@ -66,14 +57,19 @@ transferência. **Ele não quer rodada guiada** (DECISOES): só lembrar se ele p
 ## Não sugerir de novo
 
 Feito, recusado ou decidido; detalhes em `PROBLEMAS.md` e `DECISOES.md`.
-- Memória/vazamento do Explorer → feito (P-008).
+- Memória/vazamento do Explorer → feito (P-008); medido de novo 21/12: 0,95 MB e 71 alças por janela (normal).
 - 180 fps e GPU nos mods → feito (P-009 a P-014); o resto do Magic Pointer na GPU → não vale.
 - Hash no menu, renomear em lote, PDF, texto da imagem, mapa de espaço, remover fundo, favoritos → recusados.
 - Cor de destaque tirada do fundo → testada e recusada (o roxo fica).
 - Mover o Windhawk de disco → já está no NVMe.
 - Rodada de testes guiada → só se ele pedir.
+- Velocidade da internet no medidor, áreas de trabalho virtuais → recusados (21/12).
 
 ## Últimas sessões (detalhes no HISTORICO)
+
+- **21/12 tarde:** Context Menu lv.22 (atualizar e desligar no cartão), Glass OSD 1.3 (disco cheio, GPU quente),
+  Explorer medido por janela (0,95 MB e 71 alças: sem vazamento novo).
+- **20/12 noite e 21/12:** lote 3 (Desligar de vidro, Win+D cortina, bateria, dicas de vidro, Menu Iniciar medido).
 
 - **20/12 fim da tarde:** tremida dos ícones da barra resolvida (Taskbar Smooth Motion lv.6, P-017).
 - **20/12 tarde:** lote 2 (Explorer GPU lv.17, Window Motion lv.10, Magic Pointer lv.9 e lv.10, Flip 3D vsync.9,

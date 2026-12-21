@@ -243,4 +243,6 @@ Todo `explorer.exe` com o **Área de transferência (lv)** prende `ole32!DoDragD
 ## Alt+F4 → cartão Desligar (20/12)
 O Context Menu (lv) lv.21 intercepta o `ExitWindowsDialog` (shell32 #60) no Explorer e abre o destino `power` do
 lv-stage (`converter/tools/power.inc`), procurando um aberto pela classe `LvConvertTool` + título "Desligar".
+Desde a lv.22 o cartão abre também com atualização esperando: quem decide e lê a `RebootRequired` é o cartão
+(`PowerUpdatePending`), não o mod.
 Mudar o título do cartão quebra essa busca.
