@@ -666,7 +666,7 @@ Ensaio sem baixar nada: `python tools/test/ilha-contador.py 3`.
 - [ ] Magic Pointer lv.9 (Win+Shift+G): a onda (Ripple) igual a antes, só mais lisa e nítida (agora na GPU, 180 fps, sem blocos quando o PC está ocupado).
 - [ ] Magic Pointer lv.10, ações por app: selecionar algo num terminal → "Explicar este erro" / "Explicar este comando"; no VS Code → "Explicar este código" / "Achar o erro"; no navegador → "Resumir isto" / "Isso é verdade?"; no Excel → "Explicar esta fórmula" / "Escrever uma fórmula"; no WhatsApp/Discord/Outlook → "Sugerir resposta" / "Melhorar este texto"; no Word/Bloco de Notas → "Melhorar este texto" / "Corrigir o português". Clicar escreve o pedido no Claude (ou Gemini, o último usado), sem Enter. Desligar: opção "Ações conforme o app".
 - [ ] Flip 3D vsync.9: com duas janelas do Explorador (ou do Chrome) e outros apps abertos, Ctrl+Alt+Tab mostra só as janelas do app da frente; Tab passa entre elas e soltar o Alt troca. Alt+Tab igual a antes. Desligar: opção "Ctrl+Alt+Tab alterna entre as janelas do mesmo app".
-- [ ] Tema 1.1: a cor de destaque dos mods (lv) (menu, cartões, Explorer GPU) agora é o âmbar da galáxia (#B97946). Trocar a foto do Fundo animado ou o papel de parede muda a cor em ~1 s. Gostou? Senão, desligar "Cor tirada do fundo" no Tema (volta à cor do Windows).
+- [x] (recusado pelo dono, 20/12: o roxo fica; a opção está desligada) Tema 1.1: a cor de destaque dos mods (lv) (menu, cartões, Explorer GPU) agora é o âmbar da galáxia (#B97946). Trocar a foto do Fundo animado ou o papel de parede muda a cor em ~1 s. Gostou? Senão, desligar "Cor tirada do fundo" no Tema (volta à cor do Windows).
 - [ ] Taskbar Smooth Motion lv.6: abrir e fechar um app que não está fixado (Paint) e encostar o mouse na barra: os ícones não tremem mais; o fundo da barra só cresce e encolhe.
 - [ ] Context Menu lv.21: Alt+F4 na área de trabalho abre o cartão de vidro Desligar/Reiniciar/Suspender/Bloquear; setas e Enter, mouse, Esc fecha. Conferir o Bloquear (seguro) e, quando quiser, o Desligar.
 - [ ] Window Motion lv.11: Win+D com várias janelas abertas: elas deslizam juntas para a borda mais próxima, encolhendo e sumindo; Win+D de novo: voltam pelo mesmo caminho. Bonito? Rápido/lento demais (300 ms)?
@@ -680,3 +680,14 @@ Ensaio sem baixar nada: `python tools/test/ilha-contador.py 3`.
 - [ ] Segurar Win 1.0.2: as seis linhas novas em "Mods (lv)" (Ctrl+Alt+Tab, Alt+F4, Ctrl+Shift+T, Ctrl+Roda num app, Shift+Clique no X, 2 cliques no X) aparecem, nenhuma cortada; as teclas e o texto não se encostam.
 - [ ] Desligar (Alt+F4): o cartão não tem X e não sai do lugar arrastando o título; Esc fecha.
 - [ ] Desligar (Alt+F4), visual novo: vidro mais transparente, Desligar roxo, outros brancos. Efeitos no monitor inteiro: Bloquear (4) é seguro de testar; Desligar e depois Esc antes de 1 s mostra a tela pulsando e voltando; Suspender fecha e abre como olhos; Desligar de verdade: a tela se contrai para dentro do botão até uma gota roxa e apaga. Fica preto até o Windows assumir, sem a área de trabalho reaparecer?
+
+## 21/12: revisão geral (o que só dá para ver na tela)
+
+- [ ] Media Island lv.23: abrir e fechar o painel com música, com a barra à mostra: liso, e o brilho da barra de progresso igual a antes.
+- [ ] Com uma janela maximizada (barra escondida), começar e parar uma música e chamar a barra: aparece na hora, sem travar.
+- [ ] Vidros (menu do botão direito, volume, Win segurado, cartão de cópia) com um vídeo tocando atrás: o fundo do vidro anda tão liso quanto o vídeo.
+- [ ] Cartões do conversor: arrastar pelo título com um vídeo atrás: o vidro acompanha, sem congelar.
+- [ ] Barra de captura 1.3: PrintScreen, passar o mouse e o conta-gotas: liso; gravar em 120 ou 180 fps, se usar.
+- [ ] Cartão de cópia 1.3: apagar dois arquivos, um logo depois do outro: o aviso Desfazer some 4 s depois do último.
+- [ ] Depois de Win+L e entrar de novo: segurar o Win abre o cartão de atalhos; digitar "v" não abre nada.
+- [ ] Rolagem suave 1.1.1: girar a roda bem devagar (ou touchpad) no painel de pastas rola.

@@ -2,7 +2,7 @@
 // @id              smooth-scroll-lv
 // @name            Rolagem suave (lv)
 // @description     A roda do mouse nas listas antigas (painel de navegação do Explorer, Regedit, Painel de Controle, MMC) rola devagar-rápido-devagar, linha a linha no ritmo do monitor, sem saltos de 3 linhas
-// @version         1.1
+// @version         1.1.1
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
@@ -166,8 +166,11 @@ struct Anim {
     int done = 0;
     double from = 0;   // `done` when the current segment started.
     double start = 0;  // ms.
-    double pending = 0;  // Touchpad deltas below one line.
+    double pending = 0;  // Below one line (touchpads, high-resolution wheels): waits for the next message.
+    double touched = 0;  // ms of the last wheel message.
+    bool moving = false;
 };
+constexpr double kRestMs = 1000;  // A rest older than this belongs to another gesture.
 
 std::mutex g_mutex;
 [[clang::no_destroy]] std::unordered_map<HWND, Anim> g_anims;
@@ -217,15 +220,17 @@ LRESULT CALLBACK ListSubclassProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPa
                 std::lock_guard lock(g_mutex);
                 Anim& a = g_anims[hwnd];
                 const double now = NowMs();
+                if (now - a.touched > kRestMs || a.pending * asked < 0) a.pending = 0;
+                a.touched = now;
                 a.pending += asked;
                 const double whole = std::trunc(a.pending);
-                if (whole != 0) {
-                    a.pending -= whole;
-                    // Keep the motion: the new segment starts where the list is now.
-                    a.from = a.done;
-                    a.total += whole;
-                    a.start = now;
-                }
+                if (whole == 0) return 0;
+                a.pending -= whole;
+                // Keep the motion: the new segment starts where the list is now.
+                a.from = a.done;
+                a.total += whole;
+                a.start = now;
+                a.moving = true;
             }
             SetEvent(g_wake);
             return 0;
@@ -263,7 +268,7 @@ void FrameThread() {
         bool active;
         {
             std::lock_guard lock(g_mutex);
-            active = !g_anims.empty();
+            active = std::any_of(g_anims.begin(), g_anims.end(), [](const auto& a) { return a.second.moving; });
         }
         if (!active) {
             if (WaitForMultipleObjects(2, idle, FALSE, INFINITE) == WAIT_OBJECT_0) return;
@@ -274,6 +279,10 @@ void FrameThread() {
         std::lock_guard lock(g_mutex);
         for (auto it = g_anims.begin(); it != g_anims.end();) {
             Anim& a = it->second;
+            if (!a.moving) {
+                ++it;
+                continue;
+            }
             const double t = (now - a.start) / duration;
             const double position = a.from + (a.total - a.from) * EaseInOut(t);
             const int due = static_cast<int>(std::lround(position)) - a.done;
@@ -281,10 +290,18 @@ void FrameThread() {
                 PostMessageW(it->first, WM_VSCROLL, due > 0 ? SB_LINEDOWN : SB_LINEUP, 0);
             }
             a.done += due;
-            if (t >= 1 && a.done == static_cast<int>(std::lround(a.total)) && std::abs(a.pending) < 1) {
-                if (due) PostMessageW(it->first, WM_VSCROLL, SB_ENDSCROLL, 0);
+            if (t < 1 || a.done != static_cast<int>(std::lround(a.total))) {
+                ++it;
+                continue;
+            }
+            if (due) PostMessageW(it->first, WM_VSCROLL, SB_ENDSCROLL, 0);
+            const double rest = a.pending, touched = a.touched;
+            if (rest == 0) {
                 it = g_anims.erase(it);
             } else {
+                a = Anim{};
+                a.pending = rest;
+                a.touched = touched;
                 ++it;
             }
         }

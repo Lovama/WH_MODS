@@ -60,8 +60,11 @@ com `Slot = {LONG pid; LONG seq; double progress; wchar_t title[128]; wchar_t de
   (`pid` = 0) ao terminar. `seq` fica ímpar durante a escrita (seqlock).
   A ferramenta **Achar duplicados** usa a mesma tabela enquanto compara
   ("Procurando duplicados", a pasta, a barra).
-- A **Barra de downloads** (`taskbar-progress-lv` 1.2, no Explorer) lê a
-  tabela 5 vezes por segundo e mostra a linha que mudou por último numa pílula
+- **Quem pega ou devolve uma linha avisa** pelo evento `Local\lv-convert-progress-changed` (automático, `SetEvent`; o
+  lv-convert e a Barra de downloads fazem isso). Sem tarefa, a barra dorme nele e confere a cada 3 s; quem esquecer de
+  avisar aparece com até 3 s de atraso.
+- A **Barra de downloads** (`taskbar-progress-lv` 1.3, no Explorer) lê a
+  tabela 5 vezes por segundo enquanto há tarefa e mostra a linha que mudou por último numa pílula
   de vidro acima da barra de tarefas (e "+N" com mais linhas). Uma linha sem
   campos (o lv-convert) mostra o `title` e o texto do `detail`.
 - A **Media Island** não lê mais a tabela desde a lv.19 (19/12, pedido do dono:
@@ -246,3 +249,31 @@ lv-stage (`converter/tools/power.inc`), procurando um aberto pela classe `LvConv
 Desde a lv.22 o cartão abre também com atualização esperando: quem decide e lê a `RebootRequired` é o cartão
 (`PowerUpdatePending`), não o mod.
 Mudar o título do cartão quebra essa busca.
+
+## Mexer na barra de tarefas — só pelo laço de mensagens dela (21/12)
+Mudar a árvore XAML da barra (pôr ou tirar elementos) ou fazer trabalho pesado dentro de um `SendMessage` vindo de outra
+linha derruba ou trava o Explorer: com a barra escondida, o próprio layout atende mensagens no meio (P-020). Peça
+`shared/lv-na-linha.h`: `LvOnWindowThread(janela, função, dado)`. Usam: Media Island, Taskbar Smooth Motion. Com a barra
+escondida, cada mudança de largura da bandeja custa caro: quem anima a largura vai direto ao fim (`LvTaskbarOffScreen`, na
+ilha).
+
+## Quem é o único — vários `explorer.exe` (21/12)
+Todo mod de Explorer carrega em todo `explorer.exe` (pastas em processo separado). O que deve existir uma vez só espera a
+vez na peça `lv-um-so` (`LvOnlyOne::Wait(nome, sair)`): se o Explorer dono fecha, outro assume.
+| Trava | Quem |
+|---|---|
+| `Local\lv-clipboard-listener`, `Local\lv-shelf` | Área de transferência (travas próprias, mais antigas) |
+| `Local\lv-glass-osd-battery`, `Local\lv-glass-osd-system` | avisos de bateria e de disco/GPU |
+| `Local\lv-taskbar-progress-bar` | Barra de downloads |
+| `Local\lv-win-hold-shortcuts` | cartão de atalhos |
+| `windhawk-tool-mod_<id>` | o processo de um mod de ferramenta; o novo **espera** o velho sair (P-016) |
+
+## Jogo em tela cheia (21/12)
+Peça `lv-tela-cheia` (`LvFullScreen()`): D3D exclusivo, apresentação, ou uma janela sem título cobrindo o monitor. Não usar
+`SHQueryUserNotificationState` direto: com a barra que se esconde, toda janela maximizada conta como ocupada. Usam: avisos,
+Barra de downloads, prateleira, cantinho do relógio.
+
+## Mods oficiais ligados ao lado dos nossos (21/12)
+`tools/conflicts.py` olha os 13. **Só um briga:** Windows Animations × Window Motion (os dois animam minimizar e restaurar;
+P-026, espera o dono). Convivem: Taskbar Auto-Hide When Maximized (decide quando esconder; o Autohide anima), Taskbar Clock
+Customization (escreve o medidor que o Clique no medidor lê).

@@ -8,7 +8,7 @@
 - **Ganchos e escutas** (1):
   - 393: `if (!WindhawkUtils::SetFunctionHook(TranslateMessage, TranslateMessage_Hook, &TranslateMessage_Origi`
 - **Mapa** (18 funções): 73 PeekItems · 84 ClassOf · 92 IsItemList · 103 ModifiersDown · 111 BrowserFor · 128 PeekList · 134 PathOf · 146 BuildPeekList · 222 SelectPeekItem · 240 Expand · 250 PeekJob · 255 PeekThread · 271 StartPeek · 334 HandleSpace · 354 NoteKey · 366 TranslateMessage_Hook · 386 LoadSettings · 390 Wh_ModInit · 400 Wh_ModUninit · 405 Wh_ModSettingsChanged
-- **Citado em:** `docs/CONEXOES.md`: 94 (Espiar com Espaço — lv-stage.dll) · `docs/TESTES.md`: 220 (Conexões (2026-12-12): Tema, Espiar com ), 358 (Espiar 2: vídeo e som tocando, setas, pa) · `docs/HISTORICO.md`: 146 (Grupo E: Espiar com Espaço (tools/peek.i)
+- **Citado em:** `docs/CONEXOES.md`: 97 (Espiar com Espaço — lv-stage.dll) · `docs/TESTES.md`: 220 (Conexões (2026-12-12): Tema, Espiar com ), 358 (Espiar 2: vídeo e som tocando, setas, pa) · `docs/HISTORICO.md`: 146 (Grupo E: Espiar com Espaço (tools/peek.i)
 
 <!-- /auto -->
 

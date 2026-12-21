@@ -968,6 +968,7 @@ void DrawArchive(D2D1_RECT_F box, float alpha) {
 
 bool PeekStep(double dt) {
     PeekSync();
+    t.alive = PeekPlaying();
     // O cartão acompanha o arquivo, devagar-rápido-devagar.
     const D2D1_RECT_F want = PeekWantRect();
     if (!SameRect(want, pv.to)) {
@@ -1197,6 +1198,7 @@ void PeekUp(POINT p) {
 }
 
 LRESULT CALLBACK PeekProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    if (DragCard(hwnd, msg, wp)) return 0;
     switch (msg) {
         case WM_NCHITTEST: {
             POINT p{GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};

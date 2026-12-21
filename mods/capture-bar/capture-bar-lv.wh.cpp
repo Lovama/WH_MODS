@@ -2,7 +2,7 @@
 // @id              capture-bar-lv
 // @name            Barra de captura (lv)
 // @description     Win+Shift+S abre uma barra de vidro: recorte, janela, tela inteira, atraso de 3 s, conta-gotas, régua, gravar vídeo (H.264 pela GPU, com o som do PC) e GIF; salva em Capturas e copia
-// @version         1.2.1
+// @version         1.3
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
@@ -62,6 +62,54 @@ ao lado.
 // ==/WindhawkModSettings==
 
 #include <windhawk_utils.h>
+// ==lv-shared lv-relogio== (tools/shared.py copia shared/lv-relogio.h; editar lá, não aqui)
+// lv: the 180 Hz clock. Wait() returns once per compositor frame (the monitor's
+// rate, vsync), for animation loops that run on a thread of their own.
+// DCompositionWaitForCompositorClock can return at once (seen in windhawk.exe and
+// in Smooth Cursor: 1939 "fps"): a frame that comes back under 3 ms after the
+// previous one waits for the composition with DwmFlush instead. The 3 ms are
+// counted from the previous frame, not from the start of the wait, so a frame
+// with long work and a legitimately short wait is not held back.
+// Never call Wait() on a thread that owns windows or hooks that must stay
+// responsive (Explorer's STA, a low-level mouse hook): it blocks.
+#include <dwmapi.h>
+
+struct LvFrameClock {
+    LARGE_INTEGER last{};
+
+    // Waits for the next frame. false: stop was signalled (stop may be null).
+    bool Wait(HANDLE stop = nullptr, DWORD timeoutMs = 100) {
+        using WaitClock = DWORD(WINAPI*)(UINT, const HANDLE*, DWORD);
+        static const WaitClock waitClock = [] {
+            HMODULE dcomp = GetModuleHandleW(L"dcomp.dll");
+            if (!dcomp) dcomp = LoadLibraryExW(L"dcomp.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+            return dcomp ? reinterpret_cast<WaitClock>(GetProcAddress(dcomp, "DCompositionWaitForCompositorClock"))
+                         : nullptr;
+        }();
+        static const LONGLONG freq = [] {
+            LARGE_INTEGER f;
+            QueryPerformanceFrequency(&f);
+            return f.QuadPart;
+        }();
+        bool flush = !waitClock;
+        if (waitClock) {
+            const DWORD r = stop ? waitClock(1, &stop, timeoutMs) : waitClock(0, nullptr, timeoutMs);
+            if (stop && r == WAIT_OBJECT_0) return false;
+            LARGE_INTEGER now;
+            QueryPerformanceCounter(&now);
+            flush = last.QuadPart && (now.QuadPart - last.QuadPart) * 1000 < 3 * freq;
+        }
+        if (flush) {
+            DwmFlush();
+            if (stop && WaitForSingleObject(stop, 0) == WAIT_OBJECT_0) return false;
+        }
+        QueryPerformanceCounter(&last);
+        return true;
+    }
+    // After an idle stretch (optional: a frame long after the last one never flushes).
+    void Reset() { last.QuadPart = 0; }
+};
+// ==/lv-shared lv-relogio==
 
 #include <windows.h>
 #include <windowsx.h>
@@ -88,6 +136,7 @@ ao lado.
 #endif
 #include <winrt/base.h>
 #include <winrt/Windows.Foundation.h>
+#include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.Graphics.h>
 #include <winrt/Windows.Graphics.Capture.h>
 #include <winrt/Windows.Graphics.DirectX.h>
@@ -317,7 +366,10 @@ constexpr bool kLvCaptureWithFrame = true;  // a barra precisa dos pixels mesmo 
 // Vidro ao vivo: D3D11 + D2D + DirectComposition e a captura WGC do monitor, desfocada pelo D2D.
 // O mod define antes: g_osdWnd (std::atomic<HWND>, a janela que recebe WM_LV_FRAME a cada quadro),
 // WM_LV_FRAME, kLvGlassThread e kLvGlassLog (nomes), kLvCaptureWithFrame (capturar sem a permissão
-// "sem borda"). Travas: sempre g_cap.mutex antes do ID2D1Multithread, nunca o contrário.
+// "sem borda"). Precisa de <vector>, <dxgi1_2.h> e <winrt/Windows.Foundation.Collections.h>.
+// No mod: o desenho do vidro chama LvGlassUse(janela, crop) ao lado do SetValue do recorte, e o WM_LV_FRAME
+// começa com `if (!LvGlassFrame(wParam, visivel)) return 0;`. Teste: tools/test/build.sh vidro e bin/vidro.exe.
+// Travas: sempre g_cap.mutex antes do ID2D1Multithread, nunca o contrário.
 
 
 static constexpr GUID kIID_IGraphicsCaptureItemInterop{
@@ -350,6 +402,15 @@ struct Gfx {
     bool ok = false;
 };
 [[clang::no_destroy]] Gfx g_gfx;
+// Sobe a cada dispositivo novo (o primeiro, ou depois de um driver trocado ou reiniciado): o que o mod guardou
+// do anterior (visuais, superfícies, bitmaps) morreu com ele e tem de ser refeito.
+int g_lvGfxMade = 0;
+
+// Verdadeiro uma vez por dispositivo novo: o mod refaz o que guardou (um só lugar por mod, depois do EnsureGfx).
+bool LvGfxNew() {
+    static int seen = 0;
+    return std::exchange(seen, g_lvGfxMade) != g_lvGfxMade;
+}
 
 bool FamilyExists(const wchar_t* name) {
     ComPtr<IDWriteFontCollection> fonts;
@@ -411,6 +472,7 @@ bool EnsureGfx() {
         }
     }
     g_gfx.ok = true;
+    g_lvGfxMade++;
     return true;
 }
 
@@ -445,6 +507,12 @@ void RefreshTheme() {
     g_glass.blur = float(std::min<DWORD>(LvThemeValue(L"GlassBlur", 40), 120));
 }
 
+// O que o vidro lê da tela (o cartão mais o alcance do blur) e a janela dele, em coordenadas do monitor.
+struct LvGlassArea {
+    RECT source, window;
+    int part;  // Uma janela pode ter mais de um vidro (a barra e a lupa da Barra de captura).
+};
+
 struct Capture {
     std::mutex mutex;
     capture::GraphicsCaptureItem item{nullptr};
@@ -459,17 +527,48 @@ struct Capture {
     std::atomic<bool> valid{false};
     std::atomic<bool> pending{false};
     std::atomic<int> inFlight{0};
+    // Onde há vidro agora (LvGlassUse). `areasOld`: outro desenho começou, o próximo LvGlassUse refaz a lista.
+    // `idle`: cartão escondido com a captura ainda quente: ninguém é avisado.
+    std::mutex areaMutex;
+    std::vector<LvGlassArea> areas;
+    bool areasOld = false, idle = false;
+    // A conferência dos pixels (só na captura, com `mutex`).
+    ComPtr<ID3D11Texture2D> probe;
+    HANDLE probeReady = nullptr;
+    bool still = false;
+    int unchecked = 0;
+    HMONITOR resume = nullptr;  // A tela apagou com a captura ligada: volta aqui.
 };
 [[clang::no_destroy]] Capture g_cap;
+
+void LvGlassUse(HWND window, const D2D1_RECT_F& source, int part = 0) {
+    LvGlassArea a{{LONG(std::floor(source.left)), LONG(std::floor(source.top)), LONG(std::ceil(source.right)),
+                   LONG(std::ceil(source.bottom))},
+                  {},
+                  part};
+    GetWindowRect(window, &a.window);
+    OffsetRect(&a.window, -g_cap.monRect.left, -g_cap.monRect.top);
+    std::lock_guard lock(g_cap.areaMutex);
+    if (g_cap.areasOld) g_cap.areas.clear();
+    g_cap.areasOld = g_cap.idle = false;
+    for (auto& b : g_cap.areas) {
+        if (b.part == part && EqualRect(&b.window, &a.window)) {
+            b = a;
+            return;
+        }
+    }
+    g_cap.areas.push_back(a);
+}
 
 // 0 not asked, 1 asking, 2 allowed, 3 denied (without it Windows draws a
 // yellow frame around the captured monitor, so then there is no glass).
 std::atomic<int> g_borderless{0};
+std::atomic<bool> g_lvGlassDone{false};  // LvGlassJoinAccess ran: the mod is unloading.
 HANDLE g_lvAccessThread = nullptr;  // The access request's thread (Wh_ModUninit waits: LvGlassJoinAccess).
 
 void RequestBorderless() {
     int expected = 0;
-    if (!g_borderless.compare_exchange_strong(expected, 1)) return;
+    if (g_lvGlassDone || !g_borderless.compare_exchange_strong(expected, 1)) return;
     HANDLE thread = LvThread(kLvGlassThread, [] {
         winrt::init_apartment(winrt::apartment_type::multi_threaded);
         bool allowed = false;
@@ -490,13 +589,161 @@ void RequestBorderless() {
     else g_borderless = 3;
 }
 
-// Wh_ModUninit: the access request can still be waiting (up to 5 s); unloading the
-// mod under it would leave the thread running code that is gone.
+// Tela apagada: não há vblank, e com uma captura aberta e algo se mexendo (o progresso de uma cópia longa) o
+// compositor gira sem ritmo (medido em 21/12: 6.865 quadros/s, um núcleo inteiro). O aviso de energia chega
+// numa linha do sistema; o WM_LV_FRAME com wParam 1 leva para a linha do cartão, que para e religa a captura.
+std::atomic<bool> g_lvScreenOff{false};
+HANDLE g_lvScreenNotify = nullptr;
+std::atomic<int> g_lvScreenCalls{0};
+
+ULONG CALLBACK LvGlassScreen(PVOID, ULONG type, PVOID data) {
+    g_lvScreenCalls++;
+    const auto* setting = static_cast<const POWERBROADCAST_SETTING*>(data);
+    if (type == PBT_POWERSETTINGCHANGE && setting && setting->DataLength >= sizeof(DWORD)) {
+        const bool off = *reinterpret_cast<const DWORD*>(setting->Data) == 0;
+        if (g_lvScreenOff.exchange(off) != off) {
+            if (HWND h = g_osdWnd) PostMessageW(h, WM_LV_FRAME, 1, 0);
+        }
+    }
+    g_lvScreenCalls--;
+    return 0;
+}
+
+void LvGlassWatchScreen(bool on) {
+    using RegisterFn = DWORD(WINAPI*)(LPCGUID, DWORD, HANDLE, HANDLE*);
+    using UnregisterFn = DWORD(WINAPI*)(HANDLE);
+    if (on == (g_lvScreenNotify != nullptr) || (on && g_lvGlassDone)) return;
+    HMODULE power = LoadLibraryExW(L"powrprof.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    if (!power) return;
+    if (on) {
+        static constexpr GUID kDisplayState{
+            0x6FE69556, 0x704A, 0x47A0, {0x8F, 0x24, 0xC2, 0x8D, 0x93, 0x6F, 0xDA, 0x47}};
+        struct {
+            ULONG(CALLBACK* call)(PVOID, ULONG, PVOID);
+            PVOID context;
+        } params{LvGlassScreen, nullptr};
+        auto subscribe = reinterpret_cast<RegisterFn>(GetProcAddress(power, "PowerSettingRegisterNotification"));
+        HANDLE handle = nullptr;
+        if (subscribe && subscribe(&kDisplayState, 2 /*DEVICE_NOTIFY_CALLBACK*/, &params, &handle) == ERROR_SUCCESS)
+            g_lvScreenNotify = handle;  // Fica com a powrprof.dll carregada.
+        else FreeLibrary(power);
+        return;
+    }
+    if (auto stop = reinterpret_cast<UnregisterFn>(GetProcAddress(power, "PowerSettingUnregisterNotification")))
+        stop(g_lvScreenNotify);
+    g_lvScreenNotify = nullptr;
+    while (g_lvScreenCalls > 0) Sleep(1);
+    FreeLibrary(power);
+}
+
+// Wh_ModUninit, after the card's thread ended: the access request can still be
+// waiting (up to 5 s); unloading the mod under it would leave the thread running
+// code that is gone. The same for the screen notice.
 void LvGlassJoinAccess() {
+    g_lvGlassDone = true;
+    LvGlassWatchScreen(false);
     if (!g_lvAccessThread) return;
     WaitForSingleObject(g_lvAccessThread, 6000);
     CloseHandle(g_lvAccessThread);
     g_lvAccessThread = nullptr;
+}
+
+// O que fazer com um quadro novo da tela. O compositor entrega um quadro também quando só a janela do cartão
+// muda, e ela nem aparece na captura: desenhar nesse caso provocaria o próximo quadro, para sempre (medido em
+// 21/12: 180 desenhos/s com a tela parada). Fora do que o vidro lê, nada; dentro, desenhar; e conferir os
+// pixels quando a mudança pode ser só nossa (cabe na janela de um cartão) ou a cada 8 quadros sem conferir
+// (dois cartões lado a lado, de mods diferentes, se provocariam).
+enum class LvLook { Nothing, Check, Draw };
+
+LvLook LvGlassLook(capture::Direct3D11CaptureFrame const& frame, std::vector<RECT>& parts) {
+    if (!g_cap.valid) return LvLook::Draw;  // O primeiro quadro: o cartão estava esperando o vidro.
+    std::vector<LvGlassArea> areas;
+    {
+        std::lock_guard lock(g_cap.areaMutex);
+        if (g_cap.idle) return LvLook::Nothing;
+        areas = g_cap.areas;
+    }
+    if (areas.empty()) return LvLook::Draw;
+    std::vector<RECT> dirty;  // Vazio (Windows sem a lista): conferir tudo o que o vidro lê.
+    try {
+        for (auto const& r : frame.DirtyRegions()) dirty.push_back({r.X, r.Y, r.X + r.Width, r.Y + r.Height});
+    } catch (...) {
+    }
+    bool ours = true;
+    for (const auto& a : areas) {
+        RECT part = dirty.empty() ? a.source : RECT{};
+        for (const RECT& d : dirty) {
+            RECT hit;
+            if (!IntersectRect(&hit, &d, &a.source)) continue;
+            UnionRect(&part, &part, &hit);
+            bool inside = false;
+            for (const auto& b : areas) {
+                if (RECT in; IntersectRect(&in, &d, &b.window) && EqualRect(&in, &d)) inside = true;
+            }
+            if (!inside) ours = false;
+        }
+        if (!IsRectEmpty(&part)) parts.push_back(part);
+    }
+    if (parts.empty()) return LvLook::Nothing;
+    return ours || g_cap.still || ++g_cap.unchecked >= 8 ? LvLook::Check : LvLook::Draw;
+}
+
+// Os pedaços do quadro anterior (g_cap.last) e os do novo, um embaixo do outro, para a memória.
+bool LvGlassProbe(ID3D11DeviceContext* ctx, ID3D11Texture2D* fresh, const std::vector<RECT>& parts) {
+    UINT w = 0, h = 0;
+    for (const RECT& r : parts) {
+        w = std::max(w, UINT(r.right - r.left));
+        h += 2 * UINT(r.bottom - r.top);
+    }
+    D3D11_TEXTURE2D_DESC have{};
+    if (g_cap.probe) g_cap.probe->GetDesc(&have);
+    if (have.Width < w || have.Height < h) {
+        g_cap.probe.Reset();
+        D3D11_TEXTURE2D_DESC desc{};
+        desc.Width = (std::max(w, have.Width) + 63) & ~63u;
+        desc.Height = (std::max(h, have.Height) + 63) & ~63u;
+        desc.MipLevels = desc.ArraySize = 1;
+        desc.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+        desc.SampleDesc.Count = 1;
+        desc.Usage = D3D11_USAGE_STAGING;
+        desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+        if (FAILED(g_gfx.d3d->CreateTexture2D(&desc, nullptr, &g_cap.probe))) return false;
+    }
+    if (!g_cap.probeReady) g_cap.probeReady = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    ComPtr<IDXGIDevice2> dxgi;
+    if (!g_cap.probeReady || FAILED(g_gfx.d3d.As(&dxgi))) return false;
+    UINT y = 0;
+    for (const RECT& r : parts) {
+        const D3D11_BOX box{UINT(r.left), UINT(r.top), 0, UINT(r.right), UINT(r.bottom), 1};
+        const UINT height = UINT(r.bottom - r.top);
+        ctx->CopySubresourceRegion(g_cap.probe.Get(), 0, 0, y, 0, g_cap.last.Get(), 0, &box);
+        ctx->CopySubresourceRegion(g_cap.probe.Get(), 0, 0, y + height, 0, fresh, 0, &box);
+        y += 2 * height;
+    }
+    return SUCCEEDED(dxgi->EnqueueSetEvent(g_cap.probeReady));  // Avisa quando a GPU acabar, sem prender ninguém.
+}
+
+bool LvGlassDiffers(ID3D11DeviceContext* ctx, ID2D1Multithread* mt, const std::vector<RECT>& parts) {
+    // Uma GPU ocupada demais (um jogo): na dúvida, mudou.
+    if (WaitForSingleObject(g_cap.probeReady, 20) != WAIT_OBJECT_0) return true;
+    D3D11_MAPPED_SUBRESOURCE m{};
+    if (mt) mt->Enter();
+    const HRESULT hr = ctx->Map(g_cap.probe.Get(), 0, D3D11_MAP_READ, 0, &m);
+    if (mt) mt->Leave();
+    if (FAILED(hr)) return true;
+    bool differs = false;
+    const BYTE* row = static_cast<const BYTE*>(m.pData);
+    for (const RECT& r : parts) {
+        const size_t bytes = size_t(r.right - r.left) * 4, height = size_t(r.bottom - r.top);
+        for (size_t i = 0; i < height && !differs; i++)
+            differs = memcmp(row + i * m.RowPitch, row + (height + i) * m.RowPitch, bytes) != 0;
+        if (differs) break;
+        row += 2 * height * m.RowPitch;
+    }
+    if (mt) mt->Enter();
+    ctx->Unmap(g_cap.probe.Get(), 0);
+    if (mt) mt->Leave();
+    return differs;
 }
 
 void OnFrame(capture::Direct3D11CaptureFramePool const& sender, winrt::Windows::Foundation::IInspectable const&) {
@@ -521,12 +768,21 @@ void OnFrame(capture::Direct3D11CaptureFramePool const& sender, winrt::Windows::
                         g_gfx.d2dFactory.As(&mt);
                         ComPtr<ID3D11DeviceContext> ctx;
                         g_gfx.d3d->GetImmediateContext(&ctx);
+                        std::vector<RECT> parts;
+                        const LvLook look = LvGlassLook(frame, parts);
                         if (mt) mt->Enter();
+                        const bool probed = look == LvLook::Check && LvGlassProbe(ctx.Get(), tex.Get(), parts);
                         ctx->CopyResource(g_cap.last.Get(), tex.Get());
                         if (mt) mt->Leave();
                         g_cap.valid = true;
+                        bool draw = look == LvLook::Draw;
+                        if (look == LvLook::Check) {
+                            draw = !probed || LvGlassDiffers(ctx.Get(), mt.Get(), parts);
+                            g_cap.still = !draw;
+                            g_cap.unchecked = 0;
+                        }
                         HWND h = g_osdWnd;
-                        if (h && !g_cap.pending.exchange(true)) PostMessageW(h, WM_LV_FRAME, 0, 0);
+                        if (draw && h && !g_cap.pending.exchange(true)) PostMessageW(h, WM_LV_FRAME, 0, 0);
                     }
                 }
             }
@@ -551,6 +807,7 @@ void StopCapture() {
         g_cap.session = nullptr;
         g_cap.pool = nullptr;
         g_cap.token = {};
+        g_cap.resume = nullptr;
     }
     try { if (pool) pool.FrameArrived(token); } catch (...) {}
     try { if (session) session.Close(); } catch (...) {}
@@ -558,6 +815,7 @@ void StopCapture() {
     while (g_cap.inFlight > 0) Sleep(1);
     g_cap.last.Reset();
     g_cap.lastBitmap.Reset();
+    g_cap.probe.Reset();
     g_cap.item = nullptr;
     g_cap.monitor = nullptr;
 }
@@ -568,6 +826,11 @@ bool StartCapture(HMONITOR monitor) {
     if ((kLvCaptureWithFrame ? g_borderless < 2 : g_borderless != 2) || !monitor || !g_gfx.ok) return false;
     if (g_cap.running && g_cap.monitor == monitor) return true;
     StopCapture();
+    LvGlassWatchScreen(true);
+    if (g_lvScreenOff) {  // Ninguém vendo: a captura começa quando a tela acender (LvGlassFrame).
+        g_cap.resume = monitor;
+        return true;
+    }
     MONITORINFO mi{sizeof(mi)};
     if (!GetMonitorInfoW(monitor, &mi)) return false;
     try {
@@ -607,8 +870,20 @@ bool StartCapture(HMONITOR monitor) {
         auto session = pool.CreateCaptureSession(item);
         try { session.IsBorderRequired(false); } catch (...) {}
         try { session.IsCursorCaptureEnabled(false); } catch (...) {}
+        // Sem isto a captura entrega no máximo 60 quadros/s (o intervalo padrão é de 16 ms). E a lista do que
+        // mudou em cada quadro (LvGlassLook).
+        try { session.MinUpdateInterval(std::chrono::milliseconds(1)); } catch (...) {}
+        try { session.DirtyRegionMode(capture::GraphicsCaptureDirtyRegionMode::ReportOnly); } catch (...) {}
+        {
+            std::lock_guard lock(g_cap.areaMutex);
+            g_cap.areas.clear();
+            g_cap.areasOld = g_cap.idle = false;
+        }
         {
             std::lock_guard lock(g_cap.mutex);
+            g_cap.still = false;
+            g_cap.unchecked = 0;
+            g_cap.pending = false;
             g_cap.item = item;
             g_cap.pool = pool;
             g_cap.session = session;
@@ -627,6 +902,27 @@ bool StartCapture(HMONITOR monitor) {
     }
     StopCapture();
     return false;
+}
+
+// O começo do WM_LV_FRAME, na linha do cartão. Falso: não há o que desenhar. wParam 1: a tela apagou (a captura
+// para) ou acendeu (volta).
+bool LvGlassFrame(WPARAM screen, bool visible) {
+    if (screen) {
+        if (g_lvScreenOff) {
+            if (HMONITOR monitor = g_cap.running ? g_cap.monitor : nullptr) {
+                StopCapture();
+                g_cap.resume = monitor;
+            }
+        } else if (HMONITOR monitor = std::exchange(g_cap.resume, nullptr)) {
+            StartCapture(monitor);
+        }
+        return false;
+    }
+    g_cap.pending = false;
+    std::lock_guard lock(g_cap.areaMutex);
+    g_cap.areasOld = true;
+    g_cap.idle = !visible;
+    return visible;
 }
 
 double NowMs() {
@@ -882,7 +1178,6 @@ struct Recorder {
     capture::GraphicsCaptureSession session{nullptr};
     winrt::event_token token{};
     std::atomic<bool> running{false};
-    std::atomic<int> inFlight{0};
     // Audio.
     ComPtr<IAudioClient> audioClient;
     ComPtr<IAudioCaptureClient> audioCapture;
@@ -898,6 +1193,7 @@ struct Recorder {
     LONGLONG endTime = 0;
 };
 [[clang::no_destroy]] std::unique_ptr<Recorder> g_rec;
+std::atomic<int> g_recCalls{0};  // OnRecFrame calls running now.
 constexpr GUID kSubtypeFloat{0x00000003, 0x0000, 0x0010, {0x80, 0x00, 0x00, 0xAA, 0x00, 0x38, 0x9B, 0x71}};
 bool g_mfStarted = false;
 
@@ -930,9 +1226,12 @@ HRESULT WriteVideo(Recorder& r, ID3D11Texture2D* texture, LONGLONG time) {
 }
 
 void OnRecFrame(capture::Direct3D11CaptureFramePool const& sender, winrt::Windows::Foundation::IInspectable const&) {
+    g_recCalls++;  // Counted before looking: StopRecorder waits for it to reach 0 before the recorder goes away.
+    struct Leave {
+        ~Leave() { g_recCalls--; }
+    } leave;
     Recorder* r = g_rec.get();
     if (!r) return;
-    r->inFlight++;
     try {
         auto frame = sender.TryGetNextFrame();
         if (frame && r->running) {
@@ -996,7 +1295,6 @@ void OnRecFrame(capture::Direct3D11CaptureFramePool const& sender, winrt::Window
         if (frame) frame.Close();
     } catch (...) {
     }
-    r->inFlight--;
 }
 
 // What the PC plays (loopback of the default output), as 16-bit PCM.
@@ -1346,6 +1644,10 @@ bool StartRecorder(bool gif, RECT area /* screen */, HMONITOR monitor, bool audi
         r->session = r->pool.CreateCaptureSession(r->item);
         try { r->session.IsBorderRequired(false); } catch (...) {}
         try { r->session.IsCursorCaptureEnabled(true); } catch (...) {}
+        // The capture's own ceiling is 60 frames/s (16 ms); OnRecFrame keeps the chosen rate.
+        if (!gif && g_settings.videoFps > 60) {
+            try { r->session.MinUpdateInterval(std::chrono::milliseconds(1)); } catch (...) {}
+        }
         r->token = r->pool.FrameArrived(OnRecFrame);
     } catch (...) {
         if (r->writer) r->writer->Finalize();
@@ -1381,7 +1683,7 @@ void StopRecorder(bool wait) {
     try { if (r->pool) r->pool.FrameArrived(r->token); } catch (...) {}
     try { if (r->session) r->session.Close(); } catch (...) {}
     try { if (r->pool) r->pool.Close(); } catch (...) {}
-    while (r->inFlight > 0) Sleep(1);
+    while (g_recCalls > 0) Sleep(1);
     Recorder* raw = r.release();
     auto finish = [raw] {
         std::unique_ptr<Recorder> r(raw);
@@ -1488,6 +1790,7 @@ struct PillUi {
     int countdown = 0;
     LARGE_INTEGER recStart{};
     HANDLE tick = nullptr, hide = nullptr;
+    bool redraw = false;  // DrawPending draws it.
 };
 
 struct Ui {
@@ -1520,6 +1823,9 @@ struct Ui {
     ComPtr<IDWriteTextFormat> text, label, icon, iconBig, gifText;
     UINT32 pickedColor = 0;
     HANDLE closeTimer = nullptr;
+    bool redraw = false;  // Something changed: DrawPending draws it, once per monitor frame.
+    int settle = 0;       // The color picker: frames left until the color read is the pointer's (ReadPixel).
+    int made = 0;         // g_lvGfxMade of the visuals.
     // What waits for the countdown.
     std::function<void()> pending;
     PillUi pill;
@@ -1540,21 +1846,42 @@ bool MakeFormat(const wchar_t* family, DWRITE_FONT_WEIGHT weight, float size, DW
     return true;
 }
 
-void DrawGlassShape(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, D2D1_ROUNDED_RECT shape, int w, int h,
-                    float s, HWND window) {
-    auto shapeBmp = TargetBitmap(w, h);
-    ComPtr<ID2D1RectangleGeometry> whole;
-    ComPtr<ID2D1RoundedRectangleGeometry> inner;
-    ComPtr<ID2D1PathGeometry> outside;
-    ComPtr<ID2D1GeometrySink> sink;
-    g_gfx.d2dFactory->CreateRectangleGeometry({0, 0, float(w), float(h)}, &whole);
-    g_gfx.d2dFactory->CreateRoundedRectangleGeometry(shape, &inner);
-    g_gfx.d2dFactory->CreatePathGeometry(&outside);
-    if (whole && inner && outside && SUCCEEDED(outside->Open(&sink))) {
-        whole->CombineWithGeometry(inner.Get(), D2D1_COMBINE_MODE_EXCLUDE, nullptr, sink.Get());
-        sink->Close();
-    }
-    if (shapeBmp && outside && g_gfx.shadowWide && g_gfx.shadowNear) {
+// The shadow of a glass shape, drawn once per size and place (two blurs that used to run on every frame, over
+// a bitmap of the whole monitor).
+struct ShapeShadow {
+    D2D1_ROUNDED_RECT shape{};
+    float s = 0;
+    int made = 0;  // g_lvGfxMade.
+    D2D1_POINT_2F at{};
+    ComPtr<ID2D1Bitmap1> bitmap;
+};
+[[clang::no_destroy]] ShapeShadow g_barShadow, g_pillShadow;
+
+void DrawShapeShadow(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, D2D1_ROUNDED_RECT shape, float s,
+                     ShapeShadow& cache) {
+    if (!g_gfx.shadowWide || !g_gfx.shadowNear) return;
+    if (!cache.bitmap || cache.made != g_lvGfxMade || cache.s != s || memcmp(&cache.shape, &shape, sizeof(shape))) {
+        cache = {shape, s, g_lvGfxMade};
+        const float reach = std::ceil(36 * s);  // 3 × 9 of blur and 6 down, and room.
+        cache.at = {std::floor(shape.rect.left - reach), std::floor(shape.rect.top - reach)};
+        const int w = static_cast<int>(std::ceil(shape.rect.right + reach) - cache.at.x),
+                  h = static_cast<int>(std::ceil(shape.rect.bottom + reach) - cache.at.y);
+        D2D1_ROUNDED_RECT local = shape;
+        local.rect.left -= cache.at.x, local.rect.right -= cache.at.x;
+        local.rect.top -= cache.at.y, local.rect.bottom -= cache.at.y;
+        auto shapeBmp = TargetBitmap(w, h), bitmap = TargetBitmap(w, h);
+        ComPtr<ID2D1RectangleGeometry> whole;
+        ComPtr<ID2D1RoundedRectangleGeometry> inner;
+        ComPtr<ID2D1PathGeometry> outside;
+        ComPtr<ID2D1GeometrySink> sink;
+        g_gfx.d2dFactory->CreateRectangleGeometry({0, 0, float(w), float(h)}, &whole);
+        g_gfx.d2dFactory->CreateRoundedRectangleGeometry(local, &inner);
+        g_gfx.d2dFactory->CreatePathGeometry(&outside);
+        if (whole && inner && outside && SUCCEEDED(outside->Open(&sink))) {
+            whole->CombineWithGeometry(inner.Get(), D2D1_COMBINE_MODE_EXCLUDE, nullptr, sink.Get());
+            sink->Close();
+        }
+        if (!shapeBmp || !bitmap || !outside) return;
         ComPtr<ID2D1Image> previous;
         dc->GetTarget(&previous);
         dc->EndDraw();
@@ -1562,10 +1889,11 @@ void DrawGlassShape(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, D2D1_RO
         dc->BeginDraw();
         dc->Clear(D2D1::ColorF(0, 0, 0, 0));
         brush->SetColor(Rgba(0));
-        dc->FillRoundedRectangle(shape, brush);
+        dc->FillRoundedRectangle(local, brush);
         dc->EndDraw();
-        dc->SetTarget(previous.Get());
+        dc->SetTarget(bitmap.Get());
         dc->BeginDraw();
+        dc->Clear(D2D1::ColorF(0, 0, 0, 0));
         dc->PushLayer(D2D1::LayerParameters1(D2D1::InfiniteRect(), outside.Get()), nullptr);
         g_gfx.shadowWide->SetInput(0, shapeBmp.Get());
         g_gfx.shadowWide->SetValue(D2D1_SHADOW_PROP_BLUR_STANDARD_DEVIATION, 9.0f * s);
@@ -1576,9 +1904,21 @@ void DrawGlassShape(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, D2D1_RO
         g_gfx.shadowNear->SetValue(D2D1_SHADOW_PROP_COLOR, D2D1::Vector4F(0, 0, 0, 0.30f));
         dc->DrawImage(g_gfx.shadowNear.Get(), D2D1::Point2F(0, 1 * s));
         dc->PopLayer();
+        dc->EndDraw();
         g_gfx.shadowWide->SetInput(0, nullptr);
         g_gfx.shadowNear->SetInput(0, nullptr);
+        dc->SetTarget(previous.Get());
+        dc->BeginDraw();
+        cache.bitmap = bitmap;
     }
+    const D2D1_SIZE_F size = cache.bitmap->GetSize();
+    const D2D1_RECT_F to{cache.at.x, cache.at.y, cache.at.x + size.width, cache.at.y + size.height};
+    dc->DrawBitmap(cache.bitmap.Get(), to, 1.0f, D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR);
+}
+
+void DrawGlassShape(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, D2D1_ROUNDED_RECT shape, float s, HWND window,
+                    ShapeShadow& shadow) {
+    DrawShapeShadow(dc, brush, shape, s, shadow);
     const auto& c = shape.rect;
     // The live glass under the shape.
     if (Glass() && g_cap.valid && g_cap.lastBitmap) {
@@ -1594,6 +1934,7 @@ void DrawGlassShape(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, D2D1_RO
                             std::min(monW, left + c.right + pad), std::min(monH, top + c.bottom + pad)};
         g_gfx.crop->SetInput(0, g_cap.lastBitmap.Get());
         g_gfx.crop->SetValue(D2D1_CROP_PROP_RECT, crop);
+        LvGlassUse(window, crop);
         g_gfx.blur->SetValue(D2D1_GAUSSIANBLUR_PROP_STANDARD_DEVIATION, sigma);
         dc->PushLayer(D2D1::LayerParameters1(D2D1::InfiniteRect(), clip.Get()), nullptr);
         dc->DrawImage(g_gfx.saturate.Get(), D2D1::Point2F(-left, -top));
@@ -1824,6 +2165,7 @@ void RenderOverlay() {
         const D2D1_RECT_F src{float(c.x - kCells / 2), float(c.y - kCells / 2), float(c.x + kCells / 2 + 1),
                               float(c.y + kCells / 2 + 1)};
         dc->DrawBitmap(g_cap.lastBitmap.Get(), box, 1.0f, D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR, src);
+        LvGlassUse(g_ui.hwnd, src, 1);
         dc->PopLayer();
         const float cx = box.left + (kCells / 2) * zoom, cy = box.top + (kCells / 2) * zoom;
         brush->SetColor(Rgba(0));
@@ -1843,7 +2185,7 @@ void RenderOverlay() {
                      {sw.right + 8 * s, box.bottom + 3 * s, box.right, box.bottom + 27 * s}, brush.Get());
     }
     // The bar.
-    DrawGlassShape(dc.Get(), brush.Get(), {g_ui.bar, 8 * s, 8 * s}, g_ui.w, g_ui.h, s, g_ui.hwnd);
+    DrawGlassShape(dc.Get(), brush.Get(), {g_ui.bar, 8 * s, 8 * s}, s, g_ui.hwnd, g_barShadow);
     for (size_t i = 0; i < std::size(kButtons); i++) {
         const auto& def = kButtons[i];
         const auto& r = g_ui.buttonRects[i];
@@ -1945,7 +2287,7 @@ void RenderPill() {
     dc->Clear(D2D1::ColorF(0, 0, 0, 0));
     dc->CreateSolidColorBrush(Rgba(0xFFFFFF), &brush);
     const float radius = (p.card.bottom - p.card.top) / 2;
-    DrawGlassShape(dc.Get(), brush.Get(), {p.card, radius, radius}, p.w, p.h, s, p.hwnd);
+    DrawGlassShape(dc.Get(), brush.Get(), {p.card, radius, radius}, s, p.hwnd, g_pillShadow);
     const auto& c = p.card;
     float x = c.left + 16 * s;
     const float midY = (c.top + c.bottom) / 2;
@@ -2007,6 +2349,20 @@ void ReleasePillVisuals() {
     p.blurTarget.Reset();
 }
 
+// The driver was updated or reset: what was made on the old device is dead (the bar would open invisible).
+void ForgetOldDevice() {
+    if (g_ui.made == g_lvGfxMade) return;
+    g_ui.made = g_lvGfxMade;
+    ReleasePillVisuals();
+    g_ui.target.Reset();
+    g_ui.root.Reset();
+    g_ui.rootFx.Reset();
+    g_ui.surface.Reset();
+    g_ui.frame.Reset();
+    for (auto& texture : g_ui.pixels) texture.Reset();
+    g_ui.pixelFilled[0] = g_ui.pixelFilled[1] = g_ui.pixelFilled[2] = false;
+}
+
 bool EnsureFormats() {
     if (g_ui.text) return true;
     const float s = g_ui.s;
@@ -2032,6 +2388,7 @@ float ScaleFor(HMONITOR monitor) {
 void ShowPill(Pill state) {
     auto& p = g_ui.pill;
     if (!EnsureGfx()) return;
+    ForgetOldDevice();
     const bool appearing = p.state == Pill::None || p.closing;
     p.state = state;
     p.closing = false;
@@ -2123,6 +2480,36 @@ void Toast(std::unique_ptr<Saved> saved) {
 }
 
 ////////////////////////////////////////////////////////////////////////////////
+// One drawing per monitor frame. The mouse sends up to 1000 moves a second
+// and each used to draw the whole screen (551 a second in lv-quadros.log); now
+// a message only says that something changed and the thread's loop draws once.
+
+void RedrawOverlay() {
+    g_ui.redraw = true;
+    g_ui.settle = 3;
+}
+
+// What the messages asked for. False: nothing to draw.
+bool DrawPending() {
+    const bool bar = std::exchange(g_ui.redraw, false) && g_ui.open;
+    const bool pill = std::exchange(g_ui.pill.redraw, false) && g_ui.pill.state != Pill::None && !g_ui.pill.closing;
+    if (!bar && !pill) return false;
+    if (bar) g_meter.Begin();
+    if (bar) {
+        if (g_ui.mode == Mode::Picker) {
+            g_ui.pickedColor = ReadPixel(g_ui.cursor);
+            // The color comes from the copy of 2 reads ago: two more frames and it is this pixel's.
+            if (--g_ui.settle > 0) g_ui.redraw = true;
+        }
+        RenderOverlay();
+    }
+    if (pill) RenderPill();
+    g_gfx.dcomp->Commit();
+    if (bar) g_meter.End();
+    return true;
+}
+
+////////////////////////////////////////////////////////////////////////////////
 // Open, act, close.
 
 void CollectWindows() {
@@ -2193,6 +2580,7 @@ void OpenOverlay() {
     MONITORINFO mi{sizeof(mi)};
     if (!GetMonitorInfoW(monitor, &mi)) return;
     const float s = ScaleFor(monitor);
+    ForgetOldDevice();
     const bool rebuild = monitor != g_ui.monitor || s != g_ui.s || !g_ui.root;
     if (s != g_ui.s) {
         g_ui.text.Reset();
@@ -2395,8 +2783,7 @@ void OnButton(ButtonId id) {
     // Video and GIF only go with an area.
     if (g_ui.kind != Kind::Photo && (g_ui.mode == Mode::Picker || g_ui.mode == Mode::Ruler)) g_ui.mode = Mode::Rect;
     UpdateHoverWindow();
-    RenderOverlay();
-    g_gfx.dcomp->Commit();
+    RedrawOverlay();
 }
 
 void OnPillTick() {
@@ -2450,15 +2837,9 @@ LRESULT CALLBACK OverlayWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
                 return 0;
             }
             case WM_LV_FRAME:
-                g_cap.pending = false;
-                if (g_ui.open) {
-                    g_meter.Begin();
-                    if (g_ui.mode == Mode::Picker) g_ui.pickedColor = ReadPixel(g_ui.cursor);
-                    RenderOverlay();
-                }
-                if (g_ui.pill.state != Pill::None && !g_ui.pill.closing) RenderPill();
-                if (g_ui.open || g_ui.pill.state != Pill::None) g_gfx.dcomp->Commit();
-                if (g_ui.open) g_meter.End();
+                if (!LvGlassFrame(wParam, g_ui.open || g_ui.pill.state != Pill::None)) return 0;
+                RedrawOverlay();
+                g_ui.pill.redraw = true;
                 return 0;
             case WM_SETCURSOR:
                 SetCursor(LoadCursorW(nullptr, InBar(g_ui.cursor) ? IDC_ARROW : IDC_CROSS));
@@ -2469,11 +2850,7 @@ LRESULT CALLBACK OverlayWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
                 g_ui.hoverButton = g_ui.dragging ? -1 : HitBar(g_ui.cursor);
                 if (g_ui.dragging) g_ui.b = g_ui.cursor;
                 UpdateHoverWindow();
-                g_meter.Begin();
-                if (g_ui.mode == Mode::Picker) g_ui.pickedColor = ReadPixel(g_ui.cursor);
-                RenderOverlay();  // Instant: the pointer never waits.
-                g_gfx.dcomp->Commit();
-                g_meter.End();
+                RedrawOverlay();  // In the very next frame: the pointer never waits.
                 return 0;
             }
             case WM_LBUTTONDOWN: {
@@ -2485,8 +2862,7 @@ LRESULT CALLBACK OverlayWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
                     g_ui.rulerShown = false;
                     g_ui.a = g_ui.b = pt;
                     SetCapture(hwnd);
-                    RenderOverlay();
-                    g_gfx.dcomp->Commit();
+                    RedrawOverlay();
                 }
                 return 0;
             }
@@ -2499,14 +2875,12 @@ LRESULT CALLBACK OverlayWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
                     g_ui.b = pt;
                     if (g_ui.mode == Mode::Ruler) {
                         g_ui.rulerShown = true;
-                        RenderOverlay();
-                        g_gfx.dcomp->Commit();
+                        RedrawOverlay();
                         return 0;
                     }
                     RECT r = NormalRect(g_ui.a, g_ui.b);
                     if (r.right - r.left < 4 || r.bottom - r.top < 4) {
-                        RenderOverlay();
-                        g_gfx.dcomp->Commit();
+                        RedrawOverlay();
                         return 0;
                     }
                     OffsetRect(&r, g_ui.mon.left, g_ui.mon.top);
@@ -2566,8 +2940,7 @@ LRESULT CALLBACK PillWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) 
                 const int hit = hitOf({GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)});
                 if (hit != p.hover) {
                     p.hover = hit;
-                    RenderPill();
-                    g_gfx.dcomp->Commit();
+                    p.redraw = true;
                 }
                 TRACKMOUSEEVENT tme{sizeof(tme), TME_LEAVE, hwnd, 0};
                 TrackMouseEvent(&tme);
@@ -2576,8 +2949,7 @@ LRESULT CALLBACK PillWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) 
             case WM_MOUSELEAVE:
                 if (p.hover != -1) {
                     p.hover = -1;
-                    RenderPill();
-                    g_gfx.dcomp->Commit();
+                    p.redraw = true;
                 }
                 return 0;
             case WM_LBUTTONUP: {
@@ -2644,8 +3016,10 @@ void UiThread() {
     g_osdWnd = g_ui.hwnd;
     RequestBorderless();
     HANDLE waits[4] = {g_quit, g_ui.closeTimer, g_ui.pill.tick, g_ui.pill.hide};
+    LvFrameClock clock;
     for (;;) {
-        DWORD r = MsgWaitForMultipleObjectsEx(4, waits, INFINITE, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+        DWORD r = MsgWaitForMultipleObjectsEx(4, waits, g_ui.redraw || g_ui.pill.redraw ? 0 : INFINITE, QS_ALLINPUT,
+                                              MWMO_INPUTAVAILABLE);
         if (r == WAIT_OBJECT_0) break;
         try {
             if (r == WAIT_OBJECT_0 + 1 && g_ui.closing) {
@@ -2671,6 +3045,11 @@ void UiThread() {
             DispatchMessageW(&msg);
         }
         if (WaitForSingleObject(g_quit, 0) == WAIT_OBJECT_0) break;
+        try {
+            if (DrawPending() && !clock.Wait(g_quit)) break;
+        } catch (...) {
+            LvHandlerFailed(L"Captura: desenho", __LINE__, static_cast<unsigned>(winrt::to_hresult().value));
+        }
     }
     g_osdWnd = nullptr;
     StopRecorder(true);
@@ -2687,6 +3066,7 @@ void UiThread() {
     g_ui.label.Reset();
     g_ui.icon.Reset();
     g_ui.gifText.Reset();
+    g_barShadow = g_pillShadow = {};
     g_gfx = Gfx{};
     DestroyWindow(g_ui.hwnd);
     DestroyWindow(g_ui.pill.hwnd);
@@ -2727,10 +3107,11 @@ LRESULT CALLBACK KeyProc(int code, WPARAM wParam, LPARAM lParam) {
                     const bool alt = GetAsyncKeyState(VK_MENU) < 0;
                     const bool match = g_settings.ctrlShiftS ? (ctrl && shift && !win && !alt)
                                                              : (win && shift && !ctrl && !alt);
-                    if (match || g_swallowS) {
+                    const HWND h = g_osdWnd;  // Null: no bar here, the key goes on to Windows.
+                    if ((match && h) || g_swallowS) {
                         if (!g_swallowS) {
                             if (win) TapUnusedKey();
-                            if (HWND h = g_osdWnd) PostMessageW(h, WM_CB_HOTKEY, 0, 0);
+                            PostMessageW(h, WM_CB_HOTKEY, 0, 0);
                         }
                         g_swallowS = true;
                         return 1;
@@ -2771,7 +3152,6 @@ BOOL Wh_ModInit() {
 }
 
 void Wh_ModUninit() {
-    LvGlassJoinAccess();  // The shared glass's access request may still be waiting (shared/lv-vidro.h).
     if (g_keysThreadId) PostThreadMessageW(g_keysThreadId, WM_QUIT, 0, 0);
     if (g_quit) SetEvent(g_quit);
     for (HANDLE* t : {&g_keysThread, &g_uiThread}) {
@@ -2781,6 +3161,7 @@ void Wh_ModUninit() {
             *t = nullptr;
         }
     }
+    LvGlassJoinAccess();  // The shared glass's access request may still be waiting (shared/lv-vidro.h).
     if (g_quit) CloseHandle(g_quit);
     g_quit = nullptr;
 }

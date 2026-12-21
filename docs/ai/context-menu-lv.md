@@ -2,15 +2,15 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **Arquivo:** `mods/context-menu/context-menu-lv.wh.cpp` (4893 linhas) · versão 1.0-lv.22 · roda em `explorer.exe` · x86-64
+- **Arquivo:** `mods/context-menu/context-menu-lv.wh.cpp` (5149 linhas) · versão 1.0-lv.23 · roda em `explorer.exe` · x86-64
 - **O que faz:** Menu do botão direito em vidro desfocado ao vivo, desenhado pela GPU no Explorer, na área de trabalho e na barra de tarefas: animações suaves, itens organizados
 - **Configurações** (10): `iconRow`, `groupPrograms`, `animate`, `glass`, `askAssistants`, `terminalHere`, `quickNew`, `convert`, `tools`, `powerCard`
 - **Ganchos e escutas** (3):
-  - 4848: `Wh_SetFunctionHook(reinterpret_cast<void*>(TrackPopupMenuEx), reinterpret_cast<void*>(TrackPopupMenu`
-  - 4850: `Wh_SetFunctionHook(reinterpret_cast<void*>(TrackPopupMenu), reinterpret_cast<void*>(TrackPopupMenu_H`
-  - 4854: `Wh_SetFunctionHook(exitDialog, reinterpret_cast<void*>(ExitWindowsDialog_Hook),`
-- **Mapa** (181 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/context-menu/context-menu-lv.wh.cpp`): 107 LvHandlerFailed · 140 LvThreadStart · 156 LvThread · 344 LvThemeValue · 417 LvGlassJoinAccess · 3651 ExitWindowsDialog_Hook · 3775 RuntimeKey · 4421 RunLoop · 4619 RunMenu · 4804 TrackPopupMenuEx_Hook · 4811 TrackPopupMenu_Hook · 4833 Wh_ModInit · 4861 Wh_ModUninit · 4889 Wh_ModSettingsChanged
-- **Citado em:** `docs/CONEXOES.md`: 244 (Alt+F4 → cartão Desligar (20/12)) · `docs/TESTES.md`: 157 (context-menu-lv 1.0-lv.1 (substitui o Ni), 172 (context-menu-lv 1.0-lv.12 + lv-convert 1), 203 (context-menu-lv 1.0-lv.13 + explorer-gpu), 220 (Conexões (2026-12-12): Tema, Espiar com ), 245 (Ferramentas (2026-12-13): context-menu-l), 306 (Conversor: caber em um tamanho, juntar v), 547 (Context Menu (lv) 1.0-lv.18 e Bolinha su), 597 (Context Menu (lv) lv.19: Lixeira (2026-1) · `docs/HISTORICO.md`: 80 (Grupo B: Conversor (lv-convert.cpp, cont)
+  - 5104: `Wh_SetFunctionHook(reinterpret_cast<void*>(TrackPopupMenuEx), reinterpret_cast<void*>(TrackPopupMenu`
+  - 5106: `Wh_SetFunctionHook(reinterpret_cast<void*>(TrackPopupMenu), reinterpret_cast<void*>(TrackPopupMenu_H`
+  - 5110: `Wh_SetFunctionHook(exitDialog, reinterpret_cast<void*>(ExitWindowsDialog_Hook),`
+- **Mapa** (189 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/context-menu/context-menu-lv.wh.cpp`): 107 LvHandlerFailed · 140 LvThreadStart · 156 LvThread · 285 LvGfxNew · 359 LvThemeValue · 419 LvGlassUse · 474 LvGlassScreen · 487 LvGlassWatchScreen · 517 LvGlassJoinAccess · 533 LvGlassLook · 567 LvGlassProbe · 601 LvGlassDiffers · 784 LvGlassFrame · 3901 ExitWindowsDialog_Hook · 4025 RuntimeKey · 4674 RunLoop · 4872 RunMenu · 5060 TrackPopupMenuEx_Hook · 5067 TrackPopupMenu_Hook · 5089 Wh_ModInit · 5117 Wh_ModUninit · 5145 Wh_ModSettingsChanged
+- **Citado em:** `docs/CONEXOES.md`: 247 (Alt+F4 → cartão Desligar (20/12)) · `docs/TESTES.md`: 157 (context-menu-lv 1.0-lv.1 (substitui o Ni), 172 (context-menu-lv 1.0-lv.12 + lv-convert 1), 203 (context-menu-lv 1.0-lv.13 + explorer-gpu), 220 (Conexões (2026-12-12): Tema, Espiar com ), 245 (Ferramentas (2026-12-13): context-menu-l), 306 (Conversor: caber em um tamanho, juntar v), 547 (Context Menu (lv) 1.0-lv.18 e Bolinha su), 597 (Context Menu (lv) lv.19: Lixeira (2026-1) · `docs/HISTORICO.md`: 80 (Grupo B: Conversor (lv-convert.cpp, cont)
 
 <!-- /auto -->
 
@@ -52,3 +52,6 @@
   na caixa do Windows quando existe a `RebootRequired`: o próprio cartão mostra a linha "Instalar a atualização
   ao desligar ou reiniciar" (ver a ficha do lv-convert). A caixa do Windows fica só para `powerCard` desligada ou
   sem `lv-stage.dll`. Instalado: verify OK; `WM_CLOSE` na `Shell_TrayWnd` → cartão em primeiro plano, Esc fecha.
+- **lv.23 (21/12): o vidro novo** (peça `lv-vidro`, até 180 quadros/s, só quando algo muda atrás do menu). O menu tem a
+  própria captura (`g_capLife`): o `LvGlassFrame(0, false)` depois do `RunLoop` avisa que não há menu na tela, e o primeiro
+  quadro depois de abrir é sempre desenhado. Falta ver o vidro na tela (TESTES).

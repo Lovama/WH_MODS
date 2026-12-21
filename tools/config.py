@@ -7,7 +7,7 @@
                                            volta as configurações de um mod (ou só uma) para as do retrato;
                                            antes grava um retrato do estado atual, então dá para desfazer
 
-Retratos em %LOCALAPPDATA%\\lv-config\\<data>.json (só no PC, nunca no GitHub): para cada mod local@...
+Retratos em %LOCALAPPDATA%\\lv-config\\<data>.json (só no PC, nunca no GitHub): para cada mod, os oficiais também,
 os valores Disabled, Version, LibraryFileName e todas as Settings. Valores que parecem segredo (chave de API,
 token, senha) não são gravados, só a indicação de que existem.
 """
@@ -46,8 +46,6 @@ def current():
             except OSError:
                 break
             i += 1
-            if not mid.startswith('local@'):
-                continue
             top = read_key(KEY + '\\' + mid)
             mods[mid] = {n: top.get(n) for n in TOP}
             mods[mid]['Settings'] = read_key(KEY + '\\' + mid + '\\Settings')
@@ -79,6 +77,8 @@ def retrato(quiet=False):
 
 def diff(a, b):
     out = []
+    if all(mid.startswith('local@') for mid in a):  # Um retrato de antes de 21/12: ainda sem os oficiais.
+        b = {mid: v for mid, v in b.items() if mid.startswith('local@')}
     for mid in sorted(set(a) | set(b)):
         x, y = a.get(mid), b.get(mid)
         short = mid.replace('local@', '')

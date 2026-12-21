@@ -5,7 +5,7 @@
 #   ... -Snap "600,1800"   (grava fotos; elas atrasam quadros, então o fps dessa rodada não vale)
 # Ações (como no tooltest.ps1): key:<vk> char:<texto> click:x,y move/down/drag/up:x,y sleep:<ms>.
 param([Parameter(Mandatory)][string]$Tool, [string[]]$Files = @(), [string[]]$Actions = @("sleep:1500", "key:27"),
-      [string]$Snap = "", [int]$Wait = 1500, [int]$MinFps = 165, [string]$Class = "")
+      [string]$Snap = "", [int]$Wait = 1500, [int]$MinFps = 165, [int]$MaxSlow = 8, [string]$Class = "")
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 $log = "$env:TEMP\lv-convert.log"
 $before = if (Test-Path $log) { (Get-Content $log).Count } else { 0 }
@@ -18,10 +18,11 @@ $q = $new | Where-Object { $_ -match 'quadros:' } | Select-Object -Last 1
 $err = @($new | Where-Object { $_ -match 'erro|falh|exce|crash|0xc0' })
 $exit = if ($out -match 'sa\S*da (-?\d+)') { [int]$Matches[1] } else { -999 }
 $fps = 0; $slow = -1; $worst = '?'
-if ($q -match '\((\d+) fps\)') { $fps = [int]$Matches[1] }
+# O ritmo típico (a mediana): um cartão parado descansa e conta poucos quadros, e a média viraria o preço da abertura.
+if ($q -match 't\S*pico (\d+) fps') { $fps = [int]$Matches[1] }
 if ($q -match '(\d+) acima de') { $slow = [int]$Matches[1] }
 if ($q -match 'pior ([\d.]+) ms') { $worst = $Matches[1] }
-$ok = ($fps -ge $MinFps -or $Snap) -and $exit -eq 0 -and $err.Count -eq 0 -and $out -notmatch 'ainda aberto'
+$ok = (($fps -ge $MinFps -and $slow -le $MaxSlow) -or $Snap) -and $exit -eq 0 -and $err.Count -eq 0 -and $out -notmatch 'ainda aberto'
 "cartão $Tool · $fps fps · $slow lentos (pior $worst ms) · saída $exit · $($err.Count) erros no log → $(if ($ok) {'OK'} else {'RUIM'})"
 if ($out -match 'ainda aberto') { "o cartão não fechou com as ações; foi parado" }
 $err | Select-Object -First 5 | ForEach-Object { "  log: $_" }

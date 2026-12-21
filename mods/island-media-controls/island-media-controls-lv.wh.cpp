@@ -2,7 +2,7 @@
 // @id              island-media-controls-lv
 // @name            Media Island (lv)
 // @description     Ilha de mídia na barra de tarefas: capa, título e controles, com cartão de vidro ao vivo
-// @version         1.0.15-lv.21
+// @version         1.0.15-lv.23
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @license         MIT
@@ -256,6 +256,111 @@ Baseado no Island Media Controls, de usho.
 // ==/WindhawkModSettings==
 
 #include <windows.h>
+// ==lv-shared lv-na-linha== (tools/shared.py copia shared/lv-na-linha.h; editar lá, não aqui)
+// lv: roda uma função na linha de execução de uma janela, a partir do LAÇO DE MENSAGENS dela, e espera acabar.
+//   LvOnWindowThread(janela, [](void* p) { ... }, p, &rodou, 200)
+// Devolve true se a função rodou sem exceção. "rodou" diz se ela chegou a começar. O número é quanto esperar por uma
+// linha ocupada antes de nem tentar (0: tenta de qualquer jeito; o descarregamento do mod usa 0). Mais um número limita
+// a espera pela vez da função: só para um gancho que roda na partida do Explorer, quando a outra linha pode estar
+// esperando pela nossa. Depois dele a função não roda mais.
+//
+// O RunFromWindowThread de costume dos mods do Windhawk roda a função dentro de um SendMessage. A linha da barra de
+// tarefas atende mensagens enviadas também no MEIO do layout do XAML: com a barra escondida, cada mudança de largura
+// da bandeja chama ShowWindow/SetWindowPos lá de dentro (TrayUI::InvisibleUnhide). Tirar um elemento da barra nessa
+// hora deixava o laço do XAML com um filho já destruído e o Explorer caía (P-020). A mensagem postada só sai pelo
+// laço de mensagens, nunca dentro de um layout. De quebra, ali o COM pode chamar outros processos (dentro de um
+// SendMessage ele recusa: RPC_E_CANTCALLOUT_ININPUTSYNCCALL).
+struct LvThreadCall {
+    void (*proc)(void*);
+    void* param;
+    HANDLE done;
+    bool ran = false, ok = false;
+};
+
+inline UINT LvThreadCallMessage() {
+    static const UINT message = RegisterWindowMessageW(L"LvOnWindowThread");
+    return message;
+}
+
+inline LRESULT CALLBACK LvThreadCallHook(int code, WPARAM wParam, LPARAM lParam) {
+    auto msg = reinterpret_cast<MSG*>(lParam);
+    // O wParam da mensagem é o endereço deste gancho: a cópia desta peça em outro mod não atende as nossas.
+    if (code == HC_ACTION && (wParam & PM_REMOVE) && msg->message == LvThreadCallMessage() &&
+        msg->wParam == reinterpret_cast<WPARAM>(&LvThreadCallHook)) {
+        auto call = reinterpret_cast<LvThreadCall*>(msg->lParam);
+        *msg = {};
+        call->ran = true;
+        try {
+            call->proc(call->param);
+            call->ok = true;
+        } catch (...) {
+            Wh_Log(L"exception in a call on another thread");
+        }
+        SetEvent(call->done);  // Daqui em diante "call" pode não existir mais.
+    }
+    return CallNextHookEx(nullptr, code, wParam, lParam);
+}
+
+inline bool LvOnWindowThread(HWND hwnd, void (*proc)(void*), void* param, bool* ran = nullptr, UINT probeMs = 200,
+                             DWORD waitMs = INFINITE) {
+    if (ran) *ran = false;
+    const DWORD tid = GetWindowThreadProcessId(hwnd, nullptr);
+    if (!tid) return false;
+    if (tid == GetCurrentThreadId()) {
+        if (ran) *ran = true;
+        try {
+            proc(param);
+            return true;
+        } catch (...) {
+            Wh_Log(L"exception in a call on this thread");
+            return false;
+        }
+    }
+    if (probeMs && !SendMessageTimeoutW(hwnd, WM_NULL, 0, 0, SMTO_ABORTIFHUNG | SMTO_BLOCK, probeMs, nullptr)) {
+        Wh_Log(L"the window's thread is busy");
+        return false;
+    }
+    LvThreadCall call{proc, param, CreateEventW(nullptr, TRUE, FALSE, nullptr)};
+    HANDLE waits[2] = {call.done, OpenThread(SYNCHRONIZE, FALSE, tid)};
+    // Enquanto espera, atende as mensagens enviadas às janelas desta linha: a outra pode estar esperando por elas.
+    auto wait = [&waits](DWORD ms) {
+        const ULONGLONG until = GetTickCount64() + ms;
+        for (;;) {
+            const ULONGLONG now = GetTickCount64();
+            const DWORD left = ms == INFINITE ? INFINITE : now < until ? static_cast<DWORD>(until - now) : 0;
+            const DWORD r = MsgWaitForMultipleObjectsEx(2, waits, left, QS_SENDMESSAGE, 0);
+            if (r == WAIT_FAILED) return WaitForMultipleObjects(2, waits, FALSE, left);
+            if (r != WAIT_OBJECT_0 + 2) return r;
+            MSG m;
+            PeekMessageW(&m, nullptr, 0, 0, PM_NOREMOVE | PM_QS_SENDMESSAGE);
+        }
+    };
+    HHOOK hook = call.done && waits[1] ? SetWindowsHookExW(WH_GETMESSAGE, LvThreadCallHook, nullptr, tid) : nullptr;
+    // Para a linha, e não para a janela: uma mensagem de janela some se a janela for destruída antes.
+    if (hook && PostThreadMessageW(tid, LvThreadCallMessage(), reinterpret_cast<WPARAM>(&LvThreadCallHook),
+                                   reinterpret_cast<LPARAM>(&call))) {
+        wait(waitMs);
+    }
+    if (hook) {
+        UnhookWindowsHookEx(hook);
+        // O evento é sinalizado de dentro do gancho: antes de voltar (e, quem sabe, descarregar esta DLL), espera a
+        // linha sair dele. Ela só responde a uma mensagem enviada depois de voltar ao seu laço.
+        HWND alive = IsWindow(hwnd) ? hwnd : nullptr;
+        if (!alive) {
+            EnumThreadWindows(tid, [](HWND h, LPARAM out) -> BOOL {
+                *reinterpret_cast<HWND*>(out) = h;
+                return FALSE;
+            }, reinterpret_cast<LPARAM>(&alive));
+        }
+        if (alive) SendMessageTimeoutW(alive, WM_NULL, 0, 0, SMTO_NORMAL, 5000, nullptr);
+        if (call.ran) wait(INFINITE);  // O limite acabou com ela já rodando: "call" é desta pilha.
+    }
+    if (waits[1]) CloseHandle(waits[1]);
+    if (call.done) CloseHandle(call.done);
+    if (ran) *ran = call.ran;
+    return call.ok;
+}
+// ==/lv-shared lv-na-linha==
 
 // ==lv-shared lv-base== (tools/shared.py copia shared/lv-base.h; editar lá, não aqui)
 // lv: an exception that would reach XAML (and make it end Explorer with
@@ -1502,6 +1607,38 @@ struct PopupOverlayWgcRenderParameters {
     PopupLiquidWashState wash;
 };
 PopupOverlayWgcRenderParameters g_popupOverlayWgcRenderParameters;
+// lv: with the card open, its own changes (the comet, the progress, this backdrop's Present) also reach the
+// capture as frames, though the card isn't in the picture. Drawn every time, each Present would bring the next
+// frame, for ever. So a frame that may be only ours is compared with the last one drawn, and drawn only if the
+// picture under the card or the look changed (the same rule as shared/lv-vidro.h).
+struct LvWgcLook {
+    PopupOverlayWgcRenderParameters params;
+    RECT source{};
+    int width = 0, height = 0, alpha = -1;
+    bool operator==(LvWgcLook const& o) const {
+        auto const& a = params;
+        auto const& b = o.params;
+        return a.maskWidthPx == b.maskWidthPx && a.maskHeightPx == b.maskHeightPx && a.maskRadiusPx == b.maskRadiusPx &&
+               a.maskInsetPx == b.maskInsetPx && a.targetRadiusPx == b.targetRadiusPx && a.morphing == b.morphing &&
+               a.transparentMaterial == b.transparentMaterial && a.useLiquidLensWarp == b.useLiquidLensWarp &&
+               a.lensBandScale == b.lensBandScale && a.blurStdDev == b.blurStdDev &&
+               a.refractionBlurStdDev == b.refractionBlurStdDev && a.liquidRimAlpha == b.liquidRimAlpha &&
+               SamePopupLiquidWashState(a.wash, b.wash) && EqualRect(&source, &o.source) && width == o.width &&
+               height == o.height && alpha == o.alpha;
+    }
+};
+struct LvWgcSeen {
+    winrt::com_ptr<ID3D11Texture2D> last, probe;  // The desktop under the card, as last drawn; both, for the CPU.
+    HANDLE ready = nullptr;
+    LvWgcLook look;
+    bool valid = false, still = false;
+    int unchecked = 0;
+    void Reset() {
+        if (ready) CloseHandle(ready);
+        *this = {};
+    }
+};
+[[clang::no_destroy]] LvWgcSeen g_lvWgcSeen;  // Under g_popupOverlayWgcMutex.
 std::atomic_bool g_popupOverlayWgcRunning = false;
 bool g_popupOverlayWgcFrameCallbackHooked = false;
 std::atomic<bool> g_popupOverlayWgcDirtyRegionsEnabled{false};
@@ -1734,18 +1871,12 @@ std::chrono::steady_clock::time_point g_pendingNavigationValidationTime{};
 [[clang::no_destroy]] imaging::WriteableBitmap g_popupProgressFiberBitmap = nullptr;
 [[clang::no_destroy]] imaging::WriteableBitmap g_popupProgressGlowHaloBitmap = nullptr;
 [[clang::no_destroy]] imaging::WriteableBitmap g_popupProgressGlowCoreBitmap = nullptr;
-uint32_t g_popupProgressGlowTextureColor = UINT32_MAX;
-int g_popupProgressGlowTextureReveal = -1;
-int g_popupProgressGlowTextureTrail = -1;
-int g_popupProgressGlowTextureAperture = -1;
-int g_popupProgressGlowTextureExtension = -1;
-int g_popupProgressGlowTextureThickness = -1;
-int g_popupProgressGlowTextureMotion = -1;
 double g_popupCometMotionSeconds = 0.0;
 double g_popupCometPlaybackPhase = 0.0;
 bool g_popupCometPlaybackInitialized = false;
 std::chrono::steady_clock::time_point g_popupCometPlaybackFrameTime{};
 int g_popupProgressFillBrushKey = -1;
+std::array<double, 5> g_lvPopupHighlightKey{};  // lv: what the bar's outline was last drawn with.
 [[clang::no_destroy]] std::optional<std::vector<shapes::Polygon>> g_popupXamlProgressGlowLayers{std::in_place};
 [[clang::no_destroy]] std::optional<std::vector<Border>> g_popupXamlProgressCoreBlurLayers{std::in_place};
 
@@ -3433,94 +3564,6 @@ HWND FindCurrentProcessTaskbarWnd() {
     return result;
 }
 
-bool RunFromWindowThread(HWND hwnd,
-                         WindowThreadProc proc,
-                         void* param,
-                         bool* callbackInvoked = nullptr,
-                         UINT probeTimeoutMs = 200) {
-    static const UINT msg = RegisterWindowMessageW(L"Windhawk_RunFromWindowThread_" WH_MOD_ID);
-    struct Payload {
-        WindowThreadProc proc;
-        void* param;
-        bool invoked = false;
-        bool succeeded = false;
-    };
-
-    if (callbackInvoked) {
-        *callbackInvoked = false;
-    }
-
-    DWORD tid = GetWindowThreadProcessId(hwnd, nullptr);
-    if (!tid) {
-        return false;
-    }
-
-    if (tid == GetCurrentThreadId()) {
-        if (callbackInvoked) {
-            *callbackInvoked = true;
-        }
-        try {
-            proc(param);
-        } catch (...) {
-            Wh_Log(L"exception in taskbar-thread callback");
-            return false;
-        }
-        return true;
-    }
-
-    // Probe responsiveness before installing the hook. The probe carries no
-    // pointer, so a timeout can't leave caller-owned memory queued elsewhere.
-    // Critical teardown/settings calls can opt into the fully synchronous path
-    // by passing zero, while routine media refreshes keep the short guard.
-    if (probeTimeoutMs != 0 &&
-        !SendMessageTimeoutW(hwnd, WM_NULL, 0, 0,
-                             SMTO_ABORTIFHUNG | SMTO_BLOCK,
-                             probeTimeoutMs, nullptr)) {
-        Wh_Log(L"taskbar thread is unresponsive");
-        return false;
-    }
-
-    HHOOK hook = SetWindowsHookExW(
-        WH_CALLWNDPROC,
-        [](int code, WPARAM wParam, LPARAM lParam) -> LRESULT {
-            if (code == HC_ACTION) {
-                auto cwp = reinterpret_cast<const CWPSTRUCT*>(lParam);
-                static const UINT innerMsg =
-                    RegisterWindowMessageW(L"Windhawk_RunFromWindowThread_" WH_MOD_ID);
-                if (cwp->message == innerMsg) {
-                    auto payload = reinterpret_cast<Payload*>(cwp->lParam);
-                    payload->invoked = true;
-                    try {
-                        payload->proc(payload->param);
-                        payload->succeeded = true;
-                    } catch (...) {
-                        Wh_Log(L"exception in taskbar-thread hook callback");
-                    }
-                }
-            }
-            return CallNextHookEx(nullptr, code, wParam, lParam);
-        },
-        nullptr,
-        tid);
-
-    if (!hook) {
-        return false;
-    }
-
-    Payload payload{proc, param};
-    // The stack payload is safe only with a fully synchronous send: this call
-    // can't return while the hook callback is still using it.
-    SendMessageW(hwnd, msg, 0, reinterpret_cast<LPARAM>(&payload));
-    UnhookWindowsHookEx(hook);
-    if (!payload.invoked) {
-        Wh_Log(L"taskbar-thread dispatch failed");
-    }
-    if (callbackInvoked) {
-        *callbackInvoked = payload.invoked;
-    }
-    return payload.invoked && payload.succeeded;
-}
-
 xaml::XamlRoot GetTaskbarXamlRoot(HWND taskbarWnd) {
     HWND taskSwWnd = reinterpret_cast<HWND>(GetPropW(taskbarWnd, L"TaskbandHWND"));
     if (!taskSwWnd) {
@@ -4163,101 +4206,6 @@ gsm::GlobalSystemMediaTransportControlsSession CurrentSession() {
 
 void PrepareMediaArtwork(MediaState& state);
 
-// lv: the Converter (lv-convert) publishes its progress in a small shared
-// table (docs/CONEXOES.md). With nothing playing, the island shows the
-// conversion: title, file and progress, like a track. The table is created
-// here and kept, so polling it is a memory read.
-constexpr wchar_t kLvConvertAumid[] = L"Lovama.LvConvert";
-
-struct LvProgressSlot {
-    volatile LONG pid;  // 0: free.
-    volatile LONG seq;  // Odd while the converter writes.
-    double progress;    // 0..1.
-    wchar_t title[128];
-    wchar_t detail[192];
-};
-struct LvProgressTable {
-    DWORD size;
-    DWORD version;
-    LvProgressSlot slots[8];
-};
-
-struct LvConvertJob {
-    LONG pid = 0, seq = 0;
-    double progress = 0;
-    std::wstring title, detail;
-};
-
-HANDLE g_lvProgressMap = nullptr;
-LvProgressTable* g_lvProgress = nullptr;
-
-void LvOpenProgressTable() {
-    if (g_lvProgress) return;
-    g_lvProgressMap = CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0,
-                                         sizeof(LvProgressTable), L"Local\\lv-convert-progress");
-    if (!g_lvProgressMap) return;
-    g_lvProgress = static_cast<LvProgressTable*>(
-        MapViewOfFile(g_lvProgressMap, FILE_MAP_READ, 0, 0, sizeof(LvProgressTable)));
-    if (!g_lvProgress) {
-        CloseHandle(g_lvProgressMap);
-        g_lvProgressMap = nullptr;
-    }
-}
-
-void LvCloseProgressTable() {
-    if (g_lvProgress) UnmapViewOfFile(g_lvProgress);
-    if (g_lvProgressMap) CloseHandle(g_lvProgressMap);
-    g_lvProgress = nullptr;
-    g_lvProgressMap = nullptr;
-}
-
-bool LvProcessAlive(DWORD pid) {
-    HANDLE process = OpenProcess(SYNCHRONIZE, FALSE, pid);
-    if (!process) return false;
-    const bool alive = WaitForSingleObject(process, 0) == WAIT_TIMEOUT;
-    CloseHandle(process);
-    return alive;
-}
-
-// The first running conversion, if any.
-bool LvReadConvertJob(LvConvertJob& job) {
-    if (!g_lvProgress) return false;
-    for (auto& slot : g_lvProgress->slots) {
-        const LONG pid = slot.pid;
-        if (!pid || !LvProcessAlive(static_cast<DWORD>(pid))) continue;
-        for (int attempt = 0; attempt < 4; attempt++) {
-            const LONG before = slot.seq;
-            if (before & 1) {
-                Sleep(0);
-                continue;
-            }
-            MemoryBarrier();
-            LvConvertJob read;
-            read.pid = pid;
-            read.seq = before;
-            read.progress = std::clamp(slot.progress, 0.0, 1.0);
-            read.title.assign(slot.title, wcsnlen(slot.title, std::size(slot.title)));
-            read.detail.assign(slot.detail, wcsnlen(slot.detail, std::size(slot.detail)));
-            MemoryBarrier();
-            if (slot.seq != before || slot.pid != pid) continue;
-            job = std::move(read);
-            return true;
-        }
-    }
-    return false;
-}
-
-// Changes when a conversion starts, moves or ends (0: none).
-LONG LvConvertJobStamp() {
-    LvConvertJob job;
-    return LvReadConvertJob(job) ? (job.pid * 31 + job.seq) | 1 : 0;
-}
-
-bool LvShowingConverter() {
-    std::lock_guard lock(g_mediaMutex);
-    return g_media.hasSession && g_media.sourceAppUserModelId == kLvConvertAumid;
-}
-
 bool RefreshMediaState(
     gsm::GlobalSystemMediaTransportControlsSessionManager const& manager = nullptr) {
     MediaState state;
@@ -4400,9 +4348,6 @@ void RunMediaCommand(MediaCommand command) {
     if (!command || !IsModActive() || !g_mediaThreadRunning.load()) {
         return;
     }
-    // The conversion shown in the island has no player to command.
-    if (LvShowingConverter()) return;
-
     {
         std::lock_guard lock(g_mediaCommandMutex);
         g_mediaCommands.push_back(std::move(command));
@@ -4411,7 +4356,6 @@ void RunMediaCommand(MediaCommand command) {
 }
 
 void SeekToMediaPosition(double ratio) {
-    if (LvShowingConverter()) return;
     MediaProgressSnapshot state = SnapshotMediaProgress();
     if (!state.hasSession || state.durationTicks <= 0) {
         return;
@@ -6986,14 +6930,76 @@ double SmootherStep(double value) {
     return value * value * value * (value * (value * 6.0 - 15.0) + 10.0);
 }
 
+// lv: the glow is three textures drawn on the CPU. All three were drawn
+// again 30 times a second, with pow and exp on every pixel (~9 ms each time:
+// more than a whole 180 Hz frame), although only the strands move with time.
+// Now each texture is redrawn only when something of its own changes, what
+// depends on the column alone is computed once, and each gaussian advances
+// along its column by recurrence. Same picture, ~0.1 ms, so the strands can
+// turn on every frame instead of 30 times a second.
+constexpr int kLvGlowWidth = 192;
+constexpr int kLvGlowHeight = 72;
+
+struct LvGlowColumns {
+    std::array<double, kLvGlowWidth> along{}, tail{}, head{};
+};
+
+double LvGlowEdge(double value) {
+    value = Clamp(value, 0.0, 1.0);
+    return value * value * (3.0 - 2.0 * value);
+}
+
+LvGlowColumns const& LvGlowLobeColumns(bool core) {
+    auto make = [](bool core) {
+        LvGlowColumns out;
+        double lengthRatio = core ? 0.84 : 1.0;
+        for (int x = 0; x < kLvGlowWidth; ++x) {
+            double distanceFromHead = 1.0 - (x + 0.5) / kLvGlowWidth;
+            double along = distanceFromHead < lengthRatio
+                               ? 1.0 - distanceFromHead / lengthRatio
+                               : 0.0;
+            out.along[x] = std::pow(LvGlowEdge(along), core ? 0.50 : 0.64);
+            out.tail[x] = std::pow(1.0 - along, 0.72);
+            out.head[x] = LvGlowEdge(distanceFromHead / (core ? 0.018 : 0.030));
+        }
+        return out;
+    };
+    static LvGlowColumns const halo = make(false), inner = make(true);
+    return core ? inner : halo;
+}
+
+void LvPutGlowPixel(BYTE* pixel, winrt::Windows::UI::Color const& color, int a) {
+    pixel[0] = static_cast<BYTE>((static_cast<int>(color.B) * a + 127) / 255);
+    pixel[1] = static_cast<BYTE>((static_cast<int>(color.G) * a + 127) / 255);
+    pixel[2] = static_cast<BYTE>((static_cast<int>(color.R) * a + 127) / 255);
+    pixel[3] = static_cast<BYTE>(a);
+}
+
+BYTE* LvClearGlowPixels(imaging::WriteableBitmap const& bitmap) {
+    winrt::com_ptr<IBufferByteAccess> access;
+    winrt::check_hresult(winrt::get_unknown(bitmap.PixelBuffer())->QueryInterface(
+        kIID_IBufferByteAccess, access.put_void()));
+    BYTE* pixels = nullptr;
+    winrt::check_hresult(access->Buffer(&pixels));
+    std::memset(pixels, 0, static_cast<size_t>(kLvGlowWidth) * kLvGlowHeight * 4);
+    return pixels;
+}
+
+// What the lobes and the strands were last drawn with.
+std::array<double, 5> g_lvGlowLobeKey{};
+std::array<double, 7> g_lvGlowFiberKey{};
+
+void LvForgetGlowTextures() {
+    g_lvGlowLobeKey.fill(-1.0);
+    g_lvGlowFiberKey.fill(-1.0);
+}
+
 bool UpdatePopupProgressEllipticalGlowTextures(double trailLength,
                                               double visibleLength,
                                               double aperture,
                                               double extension,
                                               double progressThickness,
                                               double motionSeconds) {
-    constexpr int kTextureWidth = 192;
-    constexpr int kTextureHeight = 72;
     if (!g_popupXamlProgressGlowHalo ||
         !g_popupXamlProgressGlowCoreImage || !g_popupXamlProgressFibers ||
         trailLength <= 0.0) {
@@ -7002,203 +7008,167 @@ bool UpdatePopupProgressEllipticalGlowTextures(double trailLength,
 
     auto vivid = PopupProgressVividColor();
     bool dark = IsDarkModeApprox();
-    uint32_t colorKey = (static_cast<uint32_t>(vivid.R) << 24) |
-                        (static_cast<uint32_t>(vivid.G) << 16) |
-                        (static_cast<uint32_t>(vivid.B) << 8) |
-                        static_cast<uint32_t>(dark);
+    double colorKey = static_cast<double>((static_cast<uint32_t>(vivid.R) << 17) |
+                                          (static_cast<uint32_t>(vivid.G) << 9) |
+                                          (static_cast<uint32_t>(vivid.B) << 1) |
+                                          static_cast<uint32_t>(dark));
     double revealRatio = Clamp(visibleLength / trailLength, 0.0, 1.0);
-    int revealKey = static_cast<int>(std::lround(revealRatio * kTextureWidth));
-    int trailKey = static_cast<int>(std::lround(trailLength));
-    int apertureKey = static_cast<int>(std::lround(aperture * 120.0));
-    int extensionKey = static_cast<int>(std::lround(extension * 120.0));
-    int thicknessKey = static_cast<int>(std::lround(progressThickness * 10.0));
-    int motionKey = static_cast<int>(std::floor(motionSeconds * 30.0));
-    if (g_popupProgressGlowHaloBitmap &&
-        g_popupProgressGlowCoreBitmap &&
-        g_popupProgressFiberBitmap &&
-        colorKey == g_popupProgressGlowTextureColor &&
-        revealKey == g_popupProgressGlowTextureReveal &&
-        trailKey == g_popupProgressGlowTextureTrail &&
-        apertureKey == g_popupProgressGlowTextureAperture &&
-        extensionKey == g_popupProgressGlowTextureExtension &&
-        thicknessKey == g_popupProgressGlowTextureThickness &&
-        motionKey == g_popupProgressGlowTextureMotion) {
+    double revealKey = std::round(revealRatio * kLvGlowWidth);
+    double trailKey = std::round(trailLength);
+    std::array<double, 5> lobeKey{1.0, colorKey, revealKey, trailKey,
+                                  std::round(aperture * 120.0)};
+    std::array<double, 7> fiberKey{1.0, colorKey, revealKey, trailKey,
+                                   aperture + extension * 16.0,
+                                   progressThickness, motionSeconds};
+    bool have = g_popupProgressGlowHaloBitmap && g_popupProgressGlowCoreBitmap &&
+                g_popupProgressFiberBitmap;
+    bool lobes = !have || lobeKey != g_lvGlowLobeKey;
+    bool fibers = !have || fiberKey != g_lvGlowFiberKey;
+    if (!lobes && !fibers) {
         return true;
     }
     // lv: while the card is moving, keep the last textures; the GPU scales
-    // them. They were re-drawn on the CPU on every frame of the morph. Closing
-    // always counts as moving: the close spring has its own progress.
-    if (g_popupProgressGlowHaloBitmap && g_popupProgressGlowCoreBitmap &&
-        g_popupProgressFiberBitmap &&
-        (g_popupClosing || (colorKey == g_popupProgressGlowTextureColor &&
+    // them. Closing always counts as moving: the close has its own progress.
+    if (have && (g_popupClosing || (colorKey == g_lvGlowLobeKey[1] &&
          (std::abs(g_popupAnimationTarget - g_popupAnimationProgress) >= 0.003 ||
           std::abs(g_popupAnimationVelocity) >= 0.05)))) {
         return true;
     }
 
     try {
-        if (!g_popupProgressGlowHaloBitmap) {
-            imaging::WriteableBitmap bitmap(kTextureWidth, kTextureHeight);
-            g_popupXamlProgressGlowHalo.Source(bitmap);
-            g_popupProgressGlowHaloBitmap = bitmap;
-        }
-        if (!g_popupProgressGlowCoreBitmap) {
-            imaging::WriteableBitmap bitmap(kTextureWidth, kTextureHeight);
-            g_popupXamlProgressGlowCoreImage.Source(bitmap);
-            g_popupProgressGlowCoreBitmap = bitmap;
-        }
-        if (!g_popupProgressFiberBitmap) {
-            imaging::WriteableBitmap bitmap(kTextureWidth, kTextureHeight);
-            g_popupXamlProgressFibers.Source(bitmap);
-            g_popupProgressFiberBitmap = bitmap;
-        }
+        auto ensure = [](imaging::WriteableBitmap& bitmap, Image const& image) {
+            if (bitmap) return;
+            imaging::WriteableBitmap fresh(kLvGlowWidth, kLvGlowHeight);
+            image.Source(fresh);
+            bitmap = fresh;
+        };
+        ensure(g_popupProgressGlowHaloBitmap, g_popupXamlProgressGlowHalo);
+        ensure(g_popupProgressGlowCoreBitmap, g_popupXamlProgressGlowCoreImage);
+        ensure(g_popupProgressFiberBitmap, g_popupXamlProgressFibers);
 
         auto bright = dark ? LerpArtworkColor(
             PopupProgressBrightSoftColor(),
             Color(0xFF, 0xFF, 0xFF, 0xFF), 0.38)
             : PopupProgressBrightSoftColor();
-        auto smooth01 = [](double value) {
-            value = Clamp(value, 0.0, 1.0);
-            return value * value * (3.0 - 2.0 * value);
-        };
         double visibleStart = 1.0 - revealRatio;
         double featherDip = 11.0 + 18.0 * (1.0 - revealRatio);
         double feather = std::min(
             0.30, featherDip / std::max(24.0, trailLength));
-
-        auto renderLobe = [&](imaging::WriteableBitmap const& bitmap,
-                              bool core) {
-            auto buffer = bitmap.PixelBuffer();
-            winrt::com_ptr<IBufferByteAccess> access;
-            winrt::check_hresult(winrt::get_unknown(buffer)->QueryInterface(
-                kIID_IBufferByteAccess, access.put_void()));
-            BYTE* pixels = nullptr;
-            winrt::check_hresult(access->Buffer(&pixels));
-
-            double lengthRatio = core ? 0.84 : 1.0;
-            double headSigma = core ? 0.72 : 1.15;
-            double tailSigma = core ? 4.8 : 11.8;
-            double peak = core ? (dark ? 0.88 : 0.92)
-                               : (dark ? 0.38 : 0.52);
-            for (int y = 0; y < kTextureHeight; ++y) {
-                double dy = (y + 0.5) - kTextureHeight * 0.5;
-                for (int x = 0; x < kTextureWidth; ++x) {
-                    double u = (x + 0.5) / kTextureWidth;
-                    double distanceFromHead = 1.0 - u;
-                    double along = distanceFromHead < lengthRatio
-                                       ? 1.0 - distanceFromHead / lengthRatio
-                                       : 0.0;
-                    double longitudinal =
-                        std::pow(smooth01(along), core ? 0.50 : 0.64);
-                    double tailness = 1.0 - along;
-                    double sigma = headSigma + aperture *
-                        (tailSigma - headSigma) * std::pow(tailness, 0.72);
-                    double vertical = std::exp(
-                        -0.5 * dy * dy / std::max(0.01, sigma * sigma));
-
-                    // Keep the full geometry. If the wake does not yet fit,
-                    // feather the first visible pixels inside the legal range
-                    // so the strict clip has no hard vertical edge.
-                    double revealFeather = revealRatio >= 0.999
-                        ? 1.0
-                        : smooth01((u - visibleStart) / feather);
-                    double headFeather = smooth01(
-                        distanceFromHead / (core ? 0.018 : 0.030));
-                    double alpha = Clamp(
-                        peak * longitudinal * vertical * revealFeather *
-                            headFeather,
-                        0.0, 1.0);
-                    auto color = LerpArtworkColor(
-                        vivid, bright,
-                        Clamp(0.06 + 0.44 * std::pow(u, 2.2), 0.0, 0.54));
-                    int a = Clamp(static_cast<int>(std::lround(alpha * 255.0)),
-                                  0, 255);
-                    size_t offset =
-                        (static_cast<size_t>(y) * kTextureWidth + x) * 4;
-                    pixels[offset + 0] = static_cast<BYTE>(
-                        (static_cast<int>(color.B) * a + 127) / 255);
-                    pixels[offset + 1] = static_cast<BYTE>(
-                        (static_cast<int>(color.G) * a + 127) / 255);
-                    pixels[offset + 2] = static_cast<BYTE>(
-                        (static_cast<int>(color.R) * a + 127) / 255);
-                    pixels[offset + 3] = static_cast<BYTE>(a);
-                }
-            }
-            bitmap.Invalidate();
+        // Keep the full geometry. If the wake does not yet fit, feather the
+        // first visible pixels inside the legal range so the strict clip has
+        // no hard vertical edge.
+        auto reveal = [&](double u) {
+            return revealRatio >= 0.999
+                       ? 1.0 : LvGlowEdge((u - visibleStart) / feather);
         };
+        constexpr int middle = kLvGlowHeight / 2;
 
-        renderLobe(g_popupProgressGlowHaloBitmap, false);
-        renderLobe(g_popupProgressGlowCoreBitmap, true);
-
-        // Three strands, 120 degrees apart around the horizontal progress
-        // axis. Project sin(theta) to screen Y and cos(theta) to depth. Their
-        // radius is zero at the head, so rotation cannot detach the tip.
-        auto buffer = g_popupProgressFiberBitmap.PixelBuffer();
-        winrt::com_ptr<IBufferByteAccess> access;
-        winrt::check_hresult(winrt::get_unknown(buffer)->QueryInterface(
-            kIID_IBufferByteAccess, access.put_void()));
-        BYTE* pixels = nullptr;
-        winrt::check_hresult(access->Buffer(&pixels));
-        constexpr double tau = 6.28318530717958647692;
-        double rotation = motionSeconds * tau / 4.8;
-        double fiberLength = std::max(0.01, trailLength * 0.72 * extension);
-        double halfThickness = progressThickness * 0.5;
-        for (int x = 0; x < kTextureWidth; ++x) {
-            double u = (x + 0.5) / kTextureWidth;
-            double distance = (1.0 - u) * trailLength;
-            double along = Clamp(distance / fiberLength, 0.0, 1.0);
-            double envelope = smooth01(1.0 - along) *
-                smooth01(distance / 1.2);
-            double revealFeather = revealRatio >= 0.999 ? 1.0 :
-                smooth01((u - visibleStart) / feather);
-            double radius = halfThickness * smooth01(distance / 6.0) +
-                            distance * 0.13 * aperture;
-            double lineWidth = 0.55 + distance * 0.012;
-            double strandY[3], strandDepth[3];
-            for (int strand = 0; strand < 3; ++strand) {
-                double theta = rotation + strand * tau / 3.0 + along * 0.9;
-                strandY[strand] = radius * std::sin(theta);
-                strandDepth[strand] = std::cos(theta);
+        if (lobes) {
+            static std::array<double, kLvGlowWidth> const mix = [] {
+                std::array<double, kLvGlowWidth> out{};
+                for (int x = 0; x < kLvGlowWidth; ++x) {
+                    out[x] = Clamp(0.06 + 0.44 * std::pow((x + 0.5) / kLvGlowWidth, 2.2), 0.0, 0.54);
+                }
+                return out;
+            }();
+            for (bool core : {false, true}) {
+                auto const& bitmap = core ? g_popupProgressGlowCoreBitmap
+                                          : g_popupProgressGlowHaloBitmap;
+                BYTE* pixels = LvClearGlowPixels(bitmap);
+                auto const& columns = LvGlowLobeColumns(core);
+                double headSigma = core ? 0.72 : 1.15;
+                double tailSigma = core ? 4.8 : 11.8;
+                double peak = core ? (dark ? 0.88 : 0.92)
+                                   : (dark ? 0.38 : 0.52);
+                for (int x = 0; x < kLvGlowWidth; ++x) {
+                    double scale = peak * columns.along[x] * columns.head[x] *
+                                   reveal((x + 0.5) / kLvGlowWidth);
+                    if (scale * 255.0 < 0.5) continue;
+                    double sigma = headSigma + aperture *
+                        (tailSigma - headSigma) * columns.tail[x];
+                    double inverse = 1.0 / std::max(0.01, sigma * sigma);
+                    // exp(-d*d/2/sigma^2) at d = 0.5, 1.5, 2.5... from the
+                    // middle outwards, the same above and below.
+                    double step = std::exp(-inverse), ratio = step;
+                    double alpha = scale * std::exp(-0.125 * inverse);
+                    auto color = LerpArtworkColor(vivid, bright, mix[x]);
+                    for (int k = 0; k < middle; ++k) {
+                        int a = Clamp(static_cast<int>(alpha * 255.0 + 0.5), 0, 255);
+                        if (!a) break;
+                        LvPutGlowPixel(pixels + (static_cast<size_t>(middle + k) * kLvGlowWidth + x) * 4, color, a);
+                        LvPutGlowPixel(pixels + (static_cast<size_t>(middle - 1 - k) * kLvGlowWidth + x) * 4, color, a);
+                        alpha *= ratio;
+                        ratio *= step;
+                    }
+                }
+                bitmap.Invalidate();
             }
+            g_lvGlowLobeKey = lobeKey;
+        }
+
+        if (fibers) {
+            // Three strands, 120 degrees apart around the horizontal progress
+            // axis. Project sin(theta) to screen Y and cos(theta) to depth. Their
+            // radius is zero at the head, so rotation cannot detach the tip.
+            BYTE* pixels = LvClearGlowPixels(g_popupProgressFiberBitmap);
+            constexpr double tau = 6.28318530717958647692;
+            double rotation = motionSeconds * tau / 4.8;
+            double fiberLength = std::max(0.01, trailLength * 0.72 * extension);
+            double halfThickness = progressThickness * 0.5;
             // Match the filled capsule's rounded head when a strand goes
             // behind it. Foreground strands may cross the bar itself.
             double capRadius = std::min(halfThickness, visibleLength * 0.5);
-            double capHalfHeight = distance < capRadius
-                ? std::sqrt(std::max(0.0, capRadius * capRadius -
-                    (capRadius - distance) * (capRadius - distance)))
-                : halfThickness;
             auto fiberColor = LerpArtworkColor(vivid, bright, 0.78);
-            for (int y = 0; y < kTextureHeight; ++y) {
-                double dy = (y + 0.5) - kTextureHeight * 0.5;
-                double outsideBar = smooth01(
-                    (std::abs(dy) - capHalfHeight + 0.5) / 1.0);
-                double alpha = 0.0;
+            for (int x = 0; x < kLvGlowWidth; ++x) {
+                double u = (x + 0.5) / kLvGlowWidth;
+                double distance = (1.0 - u) * trailLength;
+                double along = Clamp(distance / fiberLength, 0.0, 1.0);
+                double envelope = LvGlowEdge(1.0 - along) *
+                    LvGlowEdge(distance / 1.2) * reveal(u);
+                if (envelope * 255.0 < 0.5) continue;
+                double radius = halfThickness * LvGlowEdge(distance / 6.0) +
+                                distance * 0.13 * aperture;
+                double lineWidth = 0.55 + distance * 0.012;
+                double capHalfHeight = distance < capRadius
+                    ? std::sqrt(std::max(0.0, capRadius * capRadius -
+                        (capRadius - distance) * (capRadius - distance)))
+                    : halfThickness;
+                double step = 1.0 / lineWidth, curve = std::exp(-step * step);
+                std::array<double, kLvGlowHeight> column{};
+                int first = kLvGlowHeight, last = -1;
                 for (int strand = 0; strand < 3; ++strand) {
-                    double delta = (dy - strandY[strand]) / lineWidth;
-                    double front = smooth01((strandDepth[strand] + 0.20) / 0.40);
-                    double occlusion = outsideBar + (1.0 - outsideBar) * front;
-                    double depthLight = 0.62 + 0.38 *
-                        (strandDepth[strand] * 0.5 + 0.5);
-                    alpha += (dark ? 0.48 : 0.62) * depthLight * occlusion *
-                             std::exp(-0.5 * delta * delta);
+                    double theta = rotation + strand * tau / 3.0 + along * 0.9;
+                    double y = radius * std::sin(theta), depth = std::cos(theta);
+                    double front = LvGlowEdge((depth + 0.20) / 0.40);
+                    double light = (dark ? 0.48 : 0.62) *
+                        (0.62 + 0.38 * (depth * 0.5 + 0.5));
+                    // Past 4.5 widths the strand is below a hundredth of a level.
+                    int from = std::max(0, static_cast<int>(std::ceil(
+                        middle - 0.5 + y - 4.5 * lineWidth)));
+                    int to = std::min(kLvGlowHeight - 1, static_cast<int>(std::floor(
+                        middle - 0.5 + y + 4.5 * lineWidth)));
+                    if (from > to) continue;
+                    first = std::min(first, from);
+                    last = std::max(last, to);
+                    double delta = (from + 0.5 - middle - y) * step;
+                    double value = light * std::exp(-0.5 * delta * delta);
+                    double ratio = std::exp(-(delta * step + 0.5 * step * step));
+                    for (int row = from; row <= to; ++row) {
+                        double outsideBar = LvGlowEdge(
+                            std::abs(row + 0.5 - middle) - capHalfHeight + 0.5);
+                        column[row] += value * (outsideBar + (1.0 - outsideBar) * front);
+                        value *= ratio;
+                        ratio *= curve;
+                    }
                 }
-                int a = static_cast<int>(std::lround(255.0 * Clamp(
-                    alpha * envelope * revealFeather, 0.0, 0.82)));
-                size_t offset = (static_cast<size_t>(y) * kTextureWidth + x) * 4;
-                pixels[offset + 0] = static_cast<BYTE>((fiberColor.B * a + 127) / 255);
-                pixels[offset + 1] = static_cast<BYTE>((fiberColor.G * a + 127) / 255);
-                pixels[offset + 2] = static_cast<BYTE>((fiberColor.R * a + 127) / 255);
-                pixels[offset + 3] = static_cast<BYTE>(a);
+                for (int row = first; row <= last; ++row) {
+                    int a = static_cast<int>(255.0 * Clamp(column[row] * envelope, 0.0, 0.82) + 0.5);
+                    if (a) LvPutGlowPixel(pixels + (static_cast<size_t>(row) * kLvGlowWidth + x) * 4, fiberColor, a);
+                }
             }
+            g_popupProgressFiberBitmap.Invalidate();
+            g_lvGlowFiberKey = fiberKey;
         }
-        g_popupProgressFiberBitmap.Invalidate();
-        g_popupProgressGlowTextureColor = colorKey;
-        g_popupProgressGlowTextureReveal = revealKey;
-        g_popupProgressGlowTextureTrail = trailKey;
-        g_popupProgressGlowTextureAperture = apertureKey;
-        g_popupProgressGlowTextureExtension = extensionKey;
-        g_popupProgressGlowTextureThickness = thicknessKey;
-        g_popupProgressGlowTextureMotion = motionKey;
         return true;
     } catch (winrt::hresult_error const& error) {
         Wh_Log(L"progress glow texture update failed hr=0x%08X",
@@ -10143,6 +10113,7 @@ void ApplyPopupXamlTheme(bool force = false) {
         // Rebuild with the current displayed width in the layout pass. A
         // default-width brush here briefly flashes a different head gradient.
         g_popupProgressFillBrushKey = -1;
+        g_lvPopupHighlightKey = {};
     }
     for (size_t i = 0; i < PopupProgressGlowLayers().size(); ++i) {
         static constexpr BYTE kAlpha[] = {0x14, 0x20, 0x32, 0x4A, 0x68, 0x86};
@@ -10226,6 +10197,7 @@ void ApplyPopupDynamicAccentVisuals() {
     }
     if (g_popupXamlProgressFill) {
         g_popupProgressFillBrushKey = -1;
+        g_lvPopupHighlightKey = {};
     }
     auto softCore = PopupProgressBrightSoftColor();
     for (size_t i = 0; i < PopupProgressGlowLayers().size(); ++i) {
@@ -11001,20 +10973,15 @@ void ResetPopupXamlElementState() {
     g_popupXamlProgressFiberClip = nullptr;
     g_popupXamlProgressFibers = nullptr;
     g_popupProgressFiberBitmap = nullptr;
-    g_popupProgressGlowTextureMotion = -1;
+    LvForgetGlowTextures();  // lv
     g_popupCometMotionSeconds = 0.0;
     g_popupProgressGlowHaloBitmap = nullptr;
     g_popupProgressGlowCoreBitmap = nullptr;
-    g_popupProgressGlowTextureColor = UINT32_MAX;
-    g_popupProgressGlowTextureReveal = -1;
-    g_popupProgressGlowTextureTrail = -1;
-    g_popupProgressGlowTextureAperture = -1;
-    g_popupProgressGlowTextureExtension = -1;
-    g_popupProgressGlowTextureThickness = -1;
     g_popupCometPlaybackPhase = 0.0;
     g_popupCometPlaybackInitialized = false;
     g_popupCometPlaybackFrameTime = {};
     g_popupProgressFillBrushKey = -1;
+    g_lvPopupHighlightKey = {};
     ResetPopupProgressLayerVectors();
     g_popupXamlProgressGlowCore = nullptr;
     g_popupXamlControls = nullptr;
@@ -11197,7 +11164,6 @@ bool LvWindowBelongsToAumid(HWND window, std::wstring const& aumid) {
 
 // Brings the app's most recent window to the front, or starts the app.
 void LvActivateApp(std::wstring const& aumid) {
-    if (aumid == kLvConvertAumid) return;  // The converter's card is already on screen.
     struct Search { std::wstring const* aumid; HWND found; } search{&aumid, nullptr};
     EnumWindows([](HWND window, LPARAM param) -> BOOL {
         auto& s = *reinterpret_cast<Search*>(param);
@@ -12422,6 +12388,11 @@ bool InitializePopupXamlHost(HWND hwnd) {
         g_popupXamlSource.Content(root);
 
         g_popupXamlRoot = root;
+        // lv: the light follows the mouse from its first movement, not from the
+        // timer's next turn.
+        root.PointerMoved([](auto const&, auto const&) { try {
+            StartPopupXamlRenderLoop();
+        } catch (...) { LvHandlerFailed(L"PointerMoved", __LINE__, (unsigned)winrt::to_hresult().value); } });
         g_popupXamlCanvas = canvas;
         g_popupXamlShadow = shadow;
         g_popupXamlBackdrop = backdrop;
@@ -12889,6 +12860,199 @@ bool PopupMainCanInterrupt(double opacity) {
          g_dockReservationCurrentExtent>=g_dockReservationFullExtent-.001);
 }
 
+// lv: what the progress bar and its glow need from the last pass over the whole
+// card. With the card open and still only they move, and a frame redoes just
+// them (see OnPopupXamlRendering).
+struct LvPopupProgressFrame {
+    bool valid = false, showControls = false, dark = false;
+    double left = 0, top = 0, width = 0, thickness = 0;
+    double cardTop = 0, cardBottom = 0;
+    double opacity = 0, strokeOpacity = 0, glowIntensity = 0;
+};
+LvPopupProgressFrame g_lvPopupProgressFrame;
+
+struct LvPopupProgressLight {
+    double playedWidth = 0, cometOpacity = 0;
+    bool any = false, comet = false;
+};
+
+std::array<double, 5> LvProgressHighlightKey(double width) {
+    auto color = PopupProgressBrightSoftColor();
+    std::array<double, 5> key{
+        1.0, static_cast<double>((color.R << 17) | (color.G << 9) | (color.B << 1) | (IsDarkModeApprox() ? 1 : 0)),
+        std::round(width * 2.0), -1.0e6, -1.0e6};
+    POINT cursor{};
+    RECT client{};
+    if (width > 0.0 && g_popupXamlRoot && g_popupXamlChild && GetCursorPos(&cursor) &&
+        ScreenToClient(g_popupXamlChild, &cursor) && GetClientRect(g_popupXamlChild, &client) &&
+        client.right > 0 && client.bottom > 0) {
+        auto point = g_popupXamlRoot.TransformToVisual(g_popupXamlProgressFill).TransformPoint({
+            static_cast<float>(cursor.x * g_popupXamlRoot.ActualWidth() / client.right),
+            static_cast<float>(cursor.y * g_popupXamlRoot.ActualHeight() / client.bottom)});
+        double dx = std::max({-static_cast<double>(point.X), point.X - width, 0.0});
+        double dy = point.Y - g_popupXamlProgressFill.Height() * 0.5;
+        // The mouse lights the outline up to 60 away from it.
+        if (std::hypot(dx, dy) < 61.0) {
+            key[3] = std::round(point.X * 2.0);
+            key[4] = std::round(point.Y * 2.0);
+        }
+    }
+    return key;
+}
+
+LvPopupProgressLight LvPopupProgressVisuals(LvPopupProgressFrame const& f) {
+    double playedWidth = g_popupProgressMotion.valid
+        ? std::max(0.0, f.width * g_popupProgressMotion.value) : 0.0;
+    bool hasAnyProgress = playedWidth > 0.5;
+    if (g_popupXamlProgressFill) {
+        double fillWidth = hasAnyProgress ? playedWidth : 0.0;
+        g_popupXamlProgressFill.Visibility(
+            f.showControls && hasAnyProgress
+                ? Visibility::Visible
+                : Visibility::Collapsed);
+        g_popupXamlProgressFill.Opacity(f.opacity);
+        SetElementSizeIfChanged(g_popupXamlProgressFill,
+                                fillWidth, f.thickness, 0.001);
+        int fillBrushKey = static_cast<int>(std::lround(
+            fillWidth * 2.0));
+        if (fillBrushKey != g_popupProgressFillBrushKey) {
+            g_popupXamlProgressFill.Background(
+                MakePopupProgressGradientBrush(fillWidth));
+
+            g_popupProgressFillBrushKey = fillBrushKey;
+        }
+        // lv: 65 gradient stops, made again on every frame. They depend on the
+        // bar's width, its colors and, near the bar, on the mouse.
+        auto highlightKey = LvProgressHighlightKey(fillWidth);
+        if (g_popupXamlProgressHighlight && highlightKey != g_lvPopupHighlightKey) {
+            g_popupXamlProgressHighlight.BorderBrush(MakePopupProgressHighlightStrokeBrush(fillWidth));
+            g_lvPopupHighlightKey = highlightKey;
+        }
+        double fillRadius = std::min(kPopupG2ProgressCornerRadius, f.thickness * 0.5);
+        g_popupXamlProgressFill.CornerRadius({fillRadius, fillRadius, fillRadius, fillRadius});
+        SetCanvasPositionIfChanged(g_popupXamlProgressFill,
+                                   f.left, f.top, 0.001);
+    }
+    if (g_popupXamlProgressHighlight) {
+        double highlightWidth = hasAnyProgress ? playedWidth : 0.0;
+        g_popupXamlProgressHighlight.Visibility(
+            f.showControls && hasAnyProgress
+                ? Visibility::Visible
+                : Visibility::Collapsed);
+        g_popupXamlProgressHighlight.Opacity(
+            f.showControls && hasAnyProgress
+                ? f.opacity * f.strokeOpacity
+                : 0.0);
+        SetElementSizeIfChanged(g_popupXamlProgressHighlight,
+                                highlightWidth, f.thickness, 0.001);
+        double highlightRadius = std::min(
+            kPopupG2ProgressCornerRadius, f.thickness * 0.5);
+        g_popupXamlProgressHighlight.CornerRadius(
+            {highlightRadius, highlightRadius,
+             highlightRadius, highlightRadius});
+        SetCanvasPositionIfChanged(g_popupXamlProgressHighlight,
+                                   f.left, f.top, 0.001);
+    }
+    double cometBreath = 0.5 - 0.5 * std::cos(
+        g_popupCometMotionSeconds * 6.28318530717958647692 / 3.6);
+    double cometExtension = SmootherStep(g_popupCometPlaybackPhase);
+    double cometAperture = cometExtension * g_popupCometSpeedMotion.aperture *
+                          (0.94 + 0.06 * cometBreath);
+    // Close the fan first; fade only in the narrow final portion. Using one
+    // reversible phase makes rapid play/pause changes continue in place.
+    double cometPlaybackOpacity = SmootherStep(
+        Clamp(g_popupCometPlaybackPhase / 0.55, 0.0, 1.0));
+    bool showCometGlow = g_settings.feedbackLighting && f.showControls && hasAnyProgress &&
+                         cometPlaybackOpacity > 0.001;
+    LvCardMark(13);
+    if (g_popupXamlProgressGlowMask) {
+        constexpr double kGlowTextureHeight = 72.0;
+        double trailLength =
+            Clamp(f.width * 0.62, 84.0, 190.0);
+        double progressCenterY = f.top + f.thickness * 0.5;
+        double glowTop = std::max(f.cardTop,
+                                  progressCenterY - kGlowTextureHeight * 0.5);
+        double glowBottom = std::min(f.cardBottom,
+                                     progressCenterY + kGlowTextureHeight * 0.5);
+        double glowHeight = std::max(0.0, glowBottom - glowTop);
+        bool textureReady = showCometGlow && glowHeight > 1.0 &&
+            UpdatePopupProgressEllipticalGlowTextures(
+                trailLength, std::min(playedWidth, trailLength),
+                cometAperture, cometExtension, f.thickness,
+                g_popupCometMotionSeconds);
+        bool showGlow = showCometGlow && textureReady;
+        // Log gate transitions, not every frame, so another machine can explain
+        // a missing effect without depending on developer-only build artifacts.
+        static int lastGlowGates = -1;
+        int glowGates = (f.showControls ? 1 : 0) | (hasAnyProgress ? 2 : 0) |
+                       (cometPlaybackOpacity > 0.001 ? 4 : 0) |
+                       (glowHeight > 1.0 ? 8 : 0) | (textureReady ? 16 : 0);
+        if (glowGates != lastGlowGates) {
+            lastGlowGates = glowGates;
+            Wh_Log(L"progress glow gates=%d played=%.1f height=%.1f phase=%.3f",
+                   glowGates, playedWidth, glowHeight, g_popupCometPlaybackPhase);
+        }
+        double firstPixelsFade = SmootherStep(
+            Clamp(playedWidth / 14.0, 0.0, 1.0));
+        double trailAvailability = SmootherStep(Clamp(
+            playedWidth / std::max(1.0, trailLength), 0.0, 1.0));
+        double incompleteTailOpacity =
+            0.08 + 0.92 * trailAvailability;
+
+        double cometOpacity = showGlow
+                ? f.opacity * firstPixelsFade * f.glowIntensity *
+                      incompleteTailOpacity * cometPlaybackOpacity *
+                      (0.88 + 0.12 * cometBreath) *
+                      (f.dark ? 1.0 : 0.5)
+                : 0.0;
+        controls::Canvas masks[] = {g_popupXamlProgressGlowMask,
+                                    g_popupXamlProgressFiberMask};
+        for (auto const& mask : masks) {
+            if (!mask) continue;
+            mask.Visibility(showGlow ? Visibility::Visible : Visibility::Collapsed);
+            mask.Opacity(cometOpacity);
+            SetElementSizeIfChanged(mask, f.width, glowHeight, 0.001);
+            SetCanvasPositionIfChanged(mask, f.left, glowTop, 0.001);
+        }
+        if (!f.dark && g_popupXamlProgressFiberMask) {
+            g_popupXamlProgressFiberMask.Visibility(Visibility::Collapsed);
+            g_popupXamlProgressFiberMask.Opacity(0.0);
+        }
+        mediax::RectangleGeometry clips[] = {g_popupXamlProgressGlowClip,
+                                             g_popupXamlProgressFiberClip};
+        for (auto const& clip : clips) {
+            if (!clip) continue;
+            clip.Rect(
+                {0.0f, 0.0f,
+                 static_cast<float>(showGlow ? f.width : 0.0),
+                 static_cast<float>(showGlow ? glowHeight : 0.0)});
+        }
+        Image glowLayers[] = {g_popupXamlProgressGlowHalo,
+                              g_popupXamlProgressGlowCoreImage,
+                              g_popupXamlProgressFibers};
+        for (auto const& layer : glowLayers) {
+            if (!layer) {
+                continue;
+            }
+            layer.Visibility(showGlow ? Visibility::Visible
+                                      : Visibility::Collapsed);
+            layer.Opacity(showGlow ? 1.0 : 0.0);
+            SetElementSizeIfChanged(layer, trailLength,
+                                    kGlowTextureHeight, 0.001);
+            SetCanvasPositionIfChanged(
+                layer, playedWidth - trailLength,
+                progressCenterY - glowTop - kGlowTextureHeight * 0.5,
+                0.001);
+        }
+    }
+    return {playedWidth, cometPlaybackOpacity, hasAnyProgress, showCometGlow};
+}
+
+// lv: the next frame of the open card must redo all of it.
+bool g_lvPopupRedoAll = true;
+std::chrono::steady_clock::time_point g_lvPopupFullAt{};  // The last pass over the whole card...
+double g_lvPopupFullProgress = -1.0;                      // ...and how open it was.
+
 void UpdatePopupXamlVisuals() {
     if (!g_popupXamlRoot || !g_expandedPopup) {
         return;
@@ -12902,6 +13066,8 @@ void UpdatePopupXamlVisuals() {
         return;
     }
 
+    g_lvPopupFullAt = std::chrono::steady_clock::now();
+    g_lvPopupFullProgress = g_popupAnimationProgress;
     double dpiScale = PopupDpiScale(g_expandedPopup);
     int width = std::max(1, static_cast<int>(std::lround(widthPx / dpiScale)));
     int height = std::max(1, static_cast<int>(std::lround(heightPx / dpiScale)));
@@ -13343,8 +13509,6 @@ void UpdatePopupXamlVisuals() {
                           sourceCenterY + 2};
     }
     RECT progressScreen = lerpRect(progressSource, targetProgress, controlsProgress);
-    double progressRatio = g_popupProgressMotion.valid
-                               ? g_popupProgressMotion.value : 0.0;
     LvCardMark(8);
     if (g_popupXamlProgress) {
         g_popupXamlProgress.Visibility(showControls ? Visibility::Visible : Visibility::Collapsed);
@@ -13370,8 +13534,6 @@ void UpdatePopupXamlVisuals() {
     double progressLeft = progressScreen.left - popupScreen.left;
     double progressTop = progressScreen.top - popupScreen.top;
     double progressThickness = std::max(4.8, baseProgressHeight);
-    double playedWidth = std::max(0.0, progressWidth * progressRatio);
-    bool hasAnyProgress = playedWidth > 0.5;
 
     if (g_popupXamlProgressTrack) {
         g_popupXamlProgressTrack.Visibility(
@@ -13401,143 +13563,18 @@ void UpdatePopupXamlVisuals() {
                 (hitHeight - baseProgressThickness) * 0.5);
     }
 
-    if (g_popupXamlProgressFill) {
-        double fillWidth = hasAnyProgress ? playedWidth : 0.0;
-        g_popupXamlProgressFill.Visibility(
-            showControls && hasAnyProgress
-                ? Visibility::Visible
-                : Visibility::Collapsed);
-        g_popupXamlProgressFill.Opacity(controlsOpacity);
-        SetElementSizeIfChanged(g_popupXamlProgressFill,
-                                fillWidth, progressThickness, 0.001);
-        int fillBrushKey = static_cast<int>(std::lround(
-            fillWidth * 2.0));
-        if (fillBrushKey != g_popupProgressFillBrushKey) {
-            g_popupXamlProgressFill.Background(
-                MakePopupProgressGradientBrush(fillWidth));
-
-            g_popupProgressFillBrushKey = fillBrushKey;
-        }
-        if(g_popupXamlProgressHighlight)g_popupXamlProgressHighlight.BorderBrush(MakePopupProgressHighlightStrokeBrush(fillWidth));
-        double fillRadius = std::min(kPopupG2ProgressCornerRadius, progressThickness * 0.5);
-        g_popupXamlProgressFill.CornerRadius({fillRadius, fillRadius, fillRadius, fillRadius});
-        SetCanvasPositionIfChanged(g_popupXamlProgressFill,
-                                   progressLeft, progressTop, 0.001);
-    }
-    if (g_popupXamlProgressHighlight) {
-        double highlightWidth = hasAnyProgress ? playedWidth : 0.0;
-        g_popupXamlProgressHighlight.Visibility(
-            showControls && hasAnyProgress
-                ? Visibility::Visible
-                : Visibility::Collapsed);
-        g_popupXamlProgressHighlight.Opacity(
-            showControls && hasAnyProgress
-                ? controlsOpacity * strokeExpansionOpacity
-                : 0.0);
-        SetElementSizeIfChanged(g_popupXamlProgressHighlight,
-                                highlightWidth, progressThickness, 0.001);
-        double highlightRadius = std::min(
-            kPopupG2ProgressCornerRadius, progressThickness * 0.5);
-        g_popupXamlProgressHighlight.CornerRadius(
-            {highlightRadius, highlightRadius,
-             highlightRadius, highlightRadius});
-        SetCanvasPositionIfChanged(g_popupXamlProgressHighlight,
-                                   progressLeft, progressTop, 0.001);
-    }
-    double cometBreath = 0.5 - 0.5 * std::cos(
-        g_popupCometMotionSeconds * 6.28318530717958647692 / 3.6);
-    double cometExtension = SmootherStep(g_popupCometPlaybackPhase);
-    double cometAperture = cometExtension * g_popupCometSpeedMotion.aperture *
-                          (0.94 + 0.06 * cometBreath);
-    // Close the fan first; fade only in the narrow final portion. Using one
-    // reversible phase makes rapid play/pause changes continue in place.
-    double cometPlaybackOpacity = SmootherStep(
-        Clamp(g_popupCometPlaybackPhase / 0.55, 0.0, 1.0));
-    bool showCometGlow = g_settings.feedbackLighting && showControls && hasAnyProgress &&
-                         cometPlaybackOpacity > 0.001;
-    LvCardMark(13);
-    if (g_popupXamlProgressGlowMask) {
-        constexpr double kGlowTextureHeight = 72.0;
-        double trailLength =
-            Clamp(progressWidth * 0.62, 84.0, 190.0);
-        double cardTop = cardScreen.top - popupScreen.top + 1.0;
-        double cardBottom = cardScreen.bottom - popupScreen.top - 1.0;
-        double progressCenterY = progressTop + progressThickness * 0.5;
-        double glowTop = std::max(cardTop,
-                                  progressCenterY - kGlowTextureHeight * 0.5);
-        double glowBottom = std::min(cardBottom,
-                                     progressCenterY + kGlowTextureHeight * 0.5);
-        double glowHeight = std::max(0.0, glowBottom - glowTop);
-        bool textureReady = showCometGlow && glowHeight > 1.0 &&
-            UpdatePopupProgressEllipticalGlowTextures(
-                trailLength, std::min(playedWidth, trailLength),
-                cometAperture, cometExtension, progressThickness,
-                g_popupCometMotionSeconds);
-        bool showGlow = showCometGlow && textureReady;
-        // Log gate transitions, not every frame, so another machine can explain
-        // a missing effect without depending on developer-only build artifacts.
-        static int lastGlowGates = -1;
-        int glowGates = (showControls ? 1 : 0) | (hasAnyProgress ? 2 : 0) |
-                       (cometPlaybackOpacity > 0.001 ? 4 : 0) |
-                       (glowHeight > 1.0 ? 8 : 0) | (textureReady ? 16 : 0);
-        if (glowGates != lastGlowGates) {
-            lastGlowGates = glowGates;
-            Wh_Log(L"progress glow gates=%d played=%.1f height=%.1f phase=%.3f",
-                   glowGates, playedWidth, glowHeight, g_popupCometPlaybackPhase);
-        }
-        double firstPixelsFade = SmootherStep(
-            Clamp(playedWidth / 14.0, 0.0, 1.0));
-        double trailAvailability = SmootherStep(Clamp(
-            playedWidth / std::max(1.0, trailLength), 0.0, 1.0));
-        double incompleteTailOpacity =
-            0.08 + 0.92 * trailAvailability;
-
-        double cometOpacity = showGlow
-                ? controlsOpacity * firstPixelsFade * glowExpansionIntensity *
-                      incompleteTailOpacity * cometPlaybackOpacity *
-                      (0.88 + 0.12 * cometBreath) *
-                      (darkProgressLight ? 1.0 : 0.5)
-                : 0.0;
-        controls::Canvas masks[] = {g_popupXamlProgressGlowMask,
-                                    g_popupXamlProgressFiberMask};
-        for (auto const& mask : masks) {
-            if (!mask) continue;
-            mask.Visibility(showGlow ? Visibility::Visible : Visibility::Collapsed);
-            mask.Opacity(cometOpacity);
-            SetElementSizeIfChanged(mask, progressWidth, glowHeight, 0.001);
-            SetCanvasPositionIfChanged(mask, progressLeft, glowTop, 0.001);
-        }
-        if (!darkProgressLight && g_popupXamlProgressFiberMask) {
-            g_popupXamlProgressFiberMask.Visibility(Visibility::Collapsed);
-            g_popupXamlProgressFiberMask.Opacity(0.0);
-        }
-        mediax::RectangleGeometry clips[] = {g_popupXamlProgressGlowClip,
-                                             g_popupXamlProgressFiberClip};
-        for (auto const& clip : clips) {
-            if (!clip) continue;
-            clip.Rect(
-                {0.0f, 0.0f,
-                 static_cast<float>(showGlow ? progressWidth : 0.0),
-                 static_cast<float>(showGlow ? glowHeight : 0.0)});
-        }
-        Image glowLayers[] = {g_popupXamlProgressGlowHalo,
-                              g_popupXamlProgressGlowCoreImage,
-                              g_popupXamlProgressFibers};
-        for (auto const& layer : glowLayers) {
-            if (!layer) {
-                continue;
-            }
-            layer.Visibility(showGlow ? Visibility::Visible
-                                      : Visibility::Collapsed);
-            layer.Opacity(showGlow ? 1.0 : 0.0);
-            SetElementSizeIfChanged(layer, trailLength,
-                                    kGlowTextureHeight, 0.001);
-            SetCanvasPositionIfChanged(
-                layer, playedWidth - trailLength,
-                progressCenterY - glowTop - kGlowTextureHeight * 0.5,
-                0.001);
-        }
-    }
+    // lv: kept for the frames in which only the progress moves.
+    g_lvPopupProgressFrame = {
+        true, showControls, darkProgressLight,
+        progressLeft, progressTop, progressWidth, progressThickness,
+        cardScreen.top - popupScreen.top + 1.0,
+        cardScreen.bottom - popupScreen.top - 1.0,
+        controlsOpacity, strokeExpansionOpacity, glowExpansionIntensity};
+    auto lvProgress = LvPopupProgressVisuals(g_lvPopupProgressFrame);
+    double playedWidth = lvProgress.playedWidth;
+    bool hasAnyProgress = lvProgress.any;
+    bool showCometGlow = lvProgress.comet;
+    double cometPlaybackOpacity = lvProgress.cometOpacity;
 
     // The bright endpoint is now part of the fill gradient. Keep every
     // standalone circular layer hidden so no isolated knob appears.
@@ -14113,6 +14150,20 @@ void LvFinishReservationOpen() {
     g_playerGrid.Visibility(Visibility::Visible);
 }
 
+// lv: the taskbar is off the screen (auto-hidden).
+bool LvTaskbarOffScreen() {
+    HWND hwnd = g_taskbarWnd;
+    RECT bar{}, seen{};
+    MONITORINFO monitor{sizeof(monitor)};
+    if (!hwnd || !GetWindowRect(hwnd, &bar) ||
+        !GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTOPRIMARY), &monitor)) {
+        return false;
+    }
+    IntersectRect(&seen, &bar, &monitor.rcMonitor);
+    return (seen.right - seen.left) * 2 < bar.right - bar.left ||
+           (seen.bottom - seen.top) * 2 < bar.bottom - bar.top;
+}
+
 void OnLvReservationRendering(
     winrt::Windows::Foundation::IInspectable const&,
     winrt::Windows::Foundation::IInspectable const& lvFrameArgs) {
@@ -14131,6 +14182,10 @@ void OnLvReservationRendering(
         g_lvReservationProgress = Clamp(
             g_lvReservationProgress + Clamp(dt, 0.0, 0.05) / kLvReservationSeconds,
             0.0, 1.0);
+        // lv: with the taskbar hidden nobody sees the slot, and Windows hides
+        // and shows the whole bar on every change of the tray's width
+        // (TrayUI::InvisibleUnhide): one step instead of ~54.
+        if (LvTaskbarOffScreen()) g_lvReservationProgress = 1.0;
         g_lvReservationScale =
             g_lvReservationFrom + (g_lvReservationTarget - g_lvReservationFrom) *
                                       SmootherStep(g_lvReservationProgress);
@@ -15455,6 +15510,11 @@ void StartHoverRenderLoop(double targetScale);
 void ApplyExpandedState();
 void UpdatePlayerContents();
 
+// lv: the same text set again would be laid out again.
+void LvSetText(TextBlock const& block, std::wstring const& text) {
+    if (block && std::wstring_view(block.Text()) != text) block.Text(text);
+}
+
 void UpdatePopupDisplayedProgress(double ratio,
                                   std::chrono::steady_clock::time_point now,
                                   bool reset = false) {
@@ -15475,7 +15535,11 @@ void UpdatePopupDisplayedProgress(double ratio,
     }
     g_popupProgressMotionTime = now;
     g_popupLiveProgressValue = ratio * 1000.0;
-    g_popupXamlProgress.Value(g_popupLiveProgressValue);
+    // lv: the control is invisible (its value is for accessibility) and each
+    // change lays it out again: a tenth of a percent is enough.
+    if (reset || std::abs(g_popupXamlProgress.Value() - g_popupLiveProgressValue) >= 1.0) {
+        g_popupXamlProgress.Value(g_popupLiveProgressValue);
+    }
     if (visible && now < g_popupProgressMotionUntil) {
         StartPopupXamlRenderLoop();
     }
@@ -15504,12 +15568,8 @@ void UpdatePopupDisplayedProgress(double ratio,
 
     int64_t previewTicks = static_cast<int64_t>(
         std::llround(static_cast<double>(state.durationTicks) * ratio));
-    if (g_popupXamlElapsed) {
-        g_popupXamlElapsed.Text(FormatMediaTime(previewTicks));
-    }
-    if (g_popupXamlDuration) {
-        g_popupXamlDuration.Text(FormatMediaTime(state.durationTicks));
-    }
+    LvSetText(g_popupXamlElapsed, FormatMediaTime(previewTicks));
+    LvSetText(g_popupXamlDuration, FormatMediaTime(state.durationTicks));
 }
 
 void UpdatePopupLiveProgressFromSnapshot() {
@@ -15564,9 +15624,7 @@ void UpdatePopupLiveProgressFromSnapshot() {
         g_popupLiveProgressValid = false;
         g_popupLiveProgressRevision = 0;
         UpdatePopupDisplayedProgress(0.0, now, true);
-        if (g_popupXamlElapsed) {
-            g_popupXamlElapsed.Text(L"0:00");
-        }
+        LvSetText(g_popupXamlElapsed, L"0:00");
         return;
     }
 
@@ -15611,12 +15669,8 @@ void UpdatePopupLiveProgressFromSnapshot() {
     // Changing sources releases seek ownership but must not reset the visible
     // fill. Reuse the existing displacement animation, even for a paused source.
     UpdatePopupDisplayedProgress(nextProgressValue / 1000.0, now, firstProgressSample);
-    if (g_popupXamlElapsed) {
-        g_popupXamlElapsed.Text(FormatMediaTime(livePositionTicks));
-    }
-    if (g_popupXamlDuration) {
-        g_popupXamlDuration.Text(FormatMediaTime(state.durationTicks));
-    }
+    LvSetText(g_popupXamlElapsed, FormatMediaTime(livePositionTicks));
+    LvSetText(g_popupXamlDuration, FormatMediaTime(state.durationTicks));
 }
 
 void EndPopupSeek(bool commit) {
@@ -15891,6 +15945,23 @@ void FinishCloseExpandedPopup(HWND hwnd) {
     }
 }
 
+// lv: with the open card still, is there anything to move on the next frame?
+// The bar and its strands while the media plays, and the light while the mouse
+// moves (and half a second after it).
+bool LvPopupKeepsMoving(std::chrono::steady_clock::time_point now) {
+    static POINT last{LONG_MIN, LONG_MIN};
+    static std::chrono::steady_clock::time_point movedAt{};
+    POINT cursor{};
+    if (GetCursorPos(&cursor) && (cursor.x != last.x || cursor.y != last.y)) {
+        last = cursor;
+        movedAt = now;
+    }
+    if (now - movedAt < std::chrono::milliseconds(500) || now < g_popupProgressMotionUntil ||
+        g_popupCometPlaybackPhase > 0.0 || (g_settings.compact && g_popupArtBreathReveal > 0.0)) return true;
+    MediaProgressSnapshot state = SnapshotMediaProgress();
+    return state.hasSession && state.isPlaying && state.durationTicks > 0;
+}
+
 void OnPopupXamlRendering(winrt::Windows::Foundation::IInspectable const&,
                           winrt::Windows::Foundation::IInspectable const& renderingArgs) {
     try {
@@ -15932,6 +16003,7 @@ void OnPopupXamlRendering(winrt::Windows::Foundation::IInspectable const&,
         g_popupXamlThemeValid = false;
         g_popupTextForegroundValid = false;
         ApplyPopupXamlTheme(true);
+        g_lvPopupRedoAll = true;
     }
     TickPopupMediaTransition(dt);
     bool popupSeekFeedbackSettled = StepPopupSeekFeedback(dt);
@@ -15953,6 +16025,26 @@ void OnPopupXamlRendering(winrt::Windows::Foundation::IInspectable const&,
                               popupNextButtonSettled;
     }
     bool popupAnimationSettled = StepPopupAnimationSpring(dt);
+    // lv: with the card open and still, a frame touches only what moves: the
+    // bar, its glow and the light that follows the mouse. The whole card used
+    // to be redone 33 times a second by the timer (40% of a core, and a glow at
+    // 30 fps). Every half second it's redone anyway, for whatever changed
+    // without saying so.
+    bool lvMoving = !popupAnimationSettled || g_popupClosing || g_popupPendingContentRefresh ||
+        g_popupMediaTransitionActive || g_popupCoverTransitionActive || !g_popupBackgroundRipples.empty() ||
+        !popupButtonsSettled || !popupSeekFeedbackSettled ||
+        (g_popupMorphMaterialAvailability<1.0 && g_popupBackdropOverlay && IsWindowVisible(g_popupBackdropOverlay));
+    if (!lvMoving && !g_lvPopupRedoAll && g_lvPopupProgressFrame.valid &&
+        g_lvPopupFullProgress == g_popupAnimationProgress && now - g_lvPopupFullAt < std::chrono::milliseconds(500)) {
+        UpdatePopupLiveProgressFromSnapshot();
+        LvPopupProgressVisuals(g_lvPopupProgressFrame);
+        UpdatePopupBackgroundPointerLights();
+        if (g_settings.compact) UpdatePopupArtworkBreath();
+        if (!LvPopupKeepsMoving(now)) StopPopupXamlRenderLoop();
+        return;
+    }
+    // The frame after the last movement is a whole one too.
+    g_lvPopupRedoAll = lvMoving;
     auto dockBegan=std::chrono::steady_clock::now();
     TickDockEdgeReservation(g_popupAnimationProgress);
     auto paintBegan=std::chrono::steady_clock::now();
@@ -15993,7 +16085,8 @@ void OnPopupXamlRendering(winrt::Windows::Foundation::IInspectable const&,
              g_popupCometSpeedMotion.settling) ||
             !popupSeekFeedbackSettled ||
             (g_popupCometPlaybackPhase > 0.0 &&
-             g_popupCometPlaybackPhase < 1.0)) {
+             g_popupCometPlaybackPhase < 1.0) ||
+            LvPopupKeepsMoving(now)) {
             return;
         }
         StopPopupXamlRenderLoop();
@@ -16022,9 +16115,23 @@ void StartPopupXamlRenderLoop() {
     g_popupRenderingHooked = true;
 }
 
+// lv: the display's state, as WM_POWERBROADCAST to the card (EnsureExpandedPopup).
+constexpr GUID kLvDisplayState{0x6FE69556, 0x704A, 0x47A0, {0x8F, 0x24, 0xC2, 0x8D, 0x93, 0x6F, 0xDA, 0x47}};
+HPOWERNOTIFY g_lvDisplayNotify = nullptr;
+
 LRESULT CALLBACK ExpandedPopupWndProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam) {
     try {
     switch (message) {
+        case WM_POWERBROADCAST: {
+            // lv: the display went off with the card open: close it. With no vblank to wait for, the compositor
+            // spins while something moves and a capture is open (6865 frames/s measured on 21/12: a whole core).
+            auto setting = reinterpret_cast<POWERBROADCAST_SETTING const*>(lParam);
+            if (wParam == PBT_POWERSETTINGCHANGE && setting && IsEqualGUID(setting->PowerSetting, kLvDisplayState) &&
+                *reinterpret_cast<DWORD const*>(setting->Data) == 0 && (g_expanded || g_popupClosing)) {
+                FinishCloseExpandedPopup(hwnd);
+            }
+            return TRUE;
+        }
         case WM_ERASEBKGND:
             return 1;
         case WM_NCHITTEST:
@@ -16116,8 +16223,17 @@ LRESULT CALLBACK ExpandedPopupWndProc(HWND hwnd, UINT message, WPARAM wParam, LP
                     // when the compositor stalls or suppresses callbacks.
                     OnPopupXamlRendering(nullptr, nullptr);
                 } else if (!g_popupRenderingHooked) {
+                    // lv: nothing was moving. When something does, back to the
+                    // frame clock; until then only a look at the whole card
+                    // twice a second.
+                    auto now = std::chrono::steady_clock::now();
                     UpdatePopupLiveProgressFromSnapshot();
-                    RenderExpandedPopupLayer();
+                    if (LvPopupKeepsMoving(now)) {
+                        StartPopupXamlRenderLoop();
+                    } else if (g_lvPopupRedoAll || now - g_lvPopupFullAt >= std::chrono::milliseconds(500)) {
+                        g_lvPopupRedoAll = false;
+                        RenderExpandedPopupLayer();
+                    }
                 }
                 return 0;
             }
@@ -17251,6 +17367,85 @@ bool PopupOverlayWgcFrameTouchesCapture(
         return true;
     }
 }
+// lv: true if this frame has to be drawn (see LvWgcSeen). Under g_popupOverlayWgcMutex.
+bool LvWgcShouldDraw(capture::Direct3D11CaptureFrame const& frame, ID3D11Texture2D* fresh, LvWgcLook const& look,
+                     RECT const& monitorRect) {
+    auto& seen = g_lvWgcSeen;
+    auto* context = g_popupOverlayWgcD3dContext.get();
+    D3D11_TEXTURE2D_DESC from{}, have{};
+    fresh->GetDesc(&from);
+    RECT source = look.source, whole{0, 0, LONG(from.Width), LONG(from.Height)};
+    OffsetRect(&source, -monitorRect.left, -monitorRect.top);
+    const bool wasValid = std::exchange(seen.valid, false);  // True again once this frame is on the screen.
+    if (!IntersectRect(&source, &source, &whole) || from.Format != DXGI_FORMAT_B8G8R8A8_UNORM) return true;
+    const UINT width = UINT(source.right - source.left), height = UINT(source.bottom - source.top);
+    if (seen.last) seen.last->GetDesc(&have);
+    bool check = wasValid && have.Width == width && have.Height == height && seen.look == look;
+    if (have.Width != width || have.Height != height) {
+        D3D11_TEXTURE2D_DESC desc{};
+        desc.Width = width;
+        desc.Height = height;
+        desc.MipLevels = desc.ArraySize = desc.SampleDesc.Count = 1;
+        desc.Format = from.Format;
+        seen.last = seen.probe = nullptr;
+        if (FAILED(g_popupOverlayWgcD3dDevice->CreateTexture2D(&desc, nullptr, seen.last.put()))) return true;
+        desc.Height = height * 2;
+        desc.Usage = D3D11_USAGE_STAGING;
+        desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+        if (FAILED(g_popupOverlayWgcD3dDevice->CreateTexture2D(&desc, nullptr, seen.probe.put()))) {
+            seen.last = nullptr;
+            return true;
+        }
+    }
+    if (check) {
+        // Something that reaches out of the card isn't only ours.
+        RECT card{}, back{};
+        GetWindowRect(g_expandedPopup, &card);
+        GetWindowRect(g_popupBackdropOverlay, &back);
+        UnionRect(&card, &card, &back);
+        OffsetRect(&card, -monitorRect.left, -monitorRect.top);
+        bool ours = true;
+        try {
+            for (auto const& d : frame.DirtyRegions()) {
+                const RECT dirty{d.X, d.Y, d.X + d.Width, d.Y + d.Height};
+                RECT hit{}, inside{};
+                if (IntersectRect(&hit, &dirty, &source) &&
+                    !(IntersectRect(&inside, &dirty, &card) && EqualRect(&inside, &dirty)))
+                    ours = false;
+            }
+        } catch (...) {
+        }
+        check = ours || seen.still || ++seen.unchecked >= 8;
+    }
+    const D3D11_BOX box{UINT(source.left), UINT(source.top), 0, UINT(source.right), UINT(source.bottom), 1};
+    if (check) {
+        seen.unchecked = 0;
+        context->CopySubresourceRegion(seen.probe.get(), 0, 0, 0, 0, seen.last.get(), 0, nullptr);
+        context->CopySubresourceRegion(seen.probe.get(), 0, 0, height, 0, fresh, 0, &box);
+        if (!seen.ready) seen.ready = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+        auto dxgi = g_popupOverlayWgcD3dDevice.try_as<IDXGIDevice2>();
+        D3D11_MAPPED_SUBRESOURCE map{};
+        // A GPU too busy to answer in 20 ms (a game): in doubt, it changed.
+        if (dxgi && seen.ready && SUCCEEDED(dxgi->EnqueueSetEvent(seen.ready)) &&
+            WaitForSingleObject(seen.ready, 20) == WAIT_OBJECT_0 &&
+            SUCCEEDED(context->Map(seen.probe.get(), 0, D3D11_MAP_READ, 0, &map))) {
+            auto row = static_cast<BYTE const*>(map.pData);
+            seen.still = true;
+            for (UINT y = 0; y < height && seen.still; y++)
+                seen.still = !memcmp(row + size_t(y) * map.RowPitch, row + size_t(height + y) * map.RowPitch, width * 4);
+            context->Unmap(seen.probe.get(), 0);
+            if (seen.still) {
+                seen.valid = true;
+                return false;
+            }
+        } else {
+            seen.still = false;
+        }
+    }
+    context->CopySubresourceRegion(seen.last.get(), 0, 0, 0, 0, fresh, 0, &box);
+    seen.look = look;
+    return true;
+}
 bool PopupOverlayWgcBackBufferHasVisibleContent() {
     if (!g_popupOverlayWgcSwapChain || !g_popupOverlayWgcD3dDevice ||
         !g_popupOverlayWgcD3dContext) {
@@ -17447,7 +17642,6 @@ void RenderPopupOverlayWgcFrameLocked(
                 return;
             }
         }
-        if (frame) g_popupOverlayWgcLastRenderTime = now;
     }
 
     if (g_popupOverlayWgcFramesToSkip > 0) {
@@ -17455,6 +17649,10 @@ void RenderPopupOverlayWgcFrameLocked(
         return;
     }
 
+    // lv: a settled card draws only what changed; the first frames and the morph always draw.
+    const bool lvSettled = frame && !morphing && g_popupOverlayWgcReadbackHadVisibleFrame &&
+        !(renderParameters.transparentMaterial && g_popupOverlayWgcFrameCount <= 36);
+    if (!lvSettled) g_lvWgcSeen.valid = false;
     try {
         winrt::com_ptr<ID2D1Bitmap1> sourceBitmap;
         if (frame) {
@@ -17464,6 +17662,16 @@ void RenderPopupOverlayWgcFrameLocked(
                 kIID_IDirect3DDxgiInterfaceAccess, access.put_void()));
             winrt::com_ptr<ID3D11Texture2D> frameTexture;
             winrt::check_hresult(access->GetInterface(__uuidof(ID3D11Texture2D), frameTexture.put_void()));
+            if (lvSettled &&
+                !LvWgcShouldDraw(frame, frameTexture.get(),
+                                 {renderParameters, captureRect, targetWidth, targetHeight,
+                                  g_popupBackdropOverlayFrameAlpha.load(std::memory_order_relaxed)},
+                                 monitorRect)) {
+                return;
+            }
+            // From here on it's drawn: the jitter guard above counts from the last drawing, so a change is never
+            // dropped without the frame of our own Present coming after it.
+            g_popupOverlayWgcLastRenderTime = std::chrono::steady_clock::now();
             auto frameSurface = frameTexture.as<IDXGISurface>();
             auto sourceProps = D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_NONE,
                 D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_IGNORE));
@@ -17703,6 +17911,7 @@ void RenderPopupOverlayWgcFrameLocked(
             return;
         }
         g_popupOverlayWgcLastRenderedWash = renderParameters.wash;
+        if (lvSettled && g_lvWgcSeen.last) g_lvWgcSeen.valid = true;
         bool attachedDcompContent = false;
         if (g_popupOverlayDcompVisual && g_popupOverlayWgcSwapChain &&
             !g_popupOverlayDcompContentAttached) {
@@ -17756,6 +17965,7 @@ void UpdatePopupLiquidWashSnapshot() {
 }
 
 void ResetPopupOverlayWgcDeviceResourcesLocked() {
+    g_lvWgcSeen.Reset();
     g_popupCornerResolveBitmap=nullptr;
     g_popupOverlayWgcWashPresented.store(false, std::memory_order_release);
     g_popupOverlayWgcSession = nullptr;
@@ -17861,6 +18071,7 @@ void LvStopPopupOverlayWgcBackdrop(bool keepDevice) {
             g_popupOverlayWgcFramePool = nullptr;
             g_popupOverlayWgcFrameArrivedToken = {};
             g_popupOverlayWgcCaptureBitmapValid = false;
+            g_lvWgcSeen.valid = false;
             g_popupOverlayWgcWashPresented.store(false, std::memory_order_release);
         } else {
             ResetPopupOverlayWgcDeviceResourcesLocked();
@@ -18181,6 +18392,13 @@ bool StartPopupOverlayWgcBackdrop(
                     true, std::memory_order_release);
             } catch (...) {
             }
+        }
+        try {
+            // lv: the capture's own default is one frame every 16 ms (60 fps), whatever the monitor does.
+            if (winrt::Windows::Foundation::Metadata::ApiInformation::IsPropertyPresent(
+                    L"Windows.Graphics.Capture.GraphicsCaptureSession", L"MinUpdateInterval"))
+                g_popupOverlayWgcSession.MinUpdateInterval(std::chrono::milliseconds(1));
+        } catch (...) {
         }
         try {
             // Windows Graphics Capture shows a yellow border around monitor
@@ -19317,6 +19535,7 @@ bool EnsureExpandedPopup() {
     if (!g_expandedPopup) {
         return false;
     }
+    g_lvDisplayNotify = RegisterPowerSettingNotification(g_expandedPopup, &kLvDisplayState, DEVICE_NOTIFY_WINDOW_HANDLE);
     if (!InitializePopupXamlHost(g_expandedPopup)) {
         auto style = GetWindowLongPtrW(g_expandedPopup, GWL_EXSTYLE);
         style &= ~static_cast<LONG_PTR>(WS_EX_NOREDIRECTIONBITMAP);
@@ -19519,6 +19738,7 @@ void DestroyExpandedPopup() {
     // Destroy the HWND (and therefore its timer/WndProc entry points) before
     // touching XAML objects that can throw while Explorer is rebuilding the
     // taskbar island.
+    if (g_lvDisplayNotify) UnregisterPowerSettingNotification(std::exchange(g_lvDisplayNotify, nullptr));
     if (g_expandedPopup) {
         KillTimer(g_expandedPopup, kPopupTimerId);
         DestroyWindow(g_expandedPopup);
@@ -19623,20 +19843,15 @@ void DestroyExpandedPopup() {
     g_popupXamlProgressFiberClip = nullptr;
     g_popupXamlProgressFibers = nullptr;
     g_popupProgressFiberBitmap = nullptr;
-    g_popupProgressGlowTextureMotion = -1;
+    LvForgetGlowTextures();  // lv
     g_popupCometMotionSeconds = 0.0;
     g_popupProgressGlowHaloBitmap = nullptr;
     g_popupProgressGlowCoreBitmap = nullptr;
-    g_popupProgressGlowTextureColor = UINT32_MAX;
-    g_popupProgressGlowTextureReveal = -1;
-    g_popupProgressGlowTextureTrail = -1;
-    g_popupProgressGlowTextureAperture = -1;
-    g_popupProgressGlowTextureExtension = -1;
-    g_popupProgressGlowTextureThickness = -1;
     g_popupCometPlaybackPhase = 0.0;
     g_popupCometPlaybackInitialized = false;
     g_popupCometPlaybackFrameTime = {};
     g_popupProgressFillBrushKey = -1;
+    g_lvPopupHighlightKey = {};
     ResetPopupProgressLayerVectors();
     g_popupXamlProgressGlowCore = nullptr;
     g_popupXamlControls = nullptr;
@@ -21422,7 +21637,7 @@ void DispatchNavigationFailureFeedback(int direction) {
     HWND hwnd = g_taskbarWnd && IsWindow(g_taskbarWnd)
                     ? g_taskbarWnd.load()
                     : FindCurrentProcessTaskbarWnd();
-    if (hwnd && RunFromWindowThread(
+    if (hwnd && LvOnWindowThread(
                     hwnd,
                     [](void* param) {
                         int queuedDirection = static_cast<int>(
@@ -21934,10 +22149,7 @@ void MediaThreadProc() {
     tryConnectManager(std::chrono::seconds(3));
     auto lastManagerAttempt = std::chrono::steady_clock::now();
     auto lastFallbackPoll = std::chrono::steady_clock::time_point{};
-    LvOpenProgressTable();
-    LONG lvJobStamp = 0;
     auto lastSessionAudit = std::chrono::steady_clock::now();
-    bool mediaRefreshFailed = false;
     bool uiRefreshPending = false;
     auto nextUiRetry = std::chrono::steady_clock::time_point{};
     HWND mediaTaskbarWnd = nullptr;
@@ -21982,11 +22194,6 @@ void MediaThreadProc() {
             lastFallbackPoll.time_since_epoch().count() == 0 ||
             now - lastFallbackPoll >= fallbackInterval;
         bool sessionAuditDue = now - lastSessionAudit >= std::chrono::seconds(30);
-        // lv: a conversion started, moved or ended.
-        if (const LONG stamp = LvConvertJobStamp(); stamp != lvJobStamp) {
-            lvJobStamp = stamp;
-            g_mediaRefreshRequested = true;
-        }
         bool shouldRefresh = g_mediaRefreshRequested.exchange(false) ||
                              fallbackPollDue || sessionAuditDue;
 
@@ -21997,7 +22204,7 @@ void MediaThreadProc() {
                 lastSessionAudit = now;
             }
             auto previousRevision = g_mediaUiRevision.load();
-            mediaRefreshFailed = !RefreshMediaState(manager);
+            RefreshMediaState(manager);
             lastFallbackPoll = std::chrono::steady_clock::now();
             uiRefreshPending = uiRefreshPending || !mediaTaskbarWnd ||
                 g_mediaUiRevision.load() != previousRevision ||
@@ -22009,7 +22216,7 @@ void MediaThreadProc() {
             mediaTaskbarWnd = FindCurrentProcessTaskbarWnd();
             HWND hwnd = mediaTaskbarWnd;
             if (IsModActive() && hwnd) {
-                uiRefreshPending = !RunFromWindowThread(
+                uiRefreshPending = !LvOnWindowThread(
                     hwnd,
                     [](void* param) {
                         if (!IsModActive()) {
@@ -22054,9 +22261,6 @@ void MediaThreadProc() {
         };
         auto pollInterval = std::chrono::seconds(30);
         navigationWait = std::min(navigationWait, until(lastFallbackPoll + pollInterval));
-        // lv: the conversion table, every 100 ms while one runs, else every 400 ms.
-        navigationWait = std::min<std::chrono::milliseconds>(
-            navigationWait, std::chrono::milliseconds(lvJobStamp ? 100 : 400));
         navigationWait = std::min(navigationWait, until(lastSessionAudit + std::chrono::seconds(30)));
         if (uiRefreshPending) {
             navigationWait = std::min(navigationWait, until(nextUiRetry));
@@ -22087,7 +22291,6 @@ void MediaThreadProc() {
         Sleep(1);
     }
 
-    LvCloseProgressTable();
     // Release the GSMTC manager before tearing down the WinRT apartment. Keeping
     // the WinRT/COM object alive across winrt::uninit_apartment() can leave its
     // final Release() running after the COM apartment has already been torn down,
@@ -25312,6 +25515,7 @@ void StartTaskbarLayoutMonitor(FrameworkElement const& root,
 }
 
 void UpdatePlayerContents() {
+    g_lvPopupRedoAll = true;  // lv
     if (!g_playerGrid || g_unloading) {
         return;
     }
@@ -26232,7 +26436,7 @@ void ApplySettingsOnTaskbarThread() {
         if (!taskbarWnd) {
             return;
         }
-        if (RunFromWindowThread(
+        if (LvOnWindowThread(
                 taskbarWnd,
                 [](void*) { ApplyPendingSettingsAndInject(); },
                 nullptr,
@@ -26257,10 +26461,12 @@ void WINAPI TrayUI_StartTaskbar_Hook(void* pThis) {
     g_taskbarWnd = FindCurrentProcessTaskbarWnd();
     if (g_taskbarWnd) {
         StartMediaThread();
-        RunFromWindowThread(
+        // lv: at most 3 s here (Explorer is starting); after that the media
+        // thread injects the island by itself.
+        LvOnWindowThread(
             g_taskbarWnd,
             [](void*) { ApplyPendingSettingsAndInject(); },
-            nullptr);
+            nullptr, nullptr, 200, 3000);
     }
 }
 
@@ -26364,7 +26570,7 @@ void Wh_ModUninit() {
             }
             attemptedCandidates[attemptedCandidateCount++] = candidate;
             bool callbackInvoked = false;
-            if (RunFromWindowThread(
+            if (LvOnWindowThread(
                     candidate,
                     [](void*) { RemoveIslandGrid(); },
                     nullptr,
@@ -26376,7 +26582,7 @@ void Wh_ModUninit() {
             if (callbackInvoked) {
                 Wh_Log(L"full UI teardown callback failed; dispatching OS-resource fallback");
                 bool fallbackInvoked = false;
-                if (RunFromWindowThread(
+                if (LvOnWindowThread(
                         candidate,
                         [](void*) { RemoveIslandOsResourcesNoexcept(); },
                         nullptr,

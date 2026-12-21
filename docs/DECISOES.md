@@ -69,6 +69,13 @@ limites 10% e 80 °C foram os da sugestão). Velocidade da internet no medidor: 
 **"não uso"**. Medir o Explorer por janela: **medir**. Release v1.6 do conversor: **"pronto, publicar"**. E: "após
 atualize github, cheque tudo e veja se os mods estão ok".
 
+## Revisão geral (21/12, noite)
+
+Pedido: tudo "em harmonia, sem bugs, 180fps máximo nem menos para não gastar recursos", vsync, GPU no lugar da CPU no que
+ela faz melhor, e os `.md` servindo de guia. **"Não quero te apressar, quero garantir excelência."** Ele notou o mouse
+"teleportando para o mesmo ponto": era um teste meu da barra. **Teste que mexe no mouse, no teclado ou na janela da frente:
+só com ele longe do PC** (`python tools/test/tela.py` diz há quanto tempo ninguém mexe).
+
 ## Escolhas por mod
 
 - **Desktop Marquee:** atraso 50, fade 150, velocidade 100, ajustados por ele (19/12). **Não mexer.**

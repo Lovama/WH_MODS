@@ -2,7 +2,7 @@
 // @id              windows-11-taskbar-styler-lv
 // @name            Taskbar Styler (lv)
 // @description     Temas para a barra de tarefas do Windows 11, com o DockLike ajustado
-// @version         1.11.2-lv.6
+// @version         1.11.2-lv.7
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
@@ -16337,6 +16337,56 @@ const ResolvedRules& GetResolvedPropertyOverrides(
     return std::get<ResolvedRules>(*propertyOverridesMaybeUnresolved);
 }
 
+// lv: the dock's margins follow the tray's width, which changes on every frame
+// while the island opens or closes. Each change built a XAML document and ran
+// the XAML parser for a text such as `6,0,-6,0`: 45% of the taskbar's layout.
+// The parser is now asked once what kind of value a property of a type takes;
+// from then on plain numbers are converted here, and anything else (Auto, a
+// resource, a number it can't read) still goes to the parser.
+std::optional<double> ParseDoubleInvariant(std::wstring_view sv);
+enum class LvPlainKind { Other, Double, Thickness, CornerRadius };
+thread_local std::unordered_map<std::wstring, LvPlainKind> g_lvPlainKinds;
+
+LvPlainKind LvPlainKindOf(winrt::Windows::Foundation::IInspectable const& value) {
+    using winrt::Windows::Foundation::IReference;
+    if (value.try_as<IReference<double>>()) return LvPlainKind::Double;
+    if (value.try_as<IReference<Thickness>>()) return LvPlainKind::Thickness;
+    if (value.try_as<IReference<CornerRadius>>()) return LvPlainKind::CornerRadius;
+    return LvPlainKind::Other;
+}
+
+winrt::Windows::Foundation::IInspectable LvPlainValue(LvPlainKind kind,
+                                                      std::wstring_view text) {
+    double n[4]{};
+    int count = 0;
+    while (true) {
+        auto comma = text.find(L',');
+        std::optional<double> number;
+        if (count < 4) number = ParseDoubleInvariant(TrimStringView(text.substr(0, comma)));
+        if (!number || !std::isfinite(*number)) return nullptr;
+        n[count++] = *number;
+        if (comma == text.npos) break;
+        text.remove_prefix(comma + 1);
+    }
+    switch (kind) {
+        case LvPlainKind::Double:
+            if (count == 1) return winrt::box_value(n[0]);
+            break;
+        case LvPlainKind::Thickness:
+            if (count == 1) return winrt::box_value(Thickness{n[0], n[0], n[0], n[0]});
+            if (count == 2) return winrt::box_value(Thickness{n[0], n[1], n[0], n[1]});
+            if (count == 4) return winrt::box_value(Thickness{n[0], n[1], n[2], n[3]});
+            break;
+        case LvPlainKind::CornerRadius:
+            if (count == 1) return winrt::box_value(CornerRadius{n[0], n[0], n[0], n[0]});
+            if (count == 4) return winrt::box_value(CornerRadius{n[0], n[1], n[2], n[3]});
+            break;
+        case LvPlainKind::Other:
+            break;
+    }
+    return nullptr;
+}
+
 // Resolve a single style rule's expanded textual value into a usable
 // PropertyOverrideValue. Built for re-resolving dynamic `{{...}}` styles on
 // every variable change; falls back to the same XAML-Setter parse trick used by
@@ -16355,6 +16405,16 @@ std::optional<PropertyOverrideValue> ResolveExpandedSinglePropertyValue(
 
         if (TrimStringView(expandedValue).empty()) {
             return PropertyOverrideValue{DependencyProperty::UnsetValue()};
+        }
+    }
+
+    std::wstring lvKindKey;
+    if (!isXamlValue) {
+        lvKindKey.append(type).append(L"|").append(propertyName);
+        if (auto it = g_lvPlainKinds.find(lvKindKey); it != g_lvPlainKinds.end()) {
+            if (auto value = LvPlainValue(it->second, expandedValue)) {
+                return PropertyOverrideValue{value};
+            }
         }
     }
 
@@ -16380,7 +16440,9 @@ std::optional<PropertyOverrideValue> ResolveExpandedSinglePropertyValue(
         auto style =
             GetStyleFromXamlSettersWithFallbackType(type, fallbackType, xaml);
         const auto setter = style.Setters().GetAt(0).as<Setter>();
-        return PropertyOverrideValue{setter.Value()};
+        auto value = setter.Value();
+        if (!isXamlValue) g_lvPlainKinds[lvKindKey] = LvPlainKindOf(value);
+        return PropertyOverrideValue{value};
     } catch (winrt::hresult_error const& ex) {
         Wh_Log(L"Error %08X: %s", ex.code(), ex.message().c_str());
     } catch (std::exception const& ex) {

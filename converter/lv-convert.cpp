@@ -53,6 +53,7 @@
 #include <bcrypt.h>
 #include <tlhelp32.h>
 #include <winevt.h>
+#include <powrprof.h>
 #include <map>
 #include <condition_variable>
 #include <deque>
@@ -75,6 +76,7 @@
 #endif
 #include <winrt/base.h>
 #include <winrt/Windows.Foundation.h>
+#include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.Storage.h>
 #include <winrt/Windows.Storage.Streams.h>
 #include <winrt/Windows.Data.Pdf.h>
@@ -349,8 +351,8 @@ void PushWire() {
     w->selected = selected;
 }
 
-// Media Island (lv): o progresso numa tabela pública (docs/CONEXOES.md), para a ilha mostrar a
-// conversão quando nada toca. Uma linha por conversor; a ilha ignora a de um processo que já saiu.
+// O progresso numa tabela pública (docs/CONEXOES.md): a barra do topo (taskbar-progress-lv) mostra a conversão.
+// Uma linha por conversor; quem lê ignora a de um processo que já saiu.
 struct ProgressSlot {
     volatile LONG pid;  // 0: livre.
     volatile LONG seq;  // Ímpar enquanto escreve.
@@ -375,6 +377,14 @@ bool PidAlive(DWORD pid) {
     return alive;
 }
 
+// Uma conversão começou ou acabou: a barra dorme até este aviso (e olha a cada 3 s, se ele se perder).
+void ProgressChanged() {
+    if (HANDLE e = CreateEventW(nullptr, FALSE, FALSE, L"Local\\lv-convert-progress-changed")) {
+        SetEvent(e);
+        CloseHandle(e);
+    }
+}
+
 void ClaimProgressSlot() {
     g_progressMap = CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, sizeof(ProgressTable),
                                        L"Local\\lv-convert-progress");
@@ -390,6 +400,7 @@ void ClaimProgressSlot() {
         if (owner && PidAlive(DWORD(owner))) continue;
         if (InterlockedCompareExchange(&slot.pid, self, owner) == owner) {
             g_progressSlot = &slot;
+            ProgressChanged();
             break;
         }
     }
@@ -412,7 +423,10 @@ void PushProgress() {
 }
 
 void ReleaseProgressSlot() {
-    if (g_progressSlot) InterlockedExchange(&g_progressSlot->pid, 0);
+    if (g_progressSlot) {
+        InterlockedExchange(&g_progressSlot->pid, 0);
+        ProgressChanged();
+    }
     g_progressSlot = nullptr;
     if (g_progressTable) UnmapViewOfFile(g_progressTable);
     if (g_progressMap) CloseHandle(g_progressMap);
@@ -2721,8 +2735,10 @@ double NowMs() {
 
 std::atomic<int> g_borderless{0};  // 0 perguntando, 2 permitido, 3 negado.
 
+std::atomic<HWND> g_cardWnd{nullptr};
+
 // Linha de execução solta. Na DLL ela segura o módulo até acabar (o Explorer pode descarregar a DLL
-// assim que o palco fecha).
+// assim que o palco fecha). No fim, acorda o cartão: ele pode estar descansando (RunLoop).
 template <class F>
 struct DetachedCall {
     F f;
@@ -2732,6 +2748,7 @@ struct DetachedCall {
         HMODULE m = c->m;
         c->f();
         delete c;
+        if (HWND h = g_cardWnd) PostMessageW(h, WM_NULL, 0, 0);
         if (m) FreeLibraryAndExitThread(m, 0);
         return 0;
     }
@@ -2801,6 +2818,15 @@ struct Win {
     double now = 0, openT0 = 0, closeT0 = -1, glassT0 = -1;
     bool hover = false, hoverX = false, tracking = false;
     float cardAlpha = 1;  // O `power`: o cartão some enquanto o efeito toma a tela.
+    // O descanso (RunLoop): o último quadro conferido.
+    std::vector<BYTE> seen;
+    ComPtr<ID3D11Texture2D> probe;
+    bool rests = true;   // Falso no palco: ele se mexe até acabar.
+    bool alive = false;  // Este quadro mexeu em algo fora do cartão, ou há um vídeo ou som tocando.
+    bool check = false, same = false, resting = false;
+    // Arrastando pelo cabeçalho (DragCard).
+    bool dragging = false;
+    POINT dragFrom{};
 
     D2D1_RECT_F CloseRect() const {
         return {card.right - 8 * s - 28 * s, card.top + 8 * s, card.right - 8 * s, card.top + 36 * s};
@@ -2815,6 +2841,37 @@ bool InRect(POINT p, D2D1_RECT_F r) { return p.x >= r.left && p.x < r.right && p
 
 void StartClose() {
     if (t.closeT0 < 0) t.closeT0 = t.now;
+}
+
+// Tela apagada: não há vblank, e com a captura aberta e um cartão animando (uma conversão longa) o compositor
+// gira sem ritmo (medido em 21/12: 6.865 quadros/s, um núcleo inteiro). Até ela acender, o RunLoop fecha a
+// captura e cai para 10 passos por segundo. O aviso chega numa linha do sistema.
+std::atomic<bool> g_screenOff{false};
+std::atomic<int> g_screenCalls{0};
+HPOWERNOTIFY g_screenNotify = nullptr;
+
+ULONG CALLBACK OnScreen(PVOID, ULONG type, PVOID data) {
+    g_screenCalls++;
+    const auto* setting = static_cast<const POWERBROADCAST_SETTING*>(data);
+    if (type == PBT_POWERSETTINGCHANGE && setting && setting->DataLength >= sizeof(DWORD))
+        g_screenOff = *reinterpret_cast<const DWORD*>(setting->Data) == 0;
+    g_screenCalls--;
+    return 0;
+}
+
+void WatchScreen(bool on) {
+    static constexpr GUID kDisplayState{0x6FE69556, 0x704A, 0x47A0, {0x8F, 0x24, 0xC2, 0x8D, 0x93, 0x6F, 0xDA, 0x47}};
+    if (on && !g_screenNotify) {
+        struct {  // DEVICE_NOTIFY_SUBSCRIBE_PARAMETERS (falta no mingw).
+            ULONG(CALLBACK* call)(PVOID, ULONG, PVOID);
+            PVOID context;
+        } call{OnScreen, nullptr};
+        PowerSettingRegisterNotification(&kDisplayState, 2 /*DEVICE_NOTIFY_CALLBACK*/, &call, &g_screenNotify);
+    } else if (!on && g_screenNotify) {
+        PowerSettingUnregisterNotification(std::exchange(g_screenNotify, nullptr));
+        while (g_screenCalls > 0) Sleep(1);  // A DLL sai do Explorer logo depois do cartão.
+        g_screenOff = false;
+    }
 }
 
 bool StartCapture() {
@@ -2852,6 +2909,9 @@ bool StartCapture() {
         t.session = t.pool.CreateCaptureSession(item);
         try { t.session.IsBorderRequired(false); } catch (...) {}
         try { t.session.IsCursorCaptureEnabled(false); } catch (...) {}
+        // Sem isto a captura entrega no máximo 60 quadros/s (o intervalo padrão é de 16 ms).
+        try { t.session.MinUpdateInterval(std::chrono::milliseconds(1)); } catch (...) {}
+        try { t.session.DirtyRegionMode(capture::GraphicsCaptureDirtyRegionMode::ReportOnly); } catch (...) {}
         t.session.StartCapture();
         return true;
     } catch (...) {
@@ -2874,7 +2934,14 @@ void StopCapture() {
     t.capValid = false;
 }
 
-void PollCapture() {
+// Verdadeiro (só conferido no descanso): algo mudou no pedaço da tela que o vidro lê.
+bool PollCapture() {
+    if (g_screenOff) {
+        if (t.pool) StopCapture();
+        t.captureTried = false;  // Volta quando a tela acender.
+        return false;
+    }
+    bool touched = false;
     // A janela de opções pode ser arrastada: o vidro segue a posição e o monitor.
     RECT wr;
     if (GetWindowRect(t.hwnd, &wr)) t.origin = {wr.left, wr.top};
@@ -2888,11 +2955,24 @@ void PollCapture() {
         t.captureTried = false;
     }
     if (!t.captureTried && g_borderless == 2 && t.crop) StartCapture();
-    if (!t.pool) return;
+    if (!t.pool) return false;
     try {
         for (;;) {
             auto frame = t.pool.TryGetNextFrame();
             if (!frame) break;
+            if (t.resting && !touched) {
+                const float reach = 3 * t.glassBlur * t.s;
+                const int x = t.origin.x - t.monRect.left, y = t.origin.y - t.monRect.top;
+                const RECT source{x + LONG(t.card.left - reach), y + LONG(t.card.top - reach),
+                                  x + LONG(t.card.right + reach), y + LONG(t.card.bottom + reach)};
+                auto dirty = frame.DirtyRegions();
+                touched = !t.capValid || !dirty.Size();
+                for (auto const& d : dirty) {
+                    const RECT r{d.X, d.Y, d.X + d.Width, d.Y + d.Height};
+                    RECT hit;
+                    if (IntersectRect(&hit, &r, &source)) touched = true;
+                }
+            }
             auto surface = frame.Surface();
             winrt::com_ptr<IDirect3DDxgiInterfaceAccess> access;
             reinterpret_cast<::IUnknown*>(winrt::get_abi(surface))
@@ -2913,6 +2993,35 @@ void PollCapture() {
         }
     } catch (...) {
     }
+    return touched;
+}
+
+// Arrastar o cartão pelo cabeçalho, sem o laço modal do Windows: ele prenderia esta linha, e o vidro (e um vídeo
+// tocando) ficaria congelado até soltar.
+bool DragCard(HWND hwnd, UINT msg, WPARAM wp) {
+    POINT p;
+    RECT r;
+    switch (msg) {
+        case WM_NCLBUTTONDOWN:
+            if (wp != HTCAPTION || !GetCursorPos(&p) || !GetWindowRect(hwnd, &r)) return false;
+            t.dragFrom = {p.x - r.left, p.y - r.top};
+            t.dragging = true;
+            SetCapture(hwnd);
+            return true;
+        case WM_MOUSEMOVE:
+            if (!t.dragging) return false;
+            if (GetCursorPos(&p))
+                SetWindowPos(hwnd, nullptr, p.x - t.dragFrom.x, p.y - t.dragFrom.y, 0, 0,
+                             SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_NOACTIVATE);
+            return true;
+        case WM_LBUTTONUP:
+            if (!t.dragging) return false;
+            ReleaseCapture();
+            return true;
+        case WM_CAPTURECHANGED:
+            return std::exchange(t.dragging, false);
+    }
+    return false;
 }
 
 ComPtr<IDWriteTextFormat> MakeFormat(const wchar_t* family, DWRITE_FONT_WEIGHT weight, float size,
@@ -3070,6 +3179,9 @@ bool InitWin(HINSTANCE inst, float cardWdip, float maxHdip, float hdip, bool cen
     if (!t.hwnd) return false;
     if (ex & WS_EX_LAYERED) SetLayeredWindowAttributes(t.hwnd, 0, 255, LWA_ALPHA);
     if (!g_visibleDebug) SetWindowDisplayAffinity(t.hwnd, WDA_EXCLUDEFROMCAPTURE);
+    WatchScreen(true);
+    t.rests = !stage;
+    g_cardWnd = t.hwnd;
     BOOL noTransitions = TRUE;
     DwmSetWindowAttribute(t.hwnd, DWMWA_TRANSITIONS_FORCEDISABLED, &noTransitions, sizeof(noTransitions));
 
@@ -3191,6 +3303,8 @@ bool InitWin(HINSTANCE inst, float cardWdip, float maxHdip, float hdip, bool cen
 }
 
 void ReleaseWin() {
+    g_cardWnd = nullptr;
+    WatchScreen(false);
     StopCapture();
     if (t.hwnd) DestroyWindow(t.hwnd);
     t = Win{};
@@ -3285,6 +3399,45 @@ void SaveBackBuffer(const std::wstring& path) {
     if (t.surfOk && SUCCEEDED(t.drawing.As(&buf))) SaveTexture(path, buf.Get(), t.surfOff, t.winW, t.winH);
 }
 
+// O quadro desenhado agora é igual ao último conferido? Até 2 em 255 conta como igual: a superfície alterna entre
+// dois buffers, e o desfoque arredonda diferente em cada um. O conferido só troca quando difere: uma mudança
+// lenta soma até passar disso.
+bool SameAsSeen() {
+    ComPtr<ID3D11Texture2D> buf;
+    if (!t.surfOk || FAILED(t.drawing.As(&buf))) return false;
+    if (!t.probe) {
+        D3D11_TEXTURE2D_DESC d{};
+        buf->GetDesc(&d);
+        d.Width = t.winW;
+        d.Height = t.winH;
+        d.Usage = D3D11_USAGE_STAGING;
+        d.BindFlags = d.MiscFlags = 0;
+        d.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+        if (FAILED(t.d3d->CreateTexture2D(&d, nullptr, &t.probe))) return false;
+    }
+    const D3D11_BOX box{UINT(t.surfOff.x), UINT(t.surfOff.y), 0, UINT(t.surfOff.x + t.winW), UINT(t.surfOff.y + t.winH), 1};
+    t.ctx->CopySubresourceRegion(t.probe.Get(), 0, 0, 0, 0, buf.Get(), 0, &box);
+    D3D11_MAPPED_SUBRESOURCE m{};
+    if (FAILED(t.ctx->Map(t.probe.Get(), 0, D3D11_MAP_READ, 0, &m))) return false;
+    const size_t row = size_t(t.winW) * 4;
+    bool same = t.seen.size() == row * t.winH;
+    t.seen.resize(row * t.winH);
+    for (int y = 0; y < t.winH; y++) {
+        const BYTE* now = static_cast<const BYTE*>(m.pData) + size_t(y) * m.RowPitch;
+        BYTE* before = t.seen.data() + size_t(y) * row;
+        if (same) {
+            if (!memcmp(before, now, row)) continue;
+            int worst = 0;
+            for (size_t i = 0; i < row; i++) worst = std::max(worst, std::abs(int(before[i]) - int(now[i])));
+            if (worst <= 2) continue;
+            same = false;
+        }
+        memcpy(before, now, row);
+    }
+    t.ctx->Unmap(t.probe.Get(), 0);
+    return same;
+}
+
 void EndFrame() {
     double p0 = NowMs();
     t.dc->PopAxisAlignedClip();
@@ -3299,10 +3452,12 @@ void EndFrame() {
     }
     p0 = NowMs();
     t.back.Reset();
+    t.same = t.check && SameAsSeen();
     if (t.surfOk) t.surf->EndDraw();
     t.drawing.Reset();
     t.surfOk = false;
-    t.dcomp->Commit();
+    // Descansando, um quadro igual nem vai para a tela (o Commit faria o dwm compor à toa).
+    if (!(t.resting && t.same && !t.alive)) t.dcomp->Commit();
     g_prof[3] += NowMs() - p0;
 }
 
@@ -3384,18 +3539,22 @@ void RunLoop(F step) {
     // Ritmo dos quadros: intervalo médio e o pior, para conferir os 180 Hz sem travadas.
     int frames = 0, slow = 0;
     double sum = 0, worst = 0, work = 0, workWorst = 0;
+    std::array<int, 1000> paces{};  // Em passos de 0,05 ms: o ritmo típico (a mediana), sem o peso da abertura.
     struct Report {
-        int& frames; int& slow; double& sum; double& worst; double& work; double& workWorst;
+        int& frames; int& slow; double& sum; double& worst; double& work; double& workWorst; std::array<int, 1000>& paces;
         ~Report() {
+            size_t mid = 0;
+            for (int left = frames / 2; mid + 1 < paces.size() && (left -= paces[mid]) > 0;) mid++;
             if (frames > 1)
-                Log(L"quadros: %d, média %.2f ms (%.0f fps), pior %.2f ms, %d acima de 1,5 quadro; trabalho por quadro "
-                    L"%.2f ms (pior %.2f)",
-                    frames, sum / (frames - 1), 1000.0 * (frames - 1) / sum, worst, slow, work / frames, workWorst);
+                Log(L"quadros: %d, média %.2f ms (%.0f fps), típico %.0f fps, pior %.2f ms, %d acima de 1,5 quadro; "
+                    L"trabalho por quadro %.2f ms (pior %.2f)",
+                    frames, sum / (frames - 1), 1000.0 * (frames - 1) / sum, 1000.0 / ((mid + 0.5) * 0.05), worst, slow,
+                    work / frames, workWorst);
             if (frames > 1)
                 Log(L"perfil/quadro: captura %.2f, cursor+lógica %.2f, EndDraw %.2f, entrega %.2f ms",
                     g_prof[0] / frames, g_prof[1] / frames, g_prof[2] / frames, g_prof[3] / frames);
         }
-    } report{frames, slow, sum, worst, work, workWorst};
+    } report{frames, slow, sum, worst, work, workWorst, paces};
     using WaitClockFn = DWORD(WINAPI*)(UINT, const HANDLE*, DWORD);
     static const auto waitClock = reinterpret_cast<WaitClockFn>(
         GetProcAddress(GetModuleHandleW(L"dcomp.dll"), "DCompositionWaitForCompositorClock"));
@@ -3413,16 +3572,47 @@ void RunLoop(F step) {
             if (h) CloseHandle(h);
         }
     } timerGuard{timer};
+    // O descanso: um cartão parado refazia 180 quadros iguais por segundo (medido em 21/12: 28 a 43% de um núcleo no
+    // cartão e 13 a 20% no dwm). Meio segundo depois da última entrada, um quadro ou outro é conferido; seis iguais
+    // seguidos e o laço descansa: a entrada acorda na hora, o vidro em até 16 ms, e o resto (um trabalho que andou,
+    // o cursor de texto piscando) é conferido a cada 50 ms, sem mostrar o quadro se nada mudou.
+    double wokeAt = NowMs();
+    int nextCheck = 0, every = 3, equal = 0;
     for (;;) {
+        const bool dark = g_screenOff;
+        if (dark) t.resting = false;
+        const bool rested = t.resting;
+        if (rested) {
+            for (const double until = t.now + 50; NowMs() < until;) {
+                if (MsgWaitForMultipleObjectsEx(0, nullptr, 16, QS_ALLINPUT, MWMO_INPUTAVAILABLE) != WAIT_TIMEOUT) {
+                    t.resting = false;
+                    equal = 0;
+                    break;
+                }
+                if (PollCapture()) break;
+            }
+            t.now = NowMs();
+            last = t.now - period;
+        }
         // Um quadro por batida do compositor (180 Hz), atendendo as mensagens entre elas.
         MSG msg;
         while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
+            wokeAt = NowMs();
             TranslateMessage(&msg);
             DispatchMessageW(&msg);
         }
-        if (pacing == 0 && waitClock(0, nullptr, 100) == WAIT_FAILED) pacing = 1;
-        if (pacing == 1) DwmFlush();
-        if (pacing == 2) {
+        if (rested) {
+            // Já esperou: o primeiro quadro depois do descanso sai na hora.
+        } else if (dark) {
+            // Ninguém vendo e sem vblank para esperar: só o passo do trabalho. Acesa, volta ao relógio.
+            MsgWaitForMultipleObjectsEx(0, nullptr, 100, QS_ALLINPUT, 0);
+            pacing = waitClock ? 0 : 1;
+            instant = 0;
+        } else if (pacing == 0 && waitClock(0, nullptr, 100) == WAIT_FAILED) {
+            pacing = 1;
+        }
+        if (!dark && !rested && pacing == 1) DwmFlush();
+        if (!dark && !rested && pacing == 2) {
             // Até o próximo quadro no ritmo do monitor, sem acumular atraso.
             due = std::max(due + period, NowMs());
             const double wait = due - NowMs();
@@ -3435,7 +3625,7 @@ void RunLoop(F step) {
         }
         t.now = NowMs();
         const double raw = t.now - last;
-        if (pacing < 2 && frames > 0 && (raw < 1.5 ? ++instant : (instant = 0)) >= 8) {
+        if (!dark && pacing < 2 && frames > 0 && (raw < 1.5 ? ++instant : (instant = 0)) >= 8) {
             instant = 0;
             if (++pacing == 2) {
                 timer = CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
@@ -3449,8 +3639,11 @@ void RunLoop(F step) {
         }
         double dt = std::min(raw, 100.0);
         last = t.now;
-        if (frames++ > 0) {
+        if (dark || rested) {
+            // Fora da conta do ritmo.
+        } else if (frames++ > 0) {
             sum += raw;
+            paces[std::min(paces.size() - 1, size_t(raw / 0.05))]++;
             worst = std::max(worst, raw);
             if (raw > 1.5 * 1000.0 / 179.961) slow++;
         } else {
@@ -3462,10 +3655,21 @@ void RunLoop(F step) {
         double p0 = NowMs();
         PollCapture();
         g_prof[0] += NowMs() - p0;
+        t.alive = false;
+        t.check = t.rests && !dark && (t.resting || (t.now - wokeAt > 500 && --nextCheck <= 0));
         const bool more = step(dt);
+        if (t.check) {
+            const bool same = t.same && !t.alive && t.closeT0 < 0;
+            every = same || t.resting ? 3 : std::min(every * 2, 45);
+            nextCheck = every;
+            equal = same ? equal + 1 : 0;
+            t.resting = equal >= 6;
+        }
         const double spent = NowMs() - t.now;
-        work += spent;
-        workWorst = std::max(workWorst, spent);
+        if (!dark && !rested) {
+            work += spent;
+            workWorst = std::max(workWorst, spent);
+        }
         if (g_slowLog && (spent > 6 || raw > 9))
             Log(L"quadro lento: trabalho %.1f ms (captura %.1f, lógica %.1f, EndDraw %.1f, entrega %.1f), intervalo %.1f "
                 L"ms, em %.0f ms",
@@ -3739,6 +3943,7 @@ void UpdateHover(POINT p) {
 }
 
 LRESULT CALLBACK OptionsProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    if (DragCard(hwnd, msg, wp)) return 0;
     switch (msg) {
         case WM_NCHITTEST: {
             POINT p{GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};

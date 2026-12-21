@@ -2,7 +2,7 @@
 // @id              clock-meter-click-lv
 // @name            Clique no medidor (lv)
 // @description     Clicar nos números de CPU, GPU e RAM ao lado do relógio, ou no cantinho da barra, abre o Gerenciador de Tarefas (clique direito no cantinho: Luz noturna)
-// @version         1.3
+// @version         1.3.1
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
@@ -43,6 +43,21 @@ clique só o traz para a frente, na aba em que estava.
 // ==/WindhawkModReadme==
 
 #include <windows.h>
+// ==lv-shared lv-tela-cheia== (tools/shared.py copia shared/lv-tela-cheia.h; editar lá, não aqui)
+// lv: há um jogo, um vídeo ou uma apresentação em tela cheia na frente? Avisos e cartões esperam. O estado é o do
+// Windows, menos um engano dele: com a barra de tarefas que se esconde, uma janela só maximizada cobre o monitor
+// inteiro e pode contar como "ocupado" (aconteceu em 19/12; em 21/12 não). Uma chamada custa ~0,1 ms.
+#include <windows.h>
+#include <shellapi.h>
+bool LvFullScreen() {
+    QUERY_USER_NOTIFICATION_STATE state{};
+    if (FAILED(SHQueryUserNotificationState(&state))) return false;
+    if (state == QUNS_RUNNING_D3D_FULL_SCREEN || state == QUNS_PRESENTATION_MODE) return true;
+    if (state != QUNS_BUSY) return false;
+    const HWND front = GetForegroundWindow();
+    return !front || !IsZoomed(front) || (GetWindowLongW(front, GWL_STYLE) & WS_CAPTION) != WS_CAPTION;
+}
+// ==/lv-shared lv-tela-cheia==
 #undef GetCurrentTime
 
 #include <winrt/Windows.Foundation.h>
@@ -364,7 +379,8 @@ static LRESULT CALLBACK CornerMouseProc(int code, WPARAM wp, LPARAM lp) {
         }
         if (page >= 0) {
             if (down) {
-                g_cornerPage = InCorner(m->pt) ? page : -1;
+                // A game in full screen has the whole screen: the corner is its own.
+                g_cornerPage = InCorner(m->pt) && !LvFullScreen() ? page : -1;
                 if (g_cornerPage >= 0) return 1;
             } else if (g_cornerPage == page) {
                 g_cornerPage = -1;

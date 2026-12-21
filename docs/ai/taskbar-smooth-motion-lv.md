@@ -2,17 +2,17 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **Arquivo:** `mods/taskbar-smooth-motion/taskbar-smooth-motion-lv.wh.cpp` (1341 linhas) · versão 1.0-lv.6 · roda em `explorer.exe` · x86-64
+- **Arquivo:** `mods/taskbar-smooth-motion/taskbar-smooth-motion-lv.wh.cpp` (1393 linhas) · versão 1.0-lv.7 · roda em `explorer.exe` · x86-64
 - **O que faz:** Ícones da barra de tarefas deslizam ao abrir e fechar apps; o dock acompanha, tudo pela GPU
 - **Configurações** (9): `slideIcons`, `iconInOut`, `dockBackground`, `hoverSpring`, `runningIndicator`, `durationMs`, `hoverScale`, `pressScale`, `debugLog`
 - **Ganchos e escutas** (6):
-  - 298: `HHOOK hook = SetWindowsHookExW(`
-  - 1280: `CTaskBand::GetTaskbarHost(void)const`
-  - 1282: `public: int __cdecl TaskbarHost::FrameHeight(void)const`
-  - 1284: `public: void __cdecl std::_Ref_count_base::_Decref(void)`
-  - 1286: `public: virtual void __cdecl TrayUI::StartTaskbar(void)`
-  - 1289: `return WindhawkUtils::HookSymbols(taskbarDll, hooks, ARRAYSIZE(hooks));`
-- **Mapa** (45 funções): 57 LvHandlerFailed · 84 LvThreadJob · 90 LvThreadStart · 106 LvThread · 139 wf · 140 wfn · 141 wuc · 142 xaml · 143 xc · 144 xh · 145 xi · 146 xm · 154 Settings · 191 FindCurrentProcessTaskbarWnd · 210 GetTaskbarXamlRoot · 275 RunFromWindowThread · 330 FindChildByName · 354 FindChildOfType · 380 AnimationState · 388 Ms · 392 Snap · 401 StartElementAnimation · 430 SetCenter · 449 HasForeignTranslation · 463 AnimateTranslationFrom · 473 AnimateScaleFrom · 511 SnapScaleTo · 520 ResetFacades · 541 Rect · 545 TrackedButton · 561 TaskbarState · 592 RectOf · 621 FindTracked · 630 UpdateHoverScale · 642 CreatePointerHandlers · 696 AddPointerHandlers · 720 RemovePointerHandlers · 747 FillButtonParts · 785 SpawnGhost · 841 IsAnimatedButton · 848 IsElementShown · 859 AnimateDock · 889 AnimateIndicator · 920 ScanButtons · 1050 OnLayoutUpdated · 1067 Attach · 1148 Detach · 1198 RetryTimerProc · 1220 ScheduleRetry · 1228 AttachOrRetry · 1243 TrayUI_StartTaskbar_Hook · 1254 LoadSettings · 1269 HookTaskbarSymbols · 1292 RunOnTaskbar · 1303 Wh_ModInit · 1313 Wh_ModAfterInit · 1318 Wh_ModBeforeUninit · 1330 Wh_ModUninit · 1334 Wh_ModSettingsChanged
+  - 131: `HHOOK hook = call.done && waits[1] ? SetWindowsHookExW(WH_GETMESSAGE, LvThreadCallHook, nullptr, tid`
+  - 1332: `CTaskBand::GetTaskbarHost(void)const`
+  - 1334: `public: int __cdecl TaskbarHost::FrameHeight(void)const`
+  - 1336: `public: void __cdecl std::_Ref_count_base::_Decref(void)`
+  - 1338: `public: virtual void __cdecl TrayUI::StartTaskbar(void)`
+  - 1341: `return WindhawkUtils::HookSymbols(taskbarDll, hooks, ARRAYSIZE(hooks));`
+- **Mapa** (47 funções): 66 LvThreadCall · 73 LvThreadCallMessage · 78 LvThreadCallHook · 97 LvOnWindowThread · 162 LvHandlerFailed · 189 LvThreadJob · 195 LvThreadStart · 211 LvThread · 244 wf · 245 wfn · 246 wuc · 247 xaml · 248 xc · 249 xh · 250 xi · 251 xm · 259 Settings · 296 FindCurrentProcessTaskbarWnd · 315 GetTaskbarXamlRoot · 382 FindChildByName · 406 FindChildOfType · 432 AnimationState · 440 Ms · 444 Snap · 453 StartElementAnimation · 482 SetCenter · 501 HasForeignTranslation · 515 AnimateTranslationFrom · 525 AnimateScaleFrom · 563 SnapScaleTo · 572 ResetFacades · 593 Rect · 597 TrackedButton · 613 TaskbarState · 644 RectOf · 673 FindTracked · 682 UpdateHoverScale · 694 CreatePointerHandlers · 748 AddPointerHandlers · 772 RemovePointerHandlers · 799 FillButtonParts · 837 SpawnGhost · 893 IsAnimatedButton · 900 IsElementShown · 911 AnimateDock · 941 AnimateIndicator · 972 ScanButtons · 1102 OnLayoutUpdated · 1119 Attach · 1200 Detach · 1250 RetryTimerProc · 1272 ScheduleRetry · 1280 AttachOrRetry · 1295 TrayUI_StartTaskbar_Hook · 1306 LoadSettings · 1321 HookTaskbarSymbols · 1344 RunOnTaskbar · 1355 Wh_ModInit · 1365 Wh_ModAfterInit · 1370 Wh_ModBeforeUninit · 1382 Wh_ModUninit · 1386 Wh_ModSettingsChanged
 - **Citado em:** `docs/TESTES.md`: 539 (Taskbar Smooth Motion (lv) 1.0-lv.5 (202) · `docs/HISTORICO.md`: 316 (15–16/12: queda ao ligar, vazamento anti)
 
 <!-- /auto -->
@@ -20,8 +20,7 @@
 ## Notas
 
 - **Armadilha que já derrubou o Explorer em laço (tela preta no boot):** um `BrushTransition` num `Border#BackgroundElement` que o tema DockLike pinta com `AcrylicBrush`. O XAML só faz transição entre `SolidColorBrush`. Nunca pôr transição de pincel num elemento que um tema do styler possa pintar com pincel não sólido. O `backgroundFade` foi removido (lv.2), e os tratadores de ponteiro têm proteção.
-- **Pendente:** `hoverSpring` ainda é uma mola com overshoot (amortecimento 0,62), contra a regra. Perguntar ao dono antes de mudar.
-- Quedas 0xc000027b em `Windows.UI.Xaml.dll+0x90d4d3` são falhas genéricas do XAML. Esta foi uma causa; ainda há outra aberta (ver `docs/PLANO.md`).
+- Quedas 0xc000027b em `Windows.UI.Xaml.dll+0x90d4d3` são falhas genéricas do XAML. Esta foi uma das causas (as outras: P-001 e P-005).
 - **Tratadores XAML protegidos (2026-12-14):** todo tratador e `TryEnqueue` começa com `try {` e termina em `catch (...) { LvHandlerFailed(...) }` (grava `%LOCALAPPDATA%\lv-erros.log`). Tratador novo segue o mesmo molde; o fiscal (`tools/regras.py`) acusa os que faltarem.
 - **lv.3 (2026-12-14):** a mola do hover saiu: `SnapScaleTo` muda o tamanho no quadro seguinte (o nome da configuração `hoverSpring` ficou, para não perder o valor). O deslize dos ícones usa EaseInOut cúbico (0.65,0 / 0.35,1).
 - `LvHandlerFailed` vem da peça `shared/lv-base.h` (bloco `// ==lv-shared lv-base==`): mudar lá e rodar `python tools/shared.py`.
@@ -45,3 +44,6 @@
   (só layout). Medido: abrir/fechar o Paint só alarga/estreita o fundo, sem vai e vem. **Para medir de novo:**
   `debugLog` nas configurações **e** `LoggingEnabled=1` na chave do mod, depois `python tools/test/dbwin.py 15
   Layout Dock`; desligar os dois no fim. Não tentar "segurar até assentar" (testado e jogado fora: piorava).
+- **lv.7 (21/12): mexer na barra só pelo laço de mensagens** (peça `lv-na-linha`, no lugar do `SendMessage` + gancho).
+  Dentro do `SendMessage` de outra linha o código podia rodar no meio de um layout do XAML; tirar um elemento ali derruba o
+  Explorer (PROBLEMAS P-020; quem caía era a ilha, a troca aqui é a mesma).

@@ -2,20 +2,20 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **Arquivo:** `mods/copy-card/copy-card-lv.wh.cpp` (1858 linhas) · versão 1.2.1 · roda em `explorer.exe` · x86-64
+- **Arquivo:** `mods/copy-card/copy-card-lv.wh.cpp` (2149 linhas) · versão 1.3 · roda em `explorer.exe` · x86-64
 - **O que faz:** As cópias e movimentações do Explorador aparecem num cartão de vidro ao vivo (velocidade, tempo que falta, pausar e cancelar) no lugar da janela do Windows, que continua fazendo o trabalho; depois de apagar, mover ou renomear, um aviso de desfazer
 - **Configurações** (2): `enabled`, `undoToast`
 - **Ganchos e escutas** (9):
-  - 841: `WindhawkUtils::SetFunctionHook(reinterpret_cast<SetOperationFlags_t>(vt[5]), SetOperationFlags_Hook,`
-  - 842: `WindhawkUtils::SetFunctionHook(reinterpret_cast<RenameItem_t>(vt[12]), RenameItem_Hook, &RenameItem_`
-  - 843: `WindhawkUtils::SetFunctionHook(reinterpret_cast<RenameItems_t>(vt[13]), RenameItems_Hook, &RenameIte`
-  - 844: `WindhawkUtils::SetFunctionHook(reinterpret_cast<MoveItem_t>(vt[14]), MoveItem_Hook, &MoveItem_Origin`
-  - 845: `WindhawkUtils::SetFunctionHook(reinterpret_cast<MoveItems_t>(vt[15]), MoveItems_Hook, &MoveItems_Ori`
-  - 846: `WindhawkUtils::SetFunctionHook(reinterpret_cast<DeleteItem_t>(vt[18]), DeleteItem_Hook, &DeleteItem_`
-  - 847: `WindhawkUtils::SetFunctionHook(reinterpret_cast<DeleteItems_t>(vt[19]), DeleteItems_Hook, &DeleteIte`
-  - 848: `WindhawkUtils::SetFunctionHook(reinterpret_cast<PerformOperations_t>(vt[21]), PerformOperations_Hook`
-  - 1821: `WindhawkUtils::SetFunctionHook(CreateWindowExW, CreateWindowExW_Hook, &CreateWindowExW_Original);`
-- **Mapa** (71 funções): 82 LvHandlerFailed · 109 LvThreadJob · 115 LvThreadStart · 131 LvThread · 144 capture · 145 directx · 146 direct3d11 · 159 LoadSettings · 189 LvFrameMeter · 286 IGraphicsCaptureItemInterop · 290 IDirect3DDxgiInterfaceAccess · 296 Gfx · 310 FamilyExists · 321 EnsureGfx · 373 Rgba · 378 LvThemeValue · 386 ThemeGlass · 391 RefreshTheme · 404 Capture · 426 RequestBorderless · 451 LvGlassJoinAccess · 458 OnFrame · 496 StopCapture · 521 StartCapture · 588 NowMs · 599 SinceMs · 610 EaseInOut · 617 Ease · 628 TargetBitmap · 637 Present · 664 OpInfo · 680 UndoNote · 688 UndoToast · 696 CountItems · 710 DisplayName · 718 Note · 745 SetOperationFlags_Hook · 752 RenameItem_Hook · 757 RenameItems_Hook · 762 MoveItem_Hook · 768 MoveItems_Hook · 773 DeleteItem_Hook · 778 DeleteItems_Hook · 784 IsFolderWindow · 791 PerformOperations_Hook · 835 HookFileOperation · 863 Watched · 872 Command · 882 SetCloak · 910 Name · 918 Id · 926 Invoke · 932 Trim · 941 KnownId · 955 ReaderThread · 1124 Phase · 1129 Section · 1140 Card · 1165 Glass · 1167 SectionRect · 1173 ButtonRect · 1180 BarRect · 1187 DrawShadowAndVeil · 1238 RenderContent · 1311 RenderBack · 1344 RenderFill · 1362 AnimateBar · 1376 ReleaseVisuals · 1384 BuildVisuals · 1502 CurrentOpacity · 1508 AnimateOpacity · 1520 PlaceWindow · 1536 SetWaitable · 1543 OnUpdate · 1624 HitButton · 1636 CardWndProc · 1721 UiThread · 1775 Watch · 1793 CreateWindowExW_Hook · 1804 FindCopyWindows · 1815 Wh_ModInit · 1826 Wh_ModAfterInit · 1831 Wh_ModUninit · 1856 Wh_ModSettingsChanged
+  - 1091: `WindhawkUtils::SetFunctionHook(reinterpret_cast<SetOperationFlags_t>(vt[5]), SetOperationFlags_Hook,`
+  - 1092: `WindhawkUtils::SetFunctionHook(reinterpret_cast<RenameItem_t>(vt[12]), RenameItem_Hook, &RenameItem_`
+  - 1093: `WindhawkUtils::SetFunctionHook(reinterpret_cast<RenameItems_t>(vt[13]), RenameItems_Hook, &RenameIte`
+  - 1094: `WindhawkUtils::SetFunctionHook(reinterpret_cast<MoveItem_t>(vt[14]), MoveItem_Hook, &MoveItem_Origin`
+  - 1095: `WindhawkUtils::SetFunctionHook(reinterpret_cast<MoveItems_t>(vt[15]), MoveItems_Hook, &MoveItems_Ori`
+  - 1096: `WindhawkUtils::SetFunctionHook(reinterpret_cast<DeleteItem_t>(vt[18]), DeleteItem_Hook, &DeleteItem_`
+  - 1097: `WindhawkUtils::SetFunctionHook(reinterpret_cast<DeleteItems_t>(vt[19]), DeleteItems_Hook, &DeleteIte`
+  - 1098: `WindhawkUtils::SetFunctionHook(reinterpret_cast<PerformOperations_t>(vt[21]), PerformOperations_Hook`
+  - 2110: `WindhawkUtils::SetFunctionHook(CreateWindowExW, CreateWindowExW_Hook, &CreateWindowExW_Original);`
+- **Mapa** (80 funções): 84 LvHandlerFailed · 111 LvThreadJob · 117 LvThreadStart · 133 LvThread · 146 capture · 147 directx · 148 direct3d11 · 161 LoadSettings · 190 LvFrameMeter · 290 IGraphicsCaptureItemInterop · 294 IDirect3DDxgiInterfaceAccess · 300 Gfx · 318 LvGfxNew · 323 FamilyExists · 334 EnsureGfx · 387 Rgba · 392 LvThemeValue · 400 ThemeGlass · 405 RefreshTheme · 419 LvGlassArea · 424 Capture · 452 LvGlassUse · 477 RequestBorderless · 507 LvGlassScreen · 520 LvGlassWatchScreen · 550 LvGlassJoinAccess · 564 LvLook · 566 LvGlassLook · 600 LvGlassProbe · 634 LvGlassDiffers · 657 OnFrame · 704 StopCapture · 731 StartCapture · 817 LvGlassFrame · 836 NowMs · 847 SinceMs · 858 EaseInOut · 865 Ease · 876 TargetBitmap · 885 Present · 912 OpInfo · 929 UndoNote · 937 UndoToast · 945 CountItems · 959 DisplayName · 967 Note · 994 SetOperationFlags_Hook · 1002 RenameItem_Hook · 1007 RenameItems_Hook · 1012 MoveItem_Hook · 1018 MoveItems_Hook · 1023 DeleteItem_Hook · 1028 DeleteItems_Hook · 1034 IsFolderWindow · 1041 PerformOperations_Hook · 1085 HookFileOperation · 1113 Watched · 1122 Command · 1132 SetCloak · 1162 Name · 1170 Id · 1178 Invoke · 1184 Trim · 1193 KnownId · 1207 ReaderThread · 1402 Phase · 1407 Section · 1418 Card · 1443 Glass · 1445 SectionRect · 1451 ButtonRect · 1458 BarRect · 1465 DrawShadowAndVeil · 1516 RenderContent · 1589 RenderBack · 1623 RenderFill · 1641 AnimateBar · 1655 ReleaseVisuals · 1664 BuildVisuals · 1782 CurrentOpacity · 1788 AnimateOpacity · 1800 PlaceWindow · 1816 SetWaitable · 1823 OnUpdate · 1905 HitButton · 1917 CardWndProc · 2000 UiThread · 2055 CopyWindowProc · 2063 Watch · 2082 CreateWindowExW_Hook · 2093 FindCopyWindows · 2104 Wh_ModInit · 2115 Wh_ModAfterInit · 2120 Wh_ModUninit · 2147 Wh_ModSettingsChanged
 
 <!-- /auto -->
 
@@ -73,3 +73,12 @@
     pelo mesmo caminho, não testados na tela. Armadilha do teste: há um segundo Explorer (de fábrica) com a
     sua própria janela `CopyCardLv` escondida; `FindWindow` pode achar essa.
 - **20/12:** a peça `lv-vidro` guarda a linha da permissão "sem borda" e o `Wh_ModUninit` espera por ela (`LvGlassJoinAccess`): descarregar o mod nos 5 s da primeira pergunta deixava a linha rodando código que já tinha saído.
+- **1.3 (21/12): o vidro novo** (peça `lv-vidro`): até 180 quadros/s (a captura parava em 60) e só redesenha quando algo
+  muda atrás do cartão; antes o próprio cartão contava como mudança e ele se redesenhava sem parar. Com a tela apagada a
+  captura fecha; se o driver de vídeo reinicia, os visuais são refeitos.
+  - **Leitura eterna (PROBLEMAS P-023):** o Explorer guarda a janela da cópia escondida depois que ela acaba, e o mod a lia
+    4 vezes por segundo para sempre (~820 despertares/s, ~2% de um núcleo, sem nada copiando). Agora só lê a janela
+    visível; `CopyWindowProc` (subclasse) acorda a linha quando ela aparece, some ou fecha. Cada leitura é uma chamada só
+    (`FindAllBuildCache`), não duas por elemento (~80).
+  - **"Desfazer":** com um segundo aviso logo depois do primeiro, o temporizador se perdia e o aviso não sumia
+    (`fresh.undoTimer`). Falta ver na tela dois avisos seguidos (TESTES).

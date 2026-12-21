@@ -2,7 +2,7 @@
 // @id              alt-tab-flip-3d-vsync
 // @name            Flip 3D Alt+Tab (lv)
 // @description     Alt+Tab com janelas ao vivo em 3D, travado no vsync do monitor, sem flashes ao trocar de janela
-// @version         1.8.0-vsync.9
+// @version         1.8.0-vsync.10
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         windhawk.exe
@@ -8141,7 +8141,6 @@ void Switcher::RenderFrame() {
         m_nextFrameAt =
             std::max(m_nextFrameAt, now - m_frameInterval) + m_frameInterval;
     }
-    const double dt = std::clamp(now - m_lastFrame, 0.0, 0.05);
     m_lastFrame = now;
 
     if (m_state == State::Open && HoldReleased(now) && EndSwitching()) {
@@ -8232,6 +8231,7 @@ void Switcher::RenderFrame() {
     if (!m_redraw && !newContent && m_closingItems.empty() &&
         key == m_lastFrameKey) {
         m_statDrewLast = false;
+        g_meter.last = {};  // vsync: a pause at rest isn't a slow frame.
         // Locked to the refreshes, the next call waits for the next one.
         if (!locked && FAILED(DwmFlush())) {
             MsgWaitForMultipleObjects(0, nullptr, FALSE, 1, QS_ALLINPUT);
@@ -8303,10 +8303,10 @@ void Switcher::RenderFrame() {
     HRESULT hr = m_ctx->EndDraw();
     m_ctx->SetTarget(nullptr);
     if (SUCCEEDED(hr)) {
+        g_meter.End();  // vsync: before Present, which waits for the screen.
         const double presentStart = NowSeconds();
         hr = m_swapChain->Present(1, 0);
         m_statPresentTime += NowSeconds() - presentStart;
-        g_meter.End();
     }
     if (SUCCEEDED(hr)) {
         // See LogFrameStats. Gaps count only between frames drawn one after
@@ -9351,8 +9351,14 @@ BOOL Wh_ModInit() {
         }
 
         if (GetLastError() == ERROR_ALREADY_EXISTS) {
-            Wh_Log(L"Tool mod already running (%s)", WH_MOD_ID);
-            ExitProcess(1);
+            // lv: on a reload this process can be born before the old one is
+            // gone. It used to give up at once, and no process was left (the
+            // P-016 of docs/PROBLEMAS.md): wait for the old one to close.
+            DWORD wait = WaitForSingleObject(g_toolModProcessMutex, 10000);
+            if (wait != WAIT_OBJECT_0 && wait != WAIT_ABANDONED) {
+                Wh_Log(L"Tool mod already running (%s)", WH_MOD_ID);
+                ExitProcess(1);
+            }
         }
 
         if (!WhTool_ModInit()) {

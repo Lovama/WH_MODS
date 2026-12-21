@@ -2,7 +2,7 @@
 // @id              in-use-lv
 // @name            Em uso (lv)
 // @description     Quando o Windows não deixa ejetar um pendrive ou apagar um arquivo, mostra quem está usando e deixa fechar
-// @version         1.0
+// @version         1.0.1
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
@@ -389,14 +389,19 @@ void CALLBACK OnWinEvent(HWINEVENTHOOK, DWORD event, HWND hwnd, LONG obj, LONG c
 HANDLE g_watch = nullptr, g_stop = nullptr;
 
 DWORD WINAPI WatchThread(void*) {
-    HWINEVENTHOOK hook = SetWinEventHook(EVENT_OBJECT_DESTROY, EVENT_OBJECT_NAMECHANGE, nullptr, OnWinEvent,
-                                         GetCurrentProcessId(), 0, WINEVENT_OUTOFCONTEXT);
-    if (!hook) Wh_Log(L"arquivo em uso: SetWinEventHook falhou (%lu)", GetLastError());
+    // Dois ganchos: no meio dos dois ficam o foco, a seleção e cada mudança de posição (o Explorer manda muitas
+    // por segundo), que acordariam esta linha à toa.
+    HWINEVENTHOOK hooks[2] = {SetWinEventHook(EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE, nullptr, OnWinEvent,
+                                              GetCurrentProcessId(), 0, WINEVENT_OUTOFCONTEXT),
+                              SetWinEventHook(EVENT_OBJECT_NAMECHANGE, EVENT_OBJECT_NAMECHANGE, nullptr, OnWinEvent,
+                                              GetCurrentProcessId(), 0, WINEVENT_OUTOFCONTEXT)};
+    if (!hooks[0] || !hooks[1]) Wh_Log(L"arquivo em uso: SetWinEventHook falhou (%lu)", GetLastError());
     while (MsgWaitForMultipleObjects(1, &g_stop, FALSE, INFINITE, QS_ALLINPUT) == WAIT_OBJECT_0 + 1) {
         MSG m;
         while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) DispatchMessageW(&m);
     }
-    if (hook) UnhookWinEvent(hook);
+    for (HWINEVENTHOOK hook : hooks)
+        if (hook) UnhookWinEvent(hook);
     return 0;
 }
 

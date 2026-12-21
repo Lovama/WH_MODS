@@ -2,7 +2,7 @@
 // @id              rgb-lights-lv
 // @name            Luzes RGB (lv)
 // @description     Apaga as luzes das memórias e da placa de vídeo ao ligar o PC; os modos ficam aqui, sem abrir o OpenRGB
-// @version         1.0
+// @version         1.0.1
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         windhawk.exe
@@ -602,7 +602,10 @@ void Animate(Sdk& sdk, const std::vector<Controller>& live, const Settings& s) {
 
 void ApplyOnce() {
     const Settings s = ReadSettings();
-    if (!s.ram && !s.gpu) return;
+    if (!s.ram && !s.gpu) {
+        StopServer();  // A settings change in the middle of an animation leaves it open for the next mode.
+        return;
+    }
     if (!StartServer()) return;
     Sdk sdk;
     if (!sdk.Connect(15000) || !sdk.Hello()) {

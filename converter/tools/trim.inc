@@ -272,6 +272,7 @@ struct TrimUi : ToolUi {
             }
         }
         // Tocando, a agulha acompanha o vídeo.
+        if (feed->playing) t.alive = true;
         if (feed->playing && frameTs >= 0) head = frameTs;
     }
 

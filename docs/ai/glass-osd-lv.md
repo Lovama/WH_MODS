@@ -2,14 +2,15 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **Arquivo:** `mods/glass-osd/glass-osd-lv.wh.cpp` (2045 linhas) · versão 1.3 · roda em `explorer.exe` · x86-64
+- **Arquivo:** `mods/glass-osd/glass-osd-lv.wh.cpp` (2354 linhas) · versão 1.3.1 · roda em `explorer.exe` · x86-64
 - **O que faz:** Volume e brilho num cartão de vidro ao vivo embaixo da tela: teclas de volume, roda do mouse na barra (volume), Ctrl + roda sobre um app (volume só dele) e Shift + roda na barra (brilho, passo de 1%); bateria dos fones sem fio ao conectar e quando acaba; disco quase cheio e GPU quente
 - **Configurações** (9): `volumeStep`, `brightnessStep`, `volumeKeys`, `taskbarWheel`, `appWheel`, `battery`, `diskLow`, `gpuHot`, `holdMs`
 - **Ganchos e escutas** (3):
-  - 1912: `g_keyHook = SetWindowsHookExW(WH_KEYBOARD_LL, KeyboardProc, self, 0);`
-  - 1974: `WindhawkUtils::SetFunctionHook(wndProc, InputSiteWindowProc_Hook, &InputSiteWindowProc_Original);`
-  - 2009: `WindhawkUtils::SetFunctionHook(p, CreateWindowInBand_Hook, &CreateWindowInBand_Original);`
-- **Mapa** (73 funções): 121 LvHandlerFailed · 148 LvThreadJob · 154 LvThreadStart · 170 LvThread · 183 capture · 184 directx · 185 direct3d11 · 200 LoadSettings · 248 LvFrameMeter · 345 IGraphicsCaptureItemInterop · 349 IDirect3DDxgiInterfaceAccess · 355 Gfx · 369 FamilyExists · 380 EnsureGfx · 432 Rgba · 437 LvThemeValue · 445 ThemeGlass · 450 RefreshTheme · 463 Capture · 485 RequestBorderless · 510 LvGlassJoinAccess · 517 OnFrame · 555 StopCapture · 580 StartCapture · 647 NowMs · 658 SinceMs · 669 EaseInOut · 676 Ease · 687 TargetBitmap · 696 Present · 721 WithEndpointVolume · 737 ChangeVolume · 771 BrightnessThread · 840 Kind · 842 IsAlert · 844 Phase · 850 Card · 885 SetTimerStage · 893 IconFor · 909 Glass · 911 RenderChrome · 1009 RenderFill · 1036 RenderBack · 1069 ReleaseVisuals · 1078 BuildVisuals · 1176 CurrentOpacity · 1182 AnimateOpacity · 1196 AnimateBar · 1212 PlaceWindow · 1230 Show · 1274 OnTimer · 1304 KnownFolder · 1305 KnownFolders · 1331 SameId · 1333 ProcessPath · 1344 ProcessHasId · 1382 AppAudio · 1387 FindAppAudio · 1450 AppIconBitmap · 1488 AppIdAt · 1530 OnAppVolume · 1559 OnVolume · 1565 OnBrightness · 1590 BatteryDevice · 1595 ReadBatteries · 1624 BatteryThread · 1666 FullScreenInFront · 1672 Nvml · 1703 SystemThread · 1768 OsdWndProc · 1832 OsdThread · 1894 KeyboardProc · 1908 KeysThread · 1925 IsTaskbarWindow · 1932 InputSiteWindowProc_Hook · 1962 HookInputSite · 1979 HookExistingTaskbar · 1991 CreateWindowInBand_Hook · 2005 Wh_ModInit · 2023 Wh_ModAfterInit · 2027 Wh_ModUninit · 2043 Wh_ModSettingsChanged
+  - 2221: `g_keyHook = SetWindowsHookExW(WH_KEYBOARD_LL, KeyboardProc, self, 0);`
+  - 2283: `WindhawkUtils::SetFunctionHook(wndProc, InputSiteWindowProc_Hook, &InputSiteWindowProc_Original);`
+  - 2318: `WindhawkUtils::SetFunctionHook(p, CreateWindowInBand_Hook, &CreateWindowInBand_Original);`
+- **Mapa** (82 funções): 78 LvFullScreen · 94 LvOnlyOne · 165 LvHandlerFailed · 192 LvThreadJob · 198 LvThreadStart · 214 LvThread · 227 capture · 228 directx · 229 direct3d11 · 244 LoadSettings · 292 LvFrameMeter · 392 IGraphicsCaptureItemInterop · 396 IDirect3DDxgiInterfaceAccess · 402 Gfx · 420 LvGfxNew · 425 FamilyExists · 436 EnsureGfx · 489 Rgba · 494 LvThemeValue · 502 ThemeGlass · 507 RefreshTheme · 521 LvGlassArea · 526 Capture · 554 LvGlassUse · 579 RequestBorderless · 609 LvGlassScreen · 622 LvGlassWatchScreen · 652 LvGlassJoinAccess · 666 LvLook · 668 LvGlassLook · 702 LvGlassProbe · 736 LvGlassDiffers · 759 OnFrame · 806 StopCapture · 833 StartCapture · 919 LvGlassFrame · 938 NowMs · 949 SinceMs · 960 EaseInOut · 967 Ease · 978 TargetBitmap · 987 Present · 1012 WithEndpointVolume · 1028 ChangeVolume · 1062 BrightnessThread · 1131 Kind · 1133 IsAlert · 1135 Phase · 1141 Card · 1177 SetTimerStage · 1185 IconFor · 1201 Glass · 1203 RenderChrome · 1301 RenderFill · 1328 RenderBack · 1362 ReleaseVisuals · 1374 BuildVisuals · 1472 CurrentOpacity · 1478 AnimateOpacity · 1492 AnimateBar · 1508 PlaceWindow · 1526 Show · 1571 OnTimer · 1601 KnownFolder · 1602 KnownFolders · 1628 SameId · 1630 ProcessPath · 1641 ProcessHasId · 1679 AppAudio · 1684 FindAppAudio · 1747 AppIconBitmap · 1785 AppIdAt · 1827 AppAudioFound · 1834 OnAppVolume · 1869 OnVolume · 1875 OnBrightness · 1900 BatteryDevice · 1905 ReadBatteries · 1934 BatteryThread · 1978 Nvml · 2009 SystemThread · 2076 OsdWndProc · 2138 OsdThread · 2203 KeyboardProc · 2217 KeysThread · 2234 IsTaskbarWindow · 2241 InputSiteWindowProc_Hook · 2271 HookInputSite · 2288 HookExistingTaskbar · 2300 CreateWindowInBand_Hook · 2314 Wh_ModInit · 2332 Wh_ModAfterInit · 2336 Wh_ModUninit · 2352 Wh_ModSettingsChanged
+- **Citado em:** `docs/CONEXOES.md`: 266 (Quem é o único — vários `explorer.exe` ()
 
 <!-- /auto -->
 
@@ -72,3 +73,13 @@
   `WM_OSD_ALERT` (wParam 0 disco, 1 GPU, 2 pico). Medido: NVML leu 57 °C; mensagens falsas (C: 29 GB, 84 °C,
   pico 86 °C) abriram os três cartões, trabalho 0,45 ms, sem erros. O texto na tela: TESTES (o cartão fica fora
   das capturas).
+- **1.3.1 (21/12): o vidro novo** (peça `lv-vidro`): até 180 quadros/s (a captura parava em 60) e só redesenha quando algo
+  muda atrás do cartão; antes o próprio cartão contava como mudança e ele se redesenhava sem parar. Com a tela apagada a
+  captura fecha; se o driver de vídeo reinicia, os visuais são refeitos.
+  - Bateria, disco e GPU: só um Explorer vigia (`LvOnlyOne`, travas `Local\lv-glass-osd-battery` e `-system`); com dois
+    `explorer.exe` cada aviso saía em dobro.
+  - Ctrl + roda: a procura do app (processos, sessões, janelas) vale por 1,5 s, não a cada dente da roda. O ícone do app
+    sobrevive ao cartão ser refeito.
+  - Tela cheia pela peça `lv-tela-cheia`: com a barra que se esconde, toda janela maximizada contava como tela cheia e
+    segurava os avisos.
+  - **Conferido e deixado como está:** a varredura da bateria a cada 30 s olha todos os aparelhos, mas é rápida.

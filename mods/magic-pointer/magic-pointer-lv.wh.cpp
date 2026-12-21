@@ -2,7 +2,7 @@
 // @id              magic-pointer-lv
 // @name            Magic Pointer (lv)
 // @description     Chacoalhe o mouse, selecione qualquer coisa na tela e mande para o app do Claude ou do Gemini
-// @version         1.0.6-lv.10
+// @version         1.0.6-lv.11
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         windhawk.exe
@@ -17215,8 +17215,14 @@ BOOL Wh_ModInit() {
         }
 
         if (GetLastError() == ERROR_ALREADY_EXISTS) {
-            Wh_Log(L"Tool mod already running (%s)", WH_MOD_ID);
-            ExitProcess(1);
+            // lv: on a reload this process can be born before the old one is
+            // gone. It used to give up at once, and no process was left (the
+            // P-016 of docs/PROBLEMAS.md): wait for the old one to close.
+            DWORD wait = WaitForSingleObject(g_toolModProcessMutex, 10000);
+            if (wait != WAIT_OBJECT_0 && wait != WAIT_ABANDONED) {
+                Wh_Log(L"Tool mod already running (%s)", WH_MOD_ID);
+                ExitProcess(1);
+            }
         }
 
         if (!WhTool_ModInit()) {

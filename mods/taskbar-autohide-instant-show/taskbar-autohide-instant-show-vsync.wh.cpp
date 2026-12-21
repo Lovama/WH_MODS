@@ -2,7 +2,7 @@
 // @id              taskbar-autohide-instant-show-vsync
 // @name            Taskbar Instant Reveal (lv)
 // @description     Barra de tarefas oculta que aparece na hora, com animação travada no vsync
-// @version         2.2-vsync.3
+// @version         2.2-vsync.4
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
@@ -617,6 +617,17 @@ void WINAPI TrayUI_SlideWindow_Hook(void* pThis,
                                     bool animate) {
     Wh_Log(L"> show=%d animType=%d animate=%d", show, g_settings.animationType,
            animate);
+
+    // lv (vsync.4): an invisible window isn't slid, as in Windows' own
+    // SlideWindow. While the taskbar is hidden, each change in the tray's
+    // width makes TrayUI::InvisibleUnhide hide the window (SW_HIDE), show and
+    // hide the taskbar unseen, all inside XAML's layout pass. Animating there
+    // blocked the taskbar's thread for both animations (~0.8 s per change) and
+    // let other mods' work run in the middle of the layout (Explorer crashed).
+    if (!IsWindowVisible(hWnd)) {
+        TrayUI_SlideWindow_Original(pThis, hWnd, rect, monitor, show, animate);
+        return;
+    }
 
     if (g_settings.animationType == -1) {
         // No animation — snap to final position instantly.

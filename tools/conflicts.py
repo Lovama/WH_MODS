@@ -8,11 +8,16 @@ API hooks (SetFunctionHook), symbol hooks (HookSymbols), Windows hooks
 DwmSetWindowAttribute. It prints every item shared by mods that can run in the
 same process, with the known arrangement that keeps them apart (KNOWN below).
 An overlap without an arrangement is a NEW one: check it before installing.
-Exit code 1 when there is a NEW overlap.
+The other mods enabled in Windhawk (the official ones, from ModsSource) are
+read too, so an overlap between one of them and ours shows up as well.
+Exit code 1 when there is a NEW overlap. Two enabled mods that do the same job
+(REPLACES) are an AVISO: it's the owner's setting, not the code's, so it doesn't
+stop the build.
 """
 import pathlib
 import re
 import sys
+import winreg
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
@@ -21,6 +26,7 @@ KNOWN = {
     ("api", "GetSysColor"): "Desktop Marquee só muda a cor para o comctl32 e reconhece o Translucent Windows por cima dele",
     ("api", "GetSysColorBrush"): "idem GetSysColor",
     ("api", "ShowWindow"): "Explorer GPU só trata as janelas nativas da lista que ele substitui; o Run Dialog só a caixa Executar",
+    ("api", "ShowWindowAsync"): "idem ShowWindow: o Explorer GPU só trata as janelas nativas da lista que ele substitui",
     ("api", "CreateWindowExW"): "Explorer GPU olha as janelas do Explorador; o Taskbar Styler, as da barra de tarefas",
     ("api", "LoadLibraryExW"): "os dois só observam o carregamento de DLLs da barra e repassam a chamada",
     ("api", "SetWindowPos"): "Explorer GPU só reposiciona as janelas nativas da lista",
@@ -37,8 +43,20 @@ KNOWN = {
     ("event", "EVENT_OBJECT_LOCATIONCHANGE"): "só leitura",
     ("event", "EVENT_SYSTEM_MINIMIZESTART"): "só leitura",
     ("event", "EVENT_SYSTEM_MINIMIZEEND"): "só leitura",
+    ("api", "loadLibraryExW"): "idem LoadLibraryExW",
+    **{("api", f): "o File Explorer Styler só mexe com backgroundTranslucentEffect diferente de 'default' (o dono usa 'default'): os ganchos dele só repassam"
+       for f in ("DrawThemeBackground", "DrawThemeBackgroundEx", "DwmExtendFrameIntoClientArea", "DwmSetWindowAttribute", "ExtTextOutW", "FillRect")},
+    ("api", "TranslateAcceleratorW"): "o F1 Blocker só tira o F1; o Explorer GPU só trata os atalhos da lista dele",
+    **{("api", f): "cada styler só olha as próprias janelas (as do Explorador, as da barra de tarefas)"
+       for f in ("ixde", "pCreateWindowInBand", "pCreateWindowInBandEx")},
+    ("api", "origFunc"): "só o nome da variável é igual: um tira o atalho do Hub de Comentários (RegisterHotKey), o outro o retângulo de foco (DrawFocusRect)",
     ("dwm", "DwmSetWindowAttribute"): "cada mod ajusta as próprias janelas; o Translucent Windows ignora as janelas dos mods lv (IsLvOwnedWindow)",
 }
+
+# A mod of ours that does the same job as another one: both enabled, the work is
+# done twice (21/12: the window animated by two mods at once, "as janelas
+# piscavam"). The original of a fork (<id> of <id>-lv / <id>-vsync) counts too.
+REPLACES = {"window-motion-lv": ["windows-animations"]}
 
 
 def processes(src):
@@ -82,6 +100,28 @@ def items(src):
     return found
 
 
+def installed():
+    """{id: source} of the enabled mods that aren't in this repository (the official ones)."""
+    key = r"SOFTWARE\Windhawk\Engine\Mods"
+    out = {}
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, key, 0, winreg.KEY_READ | winreg.KEY_WOW64_64KEY) as mods:
+            for i in range(winreg.QueryInfoKey(mods)[0]):
+                name = winreg.EnumKey(mods, i)
+                with winreg.OpenKey(mods, name) as mod:
+                    try:
+                        if winreg.QueryValueEx(mod, "Disabled")[0]:
+                            continue
+                    except OSError:
+                        pass
+                f = pathlib.Path(r"C:\ProgramData\Windhawk\ModsSource") / f"{name}.wh.cpp"
+                if f.exists():
+                    out[name.removeprefix("local@")] = f.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        pass  # No Windhawk here: only the repository's mods.
+    return out
+
+
 def main():
     show_all = "--all" in sys.argv
     mods = {}
@@ -89,11 +129,19 @@ def main():
         src = f.read_text(encoding="utf-8", errors="replace")
         mod_id = re.search(r"^// @id\s+(\S+)", src, re.M).group(1)
         mods[mod_id] = (processes(src), items(src))
+    ours = list(mods)
+    on = installed()
+    doubles = [(m, o) for m in ours for o in REPLACES.get(m, []) + [re.sub(r"-(lv|vsync)$", "", m)] if o != m and o in on]
+    for mod_id, src in on.items():
+        if mod_id not in mods:
+            mods[mod_id] = (processes(src), items(src))
     by_item = {}
     for mod_id, (_, its) in mods.items():
         for it in its:
             by_item.setdefault(it, []).append(mod_id)
     new = 0
+    for mod_id, other in doubles:
+        print(f"AVISO os dois ligados: {mod_id} faz o mesmo que {other} (desligar {other}, com o OK do dono)")
     for it, owners in sorted(by_item.items()):
         pairs = [(a, b) for i, a in enumerate(owners) for b in owners[i + 1:] if shares_process(mods[a][0], mods[b][0])]
         if not pairs:
@@ -105,7 +153,8 @@ def main():
             print(f"NOVO  {it[0]:6} {it[1]:32} {', '.join(users)}")
         elif show_all:
             print(f"ok    {it[0]:6} {it[1]:32} {', '.join(users)}\n      -> {note}")
-    print(f"\n{len(mods)} mods, {new} sobreposição(ões) nova(s)" + ("" if show_all else " (--all mostra as conhecidas)"))
+    print(f"\n{len(ours)} mods e {len(mods) - len(ours)} oficiais, {new} sobreposição(ões) nova(s)" +
+          ("" if show_all else " (--all mostra as conhecidas)"))
     return 1 if new else 0
 
 

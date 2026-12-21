@@ -2,19 +2,19 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **Arquivo:** `mods/windows-11-taskbar-styler/windows-11-taskbar-styler-lv.wh.cpp` (22254 linhas) · versão 1.11.2-lv.6 · roda em `explorer.exe` · x86-64
+- **Arquivo:** `mods/windows-11-taskbar-styler/windows-11-taskbar-styler-lv.wh.cpp` (22316 linhas) · versão 1.11.2-lv.7 · roda em `explorer.exe` · x86-64
 - **O que faz:** Temas para a barra de tarefas do Windows 11, com o DockLike ajustado
 - **Configurações** (62): `theme`, `TranslucentTaskbar`, `DockLike`, `SimplyTransparent`, `Squircle`, `Matter`, `WinXP`, `WinXP_variant_Zune`, `Bubbles`, `RosePine`, `WinVista`, `CleanSlate`, `Lucent`, `Lucent_variant_Light`, `SunValley`, `21996Taskbar`, `BottomDensy`, `BottomDensy_variant_NoInd`, `TaskbarXII`, `xdark`, `Windows7`, `Aeris`, `Plasma`, `WindowGlass`, `WindowGlass_variant_Split`, `WindowGlass_variant_FullLength`, `Surface`, `Luminosity_variant_Dock`, `Luminosity_variant_Classic`, `Luminosity_variant_Compact`, `LayerMicaUI`, `Fluid`, `TintedGlass`, `TaskbarToStatusbar`, `UltraWideFriendly`, `LiquidGlass2`, `LiquidGlass`, `LiquidGlass_variant_Alternate`, `Borderless`, `Command_Center`, `FluentGlass`, `OS26_Liquid_Glass_variant_ClearMacDock`, `OS26_Liquid_Glass_variant_ClearMacDockCompact`, `OS26_Liquid_Glass_variant_ClearTaskbar`, `OS26_Liquid_Glass_variant_DarkMacDock`, `OS26_Liquid_Glass_variant_DarkMacDockCompact`, `OS26_Liquid_Glass_variant_DarkTaskbar`, `FrostyGlass`, `FrostedAcrylic`, `Pills`, `Blob`, `Minecraft_Hotbar`, `One_UI_8_5_variant_Dock`, `One_UI_8_5_variant_Taskbar`, `styleConstants`, `controlStyles`, `themeResourceVariables`, `clickThroughTaskbar`, `xamlDiagnosticsHandling`, `alert`, `block`, `allow`
 - **Ganchos e escutas** (8):
-  - 21535: `HHOOK hook = SetWindowsHookEx(`
-  - 21800: `return WindhawkUtils::SetFunctionHook(`
-  - 22098: `WindhawkUtils::SetFunctionHook(CreateWindowExW, CreateWindowExW_Hook,`
-  - 22107: `WindhawkUtils::SetFunctionHook(pCreateWindowInBand,`
-  - 22115: `WindhawkUtils::SetFunctionHook(pCreateWindowInBandEx,`
-  - 22124: `WindhawkUtils::SetFunctionHook(pKernelBaseLoadLibraryExW,`
-  - 22130: `WindhawkUtils::SetFunctionHook(pKernelBaseRegOpenKeyExW, RegOpenKeyExW_Hook,`
-  - 22135: `WindhawkUtils::SetFunctionHook(pKernelBaseRegQueryValueExW,`
-- **Mapa** (273 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/windows-11-taskbar-styler/windows-11-taskbar-styler-lv.wh.cpp`): 151 LvHandlerFailed · 184 LvThreadStart · 200 LvThread · 21514 RunFromWindowThread · 21783 HookInitializeXamlDiagnosticsExIfNeeded · 21807 LoadLibraryExW_Hook · 22093 Wh_ModInit · 22147 Wh_ModAfterInit · 22173 Wh_ModUninit · 22215 Wh_ModSettingsChanged
+  - 21597: `HHOOK hook = SetWindowsHookEx(`
+  - 21862: `return WindhawkUtils::SetFunctionHook(`
+  - 22160: `WindhawkUtils::SetFunctionHook(CreateWindowExW, CreateWindowExW_Hook,`
+  - 22169: `WindhawkUtils::SetFunctionHook(pCreateWindowInBand,`
+  - 22177: `WindhawkUtils::SetFunctionHook(pCreateWindowInBandEx,`
+  - 22186: `WindhawkUtils::SetFunctionHook(pKernelBaseLoadLibraryExW,`
+  - 22192: `WindhawkUtils::SetFunctionHook(pKernelBaseRegOpenKeyExW, RegOpenKeyExW_Hook,`
+  - 22197: `WindhawkUtils::SetFunctionHook(pKernelBaseRegQueryValueExW,`
+- **Mapa** (275 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/windows-11-taskbar-styler/windows-11-taskbar-styler-lv.wh.cpp`): 151 LvHandlerFailed · 184 LvThreadStart · 200 LvThread · 16350 LvPlainKindOf · 16358 LvPlainValue · 21576 RunFromWindowThread · 21845 HookInitializeXamlDiagnosticsExIfNeeded · 21869 LoadLibraryExW_Hook · 22155 Wh_ModInit · 22209 Wh_ModAfterInit · 22235 Wh_ModUninit · 22277 Wh_ModSettingsChanged
 - **Citado em:** `docs/HISTORICO.md`: 294 (Ideia 1: Medidor do sistema na barra (20)
 
 <!-- /auto -->
@@ -34,3 +34,10 @@
   **O atraso não mudou:** o XAML do sistema não tem propriedade para o tempo da dica (o `ToolTipService` do UWP
   não expõe `InitialShowDelay`); os botões de apps já mostram a miniatura na hora (Instant Thumbnail Previews).
   Para mudar o visual: as regras ficam no fim de `g_themeDockLike` (`lv.6 (ideia 56)`).
+- **lv.7 (21/12): 45% do layout da barra era o leitor de XAML.** As margens do DockLike seguem a largura da bandeja
+  (`{{TrayInFrameWidth…}}`), que muda a cada quadro enquanto a ilha abre ou fecha, e cada mudança montava um XAML inteiro só
+  para converter `6,0,-6,0`. Agora o leitor é perguntado uma vez que tipo de valor a propriedade recebe (`g_lvPlainKinds`) e os
+  números simples são convertidos direto (`LvPlainValue`: double, `Thickness`, `CornerRadius`); `Auto`, recursos e o resto
+  seguem pelo leitor. Medido (`ilha.py --larguras`, 363 larguras): 3,95 → 1,65 ms por layout, pior 10,3 → 4,5 ms.
+- O `RunFromWindowThread` do original ficou: só roda ao carregar, descarregar ou mudar configurações, e não tira
+  elementos da árvore.

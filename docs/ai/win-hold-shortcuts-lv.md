@@ -2,12 +2,13 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **Arquivo:** `mods/win-hold-shortcuts/win-hold-shortcuts-lv.wh.cpp` (1531 linhas) · versão 1.0.2 · roda em `explorer.exe` · x86-64
+- **Arquivo:** `mods/win-hold-shortcuts/win-hold-shortcuts-lv.wh.cpp` (1814 linhas) · versão 1.0.3 · roda em `explorer.exe` · x86-64
 - **O que faz:** Segurar a tecla Windows mostra um cartão de vidro ao vivo com os atalhos do Windows, do Explorador e dos mods; soltando o Win, dá para pesquisar e usar um atalho
 - **Configurações** (1): `holdMs`
 - **Ganchos e escutas** (1):
-  - 1499: `g_keyHook = SetWindowsHookExW(WH_KEYBOARD_LL, KeyboardProc, self, 0);`
-- **Mapa** (53 funções): 74 LvHandlerFailed · 101 LvThreadJob · 107 LvThreadStart · 123 LvThread · 136 capture · 137 directx · 138 direct3d11 · 145 LoadSettings · 177 LvFrameMeter · 274 IGraphicsCaptureItemInterop · 278 IDirect3DDxgiInterfaceAccess · 284 Gfx · 298 FamilyExists · 309 EnsureGfx · 361 Rgba · 366 LvThemeValue · 374 ThemeGlass · 379 RefreshTheme · 392 Capture · 414 RequestBorderless · 439 LvGlassJoinAccess · 446 OnFrame · 484 StopCapture · 509 StartCapture · 576 NowMs · 587 SinceMs · 598 EaseInOut · 605 Ease · 616 TargetBitmap · 625 Present · 651 Shortcut · 721 Fold · 734 KeysOf · 768 PressKeys · 791 Phase · 796 Line · 802 Card · 829 SetWaitable · 835 Glass · 838 Layout · 890 DrawKeys · 923 RenderContent · 1051 RenderBack · 1084 ReleaseVisuals · 1092 BuildVisuals · 1179 CurrentOpacity · 1185 AnimateOpacity · 1198 Redraw · 1204 Open · 1235 Close · 1245 Run · 1258 HitLine · 1268 CardWndProc · 1365 OnHoldTimer · 1370 OnCloseTimer · 1378 UiThread · 1440 ReleaseWinQuietly · 1451 KeyboardProc · 1495 KeysThread · 1506 Wh_ModInit · 1514 Wh_ModUninit · 1529 Wh_ModSettingsChanged
+  - 1782: `g_keyHook = SetWindowsHookExW(WH_KEYBOARD_LL, KeyboardProc, self, 0);`
+- **Mapa** (62 funções): 45 LvOnlyOne · 103 LvHandlerFailed · 130 LvThreadJob · 136 LvThreadStart · 152 LvThread · 165 capture · 166 directx · 167 direct3d11 · 174 LoadSettings · 206 LvFrameMeter · 306 IGraphicsCaptureItemInterop · 310 IDirect3DDxgiInterfaceAccess · 316 Gfx · 334 LvGfxNew · 339 FamilyExists · 350 EnsureGfx · 403 Rgba · 408 LvThemeValue · 416 ThemeGlass · 421 RefreshTheme · 435 LvGlassArea · 440 Capture · 468 LvGlassUse · 493 RequestBorderless · 523 LvGlassScreen · 536 LvGlassWatchScreen · 566 LvGlassJoinAccess · 580 LvLook · 582 LvGlassLook · 616 LvGlassProbe · 650 LvGlassDiffers · 673 OnFrame · 720 StopCapture · 747 StartCapture · 833 LvGlassFrame · 852 NowMs · 863 SinceMs · 874 EaseInOut · 881 Ease · 892 TargetBitmap · 901 Present · 927 Shortcut · 997 Fold · 1010 KeysOf · 1044 PressKeys · 1067 Phase · 1072 Line · 1078 Card · 1105 SetWaitable · 1111 Glass · 1114 Layout · 1166 DrawKeys · 1199 RenderContent · 1327 RenderBack · 1361 ReleaseVisuals · 1369 BuildVisuals · 1456 CurrentOpacity · 1462 AnimateOpacity · 1475 Redraw · 1481 Open · 1513 Close · 1523 Run · 1536 HitLine · 1546 CardWndProc · 1641 OnHoldTimer · 1646 OnCloseTimer · 1654 UiThread · 1719 ReleaseWinQuietly · 1730 KeyboardProc · 1778 KeysThread · 1789 Wh_ModInit · 1797 Wh_ModUninit · 1812 Wh_ModSettingsChanged
+- **Citado em:** `docs/CONEXOES.md`: 268 (Quem é o único — vários `explorer.exe` ()
 
 <!-- /auto -->
 
@@ -41,3 +42,9 @@
   Eram 56 linhas no limite de 3×19; agora 62 em 3×22 (cartão 84 px mais alto). Ctrl+Alt+Tab e Alt+F4 não são
   apertados pelo cartão (agiriam nele mesmo). **Ao criar um atalho num mod, pôr a linha aqui.** Instalado: verify OK;
   a tela fica com o dono (o cartão sai das capturas).
+- **1.0.3 (21/12): o vidro novo** (peça `lv-vidro`): até 180 quadros/s (a captura parava em 60) e só redesenha quando algo
+  muda atrás do cartão; antes o próprio cartão contava como mudança e ele se redesenhava sem parar. Com a tela apagada a
+  captura fecha; se o driver de vídeo reinicia, os visuais são refeitos.
+  - **Depois de Win+L o cartão não abria:** a soltura do Win acontece com o PC bloqueado e não chega ao gancho, e a
+    próxima descida parecia repetição. Só é repetição se a última descida foi há menos de 1,5 s.
+  - Só um Explorer tem o cartão (`LvOnlyOne`, `Local\lv-win-hold-shortcuts`).

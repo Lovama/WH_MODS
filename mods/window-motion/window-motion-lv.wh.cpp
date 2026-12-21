@@ -2,7 +2,7 @@
 // @id              window-motion-lv
 // @name            Window Motion (lv)
 // @description     Animações de janela pela GPU, travadas no monitor: abrir, minimizar, maximizar e fechar
-// @version         1.0-lv.11
+// @version         1.0-lv.12
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         *
@@ -78,8 +78,8 @@ Animações de janela desenhadas pela GPU, no ritmo do monitor.
 - showDesktopCascade: true
   $name: Show Desktop parts like a curtain
   $name:pt-BR: Mostrar a área de trabalho abre como uma cortina
-  $description: Win+D: the windows slide out to the nearest screen edge together, shrinking and fading, one right after the other, and come back the same way
-  $description:pt-BR: Win+D: as janelas deslizam juntas para a borda mais próxima da tela, encolhendo e sumindo, uma logo depois da outra, e voltam pelo mesmo caminho
+  $description: "Win+D: the windows slide out to the nearest screen edge together, shrinking and fading, one right after the other, and come back the same way"
+  $description:pt-BR: "Win+D: as janelas deslizam juntas para a borda mais próxima da tela, encolhendo e sumindo, uma logo depois da outra, e voltam pelo mesmo caminho"
 - cascadeStepMs: 15
   $name: Cascade delay between windows (ms)
 - shadow: true
@@ -3456,9 +3456,18 @@ BOOL Wh_ModInit() {
         }
         g_toolMutex =
             CreateMutexW(nullptr, TRUE, L"windhawk-tool-mod_" WH_MOD_ID);
-        if (!g_toolMutex || GetLastError() == ERROR_ALREADY_EXISTS) {
-            Wh_Log(L"The animation process is already running");
+        if (!g_toolMutex) {
             ExitProcess(1);
+        }
+        if (GetLastError() == ERROR_ALREADY_EXISTS) {
+            // lv: on a reload this process can be born before the old one is
+            // gone. It used to give up at once, and no process was left (the
+            // P-016 of docs/PROBLEMAS.md): wait for the old one to close.
+            DWORD wait = WaitForSingleObject(g_toolMutex, 10000);
+            if (wait != WAIT_OBJECT_0 && wait != WAIT_ABANDONED) {
+                Wh_Log(L"The animation process is already running");
+                ExitProcess(1);
+            }
         }
         if (!central::Start()) {
             ExitProcess(1);

@@ -10,7 +10,8 @@ Cada vez:
        a) um mod (local@...) na pilha do dump mais novo, ignorando ganchos que só repassam (PASSA);
        b) senão, um mod instalado há menos de 30 min (tools/versoes.py): "instalei e quebrou";
      e volta esse mod para a versão anterior (ou o desliga, se não houver anterior). Age no máximo uma vez
-     a cada 10 min, e avisa com uma notificação. Sem suspeito, só registra.
+     a cada 10 min, e avisa com uma notificação. Sem suspeito, só registra. Durante um teste meu que troca DLLs
+     (TESTE, que o tools/test/ilha.py mexe), também só registra.
 Tudo o que faz vai para C:\\ProgramData\\Windhawk\\lv-versoes\\vigia.log.
 
   python tools/vigia.py              uma rodada (o que a tarefa faz)
@@ -31,7 +32,11 @@ DUMPS = os.path.join(os.environ.get('LOCALAPPDATA', ''), 'CrashDumps')
 TASK = 'lv-vigia'
 WINDOW_S, LOOP_N, COOLDOWN_MIN, RECENT_MIN = 180, 2, 10, 30
 # Ganchos que aparecem em toda pilha porque só repassam a chamada (não são culpados por estar ali).
-PASSA = {'HookedRealDefWindowProcWorker'}
+PASSA = {'HookedRealDefWindowProcWorker', 'SetTimer_Hook'}
+# O dumpstack varre a pilha inteira e acha também restos de chamadas antigas, mais fundo: só os primeiros contam
+# (21/12: um gancho de passagem na 70ª posição fez o vigia voltar o Taskbar Autohide, que não tinha nada com a queda).
+PERTO = 45
+TESTE = os.path.join(os.environ.get('LOCALAPPDATA', ''), 'lv-teste-em-curso')
 NOWIN = 0x08000000  # CREATE_NO_WINDOW
 
 
@@ -167,7 +172,8 @@ def suspect_from_dump():
                              capture_output=True, timeout=120, creationflags=NOWIN).stdout.decode('utf-8', 'replace')
     except Exception:  # noqa: BLE001
         return None, ''
-    for m in re.finditer(r'^\s+(local@[^\s+]+?\.dll)\+0x([0-9a-f]+)', out, re.M):
+    near = '\n'.join(out.split('módulos de mods')[0].splitlines()[:PERTO])
+    for m in re.finditer(r'^\s+(local@[^\s+]+?\.dll)\+0x([0-9a-f]+)', near, re.M):
         dll, rva = m.group(1), int(m.group(2), 16)
         path = next((os.path.join(versoes.MODS, s, dll) for s in ('64', '32')
                      if os.path.exists(os.path.join(versoes.MODS, s, dll))), None)
@@ -226,6 +232,9 @@ def check_loop(dry=False):
         if dry:
             print(f'quedas do Explorer nos últimos {WINDOW_S}s: {len(crashes)} (laço = {LOOP_N}+): nada a fazer')
         return
+    if os.path.exists(TESTE) and now().timestamp() - os.path.getmtime(TESTE) < 300 and not dry:
+        log(f'laço ({len(crashes)} quedas) durante um teste (lv-teste-em-curso): só registro')
+        return
     if acted_recently() and not dry:
         log(f'laço ({len(crashes)} quedas), mas já agi há menos de {COOLDOWN_MIN} min: só registro')
         return
@@ -263,13 +272,17 @@ def trim_logs():
     """Os registros não crescem sem fim: guarda os últimos 90 dias (amostras) ou 2000 linhas (os outros)."""
     lim = (now() - datetime.timedelta(days=90)).strftime('%Y-%m-%d')
     for p, keep in ((CSV, None), (LOG, 2000), (versoes.os.path.join(versoes.BASE, 'instalados.tsv'), 5000),
-                    (os.path.join(os.environ.get('LOCALAPPDATA', ''), 'lv-erros.log'), 2000)):
+                    (os.path.join(os.environ.get('LOCALAPPDATA', ''), 'lv-erros.log'), 2000),
+                    (os.path.join(os.environ.get('LOCALAPPDATA', ''), 'lv-quadros.log'), 6000),
+                    (os.path.join(os.environ.get('LOCALAPPDATA', ''), 'lv-fundo.log'), 2000)):
         if not os.path.exists(p) or os.path.getsize(p) < 200_000:
             continue
         rows = open(p, encoding='utf-8', errors='replace').read().splitlines()
         if keep is None:
             rows = rows[:1] + [r for r in rows[1:] if r[:10] >= lim]
         else:
+            if len(rows) <= keep:
+                continue
             rows = rows[-keep:]
         open(p, 'w', encoding='utf-8').write('\n'.join(rows) + '\n')
 

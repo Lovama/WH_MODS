@@ -2,12 +2,12 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **Arquivo:** `mods/smooth-scroll/smooth-scroll-lv.wh.cpp` (355 linhas) · versão 1.1 · roda em `explorer.exe` · x86-64
+- **Arquivo:** `mods/smooth-scroll/smooth-scroll-lv.wh.cpp` (372 linhas) · versão 1.1.1 · roda em `explorer.exe` · x86-64
 - **O que faz:** A roda do mouse nas listas antigas (painel de navegação do Explorer, Regedit, Painel de Controle, MMC) rola devagar-rápido-devagar, linha a linha no ritmo do monitor, sem saltos de 3 linhas
 - **Configurações** (1): `durationMs`
 - **Ganchos e escutas** (1):
-  - 321: `WindhawkUtils::SetFunctionHook(CreateWindowExW, CreateWindowExW_Hook, &CreateWindowExW_Original);`
-- **Mapa** (19 funções): 52 LvFrameClock · 104 LvHandlerFailed · 131 LvThreadJob · 137 LvThreadStart · 153 LvThread · 164 Anim · 179 NowMs · 190 EaseInOut · 195 IsTargetClass · 208 ListSubclassProc · 243 Subclass · 259 FrameThread · 296 CreateWindowExW_Hook · 304 SubclassChildren · 309 SubclassTopLevel · 316 Wh_ModInit · 325 Wh_ModAfterInit · 329 Wh_ModBeforeUninit · 347 Wh_ModUninit · 353 Wh_ModSettingsChanged
+  - 338: `WindhawkUtils::SetFunctionHook(CreateWindowExW, CreateWindowExW_Hook, &CreateWindowExW_Original);`
+- **Mapa** (19 funções): 52 LvFrameClock · 104 LvHandlerFailed · 131 LvThreadJob · 137 LvThreadStart · 153 LvThread · 164 Anim · 182 NowMs · 193 EaseInOut · 198 IsTargetClass · 211 ListSubclassProc · 248 Subclass · 264 FrameThread · 313 CreateWindowExW_Hook · 321 SubclassChildren · 326 SubclassTopLevel · 333 Wh_ModInit · 342 Wh_ModAfterInit · 346 Wh_ModBeforeUninit · 364 Wh_ModUninit · 370 Wh_ModSettingsChanged
 
 <!-- /auto -->
 
@@ -26,3 +26,5 @@
   suave é linha a linha, não pixel a pixel. Ctrl/Shift + roda passam direto (zoom, horizontal).
 - **Teste:** abrir uma pasta, expandir o Disco C: no painel e rolar: 2 dentes = 6 linhas.
 - **1.1 (20/12):** a espera do quadro é a peça `lv-relogio`. Corrige: este mod não tinha a trava de < 3 ms (se o relógio do compositor voltasse na hora, o laço girava sem esperar).
+- **1.1.1 (21/12):** o resto menor que uma linha (touchpad, rodas de alta resolução) fica guardado por até 1 s, no mesmo
+  sentido; antes se perdia, e girar devagar não rolava.

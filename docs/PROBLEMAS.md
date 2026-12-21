@@ -10,9 +10,18 @@ Problema novo: o próximo número, no topo da tabela e no topo da lista. Status:
 
 | ID | Data | Mod | Problema | Status |
 |---|---|---|---|---|
+| P-027 | 21/12 | Window Motion | O Windhawk recusava a página de configurações (texto com ": " sem aspas) | resolvido |
+| P-026 | 21/12 | Windows Animations (oficial) × Window Motion | Dois mods animam minimizar e restaurar | espera o dono |
+| P-025 | 21/12 | vigia | Voltou a versão do mod errado num laço de quedas | resolvido |
+| P-024 | 21/12 | Área de transferência, Segurar Win | Digitar esperava a área de transferência; atalhos mortos depois de Win+L | resolvido |
+| P-023 | 21/12 | Cartão de cópia, Barra de downloads | Linhas acordando para sempre sem nada a fazer | resolvido |
+| P-022 | 21/12 | vidro (todos), cartões do conversor | Preso em 60 fps, redesenhando sozinho; cartão parado a 180 quadros/s | resolvido |
+| P-021 | 21/12 | Media Island | Painel a ~125 fps e 42–54% de um núcleo | resolvido |
+| P-020 | 21/12 | Autohide, Media Island | Barra escondida: travadas de 0,8 s e queda do Explorer ao trocar a ilha | resolvido |
+| P-019 | 21/12 | medidas, vidro | Tela apagada: compositor sem ritmo e medidas falsas | resolvido |
 | P-018 | 21/12 | Cartão Desligar (teste meu) | Um teste desligou o PC do dono de verdade | resolvido |
 | P-017 | 20/12 | Taskbar Smooth Motion | Ícones da barra tremiam ao abrir/fechar um app | resolvido |
-| P-016 | 20/12 | Flip 3D | Alt+Tab 3D sumiu depois de instalar a vsync.9 | monitorando |
+| P-016 | 20/12 | Flip 3D (e Magic Pointer, Executar, Window Motion) | Alt+Tab 3D sumiu depois de instalar | resolvido (21/12) |
 | P-015 | 20/12 | testes | Teste abria `explorer.exe` a mais | resolvido |
 | P-014 | 20/12 | Magic Pointer | Onda (Ripple) gastava 4 ms de CPU; animações a 135 fps | resolvido |
 | P-013 | 20/12 | Window Motion | Quadros de 4,8–5,4 ms | resolvido |
@@ -30,6 +39,84 @@ Problema novo: o próximo número, no topo da tabela e no topo da lista. Status:
 | P-001 | 10–14/12 | Island, Instant Thumbnail Previews | Travamento ao ligar o PC; quedas do XAML | resolvido |
 
 ---
+
+### P-027 · Window Motion: página de configurações recusada pelo Windhawk · resolvido
+- **Sintoma:** nenhum visível; o `check.sh` acusou em 21/12, com a lv.11 já no GitHub.
+- **Causa:** descrição "Win+D: as janelas…" sem aspas: em YAML, ": " no meio de um texto começa outro campo.
+- **Solução:** aspas (lv.12) e a regra `config` no fiscal, que a trava de commit também roda.
+- **Lição:** a conferência que só existia no `check.sh` não protegia o commit.
+
+### P-026 · Dois mods animam minimizar e restaurar · espera o dono
+- **Sintoma:** medido em 21/12: com o oficial **Windows Animations** e o **Window Motion** ligados, a janela "fantasma" do
+  oficial fica ~100 ms por cima da janela já aberta. Com o oficial desligado, só a nossa (230 e 244 ms).
+- **Solução proposta:** desligar o oficial (o Window Motion já faz tudo o que ele faz). Decisão do dono. Pode ser a causa do
+  "Window Motion ainda pisca?" que ele não respondeu.
+- **Lição:** o `conflicts.py` só olhava os nossos mods; agora olha também os 13 oficiais ligados.
+
+### P-025 · O vigia voltou a versão do mod errado · resolvido
+- **Sintoma:** 21/12 18:43: duas quedas causadas por um teste meu na ilha, e o vigia voltou o Autohide para a vsync.2.
+- **Causa:** o `SetTimer_Hook` do Autohide está na pilha de quase toda queda da barra (só repassa a chamada), e o vigia
+  aceitava qualquer mod da pilha.
+- **Solução:** funções que só repassam não contam (`PASSA`), o mod tem de estar perto do topo (`PERTO`), e com o marcador
+  `%LOCALAPPDATA%\lv-teste-em-curso` (menos de 5 min) ele só anota. **Resultado:** nas quedas seguintes não mexeu em nada.
+
+### P-024 · Teclado: digitar esperava, e atalhos morriam depois de Win+L · resolvido
+- **Causa:** (1) o gancho de teclado do Win+V morava na linha que lê e grava a área de transferência; o Windows espera o
+  gancho a cada tecla do PC inteiro. (2) A soltura do Win acontece com o PC bloqueado e não chega ao gancho: o mod achava
+  que ele continuava apertado (o cartão de atalhos não abria; o próximo "v" abria a Área de transferência).
+- **Solução:** gancho em linha própria (Área de transferência 1.2); a repetição só vale por 1,5 s (Segurar Win 1.0.3);
+  `GetAsyncKeyState` no lugar da memória do mod.
+- **Lição:** gancho `WH_KEYBOARD_LL` ou `WH_MOUSE_LL`: linha só dele, que não faz mais nada.
+
+### P-023 · Linhas acordando para sempre sem nada a fazer · resolvido
+- **Sintoma:** Explorer parado: 874 despertares por segundo e 3,1% de um núcleo.
+- **Causa:** o Cartão de cópia lia 4 vezes por segundo a janela de cópia que o Explorer guarda escondida; a Barra de
+  downloads lia a tabela 5 vezes por segundo e vigiava 1 vez por segundo em cada navegador; a prateleira, 1 por segundo.
+- **Solução:** dormir até um aviso (evento `Local\lv-convert-progress-changed`, subclasse na janela da cópia, relógio só
+  com itens). **Resultado:** 46 despertares por segundo e 1,7%.
+- **Como testar:** `python tools/test/parado.py` (tela ligada, ninguém mexendo).
+
+### P-022 · Vidro preso em 60 fps e redesenhando sozinho; cartão parado a 180 quadros/s · resolvido
+- **Causa:** a captura da tela (WGC) entrega no máximo 1 quadro a cada 16 ms por padrão (`MinUpdateInterval`); e a janela
+  excluída da captura ainda conta como mudança: o cartão se desenhava, a captura avisava, ele se desenhava de novo. Os
+  cartões do conversor refaziam 180 quadros iguais por segundo.
+- **Solução:** `MinUpdateInterval(1 ms)`; a peça `lv-vidro` compara os pixels atrás do cartão e só avisa se mudaram; o
+  `RunLoop` do conversor descansa meio segundo depois da última entrada (acorda na hora).
+- **Resultado:** cartões 60 → 179 fps com algo se mexendo atrás; cartão parado: renomear 28,5% → 4,3% de um núcleo, foto no
+  Espiar 42,6% → 4,3%, organizar ~35% → 0,8%, Área de transferência 47,9% → 2,3%; o dwm, de 13–20% para ~0.
+- **Como testar:** `tools/test/bin/vidro.exe` e `python tools/test/cartao_parado.py`.
+- **Correção de um engano:** as fichas diziam que o ritmo do vidro "é o do fundo". Era o teto de 60.
+
+### P-021 · Media Island: painel a ~125 fps e 42–54% de um núcleo · resolvido
+- **Causa:** (1) três texturas do brilho do progresso refeitas na CPU 30 vezes por segundo (13,6 ms cada vez); (2) um
+  `SetTimer` de 30 ms refazia o cartão inteiro com ele parado; (3) o Taskbar Styler rodava o leitor de XAML a cada mudança
+  de largura da bandeja (45% do layout da barra).
+- **Solução:** ilha lv.23 (cada textura só quando muda; quadro leve com o cartão parado) e Styler lv.7 (números
+  convertidos direto). **Resultado:** abrir e fechar a 169–176 fps, painel aberto ~21% de um núcleo.
+- **Como testar:** `python tools/test/ilha.py --log` (com `--perfil`, onde o tempo vai).
+
+### P-020 · Barra escondida: travadas de 0,8 s e queda do Explorer · resolvido
+- **Sintoma:** com a barra escondida, a música começar ou acabar prendia a barra ~0,8 s (266 vezes em dois dias de uso). E
+  instalar a ilha com a barra escondida derrubava o Explorer (`Windows.UI.Xaml.dll+0x2a2170`).
+- **Causa:** com a barra escondida, cada mudança de largura da bandeja chama, de dentro do layout do XAML,
+  `TrayUI::VerifySize` → `InvisibleUnhide` → `SlideWindow`. (1) O Autohide animava essa janela invisível. (2) Isso atende
+  mensagens no meio do layout; a ilha era tirada da árvore por um `SendMessage`, e o XAML continuava a arrumar um
+  elemento já destruído.
+- **Solução:** Autohide vsync.4 (janela invisível → a função original); peça `lv-na-linha` (`LvOnWindowThread`): o que
+  mexe na barra roda só pelo laço de mensagens dela. Ilha lv.23 e Smooth Motion lv.7.
+- **Resultado:** nenhuma travada acima de 30 ms; 9 trocas da ilha com a barra escondida, nenhuma queda (antes, sempre).
+- **Como testar:** `python tools/test/ilha.py --troca 9`.
+- **Custo:** meus testes derrubaram o Explorer 6 vezes em 21/12 (18:42 a 19:21) até achar a causa.
+- **Lição:** nunca mexer na árvore da barra, nem fazer trabalho pesado, dentro de um `SendMessage` de outra linha.
+
+### P-019 · Tela apagada: compositor sem ritmo e medidas falsas · resolvido
+- **Sintoma:** medidas de 0 quadros/s ou de milhares, e o dwm a um núcleo inteiro, com o PC parado.
+- **Causa:** sem a tela não há vblank. Com uma captura aberta e algo se mexendo (o progresso de uma cópia longa), o
+  compositor gira sem esperar: 6.865 quadros/s.
+- **Solução:** os cartões de vidro e o conversor fecham a captura quando a tela apaga (`LvGlassWatchScreen`,
+  `WatchScreen`) e voltam sozinhos. Cartão do conversor com a tela apagada: 64% + 66% (dwm) → 2% + 3%.
+- **Nos testes:** `python tools/test/tela.py` diz se a tela está ligada e há quanto tempo ninguém mexe; `acordar` liga.
+- **Lição:** antes de medir, conferir a tela.
 
 ### P-018 · Um teste meu desligou o PC do dono · resolvido
 - **Sintoma:** 21/12 16:56, o dono: "seu engraçadinho, você desligou meu PC". Log: `[6872] ferramenta: power` às
@@ -61,17 +148,16 @@ Problema novo: o próximo número, no topo da tabela e no topo da lista. Status:
   `LayoutInformation`), nunca `TransformToVisual` do próprio elemento. E medir antes de inventar remédio: a
   primeira hipótese (o Windows) custou três versões jogadas fora.
 
-### P-016 · Flip 3D: o Alt+Tab 3D sumiu depois de instalar a vsync.9 · monitorando
-- **Sintoma:** o dono: "meu Alt+Tab perdeu os cartões 3D". O Alt+Tab era o do Windows.
-- **Causa:** o processo de ferramenta (`windhawk.exe -tool-mod "local@alt-tab-flip-3d-vsync"`) não estava
-  rodando. O mais provável é que tenha fechado na troca de versão: o teste com teclas simuladas, feito logo depois
-  da instalação, já caiu no Alt+Tab nativo, antes de alguém usar o atalho novo. O `verify.sh` disse OK porque achou
-  a DLL no `explorer.exe` e não olhava o processo de ferramenta. Não dá para descartar que o Ctrl+Alt+Tab novo
-  derrube o processo.
-- **Solução:** reinstalado às 15:06 (overlay "Flip 3D (ready)" de volta). O `verify.sh` agora confere o processo
-  de ferramenta de todo mod com `@include windhawk.exe` e diz RUIM sem ele.
-- **Resultado:** depois disso o dono usou o Alt+Tab (179 quadros no `lv-quadros.log`).
-- **Como testar:** Ctrl+Alt+Tab e depois Alt+Tab. Se o 3D sumir de novo: desligar `sameAppCtrlAltTab` e investigar.
+### P-016 · Flip 3D: o Alt+Tab 3D sumiu depois de instalar · resolvido (21/12)
+- **Sintoma:** o dono: "meu Alt+Tab perdeu os cartões 3D". O processo de ferramenta (`windhawk.exe -tool-mod
+  "local@alt-tab-flip-3d-vsync"`) não estava rodando. Voltou a acontecer em 21/12, na hora de instalar a vsync.10.
+- **Causa:** uma corrida na troca de versão. O processo novo nascia antes de o velho fechar, encontrava a trava
+  `windhawk-tool-mod_<id>` ocupada e desistia; o velho terminava de fechar e não sobrava nenhum. O código padrão dos
+  mods de ferramenta tem isso; o Flip 3D demora mais para fechar (solta a GPU), então perdia mais vezes.
+- **Solução:** o novo espera o velho por até 10 s (`WaitForSingleObject` na trava). O mesmo no Magic Pointer lv.11,
+  Executar lv.7 e Window Motion lv.12; Fundo, Tema, RGB e Smooth Cursor já esperavam. O `verify.sh` confere o processo, e
+  o fiscal (regra `processo`) acusa um mod novo sem a espera.
+- **Resultado:** sem a espera sumiu; com ela, 4 instalações seguidas e o processo voltou nas 4.
 - **Lição:** num mod de ferramenta, "carregou" não basta: o processo próprio tem de estar vivo.
 
 ### P-015 · Teste abria `explorer.exe` a mais · resolvido

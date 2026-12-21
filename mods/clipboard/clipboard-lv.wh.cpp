@@ -2,7 +2,7 @@
 // @id              clipboard-lv
 // @name            Área de transferência (lv)
 // @description     Histórico da área de transferência em vidro: Win+V abre perto do cursor de texto, com busca, imagens, arquivos e itens fixados
-// @version         1.1.1
+// @version         1.2
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
@@ -64,6 +64,21 @@ arquivo fica onde está); o X tira todos. A lista some ao reiniciar.
 // ==/WindhawkModSettings==
 
 #include <windows.h>
+// ==lv-shared lv-tela-cheia== (tools/shared.py copia shared/lv-tela-cheia.h; editar lá, não aqui)
+// lv: há um jogo, um vídeo ou uma apresentação em tela cheia na frente? Avisos e cartões esperam. O estado é o do
+// Windows, menos um engano dele: com a barra de tarefas que se esconde, uma janela só maximizada cobre o monitor
+// inteiro e pode contar como "ocupado" (aconteceu em 19/12; em 21/12 não). Uma chamada custa ~0,1 ms.
+#include <windows.h>
+#include <shellapi.h>
+bool LvFullScreen() {
+    QUERY_USER_NOTIFICATION_STATE state{};
+    if (FAILED(SHQueryUserNotificationState(&state))) return false;
+    if (state == QUNS_RUNNING_D3D_FULL_SCREEN || state == QUNS_PRESENTATION_MODE) return true;
+    if (state != QUNS_BUSY) return false;
+    const HWND front = GetForegroundWindow();
+    return !front || !IsZoomed(front) || (GetWindowLongW(front, GWL_STYLE) & WS_CAPTION) != WS_CAPTION;
+}
+// ==/lv-shared lv-tela-cheia==
 #include <windowsx.h>
 #include <shobjidl.h>
 #include <shlobj.h>
@@ -73,6 +88,7 @@ arquivo fica onde está); o X tira todos. A lista some ao reiniciar.
 #include <d2d1_1.h>
 #include <d2d1effects.h>
 #include <d3d11.h>
+#include <dxgi1_2.h>
 #include <dcomp.h>
 #include <dwmapi.h>
 #include <dwrite.h>
@@ -94,6 +110,7 @@ arquivo fica onde está); o X tira todos. A lista some ao reiniciar.
 #endif
 #include <winrt/base.h>
 #include <winrt/Windows.Foundation.h>
+#include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.Graphics.h>
 #include <winrt/Windows.Graphics.Capture.h>
 #include <winrt/Windows.Graphics.DirectX.h>
@@ -183,7 +200,10 @@ constexpr bool kLvCaptureWithFrame = false;  // Sem a permissão "sem borda", se
 // Vidro ao vivo: D3D11 + D2D + DirectComposition e a captura WGC do monitor, desfocada pelo D2D.
 // O mod define antes: g_osdWnd (std::atomic<HWND>, a janela que recebe WM_LV_FRAME a cada quadro),
 // WM_LV_FRAME, kLvGlassThread e kLvGlassLog (nomes), kLvCaptureWithFrame (capturar sem a permissão
-// "sem borda"). Travas: sempre g_cap.mutex antes do ID2D1Multithread, nunca o contrário.
+// "sem borda"). Precisa de <vector>, <dxgi1_2.h> e <winrt/Windows.Foundation.Collections.h>.
+// No mod: o desenho do vidro chama LvGlassUse(janela, crop) ao lado do SetValue do recorte, e o WM_LV_FRAME
+// começa com `if (!LvGlassFrame(wParam, visivel)) return 0;`. Teste: tools/test/build.sh vidro e bin/vidro.exe.
+// Travas: sempre g_cap.mutex antes do ID2D1Multithread, nunca o contrário.
 
 
 static constexpr GUID kIID_IGraphicsCaptureItemInterop{
@@ -216,6 +236,15 @@ struct Gfx {
     bool ok = false;
 };
 [[clang::no_destroy]] Gfx g_gfx;
+// Sobe a cada dispositivo novo (o primeiro, ou depois de um driver trocado ou reiniciado): o que o mod guardou
+// do anterior (visuais, superfícies, bitmaps) morreu com ele e tem de ser refeito.
+int g_lvGfxMade = 0;
+
+// Verdadeiro uma vez por dispositivo novo: o mod refaz o que guardou (um só lugar por mod, depois do EnsureGfx).
+bool LvGfxNew() {
+    static int seen = 0;
+    return std::exchange(seen, g_lvGfxMade) != g_lvGfxMade;
+}
 
 bool FamilyExists(const wchar_t* name) {
     ComPtr<IDWriteFontCollection> fonts;
@@ -277,6 +306,7 @@ bool EnsureGfx() {
         }
     }
     g_gfx.ok = true;
+    g_lvGfxMade++;
     return true;
 }
 
@@ -311,6 +341,12 @@ void RefreshTheme() {
     g_glass.blur = float(std::min<DWORD>(LvThemeValue(L"GlassBlur", 40), 120));
 }
 
+// O que o vidro lê da tela (o cartão mais o alcance do blur) e a janela dele, em coordenadas do monitor.
+struct LvGlassArea {
+    RECT source, window;
+    int part;  // Uma janela pode ter mais de um vidro (a barra e a lupa da Barra de captura).
+};
+
 struct Capture {
     std::mutex mutex;
     capture::GraphicsCaptureItem item{nullptr};
@@ -325,17 +361,48 @@ struct Capture {
     std::atomic<bool> valid{false};
     std::atomic<bool> pending{false};
     std::atomic<int> inFlight{0};
+    // Onde há vidro agora (LvGlassUse). `areasOld`: outro desenho começou, o próximo LvGlassUse refaz a lista.
+    // `idle`: cartão escondido com a captura ainda quente: ninguém é avisado.
+    std::mutex areaMutex;
+    std::vector<LvGlassArea> areas;
+    bool areasOld = false, idle = false;
+    // A conferência dos pixels (só na captura, com `mutex`).
+    ComPtr<ID3D11Texture2D> probe;
+    HANDLE probeReady = nullptr;
+    bool still = false;
+    int unchecked = 0;
+    HMONITOR resume = nullptr;  // A tela apagou com a captura ligada: volta aqui.
 };
 [[clang::no_destroy]] Capture g_cap;
+
+void LvGlassUse(HWND window, const D2D1_RECT_F& source, int part = 0) {
+    LvGlassArea a{{LONG(std::floor(source.left)), LONG(std::floor(source.top)), LONG(std::ceil(source.right)),
+                   LONG(std::ceil(source.bottom))},
+                  {},
+                  part};
+    GetWindowRect(window, &a.window);
+    OffsetRect(&a.window, -g_cap.monRect.left, -g_cap.monRect.top);
+    std::lock_guard lock(g_cap.areaMutex);
+    if (g_cap.areasOld) g_cap.areas.clear();
+    g_cap.areasOld = g_cap.idle = false;
+    for (auto& b : g_cap.areas) {
+        if (b.part == part && EqualRect(&b.window, &a.window)) {
+            b = a;
+            return;
+        }
+    }
+    g_cap.areas.push_back(a);
+}
 
 // 0 not asked, 1 asking, 2 allowed, 3 denied (without it Windows draws a
 // yellow frame around the captured monitor, so then there is no glass).
 std::atomic<int> g_borderless{0};
+std::atomic<bool> g_lvGlassDone{false};  // LvGlassJoinAccess ran: the mod is unloading.
 HANDLE g_lvAccessThread = nullptr;  // The access request's thread (Wh_ModUninit waits: LvGlassJoinAccess).
 
 void RequestBorderless() {
     int expected = 0;
-    if (!g_borderless.compare_exchange_strong(expected, 1)) return;
+    if (g_lvGlassDone || !g_borderless.compare_exchange_strong(expected, 1)) return;
     HANDLE thread = LvThread(kLvGlassThread, [] {
         winrt::init_apartment(winrt::apartment_type::multi_threaded);
         bool allowed = false;
@@ -356,13 +423,161 @@ void RequestBorderless() {
     else g_borderless = 3;
 }
 
-// Wh_ModUninit: the access request can still be waiting (up to 5 s); unloading the
-// mod under it would leave the thread running code that is gone.
+// Tela apagada: não há vblank, e com uma captura aberta e algo se mexendo (o progresso de uma cópia longa) o
+// compositor gira sem ritmo (medido em 21/12: 6.865 quadros/s, um núcleo inteiro). O aviso de energia chega
+// numa linha do sistema; o WM_LV_FRAME com wParam 1 leva para a linha do cartão, que para e religa a captura.
+std::atomic<bool> g_lvScreenOff{false};
+HANDLE g_lvScreenNotify = nullptr;
+std::atomic<int> g_lvScreenCalls{0};
+
+ULONG CALLBACK LvGlassScreen(PVOID, ULONG type, PVOID data) {
+    g_lvScreenCalls++;
+    const auto* setting = static_cast<const POWERBROADCAST_SETTING*>(data);
+    if (type == PBT_POWERSETTINGCHANGE && setting && setting->DataLength >= sizeof(DWORD)) {
+        const bool off = *reinterpret_cast<const DWORD*>(setting->Data) == 0;
+        if (g_lvScreenOff.exchange(off) != off) {
+            if (HWND h = g_osdWnd) PostMessageW(h, WM_LV_FRAME, 1, 0);
+        }
+    }
+    g_lvScreenCalls--;
+    return 0;
+}
+
+void LvGlassWatchScreen(bool on) {
+    using RegisterFn = DWORD(WINAPI*)(LPCGUID, DWORD, HANDLE, HANDLE*);
+    using UnregisterFn = DWORD(WINAPI*)(HANDLE);
+    if (on == (g_lvScreenNotify != nullptr) || (on && g_lvGlassDone)) return;
+    HMODULE power = LoadLibraryExW(L"powrprof.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    if (!power) return;
+    if (on) {
+        static constexpr GUID kDisplayState{
+            0x6FE69556, 0x704A, 0x47A0, {0x8F, 0x24, 0xC2, 0x8D, 0x93, 0x6F, 0xDA, 0x47}};
+        struct {
+            ULONG(CALLBACK* call)(PVOID, ULONG, PVOID);
+            PVOID context;
+        } params{LvGlassScreen, nullptr};
+        auto subscribe = reinterpret_cast<RegisterFn>(GetProcAddress(power, "PowerSettingRegisterNotification"));
+        HANDLE handle = nullptr;
+        if (subscribe && subscribe(&kDisplayState, 2 /*DEVICE_NOTIFY_CALLBACK*/, &params, &handle) == ERROR_SUCCESS)
+            g_lvScreenNotify = handle;  // Fica com a powrprof.dll carregada.
+        else FreeLibrary(power);
+        return;
+    }
+    if (auto stop = reinterpret_cast<UnregisterFn>(GetProcAddress(power, "PowerSettingUnregisterNotification")))
+        stop(g_lvScreenNotify);
+    g_lvScreenNotify = nullptr;
+    while (g_lvScreenCalls > 0) Sleep(1);
+    FreeLibrary(power);
+}
+
+// Wh_ModUninit, after the card's thread ended: the access request can still be
+// waiting (up to 5 s); unloading the mod under it would leave the thread running
+// code that is gone. The same for the screen notice.
 void LvGlassJoinAccess() {
+    g_lvGlassDone = true;
+    LvGlassWatchScreen(false);
     if (!g_lvAccessThread) return;
     WaitForSingleObject(g_lvAccessThread, 6000);
     CloseHandle(g_lvAccessThread);
     g_lvAccessThread = nullptr;
+}
+
+// O que fazer com um quadro novo da tela. O compositor entrega um quadro também quando só a janela do cartão
+// muda, e ela nem aparece na captura: desenhar nesse caso provocaria o próximo quadro, para sempre (medido em
+// 21/12: 180 desenhos/s com a tela parada). Fora do que o vidro lê, nada; dentro, desenhar; e conferir os
+// pixels quando a mudança pode ser só nossa (cabe na janela de um cartão) ou a cada 8 quadros sem conferir
+// (dois cartões lado a lado, de mods diferentes, se provocariam).
+enum class LvLook { Nothing, Check, Draw };
+
+LvLook LvGlassLook(capture::Direct3D11CaptureFrame const& frame, std::vector<RECT>& parts) {
+    if (!g_cap.valid) return LvLook::Draw;  // O primeiro quadro: o cartão estava esperando o vidro.
+    std::vector<LvGlassArea> areas;
+    {
+        std::lock_guard lock(g_cap.areaMutex);
+        if (g_cap.idle) return LvLook::Nothing;
+        areas = g_cap.areas;
+    }
+    if (areas.empty()) return LvLook::Draw;
+    std::vector<RECT> dirty;  // Vazio (Windows sem a lista): conferir tudo o que o vidro lê.
+    try {
+        for (auto const& r : frame.DirtyRegions()) dirty.push_back({r.X, r.Y, r.X + r.Width, r.Y + r.Height});
+    } catch (...) {
+    }
+    bool ours = true;
+    for (const auto& a : areas) {
+        RECT part = dirty.empty() ? a.source : RECT{};
+        for (const RECT& d : dirty) {
+            RECT hit;
+            if (!IntersectRect(&hit, &d, &a.source)) continue;
+            UnionRect(&part, &part, &hit);
+            bool inside = false;
+            for (const auto& b : areas) {
+                if (RECT in; IntersectRect(&in, &d, &b.window) && EqualRect(&in, &d)) inside = true;
+            }
+            if (!inside) ours = false;
+        }
+        if (!IsRectEmpty(&part)) parts.push_back(part);
+    }
+    if (parts.empty()) return LvLook::Nothing;
+    return ours || g_cap.still || ++g_cap.unchecked >= 8 ? LvLook::Check : LvLook::Draw;
+}
+
+// Os pedaços do quadro anterior (g_cap.last) e os do novo, um embaixo do outro, para a memória.
+bool LvGlassProbe(ID3D11DeviceContext* ctx, ID3D11Texture2D* fresh, const std::vector<RECT>& parts) {
+    UINT w = 0, h = 0;
+    for (const RECT& r : parts) {
+        w = std::max(w, UINT(r.right - r.left));
+        h += 2 * UINT(r.bottom - r.top);
+    }
+    D3D11_TEXTURE2D_DESC have{};
+    if (g_cap.probe) g_cap.probe->GetDesc(&have);
+    if (have.Width < w || have.Height < h) {
+        g_cap.probe.Reset();
+        D3D11_TEXTURE2D_DESC desc{};
+        desc.Width = (std::max(w, have.Width) + 63) & ~63u;
+        desc.Height = (std::max(h, have.Height) + 63) & ~63u;
+        desc.MipLevels = desc.ArraySize = 1;
+        desc.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+        desc.SampleDesc.Count = 1;
+        desc.Usage = D3D11_USAGE_STAGING;
+        desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+        if (FAILED(g_gfx.d3d->CreateTexture2D(&desc, nullptr, &g_cap.probe))) return false;
+    }
+    if (!g_cap.probeReady) g_cap.probeReady = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    ComPtr<IDXGIDevice2> dxgi;
+    if (!g_cap.probeReady || FAILED(g_gfx.d3d.As(&dxgi))) return false;
+    UINT y = 0;
+    for (const RECT& r : parts) {
+        const D3D11_BOX box{UINT(r.left), UINT(r.top), 0, UINT(r.right), UINT(r.bottom), 1};
+        const UINT height = UINT(r.bottom - r.top);
+        ctx->CopySubresourceRegion(g_cap.probe.Get(), 0, 0, y, 0, g_cap.last.Get(), 0, &box);
+        ctx->CopySubresourceRegion(g_cap.probe.Get(), 0, 0, y + height, 0, fresh, 0, &box);
+        y += 2 * height;
+    }
+    return SUCCEEDED(dxgi->EnqueueSetEvent(g_cap.probeReady));  // Avisa quando a GPU acabar, sem prender ninguém.
+}
+
+bool LvGlassDiffers(ID3D11DeviceContext* ctx, ID2D1Multithread* mt, const std::vector<RECT>& parts) {
+    // Uma GPU ocupada demais (um jogo): na dúvida, mudou.
+    if (WaitForSingleObject(g_cap.probeReady, 20) != WAIT_OBJECT_0) return true;
+    D3D11_MAPPED_SUBRESOURCE m{};
+    if (mt) mt->Enter();
+    const HRESULT hr = ctx->Map(g_cap.probe.Get(), 0, D3D11_MAP_READ, 0, &m);
+    if (mt) mt->Leave();
+    if (FAILED(hr)) return true;
+    bool differs = false;
+    const BYTE* row = static_cast<const BYTE*>(m.pData);
+    for (const RECT& r : parts) {
+        const size_t bytes = size_t(r.right - r.left) * 4, height = size_t(r.bottom - r.top);
+        for (size_t i = 0; i < height && !differs; i++)
+            differs = memcmp(row + i * m.RowPitch, row + (height + i) * m.RowPitch, bytes) != 0;
+        if (differs) break;
+        row += 2 * height * m.RowPitch;
+    }
+    if (mt) mt->Enter();
+    ctx->Unmap(g_cap.probe.Get(), 0);
+    if (mt) mt->Leave();
+    return differs;
 }
 
 void OnFrame(capture::Direct3D11CaptureFramePool const& sender, winrt::Windows::Foundation::IInspectable const&) {
@@ -387,12 +602,21 @@ void OnFrame(capture::Direct3D11CaptureFramePool const& sender, winrt::Windows::
                         g_gfx.d2dFactory.As(&mt);
                         ComPtr<ID3D11DeviceContext> ctx;
                         g_gfx.d3d->GetImmediateContext(&ctx);
+                        std::vector<RECT> parts;
+                        const LvLook look = LvGlassLook(frame, parts);
                         if (mt) mt->Enter();
+                        const bool probed = look == LvLook::Check && LvGlassProbe(ctx.Get(), tex.Get(), parts);
                         ctx->CopyResource(g_cap.last.Get(), tex.Get());
                         if (mt) mt->Leave();
                         g_cap.valid = true;
+                        bool draw = look == LvLook::Draw;
+                        if (look == LvLook::Check) {
+                            draw = !probed || LvGlassDiffers(ctx.Get(), mt.Get(), parts);
+                            g_cap.still = !draw;
+                            g_cap.unchecked = 0;
+                        }
                         HWND h = g_osdWnd;
-                        if (h && !g_cap.pending.exchange(true)) PostMessageW(h, WM_LV_FRAME, 0, 0);
+                        if (draw && h && !g_cap.pending.exchange(true)) PostMessageW(h, WM_LV_FRAME, 0, 0);
                     }
                 }
             }
@@ -417,6 +641,7 @@ void StopCapture() {
         g_cap.session = nullptr;
         g_cap.pool = nullptr;
         g_cap.token = {};
+        g_cap.resume = nullptr;
     }
     try { if (pool) pool.FrameArrived(token); } catch (...) {}
     try { if (session) session.Close(); } catch (...) {}
@@ -424,6 +649,7 @@ void StopCapture() {
     while (g_cap.inFlight > 0) Sleep(1);
     g_cap.last.Reset();
     g_cap.lastBitmap.Reset();
+    g_cap.probe.Reset();
     g_cap.item = nullptr;
     g_cap.monitor = nullptr;
 }
@@ -434,6 +660,11 @@ bool StartCapture(HMONITOR monitor) {
     if ((kLvCaptureWithFrame ? g_borderless < 2 : g_borderless != 2) || !monitor || !g_gfx.ok) return false;
     if (g_cap.running && g_cap.monitor == monitor) return true;
     StopCapture();
+    LvGlassWatchScreen(true);
+    if (g_lvScreenOff) {  // Ninguém vendo: a captura começa quando a tela acender (LvGlassFrame).
+        g_cap.resume = monitor;
+        return true;
+    }
     MONITORINFO mi{sizeof(mi)};
     if (!GetMonitorInfoW(monitor, &mi)) return false;
     try {
@@ -473,8 +704,20 @@ bool StartCapture(HMONITOR monitor) {
         auto session = pool.CreateCaptureSession(item);
         try { session.IsBorderRequired(false); } catch (...) {}
         try { session.IsCursorCaptureEnabled(false); } catch (...) {}
+        // Sem isto a captura entrega no máximo 60 quadros/s (o intervalo padrão é de 16 ms). E a lista do que
+        // mudou em cada quadro (LvGlassLook).
+        try { session.MinUpdateInterval(std::chrono::milliseconds(1)); } catch (...) {}
+        try { session.DirtyRegionMode(capture::GraphicsCaptureDirtyRegionMode::ReportOnly); } catch (...) {}
+        {
+            std::lock_guard lock(g_cap.areaMutex);
+            g_cap.areas.clear();
+            g_cap.areasOld = g_cap.idle = false;
+        }
         {
             std::lock_guard lock(g_cap.mutex);
+            g_cap.still = false;
+            g_cap.unchecked = 0;
+            g_cap.pending = false;
             g_cap.item = item;
             g_cap.pool = pool;
             g_cap.session = session;
@@ -493,6 +736,27 @@ bool StartCapture(HMONITOR monitor) {
     }
     StopCapture();
     return false;
+}
+
+// O começo do WM_LV_FRAME, na linha do cartão. Falso: não há o que desenhar. wParam 1: a tela apagou (a captura
+// para) ou acendeu (volta).
+bool LvGlassFrame(WPARAM screen, bool visible) {
+    if (screen) {
+        if (g_lvScreenOff) {
+            if (HMONITOR monitor = g_cap.running ? g_cap.monitor : nullptr) {
+                StopCapture();
+                g_cap.resume = monitor;
+            }
+        } else if (HMONITOR monitor = std::exchange(g_cap.resume, nullptr)) {
+            StartCapture(monitor);
+        }
+        return false;
+    }
+    g_cap.pending = false;
+    std::lock_guard lock(g_cap.areaMutex);
+    g_cap.areasOld = true;
+    g_cap.idle = !visible;
+    return visible;
 }
 
 double NowMs() {
@@ -985,21 +1249,42 @@ void Store(ClipCapture& c) {
 constexpr wchar_t kCardTitle[] = L"Área de transferência";
 
 struct CardJob {
-    std::wstring dll, cmd;
+    std::wstring dll, cmd;  // dll: a instalada; o cartão usa uma cópia dela.
     HMODULE self = nullptr;
 };
 
-DWORD WINAPI CardThread(void* param) {
-    CardJob* job = static_cast<CardJob*>(param);
-    HMODULE self = job->self;
-    if (HMODULE m = LoadLibraryW(job->dll.c_str())) {
+void RunCard(const CardJob& job) {
+    wchar_t temp[MAX_PATH];
+    GetTempPathW(MAX_PATH, temp);
+    const std::wstring dir = std::wstring(temp) + L"lv-stage\\";
+    CreateDirectoryW(dir.c_str(), nullptr);
+    WIN32_FIND_DATAW fd;
+    HANDLE find = FindFirstFileW((dir + L"lv-clip-*.dll").c_str(), &fd);
+    if (find != INVALID_HANDLE_VALUE) {
+        do DeleteFileW((dir + fd.cFileName).c_str());  // As que ainda estão em uso ficam.
+        while (FindNextFileW(find, &fd));
+        FindClose(find);
+    }
+    const std::wstring copy = dir + L"lv-clip-" + std::to_wstring(GetTickCount64()) + L".dll";
+    if (!CopyFileW(job.dll.c_str(), copy.c_str(), FALSE)) return;
+    if (HMODULE m = LoadLibraryW(copy.c_str())) {
         using RunFn = int (*)(const wchar_t*);
-        if (auto run = reinterpret_cast<RunFn>(GetProcAddress(m, "LvStageRun"))) run(job->cmd.c_str());
+        if (auto run = reinterpret_cast<RunFn>(GetProcAddress(m, "LvStageRun"))) run(job.cmd.c_str());
         FreeLibrary(m);
     } else {
         Wh_Log(L"cartão: LoadLibrary falhou (%lu)", GetLastError());
     }
-    DeleteFileW(job->dll.c_str());  // Se ainda estiver em uso, o próximo cartão apaga.
+    DeleteFileW(copy.c_str());  // Se ainda estiver em uso, o próximo cartão apaga.
+}
+
+DWORD WINAPI CardThread(void* param) {
+    CardJob* job = static_cast<CardJob*>(param);
+    HMODULE self = job->self;
+    try {
+        RunCard(*job);
+    } catch (...) {
+        LvHandlerFailed(L"Área de transferência: cartão", __LINE__, 0);
+    }
     delete job;
     FreeLibraryAndExitThread(self, 0);
     return 0;
@@ -1051,66 +1336,98 @@ void ShowCard() {
         top = at;
         at.y += 12;
     }
-    wchar_t temp[MAX_PATH];
-    GetTempPathW(MAX_PATH, temp);
-    const std::wstring dir = std::wstring(temp) + L"lv-stage\\";
-    CreateDirectoryW(dir.c_str(), nullptr);
-    WIN32_FIND_DATAW fd;
-    HANDLE find = FindFirstFileW((dir + L"lv-clip-*.dll").c_str(), &fd);
-    if (find != INVALID_HANDLE_VALUE) {
-        do DeleteFileW((dir + fd.cFileName).c_str());  // As que ainda estão em uso ficam.
-        while (FindNextFileW(find, &fd));
-        FindClose(find);
-    }
-    const std::wstring copy = dir + L"lv-clip-" + std::to_wstring(GetTickCount64()) + L".dll";
-    if (!CopyFileW(dll.c_str(), copy.c_str(), FALSE)) return;
     std::wstring folder = g_dir;
     if (!folder.empty() && folder.back() == L'\\') folder.pop_back();
     const std::wstring cmd = L"--near " + std::to_wstring(at.x) + L"," + std::to_wstring(at.y) + L"," + std::to_wstring(top.y) +
                              L" --from " + std::to_wstring(reinterpret_cast<UINT_PTR>(target)) + L" clip \"" + folder + L"\"";
-    auto* job = new CardJob{copy, cmd};
+    auto* job = new CardJob{dll, cmd};
     GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, reinterpret_cast<LPCWSTR>(&CardThread), &job->self);
     if (HANDLE t = CreateThread(nullptr, 0, CardThread, job, 0, nullptr)) {
         CloseHandle(t);
         return;
     }
     if (job->self) FreeLibrary(job->self);
-    DeleteFileW(copy.c_str());
     delete job;
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-// Win+V. Um gancho de teclado de baixo nível na linha de execução do ouvinte: engole o V (descida e
-// subida) e avisa a janela, que abre o cartão. Uma tecla vazia (0xE8) enquanto o Win está apertado faz o
-// Windows não abrir o Iniciar ao soltar o Win.
+// Win+V. Um gancho de teclado de baixo nível numa linha de execução só dele: engole o V (descida e subida) e
+// abre o cartão. O Windows espera a resposta do gancho a cada tecla do PC inteiro, e o ouvinte às vezes passa
+// centenas de ms ocupado (uma imagem grande, a área presa por outro app): até a 1.1.1 eram a mesma linha, e
+// digitar esperava junto. Uma tecla vazia (0xE8) enquanto o Win está apertado faz o Windows não abrir o Iniciar
+// ao soltar o Win.
 
 constexpr UINT WM_LV_OPEN = WM_APP + 1;
 constexpr UINT_PTR kDebounce = 1;
 HWND g_listener = nullptr;
-HHOOK g_keyHook = nullptr;
-bool g_lwin = false, g_rwin = false, g_eatV = false;
+HANDLE g_keyThread = nullptr, g_keyStop = nullptr;
+bool g_eatV = false;  // Só na linha do gancho.
+DWORD g_vTime = 0;
 
 LRESULT CALLBACK KeyHook(int code, WPARAM wp, LPARAM lp) {
     if (code == HC_ACTION) {
         const auto* k = reinterpret_cast<const KBDLLHOOKSTRUCT*>(lp);
         const bool down = wp == WM_KEYDOWN || wp == WM_SYSKEYDOWN, up = wp == WM_KEYUP || wp == WM_SYSKEYUP;
-        if (k->vkCode == VK_LWIN) g_lwin = down ? true : up ? false : g_lwin;
-        else if (k->vkCode == VK_RWIN) g_rwin = down ? true : up ? false : g_rwin;
-        else if (k->vkCode == 'V') {
-            if (down && g_eatV) return 1;  // Repetição com a tecla presa.
-            if (down && (g_lwin || g_rwin) && g_set.winV && GetAsyncKeyState(VK_CONTROL) >= 0 &&
-                GetAsyncKeyState(VK_MENU) >= 0 && GetAsyncKeyState(VK_SHIFT) >= 0) {
+        if (k->vkCode == 'V') {
+            // Repetição com a tecla presa. Depois de mais de 1,5 s é outra descida: a subida não passou por aqui
+            // (o PC foi bloqueado nesse meio-tempo).
+            const bool repeat = down && g_eatV && k->time - g_vTime < 1500;
+            if (down) g_vTime = k->time;
+            if (repeat) return 1;
+            if (down && (GetAsyncKeyState(VK_LWIN) < 0 || GetAsyncKeyState(VK_RWIN) < 0) &&
+                GetAsyncKeyState(VK_CONTROL) >= 0 && GetAsyncKeyState(VK_MENU) >= 0 && GetAsyncKeyState(VK_SHIFT) >= 0) {
                 g_eatV = true;
-                PostMessageW(g_listener, WM_LV_OPEN, 0, 0);
+                PostThreadMessageW(GetCurrentThreadId(), WM_LV_OPEN, 0, 0);
                 return 1;
             }
-            if (up && g_eatV) {
-                g_eatV = false;
-                return 1;
-            }
+            const bool eaten = g_eatV;
+            g_eatV = false;
+            if (up && eaten) return 1;
         }
     }
     return CallNextHookEx(nullptr, code, wp, lp);
+}
+
+void KeyThread() {
+    HMODULE self = nullptr;
+    GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                       reinterpret_cast<LPCWSTR>(&KeyHook), &self);
+    HHOOK hook = SetWindowsHookExW(WH_KEYBOARD_LL, KeyHook, self, 0);
+    if (!hook) {
+        Wh_Log(L"Win+V: o gancho de teclado falhou (%lu)", GetLastError());
+        return;
+    }
+    while (MsgWaitForMultipleObjects(1, &g_keyStop, FALSE, INFINITE, QS_ALLINPUT) == WAIT_OBJECT_0 + 1) {
+        MSG m;
+        while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) {
+            if (m.message != WM_LV_OPEN || m.hwnd) {
+                DispatchMessageW(&m);
+                continue;
+            }
+            INPUT in[2] = {};
+            in[0].type = in[1].type = INPUT_KEYBOARD;
+            in[0].ki.wVk = in[1].ki.wVk = 0xE8;
+            in[1].ki.dwFlags = KEYEVENTF_KEYUP;
+            SendInput(2, in, sizeof(INPUT));
+            ShowCard();
+        }
+    }
+    UnhookWindowsHookEx(hook);
+    g_eatV = false;
+}
+
+// Na linha do ouvinte (só o Explorer que guarda a área de transferência tem o gancho).
+void UpdateKeyHook(bool on) {
+    if (on == (g_keyThread != nullptr) || !g_keyStop) return;
+    if (on) {
+        ResetEvent(g_keyStop);
+        g_keyThread = LvThread(L"Win+V", [] { KeyThread(); });
+        return;
+    }
+    SetEvent(g_keyStop);
+    WaitForSingleObject(g_keyThread, 5000);
+    CloseHandle(g_keyThread);
+    g_keyThread = nullptr;
 }
 
 LRESULT CALLBACK ListenerProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
@@ -1126,15 +1443,6 @@ LRESULT CALLBACK ListenerProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 Store(c);
             }
             return 0;
-        case WM_LV_OPEN: {
-            INPUT in[2] = {};
-            in[0].type = in[1].type = INPUT_KEYBOARD;
-            in[0].ki.wVk = in[1].ki.wVk = 0xE8;
-            in[1].ki.dwFlags = KEYEVENTF_KEYUP;
-            SendInput(2, in, sizeof(INPUT));
-            ShowCard();
-            return 0;
-        }
     }
     return DefWindowProcW(hwnd, msg, wp, lp);
 }
@@ -1142,21 +1450,6 @@ LRESULT CALLBACK ListenerProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 HANDLE g_thread = nullptr;
 DWORD g_threadId = 0;
 HANDLE g_stop = nullptr;
-
-void UpdateKeyHook() {
-    // Na linha de execução do ouvinte (o gancho precisa de uma fila de mensagens).
-    if (g_set.winV && !g_keyHook) {
-        HMODULE self = nullptr;
-        GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                           reinterpret_cast<LPCWSTR>(&KeyHook), &self);
-        g_keyHook = SetWindowsHookExW(WH_KEYBOARD_LL, KeyHook, self, 0);
-        if (!g_keyHook) Wh_Log(L"Win+V: o gancho de teclado falhou (%lu)", GetLastError());
-    } else if (!g_set.winV && g_keyHook) {
-        UnhookWindowsHookEx(g_keyHook);
-        g_keyHook = nullptr;
-        g_lwin = g_rwin = g_eatV = false;
-    }
-}
 
 constexpr UINT WM_LV_SETTINGS = WM_APP + 2;
 
@@ -1186,21 +1479,20 @@ DWORD WINAPI ListenerThread(void*) {
     RegisterClassW(&wc);
     g_listener = CreateWindowExW(0, wc.lpszClassName, L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, wc.hInstance, nullptr);
     if (g_listener && !AddClipboardFormatListener(g_listener)) Wh_Log(L"AddClipboardFormatListener falhou (%lu)", GetLastError());
-    UpdateKeyHook();
+    UpdateKeyHook(g_set.winV);
     for (bool quit = false; !quit;) {
         if (MsgWaitForMultipleObjects(1, &g_stop, FALSE, INFINITE, QS_ALLINPUT) == WAIT_OBJECT_0) break;
         MSG m;
         while (!quit && PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) {
             if (m.message == WM_QUIT) quit = true;
-            else if (m.message == WM_LV_SETTINGS && !m.hwnd) UpdateKeyHook();
+            else if (m.message == WM_LV_SETTINGS && !m.hwnd) UpdateKeyHook(g_set.winV);
             else {
                 TranslateMessage(&m);
                 DispatchMessageW(&m);
             }
         }
     }
-    if (g_keyHook) UnhookWindowsHookEx(g_keyHook);
-    g_keyHook = nullptr;
+    UpdateKeyHook(false);
     if (g_listener) {
         RemoveClipboardFormatListener(g_listener);
         DestroyWindow(g_listener);
@@ -1550,6 +1842,7 @@ void RenderShelfBack() {
     auto& dc = g_gfx.res;
     g_gfx.crop->SetInput(0, g_cap.lastBitmap.Get());
     g_gfx.crop->SetValue(D2D1_CROP_PROP_RECT, crop);
+    LvGlassUse(g_shelf.hwnd, crop);
     g_gfx.blur->SetValue(D2D1_GAUSSIANBLUR_PROP_STANDARD_DEVIATION, sigma);
     dc->SetTarget(g_shelf.blurTarget.Get());
     dc->BeginDraw();
@@ -1693,28 +1986,10 @@ void UpdateRegion() {
     SetWindowRgn(g_shelf.hwnd, rgn, TRUE);  // A janela fica com a região.
 }
 
-// Um jogo ou vídeo em tela cheia. QUNS_BUSY sozinho não serve: com a barra de tarefas que se esconde, toda
-// janela maximizada cobre o monitor e conta como "ocupado" (medido 19/12). Então: D3D exclusivo, apresentação,
-// ou a janela da frente sem barra de título cobrindo o monitor inteiro.
-bool ShelfFullScreenBusy() {
-    QUERY_USER_NOTIFICATION_STATE state{};
-    if (SUCCEEDED(SHQueryUserNotificationState(&state)) &&
-        (state == QUNS_RUNNING_D3D_FULL_SCREEN || state == QUNS_PRESENTATION_MODE))
-        return true;
-    HWND fg = GetForegroundWindow();
-    if (!fg || fg == GetShellWindow() || (GetWindowLongW(fg, GWL_STYLE) & WS_CAPTION) == WS_CAPTION) return false;
-    wchar_t cls[32];
-    if (GetClassNameW(fg, cls, ARRAYSIZE(cls)) && (!wcscmp(cls, L"WorkerW") || !wcscmp(cls, L"Progman"))) return false;
-    RECT wr{};
-    MONITORINFO mi{sizeof(mi)};
-    return GetWindowRect(fg, &wr) && GetMonitorInfoW(MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST), &mi) &&
-           wr.left <= mi.rcMonitor.left && wr.top <= mi.rcMonitor.top && wr.right >= mi.rcMonitor.right &&
-           wr.bottom >= mi.rcMonitor.bottom;
-}
-
 // Mostra a aba (com itens, ou arrastando) no monitor dado; refaz os visuais se o monitor mudou.
 bool EnsureShelfShown(HMONITOR monitor) {
     if (!EnsureGfx()) return false;
+    if (LvGfxNew()) ReleaseShelfVisuals();  // Driver trocado ou reiniciado: o que era do dispositivo antigo morreu.
     RequestBorderless();
     const bool rebuilt = !g_shelf.root || g_shelf.monitor != monitor;
     if (rebuilt) {
@@ -1793,7 +2068,7 @@ void ClosePanel() {
 // O estado sem o painel: aba se há itens ou arrasto; nada, se não.
 void RefreshShelf() {
     if (g_shelf.mode == ShelfMode::Open) return;
-    const bool want = (g_shelf.dragging || !g_shelf.items.empty()) && !ShelfFullScreenBusy();
+    const bool want = (g_shelf.dragging || !g_shelf.items.empty()) && !LvFullScreen();
     if (!want) {
         HideShelf();
         return;
@@ -1870,7 +2145,7 @@ void SetDropLabel(IDataObject* data, bool show) {
     if (FAILED(data->SetData(&fe, &sm, TRUE))) GlobalFree(mem);
 }
 
-class ShelfDropTarget : public IDropTarget {
+class ShelfDropTarget final : public IDropTarget {
     LONG refs_ = 1;
     bool accept_ = false;
     ComPtr<IDropTargetHelper> helper_;
@@ -2020,11 +2295,9 @@ LRESULT CALLBACK ShelfWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
     try {
         switch (msg) {
             case WM_LV_FRAME:
-                g_cap.pending = false;
-                if (g_shelf.mode == ShelfMode::Open) {
-                    RenderShelfBack();
-                    g_gfx.dcomp->Commit();
-                }
+                if (!LvGlassFrame(wParam, g_shelf.mode == ShelfMode::Open)) return 0;
+                RenderShelfBack();
+                g_gfx.dcomp->Commit();
                 return 0;
             case WM_LV_DRAG:
                 g_shelf.dragging = wParam != 0;
@@ -2216,9 +2489,8 @@ void ShelfThread() {
     ChangeWindowMessageFilterEx(hwnd, WM_LV_DRAG, MSGFLT_ALLOW, nullptr);
     g_shelf.timer = CreateWaitableTimerW(nullptr, FALSE, nullptr);
     g_shelf.tick = CreateWaitableTimerW(nullptr, FALSE, nullptr);
-    LARGE_INTEGER due;
-    due.QuadPart = -10000000LL;
-    SetWaitableTimer(g_shelf.tick, &due, 1000, nullptr, nullptr, FALSE);
+    // O relógio de 1 s (um arquivo que sumiu, um jogo em tela cheia) só anda com alguma coisa na prateleira.
+    bool ticking = false;
     g_osdWnd = hwnd;
     HANDLE waits[3] = {g_shelfQuit, g_shelf.timer, g_shelf.tick};
     for (;;) {
@@ -2235,6 +2507,13 @@ void ShelfThread() {
             TranslateMessage(&msg);
             DispatchMessageW(&msg);
         }
+        const bool tick = !g_shelf.items.empty() || g_shelf.mode != ShelfMode::Hidden;
+        if (tick == ticking) continue;
+        ticking = tick;
+        LARGE_INTEGER due;
+        due.QuadPart = -10000000LL;
+        if (tick) SetWaitableTimer(g_shelf.tick, &due, 1000, nullptr, nullptr, FALSE);
+        else CancelWaitableTimer(g_shelf.tick);
     }
     g_osdWnd = nullptr;
     RevokeDragDrop(hwnd);
@@ -2303,6 +2582,7 @@ BOOL Wh_ModInit() {
     g_fmtHistory = RegisterClipboardFormatW(L"CanIncludeInClipboardHistory");
     g_fmtIgnore = RegisterClipboardFormatW(L"Clipboard Viewer Ignore");
     g_stop = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    g_keyStop = CreateEventW(nullptr, TRUE, FALSE, nullptr);
     g_thread = CreateThread(nullptr, 0, ListenerThread, nullptr, 0, &g_threadId);
     if (!g_thread) return FALSE;
     // Prateleira: todo Explorer avisa quando um arrasto começa e acaba.
@@ -2317,7 +2597,6 @@ void Wh_ModAfterInit() {
 }
 
 void Wh_ModUninit() {
-    LvGlassJoinAccess();  // The shared glass's access request may still be waiting (shared/lv-vidro.h).
     StopShelf();
     if (g_thread) {
         SetEvent(g_stop);
@@ -2325,8 +2604,10 @@ void Wh_ModUninit() {
         CloseHandle(g_thread);
         g_thread = nullptr;
     }
+    LvGlassJoinAccess();  // The shared glass's access request may still be waiting (shared/lv-vidro.h).
     if (g_stop) CloseHandle(g_stop);
-    g_stop = nullptr;
+    if (g_keyStop) CloseHandle(g_keyStop);
+    g_stop = g_keyStop = nullptr;
 }
 
 void Wh_ModSettingsChanged() {

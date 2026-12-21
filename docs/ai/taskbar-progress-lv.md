@@ -2,14 +2,14 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **Arquivo:** `mods/taskbar-progress/taskbar-progress-lv.wh.cpp` (1754 linhas) · versão 1.2.2 · roda em `explorer.exe` · x86-64
+- **Arquivo:** `mods/taskbar-progress/taskbar-progress-lv.wh.cpp` (2073 linhas) · versão 1.3 · roda em `explorer.exe` · x86-64
 - **O que faz:** Downloads do navegador, cópias do Explorer e conversões numa pílula de vidro flutuando acima da barra de tarefas: porcentagem, velocidade e tempo que falta
 - **Configurações** (2): `copies`, `downloads`
 - **Ganchos e escutas** (2):
-  - 1708: `if (!Wh_SetFunctionHook(value, reinterpret_cast<void*>(SetProgressValue_Hook),`
-  - 1710: `!Wh_SetFunctionHook(state, reinterpret_cast<void*>(SetProgressState_Hook),`
-- **Mapa** (64 funções): 63 LvHandlerFailed · 90 LvThreadJob · 96 LvThreadStart · 112 LvThread · 161 capture · 162 directx · 163 direct3d11 · 169 ProgressSlot · 176 ProgressTable · 182 Job · 210 PidAlive · 219 ClaimSlot · 250 ReleaseSlot · 255 Copy · 261 Remaining · 272 Visible · 282 Publish · 337 JobFor · 344 OnState · 376 OnValue · 398 SetProgressValue_Hook · 404 SetProgressState_Hook · 411 ScanDownloads · 447 FormatSpeed · 460 WatchThread · 504 FindMethods · 523 LoadSettings · 558 IGraphicsCaptureItemInterop · 562 IDirect3DDxgiInterfaceAccess · 568 Gfx · 582 FamilyExists · 593 EnsureGfx · 645 Rgba · 650 LvThemeValue · 658 ThemeGlass · 663 RefreshTheme · 676 Capture · 698 RequestBorderless · 723 LvGlassJoinAccess · 730 OnFrame · 768 StopCapture · 793 StartCapture · 860 NowMs · 871 SinceMs · 882 EaseInOut · 889 Ease · 900 TargetBitmap · 909 Present · 925 Phase · 929 BarJob · 939 IconPixels · 944 Bar · 973 SetBarStage · 981 ReadBarJob · 1051 JobIcon · 1106 Glass · 1109 JobLines · 1120 DrawTextIn · 1141 RenderChrome · 1248 RenderHover · 1265 RenderBack · 1298 ReleaseVisuals · 1308 BuildVisuals · 1396 CurrentOpacity · 1403 AnimateOpacity · 1414 TaskbarMonitor · 1421 PlaceWindow · 1436 FullScreenBusy · 1442 JobKey · 1450 Show · 1478 Close · 1490 Poll · 1513 OnBarTimer · 1529 OpenJob · 1564 InCard · 1571 BarWndProc · 1624 BarThread · 1684 Wh_ModInit · 1724 Wh_ModUninit · 1750 Wh_ModSettingsChanged
-- **Citado em:** `docs/CONEXOES.md`: 63 (Progresso do conversor — Barra de downlo), 114 (Barra de downloads — a mesma tabela do c) · `docs/TESTES.md`: 375 (Progresso na ilha 1.0 e capa ampliada (2), 574 (Barra de downloads flutuante (taskbar-pr) · `docs/HISTORICO.md`: 171 (Grupo F: Media Island — pronto)
+  - 2022: `if (!Wh_SetFunctionHook(value, reinterpret_cast<void*>(SetProgressValue_Hook),`
+  - 2024: `!Wh_SetFunctionHook(state, reinterpret_cast<void*>(SetProgressState_Hook),`
+- **Mapa** (74 funções): 65 LvFullScreen · 81 LvOnlyOne · 105 LvHandlerFailed · 132 LvThreadJob · 138 LvThreadStart · 154 LvThread · 205 capture · 206 directx · 207 direct3d11 · 213 ProgressSlot · 220 ProgressTable · 226 Job · 256 PidAlive · 265 ClaimSlot · 296 ReleaseSlot · 301 Copy · 307 Remaining · 318 Visible · 328 Publish · 384 JobFor · 392 OnState · 424 OnValue · 446 SetProgressValue_Hook · 452 SetProgressState_Hook · 459 ScanDownloads · 495 FormatSpeed · 508 WatchThread · 563 FindMethods · 582 LoadSettings · 621 IGraphicsCaptureItemInterop · 625 IDirect3DDxgiInterfaceAccess · 631 Gfx · 649 LvGfxNew · 654 FamilyExists · 665 EnsureGfx · 718 Rgba · 723 LvThemeValue · 731 ThemeGlass · 736 RefreshTheme · 750 LvGlassArea · 755 Capture · 783 LvGlassUse · 808 RequestBorderless · 838 LvGlassScreen · 851 LvGlassWatchScreen · 881 LvGlassJoinAccess · 895 LvLook · 897 LvGlassLook · 931 LvGlassProbe · 965 LvGlassDiffers · 988 OnFrame · 1035 StopCapture · 1062 StartCapture · 1148 LvGlassFrame · 1167 NowMs · 1178 SinceMs · 1189 EaseInOut · 1196 Ease · 1207 TargetBitmap · 1216 Present · 1232 Phase · 1236 BarJob · 1246 IconPixels · 1251 Bar · 1281 SetBarStage · 1288 SetBarPoll · 1298 ReadBarJob · 1368 JobIcon · 1423 Glass · 1426 JobLines · 1437 DrawTextIn · 1458 RenderChrome · 1565 RenderHover · 1582 RenderBack · 1616 ReleaseVisuals · 1626 BuildVisuals · 1714 CurrentOpacity · 1721 AnimateOpacity · 1732 TaskbarMonitor · 1739 PlaceWindow · 1753 JobKey · 1761 Show · 1790 Close · 1802 Poll · 1827 OnBarTimer · 1843 OpenJob · 1878 InCard · 1885 BarWndProc · 1936 BarThread · 1998 Wh_ModInit · 2040 Wh_ModUninit · 2069 Wh_ModSettingsChanged
+- **Citado em:** `docs/CONEXOES.md`: 66 (Progresso do conversor — Barra de downlo), 117 (Barra de downloads — a mesma tabela do c), 267 (Quem é o único — vários `explorer.exe` () · `docs/TESTES.md`: 375 (Progresso na ilha 1.0 e capa ampliada (2), 574 (Barra de downloads flutuante (taskbar-pr) · `docs/HISTORICO.md`: 171 (Grupo F: Media Island — pronto)
 
 <!-- /auto -->
 
@@ -42,3 +42,10 @@
   mostrava "Falhou". Erro com progresso ≥ 99% agora é "Pronto", e um valor de 100% depois do fim não
   desfaz o "Pronto". Falha de verdade (erro no meio) continua "Falhou".
 - **20/12:** a peça `lv-vidro` guarda a linha da permissão "sem borda" e o `Wh_ModUninit` espera por ela (`LvGlassJoinAccess`): descarregar o mod nos 5 s da primeira pergunta deixava a linha rodando código que já tinha saído.
+- **1.3 (21/12): o vidro novo** (peça `lv-vidro`): até 180 quadros/s (a captura parava em 60) e só redesenha quando algo
+  muda atrás do cartão; antes o próprio cartão contava como mudança e ele se redesenhava sem parar. Com a tela apagada a
+  captura fecha; se o driver de vídeo reinicia, os visuais são refeitos.
+  - **Dorme sem tarefa:** a barra lia a tabela 5 vezes por segundo para sempre, e a linha de vigia acordava 1 vez por
+    segundo em cada navegador. Agora as duas dormem até o evento `Local\lv-convert-progress-changed` (quem escreve na
+    tabela avisa: este mod e o conversor); por garantia a barra confere a cada 3 s (`kIdleMs`).
+  - Só um Explorer mostra a barra (`LvOnlyOne`, `Local\lv-taskbar-progress-bar`). Tela cheia pela peça `lv-tela-cheia`.

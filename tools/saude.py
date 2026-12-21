@@ -80,21 +80,39 @@ def handler_errors(days):
     return rows
 
 
-def slow_frames(days):
-    """Medidas da peça lv-quadros com trabalho acima de um quadro (5,6 ms a 180 Hz). O ritmo não conta: o vidro
-    redesenha quando a tela atrás muda (um papel de parede animado a 50 fps dá 50 fps), não num relógio fixo."""
+def frames(days):
+    """Os laços de animação (peça lv-quadros) fora do normal, só da versão instalada de cada mod, um por linha.
+    Solto: mais de 200 fps (laço sem esperar a tela: gasta à toa). Lento: a mediana abaixo de 165 fps ou, em metade
+    das vezes, mais de 1 em 10 quadros atrasados. O "trabalho" não conta: em alguns laços inclui a espera."""
     p = os.path.join(os.environ.get('LOCALAPPDATA', ''), 'lv-quadros.log')
     if not os.path.exists(p):
         return []
     lim = (datetime.datetime.now() - datetime.timedelta(days=days)).strftime('%Y-%m-%d %H:%M:%S')
-    bad = []
+    since = {}  # Quando a versão de hoje foi instalada: as medidas de antes não dizem nada sobre ela.
+    try:
+        import versoes
+        for row in reversed(versoes.ultimos(days * 24)):
+            since[row[2]] = row[0]
+    except Exception:  # noqa: BLE001
+        pass
+    loops, total = {}, 0
     for ln in open(p, encoding='utf-8', errors='replace'):
-        if ln[:19] < lim:
-            continue
-        m = re.search(r'(\d+) acima de 1,5 quadro; trabalho [\d.]+ ms, pior ([\d.]+) ms', ln)
-        if m and float(m.group(2)) > 5.6:
-            bad.append(ln.strip())
-    return bad
+        m = re.match(r'(\S+ \S+) (\S+) (.+?): (\d+) quadros, ritmo [\d.]+ ms \((\d+) fps\), pior [\d.]+ ms, '
+                     r'(\d+) acima', ln)
+        if m and m[1] >= max(lim, since.get(m[2], '')) and int(m[4]) >= 30:
+            loops.setdefault((m[2].replace('local@', ''), m[3]), []).append((int(m[5]), int(m[6]) / int(m[4])))
+            total += 1
+    out = []
+    for (mod, what), runs in sorted(loops.items()):
+        fast = sum(f > 200 for f, _ in runs)
+        fps = sorted(f for f, _ in runs)[len(runs) // 2]
+        late = sorted(s for _, s in runs)[len(runs) // 2]
+        if fast:
+            out.append(f'{mod} "{what}": {fast} de {len(runs)} vezes acima de 200 fps (laço sem esperar a tela)')
+        if fps < 165 or late > .1:
+            out.append(f'{mod} "{what}": {fps} fps na mediana de {len(runs)} vezes, {late:.0%} dos quadros atrasados')
+    return [f'Quadros ({days} dias, {total} animações): ' + ('fora do ritmo:' if out else 'todas no ritmo da tela')] + \
+        ['  ' + r for r in out] if total else []
 
 
 def drift():
@@ -199,10 +217,7 @@ def main(argv):
         news = [ln.split()[0] for ln in open(up, encoding='utf-8') if 'NOVA VERSÃO' in ln]
         if news:
             lines.append('Originais com versão nova (python tools/upstream-check.py --diff <id>): ' + ', '.join(news))
-    sf = slow_frames(days)
-    if sf:
-        lines.append(f'Quadros com trabalho acima de 5,6 ms (lv-quadros.log): {len(sf)}; últimos:')
-        lines += ['  ' + r for r in sf[-3:]]
+    lines += frames(days)
     he = handler_errors(days)
     if he:
         lines.append(f'Tratadores que falharam (lv-erros.log): {len(he)}; últimos:')
@@ -224,6 +239,8 @@ def main(argv):
     out, rc = run([sys.executable, os.path.join(ROOT, 'tools', 'regras.py')])
     if rc == 1:
         lines.append('Regras: ' + out.strip().splitlines()[-1] + ' (python tools/regras.py)')
+    out, _ = run([sys.executable, os.path.join(ROOT, 'tools', 'conflicts.py')])
+    lines += ['Conflito entre mods (python tools/conflicts.py): ' + x[6:] for x in out.splitlines() if x[:5] in ('NOVO ', 'AVISO')]
     out, _ = run(['git', 'status', '--porcelain'])
     n = len([x for x in out.splitlines() if x.strip()])
     if n:

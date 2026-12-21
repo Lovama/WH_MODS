@@ -527,6 +527,7 @@ void ToolClose() { StartClose(); }
 LRESULT CALLBACK ToolProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     ToolUi* ui = tw.ui;
     if (!ui) return DefWindowProcW(hwnd, msg, wp, lp);
+    if (DragCard(hwnd, msg, wp)) return 0;
     switch (msg) {
         case WM_NCHITTEST: {
             POINT p{GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};

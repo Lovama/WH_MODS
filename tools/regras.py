@@ -15,6 +15,9 @@ Regras (as do CLAUDE.md e as armadilhas que já derrubaram o Explorer):
   linha     linha de execução própria (CreateThread/std::thread) que usa WinRT sem try: a exceção vira
             std::terminate (0x40000015 em libc++.whl) e derruba o processo
   congela   fundo congelado (BitBlt/PrintWindow da tela para vidro) em vez de WGC ao vivo
+  config    texto de configuração com ": " sem aspas: o Windhawk recusa a página de configurações inteira
+  processo  mod de ferramenta que desiste se o processo velho ainda não fechou (sem WaitForSingleObject na trava
+            windhawk-tool-mod_): depois de reinstalar não sobra processo nenhum (P-016)
 
 Um caso conferido e aceito vai para tools/regras-ok.txt como "<arquivo>|<regra>|<trecho do código>"
 (o trecho é comparado sem espaços nas pontas; o número da linha não importa). Sai com 1 se houver caso novo.
@@ -38,6 +41,9 @@ RULES = [
     ('fonte', re.compile(r'(?:CreateTextFormat\s*\([^;]*?,\s*|FontSize\s*\(\s*|FontSize\s*=\s*|fontSize\s*=\s*)(1[5-9]|[2-9]\d)(?:\.\d+)?f?\b')),
     ('congela', re.compile(r'\b(?:BitBlt|PrintWindow)\s*\([^;]*(?:GetDC\s*\(\s*(?:nullptr|NULL|0)\s*\)|hdcScreen|screenDC)')),
 ]
+
+
+CONFIG = re.compile(r'\s+\$[^:]+(?::[\w-]+)?: (?!["\']).*: ')
 
 
 def files(argv):
@@ -96,6 +102,8 @@ def check(path):
             in_settings = '==/' not in ln
             continue
         if in_settings:
+            if CONFIG.match(ln):
+                hits.append((rel, i, 'config', ln.strip()))
             continue
         code = code_part(ln, state)
         if not code.strip():
@@ -106,7 +114,11 @@ def check(path):
                 if name == 'xaml' and re.search(r'\{\s*try\b', ' '.join(lines[i - 1:i + 4])):
                     continue
                 hits.append((rel, i, name, ln.strip()))
-    hits += thread_hits(rel, '\n'.join(lines))
+    src = '\n'.join(lines)
+    hits += thread_hits(rel, src)
+    for m in re.finditer(r'CreateMutex\w*\([^;]*windhawk-tool-mod_', src):
+        if 'WaitForSingleObject' not in src[m.end():m.end() + 1200]:
+            hits.append((rel, src[:m.end()].count('\n') + 1, 'processo', 'a trava windhawk-tool-mod_ não espera o processo velho'))
     return hits
 
 

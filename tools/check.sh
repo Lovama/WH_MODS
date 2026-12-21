@@ -3,7 +3,9 @@
 #  1. the settings block (YAML): no "key: value" hidden inside a text, which
 #     Windhawk rejects ("bad indentation of a mapping entry");
 #  2. a full build with Windhawk's own compiler and the mod's @compilerOptions,
-#     so compile and link errors show up here first.
+#     so compile and link errors show up here first. Without @architecture,
+#     Windhawk builds it for 32 bits too (windhawk.exe is one): so does this,
+#     both at the same time.
 # Usage: tools/check.sh path/to/mod.wh.cpp [--syntax-only]
 set -euo pipefail
 
@@ -44,9 +46,22 @@ cd "$compiler"
 if [[ "${2:-}" == "--syntax-only" ]]; then
     ./bin/clang++.exe @compile_flags.txt -I include -fsyntax-only "$mod"
 else
-    # shellcheck disable=SC2086
-    ./bin/clang++.exe @compile_flags.txt -I include -O2 -shared \
-        -DWH_MOD_ID="L\"$id\"" -DWH_MOD_VERSION="L\"$version\"" \
-        "$mod" -o "$out_dir/$id.dll" $options -luser32
+    build() {  # <target> <bits>
+        # shellcheck disable=SC2086
+        ./bin/clang++.exe @compile_flags.txt -target "$1" -I include -O2 -shared \
+            -DWH_MOD_ID="L\"$id\"" -DWH_MOD_VERSION="L\"$version\"" \
+            "$mod" -o "$out_dir/$id.$2.dll" $options -luser32
+    }
+    pid32=""
+    if ! grep -qE '^// @architecture ' "$mod"; then
+        build i686-w64-mingw32 32 > "$out_dir/$id.32.txt" 2>&1 &
+        pid32=$!
+    fi
+    build x86_64-w64-mingw32 64
+    if [[ -n "$pid32" ]] && ! wait "$pid32"; then
+        cat "$out_dir/$id.32.txt"
+        echo "32 bits: não compila (o Windhawk instala as duas versões)"
+        exit 1
+    fi
 fi
 echo "ok"

@@ -240,6 +240,7 @@ struct PowerScreen {
             if (shown) ShowWindow(hwnd, SW_HIDE), shown = false;
             return;
         }
+        t.alive = true;
         auto& c = t.ctx;
         c->CopySubresourceRegion(mips.Get(), 0, 0, 0, 0, t.last.Get(), 0, nullptr);
         c->GenerateMips(srv.Get());

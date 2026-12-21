@@ -215,3 +215,4 @@ mods/explorer-gpu/explorer-gpu-lv.wh.cpp|mola|springRow_ = -1; springPath_.clear
 mods/explorer-gpu/explorer-gpu-lv.wh.cpp|mola|SpringLoad(*s, HitItem(*s, point));
 mods/explorer-gpu/explorer-gpu-lv.wh.cpp|hover|!state.hoverAnimationActive) return false;
 mods/explorer-gpu/explorer-gpu-lv.wh.cpp|hover|int(pointerChanged),int(repaint),int(state.hoverAnimationActive),
+tools/test/src/vidro.cpp|timer|for (int i = 0; i < 100 && g_borderless < 2; i++) Sleep(20);

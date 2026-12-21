@@ -2,12 +2,12 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **Arquivo:** `mods/capture-bar/capture-bar-lv.wh.cpp` (2790 linhas) · versão 1.2.1 · roda em `explorer.exe` · x86-64
+- **Arquivo:** `mods/capture-bar/capture-bar-lv.wh.cpp` (3171 linhas) · versão 1.3 · roda em `explorer.exe` · x86-64
 - **O que faz:** Win+Shift+S abre uma barra de vidro: recorte, janela, tela inteira, atraso de 3 s, conta-gotas, régua, gravar vídeo (H.264 pela GPU, com o som do PC) e GIF; salva em Capturas e copia
 - **Configurações** (8): `hotkey`, `winShiftS`, `ctrlShiftS`, `audio`, `videoFps`, `gifFps`, `gifMaxSeconds`, `gifMaxWidth`
 - **Ganchos e escutas** (1):
-  - 2752: `g_keyHook = SetWindowsHookExW(WH_KEYBOARD_LL, KeyProc, GetModuleHandleW(nullptr), 0);`
-- **Mapa** (77 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/capture-bar/capture-bar-lv.wh.cpp`): 101 LvHandlerFailed · 134 LvThreadStart · 150 LvThread · 422 LvThemeValue · 495 LvGlassJoinAccess · 2762 Wh_ModInit · 2773 Wh_ModUninit · 2788 Wh_ModSettingsChanged
+  - 3133: `g_keyHook = SetWindowsHookExW(WH_KEYBOARD_LL, KeyProc, GetModuleHandleW(nullptr), 0);`
+- **Mapa** (91 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/capture-bar/capture-bar-lv.wh.cpp`): 150 LvHandlerFailed · 183 LvThreadStart · 199 LvThread · 410 LvGfxNew · 484 LvThemeValue · 544 LvGlassUse · 599 LvGlassScreen · 612 LvGlassWatchScreen · 642 LvGlassJoinAccess · 658 LvGlassLook · 692 LvGlassProbe · 726 LvGlassDiffers · 909 LvGlassFrame · 3143 Wh_ModInit · 3154 Wh_ModUninit · 3169 Wh_ModSettingsChanged
 
 <!-- /auto -->
 
@@ -74,3 +74,13 @@
   (e 2 de cada um: Explorer GPU, Área de transferência, Barra de downloads) sem mudar nada: 214 linhas do
   `nvwgf2umx.dll` e ~707 MB privados antes e depois. Provavelmente acabou com a peça `lv-vidro` (15/12).
 - **20/12:** a peça `lv-vidro` guarda a linha da permissão "sem borda" e o `Wh_ModUninit` espera por ela (`LvGlassJoinAccess`): descarregar o mod nos 5 s da primeira pergunta deixava a linha rodando código que já tinha saído.
+- **1.3 (21/12): o vidro novo** (peça `lv-vidro`): até 180 quadros/s (a captura parava em 60) e só redesenha quando algo
+  muda atrás do cartão; antes o próprio cartão contava como mudança e ele se redesenhava sem parar. Com a tela apagada a
+  captura fecha; se o driver de vídeo reinicia, os visuais são refeitos.
+  - **O mouse:** cada mensagem redesenhava a tela inteira (até 551 fps no `lv-quadros.log`). Agora a mensagem só marca
+    `RedrawOverlay()` e o laço desenha uma vez por quadro do monitor (`DrawPending`, peça `lv-relogio`). A sombra da barra
+    e da pílula (dois desfoques por quadro num bitmap da tela toda) é desenhada uma vez por tamanho (`ShapeShadow`).
+  - **Gravação acima de 60 fps** (`videoFps`): a sessão da gravação também parava em 60; agora segue a opção.
+  - **Corrida ao parar a gravação:** `g_recCalls` conta a chamada antes de olhar o gravador (o `inFlight` ficava dentro
+    dele e podia ser lido depois de apagado).
+  - **PrintScreen e Win+Shift+S** passam para o Windows quando não há janela da barra (antes a tecla sumia).

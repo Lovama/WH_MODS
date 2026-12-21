@@ -2,15 +2,15 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **Arquivo:** `mods/clipboard/clipboard-lv.wh.cpp` (2337 linhas) · versão 1.1.1 · roda em `explorer.exe` · x86-64
+- **Arquivo:** `mods/clipboard/clipboard-lv.wh.cpp` (2618 linhas) · versão 1.2 · roda em `explorer.exe` · x86-64
 - **O que faz:** Histórico da área de transferência em vidro: Win+V abre perto do cursor de texto, com busca, imagens, arquivos e itens fixados
 - **Configurações** (5): `winV`, `maxItems`, `images`, `files`, `shelf`
 - **Ganchos e escutas** (3):
-  - 1152: `g_keyHook = SetWindowsHookExW(WH_KEYBOARD_LL, KeyHook, self, 0);`
-  - 1188: `if (g_listener && !AddClipboardFormatListener(g_listener)) Wh_Log(L"AddClipboardFormatListener falho`
-  - 2310: `Wh_SetFunctionHook(doDragDrop, reinterpret_cast<void*>(DoDragDrop_Hook),`
-- **Mapa** (91 funções): 108 capture · 109 directx · 110 direct3d11 · 116 LvHandlerFailed · 143 LvThreadJob · 149 LvThreadStart · 165 LvThread · 196 IGraphicsCaptureItemInterop · 200 IDirect3DDxgiInterfaceAccess · 206 Gfx · 220 FamilyExists · 231 EnsureGfx · 283 Rgba · 288 LvThemeValue · 296 ThemeGlass · 301 RefreshTheme · 314 Capture · 336 RequestBorderless · 361 LvGlassJoinAccess · 368 OnFrame · 406 StopCapture · 431 StartCapture · 498 NowMs · 509 SinceMs · 520 EaseInOut · 527 Ease · 538 TargetBitmap · 547 Present · 568 Expand · 579 Item · 586 Utf8 · 594 Wide · 602 ReadAll · 618 WriteAll · 632 IndexLock · 645 Split · 653 LoadIndex · 680 SaveIndex · 689 Ext · 691 DropPayload · 693 NowUnixMs · 701 BootUnixMs · 704 MyHeader · 706 SameBoot · 714 StartupCleanup · 744 HashOf · 753 PreviewOf · 770 DibToPng · 825 PngSize · 839 ClipCapture · 848 ClipBytes · 860 ReadClipboard · 903 Store · 987 CardJob · 992 CardThread · 1008 OpenCard · 1028 ShowCard · 1093 KeyHook · 1116 ListenerProc · 1146 UpdateKeyHook · 1163 ListenerThread · 1231 ShelfMode · 1237 ShelfItem · 1243 Shelf · 1281 DoDragDrop_Hook · 1289 SetShelfStage · 1296 ShelfGlass · 1298 LoadItemIcon · 1343 PruneShelf · 1351 DrawShelfText · 1365 DrawCardBase · 1421 ShelfRowRect · 1427 ShelfClearRect · 1433 Layout · 1444 RenderTab · 1474 RenderPanel · 1536 RenderShelfBack · 1569 SetBackClip · 1589 ReleaseShelfVisuals · 1599 BuildShelfVisuals · 1678 UpdateRegion · 1699 ShelfFullScreenBusy · 1716 EnsureShelfShown · 1737 HideShelf · 1748 OpenPanel · 1772 ClosePanel · 1794 RefreshShelf · 1811 AddShelfItems · 1841 HasFiles · 1854 SetDropLabel · 1873 ShelfDropTarget · 1961 ShelfHit · 1972 InPanel · 1977 InTab · 1982 ShowInFolder · 1990 DragOut · 2019 ShelfWndProc · 2144 OnShelfTimer · 2167 OnShelfTick · 2189 ShelfThread · 2257 StartShelf · 2271 StopShelf · 2287 LoadSettings · 2295 Wh_ModInit · 2315 Wh_ModAfterInit · 2319 Wh_ModUninit · 2332 Wh_ModSettingsChanged
-- **Citado em:** `docs/CONEXOES.md`: 184 (Área de transferência — o mod guarda, o ), 239 (Prateleira — arrasto do Explorador) · `docs/TESTES.md`: 409 (Área de transferência (lv) 1.0 + cartão ), 622 (Área de transferência (lv) 1.1: pratelei) · `docs/HISTORICO.md`: 225 (Grupo H: Área de transferência em vidro )
+  - 1395: `HHOOK hook = SetWindowsHookExW(WH_KEYBOARD_LL, KeyHook, self, 0);`
+  - 1481: `if (g_listener && !AddClipboardFormatListener(g_listener)) Wh_Log(L"AddClipboardFormatListener falho`
+  - 2590: `Wh_SetFunctionHook(doDragDrop, reinterpret_cast<void*>(DoDragDrop_Hook),`
+- **Mapa** (101 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/clipboard/clipboard-lv.wh.cpp`): 73 LvFullScreen · 133 LvHandlerFailed · 166 LvThreadStart · 182 LvThread · 244 LvGfxNew · 318 LvThemeValue · 378 LvGlassUse · 433 LvGlassScreen · 446 LvGlassWatchScreen · 476 LvGlassJoinAccess · 492 LvGlassLook · 526 LvGlassProbe · 560 LvGlassDiffers · 743 LvGlassFrame · 1256 RunCard · 1367 KeyHook · 1420 UpdateKeyHook · 1573 DoDragDrop_Hook · 2574 Wh_ModInit · 2595 Wh_ModAfterInit · 2599 Wh_ModUninit · 2613 Wh_ModSettingsChanged
+- **Citado em:** `docs/CONEXOES.md`: 187 (Área de transferência — o mod guarda, o ), 242 (Prateleira — arrasto do Explorador), 265 (Quem é o único — vários `explorer.exe` () · `docs/TESTES.md`: 409 (Área de transferência (lv) 1.0 + cartão ), 622 (Área de transferência (lv) 1.1: pratelei) · `docs/HISTORICO.md`: 225 (Grupo H: Área de transferência em vidro )
 
 <!-- /auto -->
 
@@ -36,10 +36,20 @@
     (o Explorador move, Ctrl+Z desfaz); o item sai da lista quando o arquivo some do caminho (tique de 1 s).
   - A aba não tem vidro ao vivo (cor sólida), para não capturar a tela enquanto houver itens; o painel tem
     (a captura roda com ele aberto e mais 5 s).
-  - Tela cheia: **não usar `QUNS_BUSY`**: com a barra que se esconde, toda janela maximizada conta como
-    ocupada e a aba sumia (medido). Vale D3D exclusivo, apresentação ou janela sem título cobrindo o monitor.
+  - Tela cheia: peça `lv-tela-cheia` (`LvFullScreen`). **Nunca `QUNS_BUSY`**: com a barra que se esconde, toda janela
+    maximizada conta como ocupada e a aba sumia (medido).
   - Testado com arrastos de verdade (`scratchpad/shelf/shelftest.ps1`, roda em integridade média por
     `runas /trustlevel:0x20000`; a posição do ícone vem do contrato item-rect do Explorer GPU): arquivo
     guardado sem sair do lugar; aba → painel; arrastado para outra pasta = movido.
   - Armadilha: descarregar o mod no meio de um arrasto do Explorer volta para o gancho já descarregado.
 - **20/12:** a peça `lv-vidro` guarda a linha da permissão "sem borda" e o `Wh_ModUninit` espera por ela (`LvGlassJoinAccess`): descarregar o mod nos 5 s da primeira pergunta deixava a linha rodando código que já tinha saído.
+- **1.2 (21/12): o vidro novo** (peça `lv-vidro`): até 180 quadros/s (a captura parava em 60) e só redesenha quando algo
+  muda atrás do cartão; antes o próprio cartão contava como mudança e ele se redesenhava sem parar. Com a tela apagada a
+  captura fecha; se o driver de vídeo reinicia, os visuais são refeitos.
+  - **O gancho do Win+V tem uma linha só dele** (`KeyThread`). Era a mesma linha que lê e grava a área de transferência, e
+    o Windows espera o gancho a cada tecla do PC inteiro: com uma imagem grande, digitar em qualquer app esperava junto.
+    A cópia do `lv-stage.dll` também saiu dela (`RunCard`, na linha do cartão).
+  - Depois de Win+L, o primeiro "v" digitado abria o cartão: agora pergunta ao Windows se o Win está apertado
+    (`GetAsyncKeyState`).
+  - O relógio de 1 s da prateleira só anda com itens nela ou com ela à mostra.
+  - Tela cheia: a regra que era só daqui (não usar `QUNS_BUSY`) virou a peça `lv-tela-cheia`, usada por todos.

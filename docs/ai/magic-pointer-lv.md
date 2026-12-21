@@ -2,7 +2,7 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **Arquivo:** `mods/magic-pointer/magic-pointer-lv.wh.cpp` (17412 linhas) · versão 1.0.6-lv.10 · roda em `windhawk.exe`
+- **Arquivo:** `mods/magic-pointer/magic-pointer-lv.wh.cpp` (17418 linhas) · versão 1.0.6-lv.11 · roda em `windhawk.exe`
 - **O que faz:** Chacoalhe o mouse, selecione qualquer coisa na tela e mande para o app do Claude ou do Gemini
 - **Configurações** (96): `shake`, `sensitivity`, `hotkey`, `typeToAsk`, `appActions`, `excludedApps`, `fullscreen`, `glowColor`, `glass`, `ripple`, `theme`, `auto`, `light`, `dark`, `auto`, `light`, `dark`, `language`, `auto`, `en`, `pointerSize`, `customCursor`, `dim`, `hint`, `timeout`, `highlight`, `ocr`, `browser`, `default`, `chrome`, `edge`, `firefox`, `brave`, `zen`, `opera`, `vivaldi`, `librewolf`, `waterfox`, `floorp`, `custom`, `default`, `chrome`, `edge`, `firefox`, `brave`, `zen`, `opera`, `vivaldi`, `librewolf`, `waterfox`, `floorp`, `custom`, `browserPath`, `screenshotFolder`, `apiKey`, `model`, `fast`, `balanced`, `smart`, `fast`, `balanced`, `smart`, `suggestions`, `translateTo`, `auto`, `Arabic`, `Bengali`, `Croatian`, `Czech`, `Danish`, `Dutch`, `English`, `Finnish`, `French`, `German`, `Greek`, `Hebrew`, `Hindi`, `Hungarian`, `Indonesian`, `Italian`, `Japanese`, `Korean`, `Norwegian`, `Persian`, `Polish`, `Portuguese`, `Romanian`, `Russian`, `Spanish`, `Swedish`, `Tamil`, `Thai`, `Turkish`, `Ukrainian`, `Vietnamese`
 - **Ganchos e escutas** (7):
@@ -12,9 +12,9 @@
   - 16525: `want ? RegisterHotKey(g_messageWindow, kHotkeyCardEscape, MOD_NOREPEAT, VK_ESCAPE) != FALSE`
   - 16664: `g_foregroundHook = SetWinEventHook(`
   - 16694: `g_hotkeyRegistered = RegisterHotKey(g_messageWindow, kHotkeyActivate,`
-  - 17234: `Wh_SetFunctionHook(entryPoint, (void*)EntryPoint_Hook, nullptr);`
-- **Mapa** (664 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/magic-pointer/magic-pointer-lv.wh.cpp`): 11958 LvAppActions · 15929 LvWaitVblank · 15930 LvFrameMs · 17162 EntryPoint_Hook · 17167 Wh_ModInit · 17246 Wh_ModAfterInit · 17307 Wh_ModSettingsChanged · 17315 Wh_ModUninit
-- **Mudanças em relação ao original** (`upstream/magic-pointer`): 1399 linhas novas ou trocadas, em 80 trechos. Os maiores:
+  - 17240: `Wh_SetFunctionHook(entryPoint, (void*)EntryPoint_Hook, nullptr);`
+- **Mapa** (664 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/magic-pointer/magic-pointer-lv.wh.cpp`): 11958 LvAppActions · 15929 LvWaitVblank · 15930 LvFrameMs · 17162 EntryPoint_Hook · 17167 Wh_ModInit · 17252 Wh_ModAfterInit · 17313 Wh_ModSettingsChanged · 17321 Wh_ModUninit
+- **Mudanças em relação ao original** (`upstream/magic-pointer`): 1405 linhas novas ou trocadas, em 81 trechos. Os maiores:
   - 6377–6703 (327): struct RippleGpuConstants
   - 12519–12698 (180): class SelectionFlight
   - 381–469 (89): struct LvFrameMeter
@@ -100,3 +100,4 @@
   sem API (`ResetChips`). Cada uma é um `Chip` com `prompt`: com a caixa vazia, esse pedido é escrito no
   assistente usado por último (ícone dele), como sempre **sem Enter**; com texto digitado, vale o texto. Só en e
   pt-BR. Falta o dono testar (TESTES).
+- **lv.11 (21/12):** o processo de ferramenta espera o velho sair ao reinstalar (P-016; era a mesma corrida do Flip 3D).

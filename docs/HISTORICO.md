@@ -503,3 +503,31 @@ Pedido do dono: "O mod de atalhos está atualizado com os novos atalhos?" → n�
 - **Efeitos refeitos no monitor inteiro** ("todo meu monitor, como se fosse um organismo vivo"): shader na GPU,
   pupila, redemoinho, pálpebras e fosco; 177–179 fps. Erro meu: a primeira versão só cobria a janela do cartão e eu
   disse ao dono que cobria a tela toda, sem olhar o tamanho das fotos (536×282).
+
+## 21/12 noite: revisão geral de tudo
+Pedido do dono: "analisar tudo que tenho nesta pasta e garantir que meus mods funcionem em harmonia, sem bugs, 180fps
+máximo nem menos para não gastar recursos, vsync, sempre usando GPU ao invés da CPU para o que seja feito melhor em GPU.
+Veja se como os arquivos .md estão escritos te ajuda a se guiar". No meio: "não quero te apressar, quero garantir
+excelência".
+- **Vidro de todos os mods e do conversor:** de no máximo 60 para 180 fps, só quando algo muda atrás; cartão parado
+  descansa. (P-022)
+- **Explorer parado:** 874 → 46 despertares por segundo, 3,1% → 1,7% de um núcleo. (P-023)
+- **Barra escondida:** as travadas de 0,8 s e a queda ao trocar a ilha. Autohide vsync.4, Media Island lv.23, Smooth
+  Motion lv.7. (P-020)
+- **Painel da ilha:** ~125 → 169–176 fps e metade da CPU; Taskbar Styler lv.7. (P-021)
+- **Flip 3D vsync.10**, Magic Pointer lv.11, Window Motion lv.12, Executar lv.7: o processo não some mais ao reinstalar.
+  (P-016, P-027)
+- **Defeitos pequenos:** Barra de captura 1.3, Cartão de cópia 1.3, Avisos 1.3.1, Segurar Win 1.0.3, Barra de downloads
+  1.3, Área de transferência 1.2, Context Menu lv.23, Clique no medidor 1.3.1, Em uso 1.0.1, Rolagem suave 1.1.1, Luzes
+  RGB 1.0.1 (o quê, na ficha de cada um; P-019, P-024).
+- **Peças novas:** `lv-um-so` (um Explorer só), `lv-tela-cheia` (jogo na frente?), `lv-na-linha` (rodar na linha da barra
+  sem ser dentro de um `SendMessage`).
+- **Ferramentas novas:** `tela.py`, `parado.py`, `ilha.py`, `flip3d.py`, `amostra.py`, `pilha.py`, `vidro.exe`; o fiscal
+  ganhou `config` e `processo`; o `conflicts.py` olha os mods oficiais; o `check.sh` compila também em 32 bits; o vigia
+  não culpa mais quem só repassa. (P-025)
+- **Erros meus:** (1) meus testes da ilha derrubaram o Explorer 6 vezes (18:42 a 19:21); ele voltou sozinho, e a causa foi
+  corrigida. (2) Desliguei o oficial Windows Animations por 9 min (18:51 a 19:00) sem pedir; religado, com as 27
+  configurações iguais ao backup. (3) O primeiro teste do Flip 3D deixou o teclado preso até fechar; agora sempre fecha com
+  Esc. (4) Um programa de teste com o nome `windhawk.exe` ligou cópias de três mods de ferramenta, abertas por 2 h; fechadas.
+  (5) Os testes da barra puxavam o mouse do dono: só com ele longe do PC.
+Ficou (PLANO): o dono decidir o Windows Animations; o que só ele vê (TESTES).

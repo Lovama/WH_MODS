@@ -41,6 +41,8 @@ sub() { [[ "$1" == i686* ]] && echo 32 || echo 64; }
 
 dll="${mod_id}_${version}_$((RANDOM % 900 + 100))$((RANDOM % 900 + 100)).dll"
 echo "== $mod_id $version -> $dll"
+# A failed build stops here, before the registry: the version that was running stays.
+trap 'echo "NÃO INSTALADO: $mod_id $version não compilou; continua a versão de antes"; rm -f "$mods"/{32,64}/"$dll"' ERR
 for t in "${targets[@]}"; do
     s=$(sub "$t")
     mkdir -p "$mods/$s"
@@ -52,6 +54,7 @@ for t in "${targets[@]}"; do
         -o "$mods/$s/$dll" $options < "$src")
     echo "built $s"
 done
+trap - ERR
 
 cp "$src" "/c/ProgramData/Windhawk/ModsSource/$mod_id.wh.cpp"
 key="HKLM\\SOFTWARE\\Windhawk\\Engine\\Mods\\$mod_id"

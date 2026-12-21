@@ -2,7 +2,7 @@
 // @id              modern-run-dialog-ui-lv
 // @name            Run Dialog (lv)
 // @description     Executar (Win+R) moderno e opaco, desenhado pela GPU, com histórico, sugestões e comandos próprios
-// @version         7.0.1.0-lv.6
+// @version         7.0.1.0-lv.7
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
@@ -1826,6 +1826,10 @@ private:
     RECT measuredRect{};
     ComPtr<ID3D11Texture2D> monitorTex;
     bool haveMonitor = false;
+    ComPtr<ID3D11Texture2D> probeTex;  // lv: SameBackdrop
+    HANDLE probeReady = nullptr;
+    bool still = false;
+    int unchecked = 0;
     ComPtr<ID3D11Texture2D> backdropTex, softTex, crispTex;
     ComPtr<ID2D1Bitmap1> backdropBmp, softBmp, crispBmp, lumTarget, lumRead;
     ComPtr<ID3D11ShaderResourceView> softSrv, crispSrv;
@@ -1846,6 +1850,7 @@ private:
     bool CreateTree();
     bool CreateShaders();
     bool EnsureCapture(HMONITOR monitor);
+    bool SameBackdrop(wgc::Direct3D11CaptureFrame const& frame, ID3D11Texture2D* fresh);
     void StopCapture();
     bool CopyRegion(ID3D11Texture2D* frame, const GlassParams& g, int w, int h, int pad);
     bool DrawGlass(const GlassParams& g);
@@ -1966,7 +1971,7 @@ void Engine::Stop() {
         CloseHandle(thread);
         thread = nullptr;
     }
-    for (HANDLE* e : {&wake, &frameEvent, &animCommitted, &lumReady}) {
+    for (HANDLE* e : {&wake, &frameEvent, &animCommitted, &lumReady, &probeReady}) {
         if (*e) CloseHandle(*e);
         *e = nullptr;
     }
@@ -2267,6 +2272,16 @@ bool Engine::EnsureCapture(HMONITOR monitor) {
             session.IsBorderRequired(false);
         } catch (...) {
         }
+        // lv: the capture's own default is one frame every 16 ms (60 fps), whatever the monitor does. And the
+        // list of what changed in each frame (SameBackdrop).
+        try {
+            session.MinUpdateInterval(std::chrono::milliseconds(1));
+        } catch (...) {
+        }
+        try {
+            session.DirtyRegionMode(wgc::GraphicsCaptureDirtyRegionMode::ReportOnly);
+        } catch (...) {
+        }
         session.StartCapture();
     } catch (winrt::hresult_error const& e) {
         Fail(L"the screen capture", e.code().value);
@@ -2280,6 +2295,68 @@ bool Engine::EnsureCapture(HMONITOR monitor) {
     haveBackdrop = false;
     haveMonitor = false;
     return true;
+}
+
+// lv: the glass's own commits come back as frames, though the dialog isn't in the picture: drawn every time, the
+// glass would feed itself for ever. A frame that may be only ours (or that doesn't touch the glass) is compared
+// with the last picture (monitorTex); the same rule as shared/lv-vidro.h.
+bool Engine::SameBackdrop(wgc::Direct3D11CaptureFrame const& frame, ID3D11Texture2D* fresh) {
+    RECT part = region, own{};
+    GetWindowRect(host, &own);
+    OffsetRect(&part, -monitorRect.left, -monitorRect.top);
+    OffsetRect(&own, -monitorRect.left, -monitorRect.top);
+    if (IsRectEmpty(&part)) return false;
+    bool ours = true;
+    try {
+        for (auto const& d : frame.DirtyRegions()) {
+            const RECT r{d.X, d.Y, d.X + d.Width, d.Y + d.Height};
+            RECT hit, both;
+            if (!IntersectRect(&hit, &r, &part)) continue;
+            UnionRect(&both, &r, &own);
+            ours = ours && EqualRect(&both, &own);
+        }
+    } catch (...) {
+    }
+    if (!ours && !still && ++unchecked < 8) return false;
+    unchecked = 0;
+    still = false;
+    const UINT rw = part.right - part.left, rh = part.bottom - part.top;
+    D3D11_TEXTURE2D_DESC have{};
+    if (probeTex) probeTex->GetDesc(&have);
+    if (have.Width != rw || have.Height != rh * 2) {
+        probeTex.Reset();
+        D3D11_TEXTURE2D_DESC td{};
+        td.Width = rw;
+        td.Height = rh * 2;
+        td.MipLevels = td.ArraySize = td.SampleDesc.Count = 1;
+        td.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+        td.Usage = D3D11_USAGE_STAGING;
+        td.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+        if (FAILED(d3d->CreateTexture2D(&td, nullptr, &probeTex))) return false;
+    }
+    if (!probeReady) probeReady = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    ComPtr<IDXGIDevice2> dxgi2;
+    if (!probeReady || FAILED(d3d.As(&dxgi2))) return false;
+    const D3D11_BOX box{(UINT)part.left, (UINT)part.top, 0, (UINT)part.right, (UINT)part.bottom, 1};
+    d2dLock->Enter();
+    ctx->CopySubresourceRegion(probeTex.Get(), 0, 0, 0, 0, monitorTex.Get(), 0, &box);
+    ctx->CopySubresourceRegion(probeTex.Get(), 0, 0, rh, 0, fresh, 0, &box);
+    HRESULT hr = dxgi2->EnqueueSetEvent(probeReady);
+    d2dLock->Leave();
+    // A GPU too busy to answer in 20 ms: in doubt, it changed.
+    if (FAILED(hr) || WaitForSingleObject(probeReady, 20) != WAIT_OBJECT_0) return false;
+    D3D11_MAPPED_SUBRESOURCE map{};
+    d2dLock->Enter();
+    if (SUCCEEDED(ctx->Map(probeTex.Get(), 0, D3D11_MAP_READ, 0, &map))) {
+        const BYTE* row = (const BYTE*)map.pData;
+        still = true;
+        for (UINT yy = 0; yy < rh && still; yy++) {
+            still = !memcmp(row + (size_t)yy * map.RowPitch, row + (size_t)(rh + yy) * map.RowPitch, rw * 4);
+        }
+        ctx->Unmap(probeTex.Get(), 0);
+    }
+    d2dLock->Leave();
+    return still;
 }
 
 // The part of the screen around the dialog, from the captured frame.
@@ -2617,7 +2694,7 @@ void Engine::Run() {
 
         GlassParams g;
         bool gOn, gDirty, lDirty;
-        int lx, ly, lw, lh, kind;
+        int lw, lh, kind;
         bool top;
         uint64_t serial;
         RECT wantLum;
@@ -2629,8 +2706,6 @@ void Engine::Run() {
             glassDirty = false;
             lDirty = layoutDirty;
             layoutDirty = false;
-            lx = x;
-            ly = y;
             lw = w;
             lh = h;
             kind = animKind;
@@ -2710,11 +2785,13 @@ void Engine::Run() {
                             break;
                         }
                     }
+                    // lv: with the glass drawn, only a picture that changed under it is drawn again.
+                    const bool same = haveMonitor && gOn && glassDrawn && SameBackdrop(frame, frameTex.Get());
                     d2dLock->Enter();
                     ctx->CopyResource(monitorTex.Get(), frameTex.Get());
                     d2dLock->Leave();
                     haveMonitor = true;
-                    newFrame = true;
+                    newFrame = !same;
                 }
                 try {
                     frame.Close();
@@ -18523,8 +18600,14 @@ BOOL Wh_ModInit() {
         }
 
         if (GetLastError() == ERROR_ALREADY_EXISTS) {
-            Wh_Log(L"Tool mod already running (%s)", WH_MOD_ID);
-            ExitProcess(1);
+            // lv: on a reload this process can be born before the old one is
+            // gone. It used to give up at once, and no process was left (the
+            // P-016 of docs/PROBLEMAS.md): wait for the old one to close.
+            DWORD wait = WaitForSingleObject(g_toolModProcessMutex, 10000);
+            if (wait != WAIT_OBJECT_0 && wait != WAIT_ABANDONED) {
+                Wh_Log(L"Tool mod already running (%s)", WH_MOD_ID);
+                ExitProcess(1);
+            }
         }
 
         if (!WhTool_ModInit()) {

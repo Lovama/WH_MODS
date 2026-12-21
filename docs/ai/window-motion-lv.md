@@ -2,7 +2,7 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **Arquivo:** `mods/window-motion/window-motion-lv.wh.cpp` (3608 linhas) · versão 1.0-lv.11 · roda em `*`
+- **Arquivo:** `mods/window-motion/window-motion-lv.wh.cpp` (3617 linhas) · versão 1.0-lv.12 · roda em `*`
 - **O que faz:** Animações de janela pela GPU, travadas no monitor: abrir, minimizar, maximizar e fechar
 - **Configurações** (14): `open`, `dialog`, `minimize`, `swellMs`, `maximize`, `maximizeMs`, `close`, `closeMs`, `showDesktopCascade`, `cascadeStepMs`, `shadow`, `excludedApps`, `killHung`, `debugLog`
 - **Ganchos e escutas** (5):
@@ -10,8 +10,8 @@
   - 1418: `HHOOK hook = SetWindowsHookExW(WH_CALLWNDPROC, TrackHookProc, nullptr,`
   - 1497: `if (!WindhawkUtils::SetFunctionHook(CreateWindowExW, CreateWindowExW_Hook, &g_createWindowExWOrigina`
   - 1498: `!WindhawkUtils::SetFunctionHook(CreateWindowExA, CreateWindowExA_Hook, &g_createWindowExAOriginal)) `
-  - 3475: `Wh_SetFunctionHook(entryPoint, (void*)EntryPoint_Hook, nullptr);`
-- **Mapa** (114 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/window-motion/window-motion-lv.wh.cpp`): 1398 TrackHookProc · 1477 CreateWindowExW_Hook · 1485 CreateWindowExA_Hook · 1792 LvTickProc · 1804 LvTickStart · 1813 LvTickStop · 1821 LvWaitForTick · 3416 EntryPoint_Hook · 3430 Wh_ModInit · 3560 Wh_ModAfterInit · 3575 Wh_ModSettingsChanged · 3586 Wh_ModUninit
+  - 3484: `Wh_SetFunctionHook(entryPoint, (void*)EntryPoint_Hook, nullptr);`
+- **Mapa** (114 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/window-motion/window-motion-lv.wh.cpp`): 1398 TrackHookProc · 1477 CreateWindowExW_Hook · 1485 CreateWindowExA_Hook · 1792 LvTickProc · 1804 LvTickStart · 1813 LvTickStop · 1821 LvWaitForTick · 3416 EntryPoint_Hook · 3430 Wh_ModInit · 3569 Wh_ModAfterInit · 3584 Wh_ModSettingsChanged · 3595 Wh_ModUninit
 - **Citado em:** `docs/TESTES.md`: 222 (Conexões (2026-12-12): Tema, Espiar com ), 245 (Ferramentas (2026-12-13): context-menu-l), 607 (Window Motion (lv) lv.8: fechar programa)
 
 <!-- /auto -->
@@ -88,3 +88,10 @@
   swell, é trocada para a cortina quando chega a segunda. Efeito colateral: Win+↓ (minimizar com a tecla Windows)
   também sai pela borda. Medido (Paint + uma janela): esconder 57 quadros, voltar 57 quadros, 182 fps, 0 lentos.
   O `animacao.py` não serve aqui: o fundo animado (lv-fundo) entra na região e estraga a curva.
+- **lv.12 (21/12):**
+  - O processo de ferramenta espera o velho sair ao reinstalar (P-016; era a mesma corrida do Flip 3D).
+  - A descrição do Win+D nas configurações tinha ": " sem aspas: o Windhawk recusava a página de configurações inteira. O
+    fiscal agora acusa (regra `config`).
+- **Dois mods animam minimizar e restaurar (21/12):** o oficial **Windows Animations** faz o mesmo que este. Com os dois
+  ligados, a janela "fantasma" do oficial fica ~100 ms por cima da janela já aberta; com ele desligado, só a nossa (230 e
+  244 ms). Espera a decisão do dono (PLANO).

@@ -16,7 +16,7 @@ out="$(cygpath -w "$dest/lv-convert.new.exe")"
 dll="$(cygpath -w "$dest/lv-stage.new.dll")"
 map="$(cygpath -w "${TMPDIR:-/tmp}")\\lv-stage.map"
 libs=(-ld2d1 -ldwrite -ldcomp -ld3d11 -ldxgi -ldwmapi -lshcore -lwindowscodecs -lmfplat -lmf -lmfreadwrite -lmfuuid
-    -lshell32 -lshlwapi -lole32 -loleaut32 -luuid -luser32 -lgdi32 -lruntimeobject -lwindowsapp -lrstrtmgr -lbcrypt -lwevtapi -lkernel32)
+    -lshell32 -lshlwapi -lole32 -loleaut32 -luuid -luser32 -lgdi32 -lruntimeobject -lwindowsapp -lrstrtmgr -lbcrypt -lwevtapi -lpowrprof -lkernel32)
 (cd "$compiler" && ./bin/clang++.exe -std=c++23 -O2 -static -shared -DLV_STAGE_DLL \
     -DUNICODE -D_UNICODE -DWINVER=0x0A00 -D_WIN32_WINNT=0x0A00 -DNTDDI_VERSION=0x0A000008 \
     -target x86_64-w64-mingw32 "$src" -o "$dll" "${libs[@]}" "-Wl,-Map=$map")
@@ -28,7 +28,7 @@ python "$(dirname "$0")/versoes.py" guardar-stage "$(cygpath -w "$dest/lv-stage.
     -DUNICODE -D_UNICODE -DWINVER=0x0A00 -D_WIN32_WINNT=0x0A00 -DNTDDI_VERSION=0x0A000008 \
     -target x86_64-w64-mingw32 "$src" -o "$out" \
     -ld2d1 -ldwrite -ldcomp -ld3d11 -ldxgi -ldwmapi -lshcore -lwindowscodecs -lmfplat -lmf -lmfreadwrite -lmfuuid \
-    -lshell32 -lshlwapi -lole32 -loleaut32 -luuid -luser32 -lgdi32 -lruntimeobject -lwindowsapp -lrstrtmgr -lbcrypt -lwevtapi -lkernel32)
+    -lshell32 -lshlwapi -lole32 -loleaut32 -luuid -luser32 -lgdi32 -lruntimeobject -lwindowsapp -lrstrtmgr -lbcrypt -lwevtapi -lpowrprof -lkernel32)
 
 # A copy that is still running can't be replaced: it's renamed out of the way.
 if [[ -e "$dest/lv-convert.exe" ]]; then
