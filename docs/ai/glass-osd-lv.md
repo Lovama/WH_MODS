@@ -2,14 +2,14 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **Arquivo:** `mods/glass-osd/glass-osd-lv.wh.cpp` (1782 linhas) · versão 1.1.1 · roda em `explorer.exe` · x86-64
-- **O que faz:** Volume e brilho num cartão de vidro ao vivo embaixo da tela: teclas de volume, roda do mouse na barra (volume), Ctrl + roda sobre um app (volume só dele) e Shift + roda na barra (brilho, passo de 1%)
-- **Configurações** (6): `volumeStep`, `brightnessStep`, `volumeKeys`, `taskbarWheel`, `appWheel`, `holdMs`
+- **Arquivo:** `mods/glass-osd/glass-osd-lv.wh.cpp` (1883 linhas) · versão 1.2 · roda em `explorer.exe` · x86-64
+- **O que faz:** Volume e brilho num cartão de vidro ao vivo embaixo da tela: teclas de volume, roda do mouse na barra (volume), Ctrl + roda sobre um app (volume só dele) e Shift + roda na barra (brilho, passo de 1%); bateria dos fones sem fio ao conectar e quando acaba
+- **Configurações** (7): `volumeStep`, `brightnessStep`, `volumeKeys`, `taskbarWheel`, `appWheel`, `battery`, `holdMs`
 - **Ganchos e escutas** (3):
-  - 1651: `g_keyHook = SetWindowsHookExW(WH_KEYBOARD_LL, KeyboardProc, self, 0);`
-  - 1713: `WindhawkUtils::SetFunctionHook(wndProc, InputSiteWindowProc_Hook, &InputSiteWindowProc_Original);`
-  - 1748: `WindhawkUtils::SetFunctionHook(p, CreateWindowInBand_Hook, &CreateWindowInBand_Original);`
-- **Mapa** (65 funções): 104 LvHandlerFailed · 131 LvThreadJob · 137 LvThreadStart · 153 LvThread · 166 capture · 167 directx · 168 direct3d11 · 180 LoadSettings · 221 LvFrameMeter · 318 IGraphicsCaptureItemInterop · 322 IDirect3DDxgiInterfaceAccess · 328 Gfx · 342 FamilyExists · 353 EnsureGfx · 405 Rgba · 410 LvThemeValue · 418 ThemeGlass · 423 RefreshTheme · 436 Capture · 458 RequestBorderless · 483 LvGlassJoinAccess · 490 OnFrame · 528 StopCapture · 553 StartCapture · 620 NowMs · 631 SinceMs · 642 EaseInOut · 649 Ease · 660 TargetBitmap · 669 Present · 694 WithEndpointVolume · 710 ChangeVolume · 744 BrightnessThread · 813 Kind · 814 Phase · 820 Card · 855 SetTimerStage · 863 IconFor · 872 Glass · 874 RenderChrome · 962 RenderFill · 982 RenderBack · 1015 ReleaseVisuals · 1024 BuildVisuals · 1120 CurrentOpacity · 1126 AnimateOpacity · 1140 AnimateBar · 1156 PlaceWindow · 1174 Show · 1218 OnTimer · 1248 KnownFolder · 1249 KnownFolders · 1275 SameId · 1277 ProcessPath · 1288 ProcessHasId · 1326 AppAudio · 1331 FindAppAudio · 1394 AppIconBitmap · 1432 AppIdAt · 1474 OnAppVolume · 1503 OnVolume · 1509 OnBrightness · 1523 OsdWndProc · 1571 OsdThread · 1633 KeyboardProc · 1647 KeysThread · 1664 IsTaskbarWindow · 1671 InputSiteWindowProc_Hook · 1701 HookInputSite · 1718 HookExistingTaskbar · 1730 CreateWindowInBand_Hook · 1744 Wh_ModInit · 1760 Wh_ModAfterInit · 1764 Wh_ModUninit · 1780 Wh_ModSettingsChanged
+  - 1751: `g_keyHook = SetWindowsHookExW(WH_KEYBOARD_LL, KeyboardProc, self, 0);`
+  - 1813: `WindhawkUtils::SetFunctionHook(wndProc, InputSiteWindowProc_Hook, &InputSiteWindowProc_Original);`
+  - 1848: `WindhawkUtils::SetFunctionHook(p, CreateWindowInBand_Hook, &CreateWindowInBand_Original);`
+- **Mapa** (67 funções): 111 LvHandlerFailed · 138 LvThreadJob · 144 LvThreadStart · 160 LvThread · 173 capture · 174 directx · 175 direct3d11 · 188 LoadSettings · 232 LvFrameMeter · 329 IGraphicsCaptureItemInterop · 333 IDirect3DDxgiInterfaceAccess · 339 Gfx · 353 FamilyExists · 364 EnsureGfx · 416 Rgba · 421 LvThemeValue · 429 ThemeGlass · 434 RefreshTheme · 447 Capture · 469 RequestBorderless · 494 LvGlassJoinAccess · 501 OnFrame · 539 StopCapture · 564 StartCapture · 631 NowMs · 642 SinceMs · 653 EaseInOut · 660 Ease · 671 TargetBitmap · 680 Present · 705 WithEndpointVolume · 721 ChangeVolume · 755 BrightnessThread · 824 Kind · 825 Phase · 831 Card · 866 SetTimerStage · 874 IconFor · 888 Glass · 890 RenderChrome · 979 RenderFill · 1000 RenderBack · 1033 ReleaseVisuals · 1042 BuildVisuals · 1138 CurrentOpacity · 1144 AnimateOpacity · 1158 AnimateBar · 1174 PlaceWindow · 1192 Show · 1236 OnTimer · 1266 KnownFolder · 1267 KnownFolders · 1293 SameId · 1295 ProcessPath · 1306 ProcessHasId · 1344 AppAudio · 1349 FindAppAudio · 1412 AppIconBitmap · 1450 AppIdAt · 1492 OnAppVolume · 1521 OnVolume · 1527 OnBrightness · 1552 BatteryDevice · 1557 ReadBatteries · 1586 BatteryThread · 1620 OsdWndProc · 1671 OsdThread · 1733 KeyboardProc · 1747 KeysThread · 1764 IsTaskbarWindow · 1771 InputSiteWindowProc_Hook · 1801 HookInputSite · 1818 HookExistingTaskbar · 1830 CreateWindowInBand_Hook · 1844 Wh_ModInit · 1861 Wh_ModAfterInit · 1865 Wh_ModUninit · 1881 Wh_ModSettingsChanged
 
 <!-- /auto -->
 
@@ -52,3 +52,11 @@
   - Testado com Ctrl + roda de verdade (SendInput) sobre o Media Player: achou o app e 1 sessão. Configuração
     `appWheel` (ligada). Falta o dono ver o cartão com o ícone e testar com Chrome/Discord/Spotify.
 - **20/12:** a peça `lv-vidro` guarda a linha da permissão "sem borda" e o `Wh_ModUninit` espera por ela (`LvGlassJoinAccess`): descarregar o mod nos 5 s da primeira pergunta deixava a linha rodando código que já tinha saído.
+- **1.2 (21/12): bateria dos aparelhos sem fio (ideia 53).** O dono escolheu "bateria no Island"; ficou no aviso
+  de vidro (mesmo cartão do volume, 26 mil linhas a menos para mexer) e foi dito a ele. Linha "Avisos: bateria":
+  a cada 30 s lê `DEVPKEY_Bluetooth_Battery` ({104EA319-…} 2, byte 0–100) de todos os nós presentes e conectados
+  (`{83DA6326-…} 15`), agrupa por nome (os fones têm vários nós) e manda `WM_OSD_BATTERY` ao cartão:
+  ao conectar (2,5 s na tela) e ao cair abaixo de 15% e de 5% (vermelho, 4 s). Ao ligar o mod só avisa se já
+  estiver baixa. Ícone: Battery0–9/Battery10 da Fluent. Chave `battery`. **Só o que o Windows sabe:** os Galaxy
+  Buds2 Pro do dono informam (quando conectados); o mouse Logitech (receptor do G HUB) não. Testado com mensagens
+  falsas (80% e 9%): os dois cartões abriram, trabalho 0,45 ms, Explorer inteiro. Com os fones reais: TESTES.

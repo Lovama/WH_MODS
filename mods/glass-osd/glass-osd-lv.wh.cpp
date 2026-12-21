@@ -1,13 +1,13 @@
 // ==WindhawkMod==
 // @id              glass-osd-lv
 // @name            Avisos de vidro (lv)
-// @description     Volume e brilho num cartão de vidro ao vivo embaixo da tela: teclas de volume, roda do mouse na barra (volume), Ctrl + roda sobre um app (volume só dele) e Shift + roda na barra (brilho, passo de 1%)
-// @version         1.1.1
+// @description     Volume e brilho num cartão de vidro ao vivo embaixo da tela: teclas de volume, roda do mouse na barra (volume), Ctrl + roda sobre um app (volume só dele) e Shift + roda na barra (brilho, passo de 1%); bateria dos fones sem fio ao conectar e quando acaba
+// @version         1.2
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
 // @architecture    x86-64
-// @compilerOptions -ld2d1 -ldwrite -ldcomp -ld3d11 -ldxgi -ldwmapi -lgdi32 -luser32 -lole32 -loleaut32 -luuid -ldxva2 -lruntimeobject -lwindowsapp -lshell32 -lkernel32
+// @compilerOptions -ld2d1 -ldwrite -ldcomp -ld3d11 -ldxgi -ldwmapi -lgdi32 -luser32 -lole32 -loleaut32 -luuid -ldxva2 -lruntimeobject -lwindowsapp -lshell32 -lkernel32 -lsetupapi
 // @license         MIT
 // ==/WindhawkMod==
 
@@ -47,6 +47,11 @@ Substitui o mod oficial *Taskbar Volume Control* (deixe-o desligado).
 - appWheel: true
   $name: Ctrl + roda sobre um app na barra muda o volume só dele
   $name:en: Ctrl + wheel over an app on the taskbar changes only its volume
+- battery: true
+  $name: Bateria dos fones e aparelhos sem fio
+  $name:en: Battery of wireless headphones and devices
+  $description: Ao conectar um aparelho Bluetooth que informa a bateria ao Windows (fones como os Galaxy Buds), o aviso mostra o nível; abaixo de 15% e de 5%, avisa em vermelho
+  $description:en: When a Bluetooth device that reports its battery to Windows connects (headphones such as Galaxy Buds), the card shows its level; below 15% and 5% it warns in red
 - holdMs: 1500
   $name: Tempo na tela (ms)
   $name:en: Time on screen (ms)
@@ -73,6 +78,8 @@ Substitui o mod oficial *Taskbar Volume Control* (deixe-o desligado).
 #include <shellapi.h>
 #include <shlobj.h>
 #include <tlhelp32.h>
+#include <setupapi.h>
+#include <devpkey.h>
 #include <appmodel.h>
 #include <physicalmonitorenumerationapi.h>
 #include <highlevelmonitorconfigurationapi.h>
@@ -175,6 +182,7 @@ struct {
     bool taskbarWheel = true;
     bool appWheel = true;
     int holdMs = 1500;
+    bool battery = true;
 } g_settings;
 
 void LoadSettings() {
@@ -184,6 +192,7 @@ void LoadSettings() {
     g_settings.taskbarWheel = Wh_GetIntSetting(L"taskbarWheel") != 0;
     g_settings.appWheel = Wh_GetIntSetting(L"appWheel") != 0;
     g_settings.holdMs = std::clamp(Wh_GetIntSetting(L"holdMs"), 500, 10000);
+    g_settings.battery = Wh_GetIntSetting(L"battery") != 0;
 }
 
 // Messages to the card's window (its own thread, "Avisos").
@@ -192,6 +201,7 @@ constexpr UINT WM_OSD_WHEEL = WM_APP + 0x502;  // wParam: wheel delta, lParam: 1
 constexpr UINT WM_LV_FRAME = WM_APP + 0x503;   // A new capture frame.
 constexpr UINT WM_OSD_BRIGHT = WM_APP + 0x504; // The brightness thread read the monitor.
 constexpr UINT WM_OSD_APPWHEEL = WM_APP + 0x505; // wParam: wheel delta, lParam: screen point (Ctrl + wheel).
+constexpr UINT WM_OSD_BATTERY = WM_APP + 0x506;  // wParam: level (0-100), lParam: 1 = low (warn).
 constexpr wchar_t kWindowClass[] = L"GlassOsdLv";
 
 std::atomic<HWND> g_osdWnd{nullptr};
@@ -199,6 +209,7 @@ HANDLE g_osdThread = nullptr;
 HANDLE g_keysThread = nullptr;
 DWORD g_keysThreadId = 0;
 HANDLE g_brightThread = nullptr;
+HANDLE g_batteryThread = nullptr;
 HANDLE g_brightWake = nullptr;  // Auto-reset: a new brightness target.
 HANDLE g_quit = nullptr;        // Manual-reset: the mod is unloading.
 
@@ -810,7 +821,7 @@ void BrightnessThread() {
 //     chrome shadow, theme veil, edges, icon, number, the bar's track
 //     fill   the bar in the accent color; its clip's right edge moves
 
-enum class Kind { Volume, Brightness, App };  // App: one app's audio sessions (Ctrl + wheel).
+enum class Kind { Volume, Brightness, App, Battery };  // App: one app's audio sessions (Ctrl + wheel).
 enum class Phase { Hidden, Shown, Closing };
 
 constexpr double kInMs = 170.0, kOutMs = 220.0, kBarMs = 140.0, kGlassMs = 160.0;
@@ -862,6 +873,11 @@ void SetTimerStage(int stage, double ms) {
 
 const wchar_t* IconFor(Kind kind, int value, bool muted) {
     if (kind == Kind::Brightness) return L"\xE706";
+    if (kind == Kind::Battery) {  // Battery0..Battery9, full: Battery10.
+        static const wchar_t levels[11][2] = {{0xE850, 0}, {0xE851, 0}, {0xE852, 0}, {0xE853, 0}, {0xE854, 0}, {0xE855, 0},
+                                              {0xE856, 0}, {0xE857, 0}, {0xE858, 0}, {0xE859, 0}, {0xE83F, 0}};
+        return levels[std::clamp(value / 10, 0, 10)];
+    }
     if (muted) return L"\xE74F";
     if (value == 0) return L"\xE992";
     if (value < 34) return L"\xE993";
@@ -935,8 +951,9 @@ void RenderChrome() {
 
     // Icon, track, number.
     const bool dim = g_card.kind != Kind::Brightness && g_card.muted;
+    const bool lowBattery = g_card.kind == Kind::Battery && g_card.value < 15;
     const float cy = (c.top + c.bottom) / 2;
-    brush->SetColor(Rgba(dim ? 0xFF5A5F : 0xFFFFFF, 0.92f));
+    brush->SetColor(Rgba(dim || lowBattery ? 0xFF5A5F : 0xFFFFFF, 0.92f));
     if (g_card.kind == Kind::App && g_card.appIcon) {
         const float x = c.left + 14 * s + 4 * s;  // 16 px icon in the glyph's 24 px box.
         dc->DrawBitmap(g_card.appIcon.Get(), {x, cy - 8 * s, x + 16 * s, cy + 8 * s}, dim ? 0.5f : 1.0f);
@@ -971,7 +988,8 @@ void RenderFill() {
     dc->SetTransform(D2D1::Matrix3x2F::Identity());
     dc->Clear(D2D1::ColorF(0, 0, 0, 0));
     const bool dim = g_card.kind != Kind::Brightness && g_card.muted;
-    dc->CreateSolidColorBrush(dim ? Rgba(0xFFFFFF, 0.35f) : Rgba(g_glass.accent), &brush);
+    const bool lowBattery = g_card.kind == Kind::Battery && g_card.value < 15;
+    dc->CreateSolidColorBrush(dim ? Rgba(0xFFFFFF, 0.35f) : lowBattery ? Rgba(0xFF5A5F) : Rgba(g_glass.accent), &brush);
     const float r = fh / 2.0f;
     dc->FillRoundedRectangle({{0, 0, float(fw), float(fh)}, r, r}, brush.Get());
     dc->EndDraw();
@@ -1171,7 +1189,7 @@ void PlaceWindow(HMONITOR monitor) {
                  SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_NOOWNERZORDER);
 }
 
-void Show(Kind kind, int value, bool muted) {
+void Show(Kind kind, int value, bool muted, int holdMs = -1) {
     if (!EnsureGfx()) return;
     RequestBorderless();
     POINT pt{};
@@ -1212,7 +1230,7 @@ void Show(Kind kind, int value, bool muted) {
         AnimateOpacity(1.0, kInMs);
     }
     g_gfx.dcomp->Commit();
-    SetTimerStage(1, g_settings.holdMs);
+    SetTimerStage(1, holdMs > 0 ? holdMs : g_settings.holdMs);
 }
 
 void OnTimer() {
@@ -1520,6 +1538,85 @@ void OnBrightness(int steps) {
     Show(Kind::Brightness, next, false);
 }
 
+////////////////////////////////////////////////////////////////////////////////
+// 1.2: the battery of wireless devices (ideia 53). Windows keeps the level a Bluetooth device reports (hands-free
+// profile or GATT battery service: headphones such as Galaxy Buds) in DEVPKEY_Bluetooth_Battery on its device
+// nodes. Every 30 s (and right away at start) the level of each connected device is read; one device, several
+// nodes: grouped by name. The card shows when a device connects and when it falls below 15% and 5%. Receivers
+// with their own software (Logitech G HUB, Razer) do not report it to Windows: nothing for them.
+
+const DEVPROPKEY kBatteryKey = {{0x104EA319, 0x6EE2, 0x4701, {0xBD, 0x47, 0x8D, 0xDB, 0xF4, 0x25, 0xBB, 0xE5}}, 2};
+const DEVPROPKEY kConnectedKey = {{0x83DA6326, 0x97A6, 0x4088, {0x94, 0x53, 0xA1, 0x92, 0x3F, 0x57, 0x3B, 0x29}}, 15};
+const DEVPROPKEY kNameKey = {{0xB725F130, 0x47EF, 0x101A, {0xA5, 0xF1, 0x02, 0x60, 0x8C, 0x9E, 0xEB, 0xAC}}, 10};
+
+struct BatteryDevice {
+    std::wstring name;
+    int level = -1;
+};
+
+std::vector<BatteryDevice> ReadBatteries() {
+    std::vector<BatteryDevice> out;
+    HDEVINFO set = SetupDiGetClassDevsW(nullptr, nullptr, nullptr, DIGCF_ALLCLASSES | DIGCF_PRESENT);
+    if (set == INVALID_HANDLE_VALUE) return out;
+    SP_DEVINFO_DATA info{sizeof(info)};
+    for (DWORD i = 0; SetupDiEnumDeviceInfo(set, i, &info); i++) {
+        DEVPROPTYPE type = 0;
+        BYTE level = 0;
+        if (!SetupDiGetDevicePropertyW(set, &info, &kBatteryKey, &type, &level, sizeof(level), nullptr, 0) ||
+            type != DEVPROP_TYPE_BYTE || level > 100)
+            continue;
+        DEVPROP_BOOLEAN connected = DEVPROP_TRUE;
+        if (SetupDiGetDevicePropertyW(set, &info, &kConnectedKey, &type, reinterpret_cast<BYTE*>(&connected),
+                                      sizeof(connected), nullptr, 0) &&
+            type == DEVPROP_TYPE_BOOLEAN && connected != DEVPROP_TRUE)
+            continue;
+        wchar_t name[256] = {};
+        if (!SetupDiGetDevicePropertyW(set, &info, &kNameKey, &type, reinterpret_cast<BYTE*>(name), sizeof(name) - 2,
+                                       nullptr, 0) ||
+            type != DEVPROP_TYPE_STRING)
+            wcscpy_s(name, L"?");
+        auto it = std::find_if(out.begin(), out.end(), [&](auto& d) { return d.name == name; });
+        if (it == out.end()) out.push_back({name, int(level)});
+        else it->level = std::min(it->level, int(level));
+    }
+    SetupDiDestroyDeviceInfoList(set);
+    return out;
+}
+
+void BatteryThread() {
+    struct Known {
+        std::wstring name;
+        int level;
+        bool seen;
+    };
+    std::vector<Known> known;
+    bool first = true;
+    do {
+        if (!g_settings.battery) continue;
+        auto now = ReadBatteries();
+        for (auto& k : known) k.seen = false;
+        for (const auto& d : now) {
+            auto it = std::find_if(known.begin(), known.end(), [&](auto& k) { return k.name == d.name; });
+            int show = -1;
+            bool low = false;
+            if (it == known.end()) {
+                known.push_back({d.name, d.level, true});
+                show = first ? (d.level < 15 ? d.level : -1) : d.level;  // At start: only if low.
+                low = d.level < 15;
+            } else {
+                it->seen = true;
+                if ((it->level >= 15 && d.level < 15) || (it->level >= 5 && d.level < 5)) show = d.level, low = true;
+                it->level = d.level;
+            }
+            Wh_Log(L"Avisos: bateria %s %d%%", d.name.c_str(), d.level);
+            HWND h = g_osdWnd;
+            if (show >= 0 && h) PostMessageW(h, WM_OSD_BATTERY, show, low ? 1 : 0);
+        }
+        std::erase_if(known, [](auto& k) { return !k.seen; });  // Disconnected: shows again on the next connect.
+        first = false;
+    } while (WaitForSingleObject(g_quit, 30000) == WAIT_TIMEOUT);
+}
+
 LRESULT CALLBACK OsdWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
     try {
         switch (msg) {
@@ -1553,6 +1650,9 @@ LRESULT CALLBACK OsdWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
                     g_gfx.dcomp->Commit();
                     g_meter.End();
                 }
+                return 0;
+            case WM_OSD_BATTERY:
+                Show(Kind::Battery, int(wParam), false, lParam ? 4000 : 2500);
                 return 0;
             case WM_OSD_BRIGHT:
                 if (lParam && g_brightTarget >= 0) Show(Kind::Brightness, g_brightTarget, false);
@@ -1752,6 +1852,7 @@ BOOL Wh_ModInit() {
     g_brightWake = CreateEventW(nullptr, FALSE, FALSE, nullptr);
     g_osdThread = LvThread(L"Avisos", [] { OsdThread(); });
     g_brightThread = LvThread(L"Avisos: brilho", [] { BrightnessThread(); });
+    g_batteryThread = LvThread(L"Avisos: bateria", [] { BatteryThread(); });
     g_keysThread = LvThread(L"Avisos: teclas", [] { KeysThread(); }, &g_keysThreadId);
     g_initialized = true;
     return TRUE;
@@ -1765,7 +1866,7 @@ void Wh_ModUninit() {
     LvGlassJoinAccess();  // The shared glass's access request may still be waiting (shared/lv-vidro.h).
     if (g_keysThreadId) PostThreadMessageW(g_keysThreadId, WM_QUIT, 0, 0);
     if (g_quit) SetEvent(g_quit);
-    for (HANDLE* t : {&g_keysThread, &g_osdThread, &g_brightThread}) {
+    for (HANDLE* t : {&g_keysThread, &g_osdThread, &g_brightThread, &g_batteryThread}) {
         if (*t) {
             WaitForSingleObject(*t, 5000);
             CloseHandle(*t);

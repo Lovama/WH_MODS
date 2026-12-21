@@ -21,7 +21,7 @@ Antes de sugerir ou investigar qualquer coisa: `python tools/jafeito.py <palavra
 quedas há 3 dias. Todos os laços de animação no relógio de 180 Hz e medidos (`lv-quadros.log`). Nada meu pela
 metade.
 
-## Em andamento: lote 3 (20/12 noite; o dono escolheu, fazer todos; parado com o limite semanal em 97%)
+## Em andamento: lote 3 (20/12 noite; o dono escolheu, fazer todos; retomado 21/12)
 
 - [x] **58 Desligar de vidro:** Context Menu lv.21 + cartão `power` (falta o dono ver o Alt+F4 de verdade).
 - [x] **52 Win+D como uma cortina:** Window Motion lv.11 (falta o dono ver).
@@ -32,9 +32,7 @@ metade.
 - [ ] **57 Menu Iniciar a 180 fps pela GPU.** Ainda não começado. Manter o tema LiquidGlass do Start Menu Styler
   oficial; o mod novo (ou fork) anima só a entrada/saída (StartMenuExperienceHost, composição XAML), medir com
   `lv-quadros`.
-- [ ] **53 Bateria dos aparelhos no Island.** Ainda não começado. Visto rodando: `BudsManager.exe` (fones Samsung
-  Galaxy Buds): conferir se o Windows expõe a bateria deles (propriedade de bateria do dispositivo Bluetooth) antes
-  de fazer; o mouse/teclado sem fio também.
+- [x] **53 Bateria:** Glass OSD 1.2 (no aviso de vidro, não no Island; falta o dono ver com os Buds).
 
 ## Monitorando
 

@@ -670,3 +670,4 @@ Ensaio sem baixar nada: `python tools/test/ilha-contador.py 3`.
 - [ ] Taskbar Smooth Motion lv.6: abrir e fechar um app que não está fixado (Paint) e encostar o mouse na barra: os ícones não tremem mais; o fundo da barra só cresce e encolhe.
 - [ ] Context Menu lv.21: Alt+F4 na área de trabalho abre o cartão de vidro Desligar/Reiniciar/Suspender/Bloquear; setas e Enter, mouse, Esc fecha. Conferir o Bloquear (seguro) e, quando quiser, o Desligar.
 - [ ] Window Motion lv.11: Win+D com várias janelas abertas: elas deslizam juntas para a borda mais próxima, encolhendo e sumindo; Win+D de novo: voltam pelo mesmo caminho. Bonito? Rápido/lento demais (300 ms)?
+- [ ] Glass OSD 1.2: conectar os Galaxy Buds: em até 30 s aparece o aviso de vidro com a bateria (ícone de pilha + barra + número). Abaixo de 15%, vermelho.

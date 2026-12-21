@@ -451,3 +451,7 @@ Iniciar a 180 fps pela GPU) e 8 (Desligar de vidro); recusou a 4 (câmera). DECI
   separadas, e só a primeira ia de cortina. Corrigido com a janela de 400 ms depois de ver a tecla Windows.
 Ficou (PLANO, "Em andamento"): 56 dicas de vidro, 57 Menu Iniciar, 53 bateria. Parei com o limite semanal do
 Claude em 97% (zera segunda 07:00) para não deixar um mod pela metade.
+
+## 21/12: lote 3, continuação ("meus créditos voltaram, continue")
+- **53 Bateria:** Glass OSD 1.2. O Windows só sabe a bateria dos Galaxy Buds (quando conectados); o mouse
+  Logitech fica no G HUB. Posto no aviso de vidro em vez do Island (dito ao dono).
