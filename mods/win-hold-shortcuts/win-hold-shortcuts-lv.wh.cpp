@@ -2,7 +2,7 @@
 // @id              win-hold-shortcuts-lv
 // @name            Atalhos ao segurar Win (lv)
 // @description     Segurar a tecla Windows mostra um cartão de vidro ao vivo com os atalhos do Windows, do Explorador e dos mods; soltando o Win, dá para pesquisar e usar um atalho
-// @version         1.0.1
+// @version         1.0.2
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
@@ -700,10 +700,16 @@ const Shortcut kShortcuts[] = {
     {L"Mods (lv)", L"Win+V", L"Histórico da Área de transferência", L"copiar colar clipboard"},
     {L"Mods (lv)", L"Win+R", L"Executar", L"run comando"},
     {L"Mods (lv)", L"Alt+Tab", L"Flip 3D das janelas", L"trocar"},
+    {L"Mods (lv)", L"Ctrl+Alt+Tab", L"Só as janelas do mesmo app", L"trocar flip 3d"},
+    {L"Mods (lv)", L"Alt+F4", L"Desligar de vidro (na área de trabalho)", L"reiniciar suspender bloquear energia"},
+    {L"Mods (lv)", L"Ctrl+Shift+T", L"Explorador: reabrir a aba fechada", L"pasta voltar"},
     {L"Mods (lv)", L"Win+Shift+G", L"Magic Pointer: mandar para a IA", L"claude gemini"},
     {L"Mods (lv)", L"Win+Shift+S", L"Barra de captura", L"print recorte gravar"},
     {L"Mods (lv)", L"Roda na barra", L"Volume", L"som"},
     {L"Mods (lv)", L"Shift+Roda na barra", L"Brilho do monitor (1%)", L"tela luz"},
+    {L"Mods (lv)", L"Ctrl+Roda num app", L"Volume só desse app (na barra)", L"som mixer"},
+    {L"Mods (lv)", L"Shift+Clique no X", L"Miniatura: fechar todas do app", L"janelas fechar"},
+    {L"Mods (lv)", L"2 cliques no X", L"Fechar app travado na hora", L"não está respondendo matar"},
     {L"Mods (lv)", L"Clique no microfone", L"Microfone mudo (na ilha)", L"mic mutar"},
     {L"Mods (lv)", L"Clique no medidor", L"Gerenciador de Tarefas: Desempenho", L"cpu gpu ram"},
     {L"Mods (lv)", L"Ctrl+Alt+F8", L"Explorador: visão GPU", L"overlay"},
@@ -755,6 +761,7 @@ std::vector<WORD> KeysOf(const wchar_t* keys) {
     }
     // "Win" alone opens Start; Alt+Tab and Alt+F4 would act on the card itself.
     if (out.size() < 2 || (out[0] == VK_MENU && (out[1] == VK_TAB || out[1] == VK_F4))) return {};
+    if (out.size() == 3 && out[0] == VK_CONTROL && out[1] == VK_MENU && out[2] == VK_TAB) return {};  // Flip 3D too.
     return out;
 }
 
@@ -784,7 +791,7 @@ void PressKeys(const std::vector<WORD>& keys) {
 enum class Phase { Hidden, Shown, Closing };
 constexpr double kInMs = 180.0, kOutMs = 150.0, kGlassMs = 160.0;
 constexpr float kCardW = 900.0f, kMargin = 32.0f, kPad = 20.0f, kHeader = 56.0f, kRow = 28.0f, kGroupRow = 30.0f;
-constexpr int kRowsPerColumn = 19;
+constexpr int kRowsPerColumn = 22;  // 1.0.2: 62 linhas (eram 56) em 3 colunas.
 
 struct Line {
     int shortcut = -1;      // -1: a group title.

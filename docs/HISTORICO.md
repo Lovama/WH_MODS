@@ -489,3 +489,8 @@ Pedido do dono: "Publicar a v1.7".
 - 20/20 conversões ok (`conversoes.py`); zip com lv-convert.exe, lv-stage.dll e LEIAME (2,01 MB, SHA-256 70abeec0…).
   Publicada pelo formulário do GitHub no navegador do app (o dono fez o login): tag v1.7 em e5268b2, Latest.
 Commits: o dos registros. Push: sim.
+
+## 21/12 noite: cartão de atalhos atualizado
+Pedido do dono: "O mod de atalhos está atualizado com os novos atalhos?" → não; "pode adicionar".
+- **Segurar Win 1.0.2:** seis atalhos dos mods que faltavam desde 19/12; 3 colunas de 22 linhas. verify OK.
+- Lição: atalho novo num mod entra no mesmo commit no cartão de atalhos (nota na ficha dele).

@@ -2,12 +2,12 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **Arquivo:** `mods/win-hold-shortcuts/win-hold-shortcuts-lv.wh.cpp` (1524 linhas) · versão 1.0.1 · roda em `explorer.exe` · x86-64
+- **Arquivo:** `mods/win-hold-shortcuts/win-hold-shortcuts-lv.wh.cpp` (1531 linhas) · versão 1.0.2 · roda em `explorer.exe` · x86-64
 - **O que faz:** Segurar a tecla Windows mostra um cartão de vidro ao vivo com os atalhos do Windows, do Explorador e dos mods; soltando o Win, dá para pesquisar e usar um atalho
 - **Configurações** (1): `holdMs`
 - **Ganchos e escutas** (1):
-  - 1492: `g_keyHook = SetWindowsHookExW(WH_KEYBOARD_LL, KeyboardProc, self, 0);`
-- **Mapa** (53 funções): 74 LvHandlerFailed · 101 LvThreadJob · 107 LvThreadStart · 123 LvThread · 136 capture · 137 directx · 138 direct3d11 · 145 LoadSettings · 177 LvFrameMeter · 274 IGraphicsCaptureItemInterop · 278 IDirect3DDxgiInterfaceAccess · 284 Gfx · 298 FamilyExists · 309 EnsureGfx · 361 Rgba · 366 LvThemeValue · 374 ThemeGlass · 379 RefreshTheme · 392 Capture · 414 RequestBorderless · 439 LvGlassJoinAccess · 446 OnFrame · 484 StopCapture · 509 StartCapture · 576 NowMs · 587 SinceMs · 598 EaseInOut · 605 Ease · 616 TargetBitmap · 625 Present · 651 Shortcut · 715 Fold · 728 KeysOf · 761 PressKeys · 784 Phase · 789 Line · 795 Card · 822 SetWaitable · 828 Glass · 831 Layout · 883 DrawKeys · 916 RenderContent · 1044 RenderBack · 1077 ReleaseVisuals · 1085 BuildVisuals · 1172 CurrentOpacity · 1178 AnimateOpacity · 1191 Redraw · 1197 Open · 1228 Close · 1238 Run · 1251 HitLine · 1261 CardWndProc · 1358 OnHoldTimer · 1363 OnCloseTimer · 1371 UiThread · 1433 ReleaseWinQuietly · 1444 KeyboardProc · 1488 KeysThread · 1499 Wh_ModInit · 1507 Wh_ModUninit · 1522 Wh_ModSettingsChanged
+  - 1499: `g_keyHook = SetWindowsHookExW(WH_KEYBOARD_LL, KeyboardProc, self, 0);`
+- **Mapa** (53 funções): 74 LvHandlerFailed · 101 LvThreadJob · 107 LvThreadStart · 123 LvThread · 136 capture · 137 directx · 138 direct3d11 · 145 LoadSettings · 177 LvFrameMeter · 274 IGraphicsCaptureItemInterop · 278 IDirect3DDxgiInterfaceAccess · 284 Gfx · 298 FamilyExists · 309 EnsureGfx · 361 Rgba · 366 LvThemeValue · 374 ThemeGlass · 379 RefreshTheme · 392 Capture · 414 RequestBorderless · 439 LvGlassJoinAccess · 446 OnFrame · 484 StopCapture · 509 StartCapture · 576 NowMs · 587 SinceMs · 598 EaseInOut · 605 Ease · 616 TargetBitmap · 625 Present · 651 Shortcut · 721 Fold · 734 KeysOf · 768 PressKeys · 791 Phase · 796 Line · 802 Card · 829 SetWaitable · 835 Glass · 838 Layout · 890 DrawKeys · 923 RenderContent · 1051 RenderBack · 1084 ReleaseVisuals · 1092 BuildVisuals · 1179 CurrentOpacity · 1185 AnimateOpacity · 1198 Redraw · 1204 Open · 1235 Close · 1245 Run · 1258 HitLine · 1268 CardWndProc · 1365 OnHoldTimer · 1370 OnCloseTimer · 1378 UiThread · 1440 ReleaseWinQuietly · 1451 KeyboardProc · 1495 KeysThread · 1506 Wh_ModInit · 1514 Wh_ModUninit · 1529 Wh_ModSettingsChanged
 
 <!-- /auto -->
 
@@ -35,3 +35,9 @@
 - **Quadros (15/12):** peça `shared/lv-quadros.h`; cada aparição grava uma linha em
   `%LOCALAPPDATA%\lv-quadros.log` (o `verify.sh` mostra a última).
 - **20/12:** a peça `lv-vidro` guarda a linha da permissão "sem borda" e o `Wh_ModUninit` espera por ela (`LvGlassJoinAccess`): descarregar o mod nos 5 s da primeira pergunta deixava a linha rodando código que já tinha saído.
+- **1.0.2 (21/12): atalhos novos dos mods (o dono perguntou se estava atualizado: não estava).** Seis linhas em
+  "Mods (lv)": Ctrl+Alt+Tab (Flip 3D, mesmo app), Alt+F4 (Desligar de vidro), Ctrl+Shift+T (Explorer GPU),
+  Ctrl+Roda num app (Glass OSD), Shift+Clique no X (Miniaturas), 2 cliques no X (Window Motion, app travado).
+  Eram 56 linhas no limite de 3×19; agora 62 em 3×22 (cartão 84 px mais alto). Ctrl+Alt+Tab e Alt+F4 não são
+  apertados pelo cartão (agiriam nele mesmo). **Ao criar um atalho num mod, pôr a linha aqui.** Instalado: verify OK;
+  a tela fica com o dono (o cartão sai das capturas).

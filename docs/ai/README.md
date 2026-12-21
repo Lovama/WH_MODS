@@ -29,7 +29,7 @@ Uma por mod. **Leia a ficha antes de abrir o código**: diz o arquivo, os gancho
 | [Barra de downloads (lv)](taskbar-progress-lv.md) | `taskbar-progress-lv` 1.2.2 | Downloads do navegador, cópias do Explorer e conversões numa pílula de vidro flutuando acima da barra de tarefas: porcentagem, velocidade e tempo que falta |
 | [Taskbar Smooth Motion (lv)](taskbar-smooth-motion-lv.md) | `taskbar-smooth-motion-lv` 1.0-lv.6 | Ícones da barra de tarefas deslizam ao abrir e fechar apps; o dock acompanha, tudo pela GPU |
 | [Translucent Windows (lv)](translucent-windows-lv.md) | `translucent-windows-lv` 1.8.2-lv.2 | Efeitos translúcidos nativos do Windows 11, com diálogos clássicos limpos e um modo de fundo sólido |
-| [Atalhos ao segurar Win (lv)](win-hold-shortcuts-lv.md) | `win-hold-shortcuts-lv` 1.0.1 | Segurar a tecla Windows mostra um cartão de vidro ao vivo com os atalhos do Windows, do Explorador e dos mods; soltando o Win, dá para pesquisar e usar um atalho |
+| [Atalhos ao segurar Win (lv)](win-hold-shortcuts-lv.md) | `win-hold-shortcuts-lv` 1.0.2 | Segurar a tecla Windows mostra um cartão de vidro ao vivo com os atalhos do Windows, do Explorador e dos mods; soltando o Win, dá para pesquisar e usar um atalho |
 | [Window Motion (lv)](window-motion-lv.md) | `window-motion-lv` 1.0-lv.11 | Animações de janela pela GPU, travadas no monitor: abrir, minimizar, maximizar e fechar |
 | [Taskbar Styler (lv)](windows-11-taskbar-styler-lv.md) | `windows-11-taskbar-styler-lv` 1.11.2-lv.6 | Temas para a barra de tarefas do Windows 11, com o DockLike ajustado |
 | [Conversor e ferramentas](lv-convert.md) | `lv-convert` | conversões, palco, cartões das ferramentas, Espiar, cartão do Win+V |
