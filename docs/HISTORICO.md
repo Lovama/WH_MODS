@@ -449,3 +449,5 @@ Iniciar a 180 fps pela GPU) e 8 (Desligar de vidro); recusou a 4 (câmera). DECI
 - **52 Win+D:** Window Motion lv.11, as janelas saem para a borda mais próxima e voltam (cortina), 300 ms, 182 fps.
   Erro meu no caminho: primeiro dependi de as janelas chegarem juntas (< 60 ms); medido, chegam até ~100 ms
   separadas, e só a primeira ia de cortina. Corrigido com a janela de 400 ms depois de ver a tecla Windows.
+Ficou (PLANO, "Em andamento"): 56 dicas de vidro, 57 Menu Iniciar, 53 bateria. Parei com o limite semanal do
+Claude em 97% (zera segunda 07:00) para não deixar um mod pela metade.
