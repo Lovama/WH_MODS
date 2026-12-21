@@ -2,7 +2,7 @@
 // @id              context-menu-lv
 // @name            Context Menu (lv)
 // @description     Menu do botão direito em vidro desfocado ao vivo, desenhado pela GPU no Explorer, na área de trabalho e na barra de tarefas: animações suaves, itens organizados
-// @version         1.0-lv.20
+// @version         1.0-lv.21
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
@@ -93,6 +93,9 @@ Requer o lv-convert em `%LOCALAPPDATA%\Programs\lv-convert`
 - tools: true
   $name: Ferramentas
   $description: Submenu com Quem está usando?, Renomear em lote, Limpar dados da foto, Marca d'água, Cortar vídeo, Organizar pasta e Achar duplicados (com o lv-convert)
+- powerCard: true
+  $name: Desligar de vidro (Alt+F4)
+  $description: Alt+F4 na área de trabalho abre um cartão de vidro com Desligar, Reiniciar, Suspender e Bloquear no lugar da caixa antiga (com o lv-convert). Com uma atualização esperando a reinicialização, abre a caixa do Windows
 */
 // ==/WindhawkModSettings==
 
@@ -220,6 +223,7 @@ struct {
     bool quickNew = true;
     bool convert = true;
     bool tools = true;
+    bool powerCard = true;
     bool askAssistants = true;
     bool terminalHere = true;
 } g_settings;
@@ -3619,6 +3623,54 @@ void StartConvert(WarmConverter& w, const std::wstring& target, const std::vecto
     }
 }
 
+// lv.21: Alt+F4 on the desktop (or the taskbar) calls shell32's ExitWindowsDialog (ordinal 60): the old
+// "Shut Down Windows" box. It becomes the glass card `power` of lv-stage (Desligar, Reiniciar, Suspender,
+// Bloquear). With an update waiting for the restart, Windows' own box stays: it offers "Atualizar e ...".
+using ExitWindowsDialog_t = void(WINAPI*)(HWND);
+ExitWindowsDialog_t ExitWindowsDialog_Original;
+
+bool UpdateWaitsForRestart() {
+    HKEY key = nullptr;
+    const bool waits = RegOpenKeyExW(HKEY_LOCAL_MACHINE,
+                                     L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\WindowsUpdate\\Auto Update\\RebootRequired",
+                                     0, KEY_READ, &key) == ERROR_SUCCESS;
+    if (key) RegCloseKey(key);
+    return waits;
+}
+
+HWND OpenPowerCard() {
+    HWND found = nullptr;
+    EnumWindows(
+        [](HWND h, LPARAM l) -> BOOL {
+            DWORD pid = 0;
+            GetWindowThreadProcessId(h, &pid);
+            wchar_t cls[32] = {}, title[32] = {};
+            if (pid == GetCurrentProcessId() && GetClassNameW(h, cls, 32) && !wcscmp(cls, L"LvConvertTool") &&
+                InternalGetWindowText(h, title, 32) && !wcscmp(title, L"Desligar") && IsWindowVisible(h)) {
+                *reinterpret_cast<HWND*>(l) = h;
+                return FALSE;
+            }
+            return TRUE;
+        },
+        reinterpret_cast<LPARAM>(&found));
+    return found;
+}
+
+void WINAPI ExitWindowsDialog_Hook(HWND owner) {
+    if (g_settings.powerCard && !UpdateWaitsForRestart()) {
+        if (HWND open = OpenPowerCard()) {
+            SetForegroundWindow(open);
+            return;
+        }
+        WarmConverter none;
+        wchar_t windir[MAX_PATH] = {};
+        GetWindowsDirectoryW(windir, MAX_PATH);
+        if (StartStage(none, {L"power", windir})) return;
+        Wh_Log(L"power: lv-stage.dll missing, Windows' box instead");
+    }
+    ExitWindowsDialog_Original(owner);
+}
+
 std::wstring ProcessNameOf(HWND hwnd) {
     DWORD pid = 0;
     GetWindowThreadProcessId(hwnd, &pid);
@@ -4783,6 +4835,7 @@ void LoadSettings() {
     g_settings.terminalHere = Wh_GetIntSetting(L"terminalHere") != 0;
     g_settings.convert = Wh_GetIntSetting(L"convert") != 0;
     g_settings.tools = Wh_GetIntSetting(L"tools") != 0;
+    g_settings.powerCard = Wh_GetIntSetting(L"powerCard") != 0;
 }
 
 BOOL Wh_ModInit() {
@@ -4804,6 +4857,12 @@ BOOL Wh_ModInit() {
                        reinterpret_cast<void**>(&TrackPopupMenuEx_Original));
     Wh_SetFunctionHook(reinterpret_cast<void*>(TrackPopupMenu), reinterpret_cast<void*>(TrackPopupMenu_Hook),
                        reinterpret_cast<void**>(&TrackPopupMenu_Original));
+    if (HMODULE shell32 = LoadLibraryExW(L"shell32.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32)) {
+        if (void* exitDialog = reinterpret_cast<void*>(GetProcAddress(shell32, MAKEINTRESOURCEA(60))))
+            Wh_SetFunctionHook(exitDialog, reinterpret_cast<void*>(ExitWindowsDialog_Hook),
+                               reinterpret_cast<void**>(&ExitWindowsDialog_Original));
+        else Wh_Log(L"power: ExitWindowsDialog not found");
+    }
     return TRUE;
 }
 

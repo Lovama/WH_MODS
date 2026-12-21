@@ -21,6 +21,14 @@ Antes de sugerir ou investigar qualquer coisa: `python tools/jafeito.py <palavra
 quedas há 3 dias. Todos os laços de animação no relógio de 180 Hz e medidos (`lv-quadros.log`). Nada meu pela
 metade.
 
+## Em andamento: lote 3 (20/12 noite; o dono escolheu, fazer todos)
+
+- [x] **58 Desligar de vidro:** Context Menu lv.21 + cartão `power` (falta o dono ver o Alt+F4 de verdade).
+- [ ] **52 Win+D mais bonito** (Window Motion).
+- [ ] **56 Dicas de vidro na barra.**
+- [ ] **57 Menu Iniciar a 180 fps pela GPU** (sem trocar o tema LiquidGlass do Start Menu Styler).
+- [ ] **53 Bateria dos aparelhos no Island.**
+
 ## Monitorando
 
 - **P-016 Flip 3D:** o processo de ferramenta sumiu depois de instalar a vsync.9 (Alt+Tab caiu no nativo);

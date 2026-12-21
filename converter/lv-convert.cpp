@@ -5279,6 +5279,7 @@ std::wstring ReadTextStart(const std::wstring& path, int maxLines, int& lines) {
 #include "tools/mark.inc"
 #include "tools/peek.inc"
 #include "tools/clip.inc"
+#include "tools/power.inc"
 
 int Main(HINSTANCE inst, std::vector<std::wstring> args, bool dll) {
     // Fora do modo de eficiência (EcoQoS): o Windows desacelera processos sem janela em foco.
@@ -5426,6 +5427,13 @@ int Main(HINSTANCE inst, std::vector<std::wstring> args, bool dll) {
         return r;
     }
     // Ferramentas: um cartão no meio da tela; nada vai para o conversor.
+    if (target == L"power") {  // Alt+F4 na área de trabalho (Context Menu (lv)); o arquivo é só um marcador.
+        Log(L"ferramenta: power");
+        handoff.Release();
+        const int r = RunPower(inst);
+        winrt::uninit_apartment();
+        return r;
+    }
     if (target == L"locks" || target == L"rename" || target == L"organize" || target == L"dupes" || target == L"clip") {
         Log(L"ferramenta: %ls, %zu item(ns)", target.c_str(), files.size());
         handoff.Release();  // O conversor aquecido pelo menu não é preciso: termina já.

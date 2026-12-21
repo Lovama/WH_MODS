@@ -239,3 +239,8 @@ atrás sem nada a mais.
 Todo `explorer.exe` com o **Área de transferência (lv)** prende `ole32!DoDragDrop`: ao começar um arrasto,
 `PostMessage(FindWindow("LvShelf"), WM_APP+0x610, 1, 0)`; ao acabar, `wParam` 0. Só um Explorer tem a janela
 (mutex `Local\lv-shelf`). A janela tem `LvOwnGlass` e `LvMotionSkip`.
+
+## Alt+F4 → cartão Desligar (20/12)
+O Context Menu (lv) lv.21 intercepta o `ExitWindowsDialog` (shell32 #60) no Explorer e abre o destino `power` do
+lv-stage (`converter/tools/power.inc`), procurando um aberto pela classe `LvConvertTool` + título "Desligar".
+Mudar o título do cartão quebra essa busca.

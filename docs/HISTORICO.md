@@ -440,3 +440,9 @@ taskbar, os ícones meio que dão uma tremida, acho isso meio feio". (Pausado no
   instalar uma versão que deixava os ícones presos 22 px fora do lugar por alguns minutos; voltei ao código da lv.5
   e apliquei só a correção da medida. O `debugLog`/`LoggingEnabled` foram ligados para medir e desligados no fim.
 Ficou: o dono ver com o mouse (TESTES).
+
+## 20/12 noite: lote 3 (sugestões novas)
+Pedido: o dono escolheu da lista nova a 2 (Win+D "mais bonito"), 3 (bateria), 6 (dicas de vidro), 7 (Menu
+Iniciar a 180 fps pela GPU) e 8 (Desligar de vidro); recusou a 4 (câmera). DECISOES e IDEIAS 51–60.
+- **58 Desligar de vidro:** cartão `power` no lv-stage + gancho no `ExitWindowsDialog` (Context Menu lv.21). 180 fps
+  no Explorer; testes com `LVCONVERT_POWER_DRY=1` (nada desligado).

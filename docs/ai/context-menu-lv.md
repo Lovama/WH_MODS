@@ -2,14 +2,15 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **Arquivo:** `mods/context-menu/context-menu-lv.wh.cpp` (4842 linhas) · versão 1.0-lv.20 · roda em `explorer.exe` · x86-64
+- **Arquivo:** `mods/context-menu/context-menu-lv.wh.cpp` (4901 linhas) · versão 1.0-lv.21 · roda em `explorer.exe` · x86-64
 - **O que faz:** Menu do botão direito em vidro desfocado ao vivo, desenhado pela GPU no Explorer, na área de trabalho e na barra de tarefas: animações suaves, itens organizados
-- **Configurações** (9): `iconRow`, `groupPrograms`, `animate`, `glass`, `askAssistants`, `terminalHere`, `quickNew`, `convert`, `tools`
-- **Ganchos e escutas** (2):
-  - 4803: `Wh_SetFunctionHook(reinterpret_cast<void*>(TrackPopupMenuEx), reinterpret_cast<void*>(TrackPopupMenu`
-  - 4805: `Wh_SetFunctionHook(reinterpret_cast<void*>(TrackPopupMenu), reinterpret_cast<void*>(TrackPopupMenu_H`
-- **Mapa** (179 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/context-menu/context-menu-lv.wh.cpp`): 104 LvHandlerFailed · 137 LvThreadStart · 153 LvThread · 340 LvThemeValue · 413 LvGlassJoinAccess · 3731 RuntimeKey · 4377 RunLoop · 4575 RunMenu · 4760 TrackPopupMenuEx_Hook · 4767 TrackPopupMenu_Hook · 4788 Wh_ModInit · 4810 Wh_ModUninit · 4838 Wh_ModSettingsChanged
-- **Citado em:** `docs/TESTES.md`: 157 (context-menu-lv 1.0-lv.1 (substitui o Ni), 172 (context-menu-lv 1.0-lv.12 + lv-convert 1), 203 (context-menu-lv 1.0-lv.13 + explorer-gpu), 220 (Conexões (2026-12-12): Tema, Espiar com ), 245 (Ferramentas (2026-12-13): context-menu-l), 306 (Conversor: caber em um tamanho, juntar v), 547 (Context Menu (lv) 1.0-lv.18 e Bolinha su), 597 (Context Menu (lv) lv.19: Lixeira (2026-1) · `docs/HISTORICO.md`: 80 (Grupo B: Conversor (lv-convert.cpp, cont)
+- **Configurações** (10): `iconRow`, `groupPrograms`, `animate`, `glass`, `askAssistants`, `terminalHere`, `quickNew`, `convert`, `tools`, `powerCard`
+- **Ganchos e escutas** (3):
+  - 4856: `Wh_SetFunctionHook(reinterpret_cast<void*>(TrackPopupMenuEx), reinterpret_cast<void*>(TrackPopupMenu`
+  - 4858: `Wh_SetFunctionHook(reinterpret_cast<void*>(TrackPopupMenu), reinterpret_cast<void*>(TrackPopupMenu_H`
+  - 4862: `Wh_SetFunctionHook(exitDialog, reinterpret_cast<void*>(ExitWindowsDialog_Hook),`
+- **Mapa** (182 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/context-menu/context-menu-lv.wh.cpp`): 107 LvHandlerFailed · 140 LvThreadStart · 156 LvThread · 344 LvThemeValue · 417 LvGlassJoinAccess · 3659 ExitWindowsDialog_Hook · 3783 RuntimeKey · 4429 RunLoop · 4627 RunMenu · 4812 TrackPopupMenuEx_Hook · 4819 TrackPopupMenu_Hook · 4841 Wh_ModInit · 4869 Wh_ModUninit · 4897 Wh_ModSettingsChanged
+- **Citado em:** `docs/CONEXOES.md`: 244 (Alt+F4 → cartão Desligar (20/12)) · `docs/TESTES.md`: 157 (context-menu-lv 1.0-lv.1 (substitui o Ni), 172 (context-menu-lv 1.0-lv.12 + lv-convert 1), 203 (context-menu-lv 1.0-lv.13 + explorer-gpu), 220 (Conexões (2026-12-12): Tema, Espiar com ), 245 (Ferramentas (2026-12-13): context-menu-l), 306 (Conversor: caber em um tamanho, juntar v), 547 (Context Menu (lv) 1.0-lv.18 e Bolinha su), 597 (Context Menu (lv) lv.19: Lixeira (2026-1) · `docs/HISTORICO.md`: 80 (Grupo B: Conversor (lv-convert.cpp, cont)
 
 <!-- /auto -->
 
@@ -40,3 +41,10 @@
   (borderless N)" a cada menu. A espera da linha da permissão no `Wh_ModUninit` (o menu já fazia) foi para a peça
   (`LvGlassJoinAccess`), e agora vale para todos. Testado: Shift+F10 num arquivo, duas vezes → "Glass: on
   (borderless 2)", sem quedas.
+- **lv.21 (20/12): Desligar de vidro (ideia 58).** Gancho no `ExitWindowsDialog` do shell32 (ordinal 60, importado
+  pelo explorer.exe): o Alt+F4 na área de trabalho ou na barra abre o cartão `power` do lv-stage (`StartStage`,
+  sem conversor aquecido) no lugar da caixa "Desligar o Windows". Mantém a caixa do Windows quando: a chave
+  `powerCard` está desligada, falta o `lv-stage.dll`, ou há atualização esperando reiniciar
+  (`...\WindowsUpdate\Auto Update\RebootRequired`: a caixa do Windows oferece "Atualizar e desligar"). Alt+F4 de
+  novo com o cartão aberto: o foco volta a ele. Testado com `WM_CLOSE` na `Shell_TrayWnd` (abre igual ao Alt+F4):
+  180 fps, primeiro plano, Esc fecha. `WM_CLOSE` no `Progman` não abre nada (o Alt+F4 de verdade fica no TESTES).

@@ -103,6 +103,19 @@ Marcados no widget: 13 (aviso de desfazer), 36 (volume por app) e um novo:
 reiniciar, pastas grandes, busca de arquivos e contas no Win+R, colar sem formatação, saída de áudio na ilha,
 letra e fila, modo jogo, snap animado, aviso de Caps Lock, notificações com vidro.
 
+## Lote de 20/12 (noite): sugestões novas
+
+51. **Alt + arrastar:** segurar Alt e arrastar de qualquer ponto move a janela (direito redimensiona). Não escolhida.
+52. **Win+D mais bonito:** as janelas somem e voltam juntas, num movimento só (Window Motion). **Escolhida (20/12).**
+53. **Bateria dos aparelhos no Island:** nível ao passar o mouse e aviso abaixo de 15%. **Escolhida (20/12).**
+54. **Câmera em uso no Island.** **Recusada (20/12).**
+55. **Cronômetro e timer no Island** (pelo Win+R). Não escolhida.
+56. **Dicas (tooltips) de vidro na barra:** na hora, no estilo dos cartões. **Escolhida (20/12).**
+57. **Menu Iniciar a 180 fps pela GPU** (o tema é o do Start Menu Styler). **Escolhida (20/12).**
+58. **Desligar/Reiniciar de vidro** (Alt+F4 na área de trabalho). **Escolhida (20/12).**
+59. **Lupa suave (Win + roda).** Não escolhida.
+60. **Lixeira na barra.** Não escolhida.
+
 ## Infraestrutura (detalhes no `docs/PLANO.md`)
 - **C:** peças compartilhadas de vidro e relógio.
 - **G:** medidor de fps padrão.

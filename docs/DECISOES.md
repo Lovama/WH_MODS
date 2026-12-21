@@ -42,6 +42,7 @@ mudou, sem apagar.
 | Brilho, glow, névoa, granulado que clareia | — | usa modo escuro em tudo; nada que levante os pretos |
 | Investigar a memória do Explorer de novo | 20/12 | "você já não fez isso?": feito em P-008 |
 | Mover o Windhawk para outro disco | 20/12 | já está no NVMe (C:) |
+| Câmera em uso no Island (ideia 54) | 20/12 | "não" |
 
 Oferecidas num widget e **não escolhidas** (IDEIAS, 19/12: "não sugerir de novo tão cedo"): reabrir pastas depois
 de reiniciar, pastas grandes no Explorer GPU (33), busca de arquivos e contas no Win+R (30), colar sem formatação,
@@ -51,6 +52,14 @@ pulou o campo "o que ainda te irrita no Windows".
 
 PowerToys: Shortcut Guide, Always On Top e Alt Window Cycle estão desligados no PC dele (por isso os mods do
 mesmo tipo valem só no estilo de vidro).
+
+## Lote 3 (20/12, noite): sugestões novas, o dono escolheu
+
+Das 10 sugestões novas (ideias 51–60 nas IDEIAS): **2** Win+D mais bonito ("já tenho mais ou menos isso, mas deixe
+mais bonito"), **3** bateria dos aparelhos no Island ("pode"), **6** dicas de vidro na barra ("pode"), **7** Menu
+Iniciar "a 180fps, acelere com GPU obviamente", **8** Desligar/Reiniciar de vidro ("por favor também"). **4**
+câmera em uso: **não**. 1 (Alt+arrastar), 5 (cronômetro), 9 (lupa), 10 (Lixeira na barra): não escolhidas.
+O Menu Iniciar já tem o oficial Start Menu Styler (tema LiquidGlass): a 7 é só o movimento, sem trocar o tema.
 
 ## Escolhas por mod
 
