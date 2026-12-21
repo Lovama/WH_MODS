@@ -29,10 +29,6 @@ metade.
 
 ## Espera o dono
 
-- **Release v1.7 do conversor (proposta 21/12):** a v1.6 já está no GitHub desde 13/12 (conferido na página); desde
-  ela, 9 commits no conversor (marca d'água, caber em 25/10 MB, juntar vídeos, cartão de corte novo, Espiar com
-  vídeo/som, Quem está usando o disco, Win+V, Desligar de vidro). Publicar só com o "sim" dele; receita
-  `publicar-release` (sem `gh` instalado: formulário no navegador, ele faz o login).
 - **15. Coluna com o tamanho das pastas:** o oficial `explorer-details-better-file-sizes` 1.6 está ligado; falta ele
   dizer se basta (fork só se faltar algo).
 
@@ -69,7 +65,7 @@ Feito, recusado ou decidido; detalhes em `PROBLEMAS.md` e `DECISOES.md`.
 
 ## Últimas sessões (detalhes no HISTORICO)
 
-- **21/12 tarde:** Context Menu lv.22 (atualizar e desligar no cartão), Glass OSD 1.3 (disco cheio, GPU quente),
+- **21/12 tarde:** release v1.7 do conversor publicada (tag v1.7, e5268b2). Context Menu lv.22 (atualizar e desligar no cartão), Glass OSD 1.3 (disco cheio, GPU quente),
   Explorer medido por janela (0,95 MB e 71 alças: sem vazamento novo).
 - **20/12 noite e 21/12:** lote 3 (Desligar de vidro, Win+D cortina, bateria, dicas de vidro, Menu Iniciar medido).
 

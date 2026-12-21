@@ -483,3 +483,9 @@ Ficou: o dono ver o texto dos avisos e o cartão com atualização (TESTES).
   de 15/12 (P-005, resolvido), anteriores à instalação deles não ter sido refeita. Chamado com 0 s de espera, o
   `verify.sh` diz "NÃO carregou" sem olhar (usar 3 s ou mais).
 Commits: b89d622 e o dos registros. Push: sim.
+
+## 21/12 fim da tarde: release v1.7
+Pedido do dono: "Publicar a v1.7".
+- 20/20 conversões ok (`conversoes.py`); zip com lv-convert.exe, lv-stage.dll e LEIAME (2,01 MB, SHA-256 70abeec0…).
+  Publicada pelo formulário do GitHub no navegador do app (o dono fez o login): tag v1.7 em e5268b2, Latest.
+Commits: o dos registros. Push: sim.

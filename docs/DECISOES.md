@@ -85,5 +85,5 @@ atualize github, cheque tudo e veja se os mods estão ok".
 - **Coluna com o tamanho das pastas (15):** o oficial `explorer-details-better-file-sizes` está ligado; ele ainda
   não disse se basta.
 - **Release v1.6 do conversor:** já publicada em 13/12 (Lovama, tag v1.6, zip com SHA-256 2489d05d…). O registro
-  dizia "espera o pronto" por engano até 21/12. A v1.7 é proposta nova (PLANO).
+  dizia "espera o pronto" por engano até 21/12. A v1.7: o dono disse "Publicar a v1.7" (21/12); publicada no mesmo dia.
 - **Ideias de 14/12 (IDEIAS.md):** ele escolhe; a lista de 50 ainda tem itens não escolhidos.
