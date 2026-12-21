@@ -37,21 +37,25 @@ bool PowerUpdatePending() {
 }
 
 void DoPowerAction(int i, bool installUpdate);
+// Testes: a variável só vale no hospedeiro. No Explorer de verdade vale o arquivo %LOCALAPPDATA%\\lv-power-dry mexido
+// há menos de 2 minutos (assim um esquecido não deixa o cartão sem funcionar). Um teste já desligou o PC do dono
+// (P-018): nunca abrir o cartão no Explorer sem ele.
 bool PowerDry() {
     wchar_t v[8] = {};
-    return GetEnvironmentVariableW(L"LVCONVERT_POWER_DRY", v, 8) && v[0] == L'1';
+    if (GetEnvironmentVariableW(L"LVCONVERT_POWER_DRY", v, 8) && v[0] == L'1') return true;
+    wchar_t dir[MAX_PATH] = {};
+    WIN32_FILE_ATTRIBUTE_DATA d{};
+    if (!GetEnvironmentVariableW(L"LOCALAPPDATA", dir, MAX_PATH) ||
+        !GetFileAttributesExW((std::wstring(dir) + L"\\lv-power-dry").c_str(), GetFileExInfoStandard, &d))
+        return false;
+    FILETIME now;
+    GetSystemTimeAsFileTime(&now);
+    auto ticks = [](FILETIME f) { return ULONGLONG(f.dwHighDateTime) << 32 | f.dwLowDateTime; };
+    return ticks(now) < ticks(d.ftLastWriteTime) + 120ull * 10000000;
 }
 
-// 21/12 (o dono: "quando eu apertar o botão, a tela inteira aplicar um efeito; escolha qual para cada botão"). A
-// janela do cartão cobre o monitor e já tem a captura ao vivo da tela: o efeito é desenhado nela, pela GPU, depois
-// da escolha, e a ação vem no fim dele.
-//   Desligar:  a tela desfoca e escurece até o preto em 600 ms, encolhendo de 100% para 98% (um monitor apagando).
-//   Reiniciar: durante o anel, desfoque e escurecer até 85% atrás do cartão; depois o preto em 200 ms.
-//   Suspender: o escuro fecha das bordas para o centro em 450 ms ("pegar no sono").
-//   Bloquear:  vidro fosco rápido (250 ms) que emenda na tela de bloqueio.
-// Depois da ação: Desligar/Reiniciar seguram o preto 2,5 s (o Windows assume em outra área de trabalho) e, se nada
-// aconteceu (um app segurou o desligamento), o efeito some em 300 ms e o cartão fecha. Suspender e Bloquear somem
-// em 300 ms depois da volta (escondido pela tela de bloqueio). Nada clareia: só desfoque e preto.
+// A ação vem no fim do efeito (power-tela.inc). Depois dela, Desligar/Reiniciar seguram o preto até o Windows
+// assumir (4 s; se um app segurou o desligamento, a tela volta em 500 ms) e o Suspender abre os olhos na volta.
 enum class PowerFx { None, Shutdown, Restart, Sleep, Lock };
 
 struct PowerUi : ToolUi {
@@ -59,14 +63,16 @@ struct PowerUi : ToolUi {
     bool update = false, install = true;  // atualização esperando; instalar ao desligar/reiniciar
     // 21/12 (o dono: "o que acontece quando aperto para desligar, animações"): Desligar e Reiniciar não agem na
     // hora; um anel na cor de destaque se fecha em volta do ícone em kCommitMs, os outros botões apagam e o Esc
-    // cancela. Suspender e Bloquear agem na hora (o cartão some e a ação vem).
+    // cancela. Suspender e Bloquear não têm anel: o efeito começa na hora e a ação vem no fim dele.
     int committing = -1;
     double commitT0 = 0, cancelT0 = -1e9;
     PowerFx fx = PowerFx::None;
-    double fxT0 = 0, holdUntil = -1, outT0 = -1, underFrom = 0;
+    double fxT0 = 0, holdUntil = -1, outT0 = -1, lifeT0 = 0;
+    float lifeFrom = 0;
+    int body = 1;  // O corpo do anel: 1 Desligar, 2 Reiniciar.
     bool executed = false;
-    ComPtr<ID2D1Effect> blurFx;
-    static constexpr double kOutMs = 300;
+    PowerScreen screen;
+    static constexpr double kOutMs = 500, kGuardMs = 400;
     static constexpr double kCommitMs = 1100, kDimMs = 220;
     static constexpr int kInstallRow = kPowerCount;  // `hot` da linha "Instalar a atualização"
     static constexpr float kTop = 72, kTileH = 108, kGap = 10, kPad = 20, kRowH = 32;
@@ -162,16 +168,19 @@ struct PowerUi : ToolUi {
     }
     void Up(POINT p) override {
         pressed = -1;
-        if (committing >= 0 || fx != PowerFx::None) return;
+        if (committing >= 0 || fx != PowerFx::None || t.now - t.openT0 < kGuardMs) return;
         const int i = Hit(p);
         if (i == kInstallRow) install = !install;
         else if (i >= 0) Ask(i);
     }
     bool Key(WPARAM vk) override {
         if (fx != PowerFx::None) return true;  // O efeito já começou: nada volta atrás.
+        // O cartão rouba o teclado ao abrir: o que já vinha sendo digitado em outra janela não pode confirmar nada
+        // (P-018). Por isso também só o Enter confirma, nunca o Espaço.
+        if (vk != VK_ESCAPE && t.now - t.openT0 < kGuardMs) return true;
         if (committing >= 0) {
             if (vk == VK_ESCAPE) Cancel();
-            else if (vk == VK_RETURN || vk == VK_SPACE) Choose(committing);
+            else if (vk == VK_RETURN) Choose(committing);
             return true;  // Durante o anel, só Esc e Enter.
         }
         if (update && vk == L'A') {
@@ -190,7 +199,7 @@ struct PowerUi : ToolUi {
             Ask(int(vk - L'1'));
             return true;
         }
-        if (vk == VK_RETURN || vk == VK_SPACE) {
+        if (vk == VK_RETURN) {
             Ask(focus);
             return true;
         }
@@ -203,13 +212,14 @@ struct PowerUi : ToolUi {
             return;
         }
         committing = i;
-        commitT0 = t.now;
+        body = i + 1;
+        commitT0 = lifeT0 = t.now;
         const bool inst = update && install;
         subtitle = i == 0 ? (inst ? L"Instalando a atualização e desligando…" : L"Desligando…")
                           : (inst ? L"Instalando a atualização e reiniciando…" : L"Reiniciando…");
     }
     void Cancel() {
-        underFrom = Under();
+        lifeFrom = Life();
         committing = -1;
         cancelT0 = t.now;
         subtitle = update ? L"Há uma atualização esperando o reinício." : L"O que o computador deve fazer?";
@@ -218,107 +228,61 @@ struct PowerUi : ToolUi {
         if (chosen >= 0) return;
         chosen = i;
         focus = i;
-        underFrom = Under();
+        lifeFrom = Life();
+        if (committing < 0) lifeT0 = t.now;
         committing = -1;
+        screen.Ready(300);
+        screen.Block();
         fx = i == 0 ? PowerFx::Shutdown : i == 1 ? PowerFx::Restart : i == 2 ? PowerFx::Sleep : PowerFx::Lock;
         fxT0 = t.now;
     }
 
-    double FxMs() const {
-        return fx == PowerFx::Shutdown ? 600 : fx == PowerFx::Restart ? 200 : fx == PowerFx::Sleep ? 450 : 250;
+    double FxMs() const { return fx == PowerFx::Lock ? 420 : fx == PowerFx::Sleep ? 1500 : 1400; }
+    // Quanto a tela está viva: cresce com o anel, volta se o Esc cancela, fica cheia no efeito.
+    float Life() const {
+        if (fx != PowerFx::None) return lifeFrom + (1 - lifeFrom) * float(EaseInOut((t.now - fxT0) / 300));
+        if (committing >= 0) return float(EaseInOut((t.now - commitT0) / kCommitMs));
+        return lifeFrom * float(1 - EaseInOut((t.now - cancelT0) / kDimMs));
     }
-    // Reiniciar: o escuro atrás do cartão enquanto o anel anda (e volta se o Esc cancela).
-    float Under() const {
-        if (committing == 1) return 0.85f * float(EaseInOut((t.now - commitT0) / kCommitMs));
-        if (fx == PowerFx::Restart) return underFrom;
-        return underFrom * float(1 - EaseInOut((t.now - cancelT0) / kDimMs));
-    }
+    void Opened() override { screen.Open(reinterpret_cast<HINSTANCE>(GetWindowLongPtrW(t.hwnd, GWLP_HINSTANCE))); }
+    void Closing() override { screen.Close(); }
 
-    void DrawBlur(float alpha, float scale) {
-        if (alpha <= 0.003f || !t.capValid || !t.lastBmp) return;
-        if (!blurFx && SUCCEEDED(t.dc->CreateEffect(CLSID_D2D1GaussianBlur, &blurFx))) {
-            blurFx->SetValue(D2D1_GAUSSIANBLUR_PROP_OPTIMIZATION, static_cast<UINT32>(1) /* balanced */);
-            blurFx->SetValue(D2D1_GAUSSIANBLUR_PROP_BORDER_MODE, static_cast<UINT32>(D2D1_BORDER_MODE_HARD));
+    void Before() override {
+        if (fx == PowerFx::None) {
+            if (committing < 0 && cancelT0 < 0) return;
+            const float in = committing >= 0 ? float(EaseInOut((t.now - commitT0) / 150))
+                                             : float(1 - EaseInOut((t.now - cancelT0) / kDimMs));
+            screen.Draw(body, Life(), 0, in, t.now - lifeT0, Centre(body - 1));
+            return;
         }
-        if (!blurFx) return;
-        blurFx->SetValue(D2D1_GAUSSIANBLUR_PROP_STANDARD_DEVIATION, 18.0f * t.s);
-        blurFx->SetInput(0, t.lastBmp.Get());
-        const D2D1_POINT_2F mid{t.winW / 2.0f, t.winH / 2.0f};
-        t.dc->SetTransform(D2D1::Matrix3x2F::Scale(scale, scale, mid) * t.base);
-        t.dc->PushLayer(D2D1::LayerParameters1(D2D1::InfiniteRect(), nullptr, D2D1_ANTIALIAS_MODE_ALIASED,
-                                               D2D1::IdentityMatrix(), alpha),
-                        nullptr);
-        t.dc->DrawImage(blurFx.Get());
-        t.dc->PopLayer();
-        t.dc->SetTransform(t.base);
-        blurFx->SetInput(0, nullptr);
-    }
-    void FillBlack(float alpha) {
-        if (alpha <= 0.003f) return;
-        t.brush->SetColor(D2D1::ColorF(0, 0, 0, std::min(alpha, 1.0f)));
-        t.dc->FillRectangle({0, 0, float(t.winW), float(t.winH)}, t.brush.Get());
-    }
-
-    // Atrás do cartão: o Reiniciar enquanto o anel anda.
-    void Backdrop() {
-        const float u = Under();
-        if (u <= 0.003f || fx != PowerFx::None) return;
-        DrawBlur(u / 0.85f, 1.0f);
-        FillBlack(u);
-    }
-
-    // Por cima de tudo (cobre o cartão): o efeito escolhido, a ação no fim, a saída de segurança.
-    void Overlay() override {
-        if (fx == PowerFx::None) return;
         const double p = std::clamp((t.now - fxT0) / FxMs(), 0.0, 1.0);
-        const float e = float(EaseInOut(p)), out = outT0 < 0 ? 1.0f : float(1 - EaseInOut((t.now - outT0) / kOutMs));
-        switch (fx) {
-            case PowerFx::Shutdown:
-                DrawBlur(float(EaseInOut(std::min(1.0, p / 0.6))) * out, 1.0f - 0.02f * e);
-                FillBlack(e * out);
-                break;
-            case PowerFx::Restart:
-                DrawBlur(out, 1.0f);
-                FillBlack((underFrom + (1 - underFrom) * e) * out);
-                break;
-            case PowerFx::Lock:
-                DrawBlur(e * out, 1.0f);
-                FillBlack(0.25f * e * out);
-                break;
-            case PowerFx::Sleep: {
-                const float w = float(t.winW), h = float(t.winH), feather = 320 * t.s;
-                const float maxR = 0.55f * std::sqrt(w * w + h * h) + feather, r = maxR * (1 - e);
-                if (r < 1) {
-                    FillBlack(out);
-                    break;
-                }
-                const float inner = std::max(0.0f, (r - feather) / r);
-                D2D1_GRADIENT_STOP stops[] = {{inner, D2D1::ColorF(0, 0, 0, 0)}, {1.0f, D2D1::ColorF(0, 0, 0, out)}};
-                ComPtr<ID2D1GradientStopCollection> coll;
-                ComPtr<ID2D1RadialGradientBrush> radial;
-                t.dc->CreateGradientStopCollection(stops, 2, &coll);
-                if (coll)
-                    t.dc->CreateRadialGradientBrush(
-                        D2D1::RadialGradientBrushProperties({w / 2, h / 2}, {0, 0}, r, r), coll.Get(), &radial);
-                if (radial) t.dc->FillRectangle({0, 0, w, h}, radial.Get());
-                break;
-            }
-            default:
-                break;
-        }
-        if (p >= 1 && !executed) {
+        const double out = outT0 < 0 ? 0.0 : EaseInOut((t.now - outT0) / kOutMs);
+        t.cardAlpha = float(1 - EaseInOut((t.now - fxT0) / 220));
+        // Suspender: na volta os olhos abrem (o mesmo fechar, ao contrário).
+        const bool wake = fx == PowerFx::Sleep && outT0 >= 0;
+        const float alpha = wake ? float(1 - EaseInOut((t.now - outT0 - kOutMs * 0.6) / (kOutMs * 0.4))) : float(1 - out);
+        const float in = float(EaseInOut((t.now - lifeT0) / 150));
+        screen.Draw(fx == PowerFx::Shutdown ? 1 : fx == PowerFx::Restart ? 2 : fx == PowerFx::Sleep ? 3 : 4, Life(),
+                    wake ? 0.36f * float(1 - out) : float(p), std::min(in, alpha), t.now - lifeT0, Centre(chosen));
+        if (p >= 1 && !executed && drawnEnd) {  // O último quadro (o preto) já está na tela.
             executed = true;
             DoPowerAction(chosen, update && install);  // O Suspender volta daqui só quando o PC acorda.
             t.now = NowMs();
-            const bool hold = fx == PowerFx::Shutdown || fx == PowerFx::Restart;
-            holdUntil = t.now + (hold ? (PowerDry() ? 400 : 2500) : 0);
+            const bool off = fx == PowerFx::Shutdown || fx == PowerFx::Restart;
+            holdUntil = t.now + (PowerDry() ? 400 : off ? 4000 : fx == PowerFx::Lock ? 700 : 0);
         }
+        drawnEnd = p >= 1;
         if (executed && outT0 < 0 && t.now >= holdUntil) outT0 = t.now;
         if (outT0 >= 0 && t.now - outT0 >= kOutMs) ToolClose();
     }
-};
+    bool drawnEnd = false;
 
-PowerUi* g_powerUi = nullptr;
+    // O centro do ícone do botão, em pixels do monitor: de onde a tela pulsa e para onde ela vai.
+    D2D1_POINT_2F Centre(int i) const {
+        const D2D1_RECT_F r = TileRect(i);
+        return {(r.left + r.right) / 2 + t.origin.x - t.monRect.left, r.top + 42 * t.s + t.origin.y - t.monRect.top};
+    }
+};
 
 bool EnableShutdownPrivilege() {
     HANDLE token = nullptr;
@@ -385,13 +349,7 @@ int RunPower(HINSTANCE inst) {
     ui.maxHeight = ui.WantHeight();
     ui.popup = true;
     ui.fixed = true;  // Sem X e sem arrastar (o dono, 21/12): Esc fecha.
-    g_powerUi = &ui;
-    g_cardBackdrop = [] {
-        if (g_powerUi) g_powerUi->Backdrop();
-    };
     const int r = RunToolWindow(inst, ui);
-    g_cardBackdrop = nullptr;
-    g_powerUi = nullptr;
     if (ui.chosen >= 0 && !ui.executed) DoPowerAction(ui.chosen, ui.update && ui.install);
     return r;
 }

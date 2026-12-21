@@ -499,3 +499,7 @@ Pedido do dono: "O mod de atalhos está atualizado com os novos atalhos?" → n�
 - **Cartão Desligar redesenhado + efeitos de tela inteira** (pedidos do dono: visual elegante sem vermelho; "a
   tela inteira aplicar um efeito, escolha qual para cada botão"): anel de confirmação de 1,1 s no Desligar/
   Reiniciar e quatro efeitos (desfoque+preto, escurecer até 85%, bordas para o centro, vidro fosco). 177 fps.
+- **O teste desligou o PC do dono (P-018).** Erro meu: cartão real aberto no Explorer sem modo de teste. Quatro travas.
+- **Efeitos refeitos no monitor inteiro** ("todo meu monitor, como se fosse um organismo vivo"): shader na GPU,
+  pupila, redemoinho, pálpebras e fosco; 177–179 fps. Erro meu: a primeira versão só cobria a janela do cartão e eu
+  disse ao dono que cobria a tela toda, sem olhar o tamanho das fotos (536×282).

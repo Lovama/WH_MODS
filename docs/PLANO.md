@@ -65,6 +65,7 @@ Feito, recusado ou decidido; detalhes em `PROBLEMAS.md` e `DECISOES.md`.
 
 ## Últimas sessões (detalhes no HISTORICO)
 
+- **21/12 noite:** cartão Desligar redesenhado, efeitos vivos no monitor inteiro, travas (P-018); Segurar Win 1.0.2.
 - **21/12 tarde:** release v1.7 do conversor publicada (tag v1.7, e5268b2). Context Menu lv.22 (atualizar e desligar no cartão), Glass OSD 1.3 (disco cheio, GPU quente),
   Explorer medido por janela (0,95 MB e 71 alças: sem vazamento novo).
 - **20/12 noite e 21/12:** lote 3 (Desligar de vidro, Win+D cortina, bateria, dicas de vidro, Menu Iniciar medido).

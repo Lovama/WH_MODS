@@ -2,7 +2,7 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **`converter/lv-convert.cpp`** (5562 linhas, 185 funções): 125 LvThemeValue · 2214 RunTar · 3382 RunLoop · 3929 RunOptions · 4991 RunStage
+- **`converter/lv-convert.cpp`** (5563 linhas, 186 funções): 125 LvThemeValue · 2214 RunTar · 3382 RunLoop · 3929 RunOptions · 4991 RunStage
 - **`converter/tools/clip.inc`** (721 linhas, 41 funções): 15 ClipItem · 22 ClipUtf8 · 30 ClipWide · 38 ClipRead · 54 ClipWrite · 68 ClipLock · 81 ClipSplit · 90 ClipLoad · 120 ClipSave · 128 ClipExt · 130 ClipStamp · 137 ClipThumbJob · 145 ClipThumbThread · 181 ClipUi · 685 ClipPasteInto · 705 RunClip
 - **`converter/tools/dupes.inc`** (830 linhas, 30 funções): 11 DupFile · 18 DupScan · 31 HashFile · 53 IsSimilarImage · 62 ListDupFiles · 123 DupWorker · 222 WicSourceTransform · 234 PhotoHash · 296 SimilarWorker · 392 DupLine · 399 DupView · 413 DupesUi · 815 RunDupes
 - **`converter/tools/locks.inc`** (967 linhas, 39 funções): 11 LockFound · 21 LockShared · 35 CollectFiles · 70 ProcessPath · 81 IsDriveRoot · 86 DriveText · 95 DosPath · 109 VetoFromLog · 149 SysHandle · 159 SysHandles · 165 PathAsker · 192 HandleCache · 202 ScanHandles · 291 Narrow · 296 Widen · 304 HandleHelper · 326 HandleFeed · 399 FileDescription · 412 DiskPoller · 537 CloseFolderWindowsOn · 570 LockPoller · 655 LockRow · 667 CloseWindowsOf · 687 LocksUi · 958 RunLocks
@@ -10,10 +10,11 @@
 - **`converter/tools/media.inc`** (1023 linhas, 37 funções): 9 MediaInfo · 22 ProbeMedia · 62 MakeVideoManager · 82 AskUpright · 105 OpenFrameReader · 127 CopyFrame · 149 Seek · 158 MakeTimer · 159 SleepUntil · 184 AudioOut · 328 VideoFeed · 370 VideoFeedThread · 537 ThumbFeed · 566 ThumbFeedThread · 638 NRect · 644 TurnRect · 649 UnturnRect · 652 AudioPeaks · 704 TrimEdit · 719 EditText · 730 ParseEdit · 774 CropPixels · 786 GpuCrop · 876 CpuCropNv12 · 917 CroppedType · 934 FrameStamp · 943 SaveFramePng
 - **`converter/tools/organize.inc`** (244 linhas, 12 funções): 7 OrgCategory · 27 OrgGroup · 33 OrganizeUi · 232 RunOrganize
 - **`converter/tools/peek.inc`** (1328 linhas, 33 funções): 17 PeekKind · 19 PeekEntry · 26 PeekLoad · 53 ZipU16 · 54 ZipU32 · 55 ZipU64 · 58 ArchiveName · 70 ReadZipListing · 151 StartPiped · 184 ReadTarListing · 246 FinishEntries · 305 PeekLoader · 497 PeekFile · 531 PeekSession · 551 PeekMedia · 553 PeekPosition · 560 PeekPlaying · 565 ClosePeekFile · 585 OpenPeekFile · 680 PeekSync · 774 PeekContentSize · 835 PeekWantRect · 849 SameRect · 855 PeekDrawTurned · 871 DrawMediaBar · 906 DrawWave · 938 DrawArchive · 969 PeekStep · 1084 PeekGo · 1099 PeekTimeAt · 1104 PeekToggle · 1128 PeekSeekTo · 1134 PeekHit · 1143 PeekMove · 1158 PeekDown · 1173 PeekUp · 1199 PeekProc · 1255 RunPeek
-- **`converter/tools/power.inc`** (397 linhas, 27 funções): 11 PowerAction · 24 EnvIsOne · 29 PowerUpdatePending · 40 PowerDry · 55 PowerFx · 57 PowerUi · 323 EnableShutdownPrivilege · 334 DoPowerAction · 378 RunPower
+- **`converter/tools/power-tela.inc`** (295 linhas, 17 funções): 14 register · 23 hash · 24 noise · 29 fbm · 30 ease · 32 screenAt · 43 body · 81 sleep · 95 lock · 108 vs · 110 ps · 119 PowerScreenProc · 130 PowerScreen
+- **`converter/tools/power.inc`** (355 linhas, 27 funções): 11 PowerAction · 24 EnvIsOne · 29 PowerUpdatePending · 43 PowerDry · 59 PowerFx · 61 PowerUi · 287 EnableShutdownPrivilege · 298 DoPowerAction · 342 RunPower
 - **`converter/tools/rename.inc`** (648 linhas, 30 funções): 15 RenameItem · 25 CaseText · 41 SeparatorText · 55 DateLoad · 61 SameText · 65 ReplaceNoCase · 80 TrimName · 86 StampText · 94 RenameStep · 98 RenameUi · 611 RunRename
 - **`converter/tools/trim.inc`** (945 linhas, 51 funções): 18 ClockText · 27 SpanText · 38 Chip · 47 DrawChip · 67 FrameSave · 73 TrimSeg · 77 TrimUi · 930 RunTrim
-- **`converter/tools/ui.inc`** (737 linhas, 65 funções): 13 TextWidth · 22 Thousands · 28 Count · 32 DateText · 41 ClipboardText · 54 SetClipboard · 66 ShowInFolder · 84 Button · 92 DrawButton · 112 LayoutFooter · 125 DrawCheck · 144 DrawSpinner · 150 Segmented · 216 TextBox · 239 BoxLayout · 245 BoxPad · 247 CaretX · 255 BoxHit · 264 WordChar · 265 WordLeft · 270 WordRight · 277 BoxErase · 284 BoxInsert · 305 BoxKey · 351 BoxDown · 372 BoxDrag · 376 DrawTextBox · 439 Scroller · 494 ToolUi · 518 ToolWin · 525 ToolClose · 527 ToolProc · 607 ToolStep · 641 GrabForeground · 657 RunToolWindow · 702 FileOpJob · 709 RunFileOp · 733 ItemOf
+- **`converter/tools/ui.inc`** (736 linhas, 65 funções): 13 TextWidth · 22 Thousands · 28 Count · 32 DateText · 41 ClipboardText · 54 SetClipboard · 66 ShowInFolder · 84 Button · 92 DrawButton · 112 LayoutFooter · 125 DrawCheck · 144 DrawSpinner · 150 Segmented · 216 TextBox · 239 BoxLayout · 245 BoxPad · 247 CaretX · 255 BoxHit · 264 WordChar · 265 WordLeft · 270 WordRight · 277 BoxErase · 284 BoxInsert · 305 BoxKey · 351 BoxDown · 372 BoxDrag · 376 DrawTextBox · 439 Scroller · 494 ToolUi · 518 ToolWin · 525 ToolClose · 527 ToolProc · 607 ToolStep · 640 GrabForeground · 656 RunToolWindow · 701 FileOpJob · 708 RunFileOp · 732 ItemOf
 - **`converter/tools/work.inc`** (963 linhas, 21 funções): 10 StripReport · 14 ParseExif · 41 MiniExif · 50 StripJpeg · 119 StripPng · 140 StripWebp · 164 StripImage · 209 RemuxRanges · 379 TrimVideo · 409 MajorOf · 415 MergeInput · 421 SameBlob · 432 ProbeMerge · 442 CanRemuxAll · 461 MergeRemux · 554 MergeEncode · 749 MergeVideos · 785 MarkWrite · 795 MarkBorderPx · 801 MarkTextList · 856 DrawMarked · 898 MarkExt · 910 MarkImage
 - **Citado em:** `docs/CONEXOES.md`: 31 (Tema único — `Tema (lv)`), 50 (Posição exata de um item — Explorer GPU), 55 (Progresso do conversor — Barra de downlo), 79 (Uma animação só — `LvMotionSkip`), 92 (Espiar com Espaço — lv-stage.dll), 115 (Barra de downloads — a mesma tabela do c), 131 (Em uso — lv-stage.dll e o modo disco do ), 164 (Ferramentas — Context Menu e lv-convert) e mais 2 · `docs/TESTES.md`: 172 (context-menu-lv 1.0-lv.12 + lv-convert 1), 203 (context-menu-lv 1.0-lv.13 + explorer-gpu), 224 (Conexões (2026-12-12): Tema, Espiar com ), 245 (Ferramentas (2026-12-13): context-menu-l), 279 (Cortar vídeo 2 + GIF do trecho (2026-12-), 306 (Conversor: caber em um tamanho, juntar v), 325 (Renomear › Ajustar e Fotos parecidas (20), 341 (Em uso (lv) 1.0 e "Quem está usando o di) e mais 3 · `docs/HISTORICO.md`: 80 (Grupo B: Conversor (lv-convert.cpp, cont), 130 (Grupo D: Em uso (mod novo `in-use-lv`, e), 159 (Grupo E: Espiar com Espaço (tools/peek.i), 174 (Grupo F: Media Island — pronto), 230 (Grupo H: Área de transferência em vidro ), 284 (Grupo I: O sistema por trás (2026-12-14)), 447 (20/12 noite: lote 3 (sugestões novas)), 489 (21/12 fim da tarde: release v1.7)
 
@@ -83,10 +84,18 @@ pelo Win+V do mod `clipboard-lv`, com `--near` (abaixo do cursor de texto) e
   qual para cada botão").** Véu só deste cartão 52% (`ToolUi::veil`; os outros seguem os 74% do Tema). Botões de
   12 px de raio, Desligar em círculo roxo (destaque), os outros em círculo branco translúcido, contorno fino.
   Desligar/Reiniciar não agem na hora: um anel (destaque clareado 40%, o roxo #5E0074 sumia) se fecha em 1,1 s,
-  os outros botões apagam, subtítulo "Desligando…"; Esc cancela, Enter faz já. Efeitos (pela captura ao vivo que o
-  cartão já tem, D2D na mesma superfície; ganchos novos na base: `g_cardBackdrop` atrás do cartão e
-  `ToolUi::Overlay` por cima): Desligar = desfoque + preto em 600 ms encolhendo para 98%; Reiniciar = desfoque e
-  85% de escuro atrás do cartão durante o anel, depois preto em 200 ms; Suspender = escuro das bordas para o
-  centro em 450 ms; Bloquear = vidro fosco 250 ms. A ação roda no fim do efeito; Desligar/Reiniciar seguram o preto
-  2,5 s e, se o Windows não desligou (app segurando), o efeito some em 300 ms. Medido no hospedeiro: 177–178 fps
-  (uma rodada de 32 fps no Reiniciar não se repetiu em duas outras). Explorer: Alt+F4 → cartão em primeiro plano.
+  os outros botões apagam, subtítulo "Desligando…"; Esc cancela, Enter faz já.
+  (Os primeiros efeitos, da mesma noite, só cobriam a janela do cartão; trocados pelos de baixo.)
+- **21/12: efeitos no monitor inteiro (`tools/power-tela.inc`; o dono: "todo meu monitor, como se fosse um organismo
+  vivo... a tela faz animação ficando preta").** Janela própria `LvPowerScreen` do tamanho do monitor, embaixo do
+  cartão, fora das capturas, com um pixel shader D3D11 na superfície do DirectComposition; a textura é a captura ao
+  vivo do vidro (com mips, para o desfoque de 16 amostras). Compilado com o `d3dcompiler_47` numa linha à parte
+  enquanto o cartão abre (~270 ms); sem shader ou captura, a ação roda sem efeito. Anel (1,1 s): a tela pulsa do botão
+  como um coração e as bordas escurecem; Esc devolve em 220 ms. Desligar (1,4 s): contrai como uma pupila para
+  dentro do botão, fio roxo na borda, gota que apaga. Reiniciar: o mesmo em redemoinho. Suspender (1,5 s):
+  pálpebras, uma piscada e fecha; abrem na volta. Bloquear (0,42 s): fosco que se espalha do botão. Depois da
+  escolha a tela segura os cliques e esconde a seta. A ação só roda depois de o último quadro ter ido à tela; o preto
+  fica 4 s ou volta em 500 ms se um app segurou o desligamento. Base: `ToolUi::Before()` e `Win::cardAlpha`.
+  Fotos do monitor: `lv-tela-<ms>.png` (com `-Snap`). Medido: 177–179 fps nos quatro, 2–3,4 ms por quadro.
+- **21/12: travas do `power` (P-018):** 400 ms sem aceitar nada ao abrir (menos Esc), só Enter confirma, e
+  `%LOCALAPPDATA%\lv-power-dry` (menos de 2 min) = modo de teste também no Explorer.

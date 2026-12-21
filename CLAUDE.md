@@ -125,6 +125,8 @@ arquivos; o que não estiver neles se perde.
     Por isso as animações do conversor rodam dentro do Explorer (`lv-stage.dll`).
   - Um Explorer aberto pelo shell elevado é outro processo, com todos os mods,
     e os fps de lá não valem.
+  - O cartão Desligar (`power`) só se testa no hospedeiro com `LVCONVERT_POWER_DRY=1`. No Explorer de verdade, nunca
+    sem o arquivo `%LOCALAPPDATA%\lv-power-dry` recém-mexido: um teste já desligou o PC do dono (P-018).
   - Um erro numa ferramenta do conversor derruba o Explorer (ela roda dentro
     dele): testar pelo hospedeiro da DLL antes de instalar (`testar-cartao`).
   - `DCompositionWaitForCompositorClock` pode voltar na hora (visto no `windhawk.exe`):

@@ -10,6 +10,7 @@ Problema novo: o próximo número, no topo da tabela e no topo da lista. Status:
 
 | ID | Data | Mod | Problema | Status |
 |---|---|---|---|---|
+| P-018 | 21/12 | Cartão Desligar (teste meu) | Um teste desligou o PC do dono de verdade | resolvido |
 | P-017 | 20/12 | Taskbar Smooth Motion | Ícones da barra tremiam ao abrir/fechar um app | resolvido |
 | P-016 | 20/12 | Flip 3D | Alt+Tab 3D sumiu depois de instalar a vsync.9 | monitorando |
 | P-015 | 20/12 | testes | Teste abria `explorer.exe` a mais | resolvido |
@@ -29,6 +30,19 @@ Problema novo: o próximo número, no topo da tabela e no topo da lista. Status:
 | P-001 | 10–14/12 | Island, Instant Thumbnail Previews | Travamento ao ligar o PC; quedas do XAML | resolvido |
 
 ---
+
+### P-018 · Um teste meu desligou o PC do dono · resolvido
+- **Sintoma:** 21/12 16:56, o dono: "seu engraçadinho, você desligou meu PC". Log: `[6872] ferramenta: power` às
+  16:56:32.087 e `desligar: Desligar` (sem "teste") às 16:56:34.024, no Explorer.
+- **Causa:** abri o cartão de verdade no Explorer para conferir, e lá a `LVCONVERT_POWER_DRY` do meu terminal não
+  vale. Anel + efeito somam 1,7 s: a confirmação veio ~0,2 s depois de abrir, antes do Esc do teste. O mais provável
+  (não provado): o cartão tomou o teclado enquanto o dono digitava e um Espaço/Enter confirmou o Desligar.
+- **Solução:** (1) o cartão ignora teclas e cliques nos primeiros 400 ms, menos o Esc; (2) só o Enter confirma, nunca
+  o Espaço; (3) modo de teste que vale no Explorer: `%LOCALAPPDATA%\\lv-power-dry` mexido há menos de 2 min; (4) o
+  `keys.ps1` se recusa a mandar teclas com o cartão na frente sem esse arquivo.
+- **Resultado:** no hospedeiro: Enter ao abrir → nada; Espaço → nada; só o arquivo, sem a variável → "teste, nada
+  feito"; `keys.ps1` recusou.
+- **Lição:** ação sem volta nunca se testa no processo real; a trava de teste tem de valer onde o teste roda.
 
 ### P-017 · Ícones da barra tremiam ao abrir ou fechar um app · resolvido
 - **Sintoma:** o dono: abrir ou fechar um app que não está fixado e encostar o mouse na barra faz os ícones "darem

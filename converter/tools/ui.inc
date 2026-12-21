@@ -512,7 +512,7 @@ struct ToolUi {
     virtual HCURSOR Cursor(POINT) { return nullptr; }
     virtual bool Interactive(POINT) { return false; }  // Algo clicável no cabeçalho (não arrasta).
     virtual void Closing() {}
-    virtual void Overlay() {}  // Por cima do cartão, na janela inteira (o monitor): o efeito do `power`.
+    virtual void Before() {}   // Antes de cada quadro do cartão: outra superfície (a tela inteira do `power`).
 };
 
 struct ToolWin {
@@ -620,6 +620,7 @@ bool ToolStep(double dt) {
         tw.cardH = h;
         SetCardHeight(h);
     }
+    ui.Before();
     BeginCard();
     Text(ui.title, t.fHead.Get(), {t.card.left + 20 * s, t.card.top + 18 * s, t.card.right - 48 * s, t.card.top + 42 * s},
          Rgba(0xFFFFFF, 0.95f));
@@ -629,9 +630,7 @@ bool ToolStep(double dt) {
     t.dc->PushAxisAlignedClip(t.card, D2D1_ANTIALIAS_MODE_ALIASED);
     ui.Draw(dt);
     t.dc->PopAxisAlignedClip();
-    PopCard();
-    ui.Overlay();
-    EndFrame();
+    EndCard();
     return true;
 }
 

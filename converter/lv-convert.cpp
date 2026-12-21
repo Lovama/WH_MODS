@@ -2800,6 +2800,7 @@ struct Win {
     // Animação (ms).
     double now = 0, openT0 = 0, closeT0 = -1, glassT0 = -1;
     bool hover = false, hoverX = false, tracking = false;
+    float cardAlpha = 1;  // O `power`: o cartão some enquanto o efeito toma a tela.
 
     D2D1_RECT_F CloseRect() const {
         return {card.right - 8 * s - 28 * s, card.top + 8 * s, card.right - 8 * s, card.top + 36 * s};
@@ -3236,22 +3237,20 @@ void PopCard() {
 }
 
 
-void SaveBackBuffer(const std::wstring& path) {
-    ComPtr<ID3D11Texture2D> buf, staging;
+void SaveTexture(const std::wstring& path, ID3D11Texture2D* buf, POINT off, int w, int h) {
+    ComPtr<ID3D11Texture2D> staging;
     if (!t.wic) return;
-    if (!t.surfOk || FAILED(t.drawing.As(&buf))) return;
     D3D11_TEXTURE2D_DESC d{};
     buf->GetDesc(&d);
-    const POINT off = t.surfOff;
-    d.Width = t.winW;
-    d.Height = t.winH;
+    d.Width = w;
+    d.Height = h;
     d.Usage = D3D11_USAGE_STAGING;
     d.BindFlags = 0;
     d.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
     d.MiscFlags = 0;
     if (FAILED(t.d3d->CreateTexture2D(&d, nullptr, &staging))) return;
-    const D3D11_BOX box{UINT(off.x), UINT(off.y), 0, UINT(off.x + t.winW), UINT(off.y + t.winH), 1};
-    t.ctx->CopySubresourceRegion(staging.Get(), 0, 0, 0, 0, buf.Get(), 0, &box);
+    const D3D11_BOX box{UINT(off.x), UINT(off.y), 0, UINT(off.x + w), UINT(off.y + h), 1};
+    t.ctx->CopySubresourceRegion(staging.Get(), 0, 0, 0, 0, buf, 0, &box);
     D3D11_MAPPED_SUBRESOURCE m{};
     if (FAILED(t.ctx->Map(staging.Get(), 0, D3D11_MAP_READ, 0, &m))) return;
     std::vector<BYTE> px(size_t(d.Width) * d.Height * 4);
@@ -3279,6 +3278,11 @@ void SaveBackBuffer(const std::wstring& path) {
         return;
     frame->Commit();
     enc->Commit();
+}
+
+void SaveBackBuffer(const std::wstring& path) {
+    ComPtr<ID3D11Texture2D> buf;
+    if (t.surfOk && SUCCEEDED(t.drawing.As(&buf))) SaveTexture(path, buf.Get(), t.surfOff, t.winW, t.winH);
 }
 
 void EndFrame() {
@@ -3342,16 +3346,12 @@ void DrawCardBody() {
                                  t.edge.Get(), 1.0f);
 }
 
-// Desenho de tela inteira atrás do cartão (o `power`: o efeito ao Desligar/Reiniciar); a janela cobre o monitor.
-void (*g_cardBackdrop)() = nullptr;
-
 // Começa o quadro de uma janela-cartão: abrir/fechar e o corpo do cartão.
 void BeginCard() {
     const double open = EaseInOut((t.now - t.openT0) / kOpenMs);
     const double close = t.closeT0 >= 0 ? EaseInOut((t.now - t.closeT0) / kCloseMs) : 0.0;
     BeginFrame();
-    if (g_cardBackdrop) g_cardBackdrop();
-    PushCard(static_cast<float>(open * (1 - close)), static_cast<float>((0.96 + 0.04 * open) * (1 - 0.02 * close)),
+    PushCard(static_cast<float>(open * (1 - close)) * t.cardAlpha, static_cast<float>((0.96 + 0.04 * open) * (1 - 0.02 * close)),
              static_cast<float>((1 - open) * 6 * t.s));
     DrawCardBody();
 }
@@ -5283,6 +5283,7 @@ std::wstring ReadTextStart(const std::wstring& path, int maxLines, int& lines) {
 #include "tools/mark.inc"
 #include "tools/peek.inc"
 #include "tools/clip.inc"
+#include "tools/power-tela.inc"
 #include "tools/power.inc"
 
 int Main(HINSTANCE inst, std::vector<std::wstring> args, bool dll) {
