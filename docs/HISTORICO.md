@@ -474,3 +474,12 @@ veja se os mods estão ok".
   2ª +2,6 MB, 3ª (20 janelas) +0,95 MB e 71 alças: igual ao normal do Windows. O "+43 MB/h" do saude.py eram as
   reinstalações. Lição: medir três rodadas antes de chamar de vazamento.
 Ficou: o dono ver o texto dos avisos e o cartão com atualização (TESTES).
+- **Release:** a v1.6 já estava publicada desde 13/12 (página de releases conferida). Erro meu: o PLANO e o DECISOES
+  diziam "ainda não publicada" e eu repeti isso ao dono no formulário (ele já tinha dito em 20/12 "acho que já fez
+  essa também"). Corrigido; a v1.7 (9 commits do conversor desde a v1.6) fica como proposta. Lição: antes de
+  oferecer algo publicado, conferir a página, não só o registro.
+- **Conferência de tudo:** os 28 mods carregados (24 DLLs no Explorer, 6 ferramentas vivas no Windhawk), nenhuma
+  queda do Explorer desde 18/12. O `verify.sh` marca In Use e Espiar como "QUEDAS desde a instalação": são as quedas
+  de 15/12 (P-005, resolvido), anteriores à instalação deles não ter sido refeita. Chamado com 0 s de espera, o
+  `verify.sh` diz "NÃO carregou" sem olhar (usar 3 s ou mais).
+Commits: b89d622 e o dos registros. Push: sim.

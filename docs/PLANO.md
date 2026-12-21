@@ -29,8 +29,10 @@ metade.
 
 ## Espera o dono
 
-- **Release v1.6 do conversor** (`release/lv-convert-1.6-win-x64.zip`): aprovada; falta o "pronto" para conferir
-  a página no GitHub e publicar (receita `publicar-release`). Ainda não publicada.
+- **Release v1.7 do conversor (proposta 21/12):** a v1.6 já está no GitHub desde 13/12 (conferido na página); desde
+  ela, 9 commits no conversor (marca d'água, caber em 25/10 MB, juntar vídeos, cartão de corte novo, Espiar com
+  vídeo/som, Quem está usando o disco, Win+V, Desligar de vidro). Publicar só com o "sim" dele; receita
+  `publicar-release` (sem `gh` instalado: formulário no navegador, ele faz o login).
 - **15. Coluna com o tamanho das pastas:** o oficial `explorer-details-better-file-sizes` 1.6 está ligado; falta ele
   dizer se basta (fork só se faltar algo).
 
