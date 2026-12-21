@@ -3342,11 +3342,15 @@ void DrawCardBody() {
                                  t.edge.Get(), 1.0f);
 }
 
+// Desenho de tela inteira atrás do cartão (o `power`: o efeito ao Desligar/Reiniciar); a janela cobre o monitor.
+void (*g_cardBackdrop)() = nullptr;
+
 // Começa o quadro de uma janela-cartão: abrir/fechar e o corpo do cartão.
 void BeginCard() {
     const double open = EaseInOut((t.now - t.openT0) / kOpenMs);
     const double close = t.closeT0 >= 0 ? EaseInOut((t.now - t.closeT0) / kCloseMs) : 0.0;
     BeginFrame();
+    if (g_cardBackdrop) g_cardBackdrop();
     PushCard(static_cast<float>(open * (1 - close)), static_cast<float>((0.96 + 0.04 * open) * (1 - 0.02 * close)),
              static_cast<float>((1 - open) * 6 * t.s));
     DrawCardBody();

@@ -496,6 +496,7 @@ struct ToolUi {
     float width = 460, maxHeight = 600;  // DIPs.
     bool popup = false;  // Painel passageiro (Win+V): sem botão na barra, por cima das janelas.
     bool fixed = false;  // Sem o X e sem arrastar (Desligar: o dono, 21/12); Esc ainda fecha.
+    float veil = -1;     // Véu do vidro só deste cartão (0–1); -1: o do Tema (lv).
     virtual ~ToolUi() = default;
     virtual float WantHeight() = 0;      // DIPs.
     virtual void Layout() {}             // Depois que a escala do monitor é conhecida.
@@ -511,6 +512,7 @@ struct ToolUi {
     virtual HCURSOR Cursor(POINT) { return nullptr; }
     virtual bool Interactive(POINT) { return false; }  // Algo clicável no cabeçalho (não arrasta).
     virtual void Closing() {}
+    virtual void Overlay() {}  // Por cima do cartão, na janela inteira (o monitor): o efeito do `power`.
 };
 
 struct ToolWin {
@@ -627,7 +629,9 @@ bool ToolStep(double dt) {
     t.dc->PushAxisAlignedClip(t.card, D2D1_ANTIALIAS_MODE_ALIASED);
     ui.Draw(dt);
     t.dc->PopAxisAlignedClip();
-    EndCard();
+    PopCard();
+    ui.Overlay();
+    EndFrame();
     return true;
 }
 
@@ -661,6 +665,7 @@ int RunToolWindow(HINSTANCE inst, ToolUi& ui) {
         tw = ToolWin{};
         return 1;
     }
+    if (ui.veil >= 0) t.glassVeil = ui.veil;
     tw.cardH = tw.toH = t.card.bottom - t.card.top;
     // Uma janela comum: na barra de tarefas e no Alt+Tab, sem ficar por cima de tudo (dá para olhar a
     // pasta enquanto ela está aberta).

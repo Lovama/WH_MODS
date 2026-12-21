@@ -496,3 +496,6 @@ Pedido do dono: "O mod de atalhos está atualizado com os novos atalhos?" → n�
 - Lição: atalho novo num mod entra no mesmo commit no cartão de atalhos (nota na ficha dele).
 - **Cartão Desligar sem X e sem arrastar** ("não quero que tenha o X... nem que possa ser mexido"): `fixed` no
   `ToolUi`, só no `power`. 177 fps. Push dos dois com o "pode mandar" dele.
+- **Cartão Desligar redesenhado + efeitos de tela inteira** (pedidos do dono: visual elegante sem vermelho; "a
+  tela inteira aplicar um efeito, escolha qual para cada botão"): anel de confirmação de 1,1 s no Desligar/
+  Reiniciar e quatro efeitos (desfoque+preto, escurecer até 85%, bordas para o centro, vidro fosco). 177 fps.
