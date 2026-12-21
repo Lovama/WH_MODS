@@ -43,6 +43,7 @@ mudou, sem apagar.
 | Investigar a memória do Explorer de novo | 20/12 | "você já não fez isso?": feito em P-008 |
 | Mover o Windhawk para outro disco | 20/12 | já está no NVMe (C:) |
 | Câmera em uso no Island (ideia 54) | 20/12 | "não" |
+| Trocar a curva do Menu Iniciar (já 180 fps) | 21/12 | "pode mandar" à pergunta "deixo a curva como está?" |
 
 Oferecidas num widget e **não escolhidas** (IDEIAS, 19/12: "não sugerir de novo tão cedo"): reabrir pastas depois
 de reiniciar, pastas grandes no Explorer GPU (33), busca de arquivos e contas no Win+R (30), colar sem formatação,

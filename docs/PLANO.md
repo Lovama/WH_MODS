@@ -28,8 +28,7 @@ metade.
 - [x] **56 Dicas de vidro:** Taskbar Styler lv.6, no tema DockLike (o atraso continua o do Windows).
 - [x] **57 Menu Iniciar a 180 fps:** medido 21/12 (`animacao.py` 760,300,1160,700, Win e Esc, duas vezes): abrir
   179–183 fps, 0 perdidos, ~130 ms; fechar 139–169 fps com 1–4 perdidos (pode ser o fundo animado na região). Já é
-  GPU (composição do Windows). A curva não é devagar-rápido-devagar (terços 0,32/0,05/0,60). **Espera o dono:**
-  fazer um mod no StartMenuExperienceHost para trocar a curva (trabalho grande) ou deixar.
+  GPU (composição do Windows). A curva não é devagar-rápido-devagar (terços 0,32/0,05/0,60). Curva: o dono deixou como está (21/12).
 
 ## Monitorando
 
