@@ -669,3 +669,4 @@ Ensaio sem baixar nada: `python tools/test/ilha-contador.py 3`.
 - [ ] Tema 1.1: a cor de destaque dos mods (lv) (menu, cartões, Explorer GPU) agora é o âmbar da galáxia (#B97946). Trocar a foto do Fundo animado ou o papel de parede muda a cor em ~1 s. Gostou? Senão, desligar "Cor tirada do fundo" no Tema (volta à cor do Windows).
 - [ ] Taskbar Smooth Motion lv.6: abrir e fechar um app que não está fixado (Paint) e encostar o mouse na barra: os ícones não tremem mais; o fundo da barra só cresce e encolhe.
 - [ ] Context Menu lv.21: Alt+F4 na área de trabalho abre o cartão de vidro Desligar/Reiniciar/Suspender/Bloquear; setas e Enter, mouse, Esc fecha. Conferir o Bloquear (seguro) e, quando quiser, o Desligar.
+- [ ] Window Motion lv.11: Win+D com várias janelas abertas: elas deslizam juntas para a borda mais próxima, encolhendo e sumindo; Win+D de novo: voltam pelo mesmo caminho. Bonito? Rápido/lento demais (300 ms)?

@@ -2,16 +2,16 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **Arquivo:** `mods/window-motion/window-motion-lv.wh.cpp` (3522 linhas) · versão 1.0-lv.10 · roda em `*`
+- **Arquivo:** `mods/window-motion/window-motion-lv.wh.cpp` (3608 linhas) · versão 1.0-lv.11 · roda em `*`
 - **O que faz:** Animações de janela pela GPU, travadas no monitor: abrir, minimizar, maximizar e fechar
 - **Configurações** (14): `open`, `dialog`, `minimize`, `swellMs`, `maximize`, `maximizeMs`, `close`, `closeMs`, `showDesktopCascade`, `cascadeStepMs`, `shadow`, `excludedApps`, `killHung`, `debugLog`
 - **Ganchos e escutas** (5):
-  - 576: `g_eventHook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_OBJECT_HIDE, nullptr, OnEvent, 0, 0,`
-  - 1415: `HHOOK hook = SetWindowsHookExW(WH_CALLWNDPROC, TrackHookProc, nullptr,`
-  - 1494: `if (!WindhawkUtils::SetFunctionHook(CreateWindowExW, CreateWindowExW_Hook, &g_createWindowExWOrigina`
-  - 1495: `!WindhawkUtils::SetFunctionHook(CreateWindowExA, CreateWindowExA_Hook, &g_createWindowExAOriginal)) `
-  - 3389: `Wh_SetFunctionHook(entryPoint, (void*)EntryPoint_Hook, nullptr);`
-- **Mapa** (111 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/window-motion/window-motion-lv.wh.cpp`): 1395 TrackHookProc · 1474 CreateWindowExW_Hook · 1482 CreateWindowExA_Hook · 1789 LvTickProc · 1801 LvTickStart · 1810 LvTickStop · 1818 LvWaitForTick · 3330 EntryPoint_Hook · 3344 Wh_ModInit · 3474 Wh_ModAfterInit · 3489 Wh_ModSettingsChanged · 3500 Wh_ModUninit
+  - 579: `g_eventHook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_OBJECT_HIDE, nullptr, OnEvent, 0, 0,`
+  - 1418: `HHOOK hook = SetWindowsHookExW(WH_CALLWNDPROC, TrackHookProc, nullptr,`
+  - 1497: `if (!WindhawkUtils::SetFunctionHook(CreateWindowExW, CreateWindowExW_Hook, &g_createWindowExWOrigina`
+  - 1498: `!WindhawkUtils::SetFunctionHook(CreateWindowExA, CreateWindowExA_Hook, &g_createWindowExAOriginal)) `
+  - 3475: `Wh_SetFunctionHook(entryPoint, (void*)EntryPoint_Hook, nullptr);`
+- **Mapa** (114 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/window-motion/window-motion-lv.wh.cpp`): 1398 TrackHookProc · 1477 CreateWindowExW_Hook · 1485 CreateWindowExA_Hook · 1792 LvTickProc · 1804 LvTickStart · 1813 LvTickStop · 1821 LvWaitForTick · 3416 EntryPoint_Hook · 3430 Wh_ModInit · 3560 Wh_ModAfterInit · 3575 Wh_ModSettingsChanged · 3586 Wh_ModUninit
 - **Citado em:** `docs/TESTES.md`: 222 (Conexões (2026-12-12): Tema, Espiar com ), 245 (Ferramentas (2026-12-13): context-menu-l), 607 (Window Motion (lv) lv.8: fechar programa)
 
 <!-- /auto -->
@@ -77,3 +77,14 @@
   Medido: `Commit` 2,1 ms com sombra/imagem (o DWM só pega a transação ~2 ms depois do tique; continua sendo
   espera) e ~0 sem; conta real ~0,25 ms; 180–183 fps, 0 perdidos. O "trabalho" do `lv-quadros.log` deste mod
   inclui essa espera do `Commit`.
+- **lv.11 (20/12): Win+D "como uma cortina" (ideia 52; o dono: "já tenho mais ou menos isso, mas deixe mais bonito").**
+  Antes, cada janela só desinchava no lugar com 15 ms de diferença. Agora (`showDesktopCascade`, mesmo nome de
+  chave): cada janela desliza para fora, do centro do monitor pela linha do seu centro até a borda mais próxima
+  (22% do lado menor da área de trabalho; a do meio desce, para a barra), encolhe para 90% e some (`Parted`,
+  `StartPart`: 300 ms, `kInOut`, fade até 85% do tempo); a volta faz o caminho contrário (fade até 70%).
+  **Como reconhece o Win+D:** as janelas chegam até ~100 ms uma da outra e a tecla Windows só está apertada nas
+  primeiras (medido com `debugLog`): visto o Win (ou duas em menos de 60 ms), tudo o que minimizar/restaurar nos
+  400 ms seguintes entra (`g_partMinimizeUntil`/`g_partRestoreUntil`); a primeira de um lote sem o Win, já em
+  swell, é trocada para a cortina quando chega a segunda. Efeito colateral: Win+↓ (minimizar com a tecla Windows)
+  também sai pela borda. Medido (Paint + uma janela): esconder 57 quadros, voltar 57 quadros, 182 fps, 0 lentos.
+  O `animacao.py` não serve aqui: o fundo animado (lv-fundo) entra na região e estraga a curva.

@@ -446,3 +446,6 @@ Pedido: o dono escolheu da lista nova a 2 (Win+D "mais bonito"), 3 (bateria), 6 
 Iniciar a 180 fps pela GPU) e 8 (Desligar de vidro); recusou a 4 (câmera). DECISOES e IDEIAS 51–60.
 - **58 Desligar de vidro:** cartão `power` no lv-stage + gancho no `ExitWindowsDialog` (Context Menu lv.21). 180 fps
   no Explorer; testes com `LVCONVERT_POWER_DRY=1` (nada desligado).
+- **52 Win+D:** Window Motion lv.11, as janelas saem para a borda mais próxima e voltam (cortina), 300 ms, 182 fps.
+  Erro meu no caminho: primeiro dependi de as janelas chegarem juntas (< 60 ms); medido, chegam até ~100 ms
+  separadas, e só a primeira ia de cortina. Corrigido com a janela de 400 ms depois de ver a tecla Windows.

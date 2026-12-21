@@ -2,7 +2,7 @@
 // @id              window-motion-lv
 // @name            Window Motion (lv)
 // @description     Animações de janela pela GPU, travadas no monitor: abrir, minimizar, maximizar e fechar
-// @version         1.0-lv.10
+// @version         1.0-lv.11
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         *
@@ -76,7 +76,10 @@ Animações de janela desenhadas pela GPU, no ritmo do monitor.
 - closeMs: 340
   $name: Closing duration (ms)
 - showDesktopCascade: true
-  $name: Show Desktop as a cascade
+  $name: Show Desktop parts like a curtain
+  $name:pt-BR: Mostrar a área de trabalho abre como uma cortina
+  $description: Win+D: the windows slide out to the nearest screen edge together, shrinking and fading, one right after the other, and come back the same way
+  $description:pt-BR: Win+D: as janelas deslizam juntas para a borda mais próxima da tela, encolhendo e sumindo, uma logo depois da outra, e voltam pelo mesmo caminho
 - cascadeStepMs: 15
   $name: Cascade delay between windows (ms)
 - shadow: true
@@ -1828,6 +1831,13 @@ double g_lastMinimizeEvent;
 int g_minimizeCascade;
 double g_lastRestoreEvent;
 int g_restoreCascade;
+// lv.11: Show Desktop (Win+D) is a batch of minimizes (or restores) a few ms apart. The first one of a batch
+// starts as an ordinary swell; when the second arrives it is switched to the "curtain" too.
+HWND g_firstMinimize, g_firstRestore;
+// The windows of one Win+D come up to ~100 ms apart and the Windows key is down only for the first ones:
+// once it is seen, everything minimized (restored) in the next 400 ms is part of the same Show Desktop.
+double g_partMinimizeUntil, g_partRestoreUntil;
+constexpr double kPartScale = 0.9, kPartMs = 300;
 DWORD g_threadId;
 HANDLE g_thread;
 bool g_running;
@@ -2673,6 +2683,41 @@ Item* GetOrCreateItem(HWND hwnd, bool withThumbnail, bool* created) {
     return g_items.back().get();
 }
 
+// Where a window goes when the desktop is shown: out toward the nearest edge of its monitor (from the
+// monitor's center through the window's center), a little smaller and transparent. A window in the middle
+// goes down, toward the taskbar.
+Visual Parted(const Visual& v) {
+    RECT rc{LONG(v.cx - v.w / 2), LONG(v.cy - v.h / 2), LONG(v.cx + v.w / 2), LONG(v.cy + v.h / 2)};
+    MONITORINFO mi{sizeof(mi)};
+    GetMonitorInfoW(MonitorFromRect(&rc, MONITOR_DEFAULTTONEAREST), &mi);
+    const RECT& m = mi.rcWork;
+    const double mw = m.right - m.left, mh = m.bottom - m.top;
+    double dx = (v.cx - (m.left + mw / 2)) / (mw / 2), dy = (v.cy - (m.top + mh / 2)) / (mh / 2);
+    const double len = std::sqrt(dx * dx + dy * dy);
+    if (len < 0.15) {
+        dx = 0;
+        dy = 1;
+    } else {
+        dx /= len;
+        dy /= len;
+    }
+    const double travel = 0.22 * std::min(mw, mh);
+    Visual out = Scaled(v, kPartScale);
+    out.cx += dx * travel;
+    out.cy += dy * travel;
+    out.opacity = 0;
+    return out;
+}
+
+// Win+D (or Win+M) with a single window is no batch: the Windows key, still down, tells it apart.
+bool WinKeyDown() {
+    return (GetAsyncKeyState(VK_LWIN) | GetAsyncKeyState(VK_RWIN)) & 0x8000;
+}
+
+void StartPart(Item& item, EventKind kind, const Visual& from, double start, bool rising) {
+    StartSegment(item, kind, from, start, kPartMs / 1000.0, kInOut, 0.0, rising ? 0.7 : 0.85);
+}
+
 double CascadeDelay(double now, double* last, int* index) {
     if (!g_settings.cascade) {
         return 0;
@@ -2757,6 +2802,25 @@ void HandleEvent(const MotionEvent& event) {
             item->liftTarget = 0;
             double delay = CascadeDelay(now, &g_lastMinimizeEvent,
                                         &g_minimizeCascade);
+            const bool partMin = g_minimizeCascade > 0 || WinKeyDown() || now < g_partMinimizeUntil;
+            if (partMin) g_partMinimizeUntil = now + 0.4;
+            if (g_settings.cascade && partMin) {
+                // Show Desktop: the curtain. The first window of the batch joins it now.
+                if (g_minimizeCascade == 1 && g_firstMinimize != hwnd) {
+                    if (Item* first = FindItem(g_firstMinimize);
+                        first && first->kind == EventKind::Minimize && first->swell) {
+                        first->fixed = Parted(VisualFromRect(first->visible));
+                        first->fixed.shadow = first->current.shadow;
+                        StartPart(*first, EventKind::Minimize, first->current, now, false);
+                    }
+                }
+                item->fixed = Parted(VisualFromRect(oldVisible));
+                item->fixed.shadow = from.shadow;
+                StartPart(*item, kind, from, now + delay, false);
+                g_firstMinimize = g_minimizeCascade ? g_firstMinimize : hwnd;
+                break;
+            }
+            g_firstMinimize = hwnd;
             // Swells away where it is.
             item->fixed = Scaled(VisualFromRect(oldVisible), kSwellScale);
             item->fixed.opacity = 0;
@@ -2777,6 +2841,28 @@ void HandleEvent(const MotionEvent& event) {
             item->liftTarget = 0;
             double delay =
                 CascadeDelay(now, &g_lastRestoreEvent, &g_restoreCascade);
+            const bool partRes = g_restoreCascade > 0 || WinKeyDown() || now < g_partRestoreUntil;
+            if (partRes) g_partRestoreUntil = now + 0.4;
+            if (g_settings.cascade && partRes) {
+                // Show Desktop again: the windows come back from where they went.
+                if (g_restoreCascade == 1 && g_firstRestore != hwnd) {
+                    if (Item* first = FindItem(g_firstRestore);
+                        first && first->kind == EventKind::Restore && first->swell) {
+                        Visual back = Parted(first->current);
+                        back.opacity = first->current.opacity;
+                        back.shadow = first->current.shadow;
+                        StartPart(*first, EventKind::Restore, back, first->start > now ? first->start : now, true);
+                    }
+                }
+                if (created || item->kind != EventKind::Minimize || item->swell) {
+                    from = Parted(live);
+                    from.shadow = live.shadow;
+                }
+                StartPart(*item, kind, from, now + delay, true);
+                g_firstRestore = g_restoreCascade ? g_firstRestore : hwnd;
+                break;
+            }
+            g_firstRestore = hwnd;
             StartSwell(*item, kind, from, now + delay,
                        g_settings.restoreMs / 1000.0, true);
             break;
