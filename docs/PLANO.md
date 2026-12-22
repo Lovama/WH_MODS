@@ -21,9 +21,9 @@ Antes de sugerir ou investigar qualquer coisa: `python tools/jafeito.py <palavra
 conhecido nosso. A revisão geral de 21/12 mudou 18 mods e o conversor (HISTORICO; P-019 a P-033) e criou o `battle-sound-lv`. Se
 um estranhar: `python tools/versoes.py voltar <id>`.
 
-## Em andamento: lote de 22/12 (o dono escolheu; "faça o que achar melhor")
+## Lote de 22/12 (o dono escolheu; "faça o que achar melhor")
 
-Marcar aqui a cada item pronto. Palavras dele em `DECISOES.md` ("Lote de 22/12").
+Pronto. Palavras dele em `DECISOES.md` ("Lote de 22/12").
 - [x] A. **Dois popups na cópia:** a pílula da Barra de downloads em cima do Cartão de cópia. "O menor é inútil": tirar das cópias.
 - [x] B. **Ilha fechando com a barra:** a barra encolhe antes de o painel fechar e ele fica sem lugar para ir (defeito visual).
 - [x] C. **66 Voltar para a partida** (cartão de vidro com a contagem) e **67 Som ao terminar**: no Som da partida.
@@ -41,8 +41,7 @@ Marcar aqui a cada item pronto. Palavras dele em `DECISOES.md` ("Lote de 22/12")
 
 - **Reiniciar o PC uma vez (P-029):** a paginação de 4 GB só vale depois disso. Conferir a linha "Último desligamento" do `saude.py` a partir do
   segundo.
-- **Com o World of Tanks fechado,** repetir `partida.py` e `voltar.py` na 1.2.1 (P-044). Numa partida de verdade ela já funcionou (22/12); faltam ver
-  de verdade a repetição do som e a contagem ao piscar. Se falhar, ler o `%LOCALAPPDATA%\lv-partida.log`.
+- **Ideias 84, 85, 88 e 89** (IDEIAS.md): sugeridas em 22/12, não marcadas. Não repetir sem motivo novo.
 
 ## Espera algo de fora
 
@@ -71,6 +70,8 @@ Feito, recusado ou decidido; detalhes em `PROBLEMAS.md` e `DECISOES.md`.
 
 ## Últimas sessões (detalhes no HISTORICO)
 
+- **22/12 noite:** Barra de captura 2.1 (HDR, rolagem), Avisos de vidro 1.5 (calar, programa pesado), som ao lado do risco da barra, quem segura o
+  desligamento, e os cartões que não devolviam a placa de vídeo (P-045 a P-047).
 - **22/12 fim da tarde:** Som da partida 1.2.1 (P-042, P-044), Windows Animations desligado, paginação menor, Gerenciador de Tarefas.
 - **21/12 noite, fim:** World of Tanks (P-028), desligar lento (P-029), barra presa (P-031), conversão × tela cheia (P-032), mod
   novo Som da partida.

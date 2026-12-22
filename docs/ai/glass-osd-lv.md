@@ -2,14 +2,14 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **Arquivo:** `mods/glass-osd/glass-osd-lv.wh.cpp` (2567 linhas) · versão 1.4 · roda em `explorer.exe` · x86-64
-- **O que faz:** Volume e brilho num cartão de vidro ao vivo embaixo da tela: teclas de volume, roda do mouse na barra (volume), Ctrl + roda sobre um app (volume só dele) e Shift + roda na barra (brilho, passo de 1%); bateria dos fones sem fio ao conectar e quando acaba; disco quase cheio e GPU quente
-- **Configurações** (9): `volumeStep`, `brightnessStep`, `volumeKeys`, `taskbarWheel`, `appWheel`, `battery`, `diskLow`, `gpuHot`, `holdMs`
+- **Arquivo:** `mods/glass-osd/glass-osd-lv.wh.cpp` (2803 linhas) · versão 1.5 · roda em `explorer.exe` · x86-64
+- **O que faz:** Volume e brilho num cartão de vidro ao vivo embaixo da tela: teclas de volume, roda do mouse na barra (volume), Ctrl + roda sobre um app (volume só dele), Ctrl + clique do meio (cala só ele) e Shift + roda na barra (brilho, passo de 1%); bateria dos fones sem fio ao conectar e quando acaba; disco quase cheio, GPU quente e programa pesado esquecido
+- **Configurações** (12): `volumeStep`, `brightnessStep`, `volumeKeys`, `taskbarWheel`, `appWheel`, `appMute`, `heavyCpu`, `heavyMinutes`, `battery`, `diskLow`, `gpuHot`, `holdMs`
 - **Ganchos e escutas** (3):
-  - 2434: `g_keyHook = SetWindowsHookExW(WH_KEYBOARD_LL, KeyboardProc, self, 0);`
-  - 2496: `WindhawkUtils::SetFunctionHook(wndProc, InputSiteWindowProc_Hook, &InputSiteWindowProc_Original);`
-  - 2531: `WindhawkUtils::SetFunctionHook(p, CreateWindowInBand_Hook, &CreateWindowInBand_Original);`
-- **Mapa** (88 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/glass-osd/glass-osd-lv.wh.cpp`): 78 LvFullScreen · 165 LvHandlerFailed · 198 LvThreadStart · 214 LvThread · 421 LvGfxNew · 495 LvThemeValue · 555 LvGlassUse · 610 LvGlassScreen · 623 LvGlassWatchScreen · 653 LvGlassJoinAccess · 669 LvGlassLook · 703 LvGlassProbe · 737 LvGlassDiffers · 920 LvGlassFrame · 2454 InputSiteWindowProc_Hook · 2484 HookInputSite · 2501 HookExistingTaskbar · 2513 CreateWindowInBand_Hook · 2527 Wh_ModInit · 2545 Wh_ModAfterInit · 2549 Wh_ModUninit · 2565 Wh_ModSettingsChanged
+  - 2657: `g_keyHook = SetWindowsHookExW(WH_KEYBOARD_LL, KeyboardProc, self, 0);`
+  - 2732: `WindhawkUtils::SetFunctionHook(wndProc, InputSiteWindowProc_Hook, &InputSiteWindowProc_Original);`
+  - 2767: `WindhawkUtils::SetFunctionHook(p, CreateWindowInBand_Hook, &CreateWindowInBand_Original);`
+- **Mapa** (95 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/glass-osd/glass-osd-lv.wh.cpp`): 93 LvFullScreen · 181 LvHandlerFailed · 214 LvThreadStart · 230 LvThread · 445 LvGfxNew · 519 LvThemeValue · 579 LvGlassUse · 634 LvGlassScreen · 647 LvGlassWatchScreen · 677 LvGlassJoinAccess · 693 LvGlassLook · 727 LvGlassProbe · 761 LvGlassDiffers · 944 LvGlassFrame · 2677 InputSiteWindowProc_Hook · 2720 HookInputSite · 2737 HookExistingTaskbar · 2749 CreateWindowInBand_Hook · 2763 Wh_ModInit · 2781 Wh_ModAfterInit · 2785 Wh_ModUninit · 2801 Wh_ModSettingsChanged
 - **Citado em:** `docs/CONEXOES.md`: 266 (Quem é o único — vários `explorer.exe` ()
 
 <!-- /auto -->
@@ -95,3 +95,12 @@
   (`Wh_SetIntValue` com o nome do botão), porque o Windows não conta o que lembra.
 - **1.4: o cartão de um app fica acima da miniatura.** Ela vive numa janela do tamanho do monitor numa faixa (band 7) acima das janelas
   comuns: nenhum `HWND_TOPMOST` passa. `ThumbnailTop` lê a propriedade `LvThumbTop` (ver CONEXOES) ou usa a altura padrão.
+- **1.5 (22/12): calar um programa pela barra (ideia 86).** Ctrl + clique do meio num botão cala ou devolve o som do programa (`appMute`). O
+  gancho do InputSite engole o clique e posta `WM_OSD_APPMUTE`; `OnAppMute` usa as mesmas sessões do Ctrl + roda. Quem ainda não tocou fica em
+  `g_waiting` com `mute` e já começa calado. O cartão mostra o alto-falante riscado em vermelho no lugar do número. Teste: `avisos.py calar`.
+- **1.5: aviso de programa pesado (ideia 90).** `HeavyWatch::Round`, na linha "Avisos: sistema" (a cada 30 s, uma chamada só:
+  `NtQuerySystemInformation`): um programa com `heavyCpu`% ou mais do processador inteiro (padrão 8, um núcleo cheio dos 12) por `heavyMinutes`
+  (padrão 5) sem ser o da frente. Um aviso por hora por programa; o `lv-convert.exe` não conta; com tela cheia na frente, espera. Medido com os 5
+  minutos de verdade: cartão aos 347 s, "Python: 17% do processador". Teste: `avisos.py pesado`.
+- **1.5:** achar o programa de um botão virou a peça `lv-som-app` (também na Taskbar Smooth Motion). Ao descarregar, um `Commit` antes de soltar a
+  GPU (P-047): reinstalar não deixa mais ~20 linhas do driver no Explorer.

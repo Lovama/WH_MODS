@@ -10,8 +10,10 @@ Problema novo: o próximo número, no topo da tabela e no topo da lista. Status:
 
 | ID | Data | Mod | Problema | Status |
 |---|---|---|---|---|
+| P-047 | 22/12 | lv-convert, mods de vidro | Cada cartão aberto deixava uma placa de vídeo viva no Explorer | resolvido |
+| P-046 | 22/12 | Taskbar Smooth Motion | O risco do app esticava até 37 px antes de encolher | resolvido |
 | P-045 | 22/12 | Barra de captura | Captura "meio esbranquiçada" com o monitor em HDR; cores fortes trocadas no vídeo | resolvido |
-| P-044 | 22/12 | testes, Som da partida | Um teste meu abriu cartões por cima da partida do dono e tirou o jogo da frente | monitorando |
+| P-044 | 22/12 | testes, Som da partida | Um teste meu abriu cartões por cima da partida do dono e tirou o jogo da frente | resolvido |
 | P-043 | 22/12 | Som da partida, Noite | Cada abertura do cartão deixava uma placa de vídeo inteira viva no processo | resolvido |
 | P-042 | 22/12 | Som da partida | A partida do World of Tanks começou e o mod não avisou | resolvido |
 | P-041 | 22/12 | Windows (não é mod) | Gerenciador de Tarefas preso até ~5 s depois de aberto: não fecha antes disso | resolvido |
@@ -58,6 +60,27 @@ Problema novo: o próximo número, no topo da tabela e no topo da lista. Status:
 
 ---
 
+### P-047 · Cada cartão aberto deixava uma placa de vídeo no Explorer · resolvido
+- **Sintoma:** o Explorer com 1,6 GB e 566 linhas do driver da NVIDIA (`nvwgf2umx.dll`), num dia de muito uso e teste.
+- **Medido:** a hora em que cada linha nasceu: grupos de ~19 na mesma hora em que o diário do conversor mostra um cartão abrindo (Win+V, Desligar), e no
+  primeiro uso de um mod de vidro depois de reinstalado.
+- **Causa:** a mesma do P-043 (faltava o `Commit` do DirectComposition ao soltar os visuais). Lá só os dois mods novos foram consertados; achei que os
+  outros só perdiam uma placa por reinstalação, e o conversor ficou de fora.
+- **Solução:** o `Commit` no `ReleaseWin` do conversor (vale para todos os cartões e o palco), nos Avisos de vidro 1.5 e na Barra de captura 2.1.
+- **Resultado:** no hospedeiro, ~20 linhas por cartão → 0; Win+V 3 vezes no Explorer: 566 antes e depois; reinstalar os dois mods depois de usados:
+  607 → 566. As 566 antigas só saem quando o Explorer reiniciar.
+- **Não explicado:** no hospedeiro a versão velha deixava só uma placa pendente, sem somar; no Explorer somava.
+- **Falta:** os outros mods de vidro ainda deixam uma placa ao reinstalar (não no uso). Pôr o `Commit` quando cada um for mexido.
+- **Lição:** um defeito de uma peça se procura em todos os lugares com o mesmo código, no mesmo dia.
+
+### P-046 · O risco do app esticava antes de encolher · resolvido
+- **Sintoma:** achado ao fotografar a barra para o sinal de som: ao perder a frente, o risco ia de 16 a 37 px e só então a 6.
+- **Causa:** duas animações multiplicadas: a do Windows e a nossa (`AnimateIndicator`).
+- **Solução:** Taskbar Smooth Motion lv.8: a nossa saiu.
+- **Resultado:** só desce (16 → 5 px) ou só sobe, em ~200 ms.
+- **Como testar:** `risco.py`.
+- **Lição:** antes de animar algo do Windows, medir se ele já anima.
+
 ### P-045 · Capturas "meio esbranquiçadas" com o monitor em HDR · resolvido
 - **Sintoma:** o dono: "uso HDR no monitor e sempre sai meio estranho na tela, tudo meio esbranquiçado".
 - **Medido:** janela comum: a captura de 8 bits sai idêntica (diferença 0). Conteúdo HDR (jogo com Auto HDR, vídeo): tudo acima do branco comum
@@ -70,7 +93,7 @@ Problema novo: o próximo número, no topo da tabela e no topo da lista. Status:
 - **Como testar:** `bin/cores.exe`, `gravacao.py`, `ritmo_video.py`. Fotos feitas por outros programas (Print Screen do Windows) não passam por aqui.
 - **Lição:** cinza certo não prova cor certa: a matriz errada só aparece nas cores fortes.
 
-### P-044 · Um teste tirou o jogo do dono da frente, no meio da partida · monitorando
+### P-044 · Um teste tirou o jogo do dono da frente, no meio da partida · resolvido
 - **Sintoma:** 22/12, 16:34:58 e 16:35:34: 0,3 s depois de cada cartão do `partida.py`, o World of Tanks calou o som (perdeu a frente). O dono
   tinha voltado ao PC e entrado numa partida enquanto eu repetia o teste.
 - **Causa:** uma janela "sempre visível" nova por cima de um jogo em tela cheia exclusiva tira o jogo da tela. E o teste em "segundo plano" não
@@ -79,7 +102,8 @@ Problema novo: o próximo número, no topo da tabela e no topo da lista. Status:
   fora (às 16:35:18 avisou de novo, no meio da partida).
 - **Solução:** `tela.jogo_aberto()`: `partida.py` e `voltar.py` se recusam. Som da partida 1.2.1: vale o que o Windows anunciou, e o mod confere de novo a
   cada segundo; nunca abre o cartão com uma tela cheia na frente (só o som).
-- **Falta:** repetir `partida.py` e `voltar.py` com o jogo fechado; a 1.2.1 foi instalada sem eles.
+- **Resultado (22/12, à noite, jogo fechado):** `partida.py` e `voltar.py` passaram na 1.2.1. O item das saídas de som deu RUIM primeiro por culpa do teste:
+  o dono trocou o som para "Sonar", comprido, e os toques emendados contam como um; o critério passou a ser por grupo de toques.
 - **Lição:** "em segundo plano" não basta para um teste que mostra uma janela: conferir se o dono voltou e se há um jogo aberto.
 
 ### P-043 · O cartão de vidro não devolvia a placa de vídeo · resolvido
@@ -90,7 +114,8 @@ Problema novo: o próximo número, no topo da tabela e no topo da lista. Status:
 - **Solução:** peça `lv-cartao`: `LetGo()` dá um `Commit` antes de `g_gfx = Gfx{}`. Som da partida 1.2, Noite 1.0.3.
 - **Resultado:** 0 referências; 10 linhas depois de três aberturas, 11 MB.
 - **Falta:** os outros mods com vidro soltam a placa só ao descarregar, sem esse `Commit`: cada reinstalação deixa uma para trás no Explorer (uma
-  parte do que o `saude.py` chama de possível vazamento em dias de muito teste). Pôr o `Commit` quando cada um for mexido.
+  parte do que o `saude.py` chama de possível vazamento em dias de muito teste). Pôr o `Commit` quando cada um for mexido. Feito no conversor, nos
+  Avisos de vidro e na Barra de captura (P-047).
 - **Lição:** soltar a GPU se confere contando as linhas do processo, não só a memória.
 
 ### P-042 · A partida começou e o mod ficou calado · resolvido

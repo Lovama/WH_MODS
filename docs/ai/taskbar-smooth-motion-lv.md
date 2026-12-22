@@ -2,17 +2,17 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **Arquivo:** `mods/taskbar-smooth-motion/taskbar-smooth-motion-lv.wh.cpp` (1393 linhas) · versão 1.0-lv.7 · roda em `explorer.exe` · x86-64
-- **O que faz:** Ícones da barra de tarefas deslizam ao abrir e fechar apps; o dock acompanha, tudo pela GPU
-- **Configurações** (9): `slideIcons`, `iconInOut`, `dockBackground`, `hoverSpring`, `runningIndicator`, `durationMs`, `hoverScale`, `pressScale`, `debugLog`
+- **Arquivo:** `mods/taskbar-smooth-motion/taskbar-smooth-motion-lv.wh.cpp` (1860 linhas) · versão 1.0-lv.8 · roda em `explorer.exe` · x86-64
+- **O que faz:** Ícones da barra de tarefas deslizam ao abrir e fechar apps; o dock acompanha, e um sinal ao lado do risco mostra quem está fazendo som; tudo pela GPU
+- **Configurações** (9): `slideIcons`, `iconInOut`, `dockBackground`, `hoverSpring`, `soundSign`, `durationMs`, `hoverScale`, `pressScale`, `debugLog`
 - **Ganchos e escutas** (6):
-  - 131: `HHOOK hook = call.done && waits[1] ? SetWindowsHookExW(WH_GETMESSAGE, LvThreadCallHook, nullptr, tid`
-  - 1332: `CTaskBand::GetTaskbarHost(void)const`
-  - 1334: `public: int __cdecl TaskbarHost::FrameHeight(void)const`
-  - 1336: `public: void __cdecl std::_Ref_count_base::_Decref(void)`
-  - 1338: `public: virtual void __cdecl TrayUI::StartTaskbar(void)`
-  - 1341: `return WindhawkUtils::HookSymbols(taskbarDll, hooks, ARRAYSIZE(hooks));`
-- **Mapa** (47 funções): 66 LvThreadCall · 73 LvThreadCallMessage · 78 LvThreadCallHook · 97 LvOnWindowThread · 162 LvHandlerFailed · 189 LvThreadJob · 195 LvThreadStart · 211 LvThread · 244 wf · 245 wfn · 246 wuc · 247 xaml · 248 xc · 249 xh · 250 xi · 251 xm · 259 Settings · 296 FindCurrentProcessTaskbarWnd · 315 GetTaskbarXamlRoot · 382 FindChildByName · 406 FindChildOfType · 432 AnimationState · 440 Ms · 444 Snap · 453 StartElementAnimation · 482 SetCenter · 501 HasForeignTranslation · 515 AnimateTranslationFrom · 525 AnimateScaleFrom · 563 SnapScaleTo · 572 ResetFacades · 593 Rect · 597 TrackedButton · 613 TaskbarState · 644 RectOf · 673 FindTracked · 682 UpdateHoverScale · 694 CreatePointerHandlers · 748 AddPointerHandlers · 772 RemovePointerHandlers · 799 FillButtonParts · 837 SpawnGhost · 893 IsAnimatedButton · 900 IsElementShown · 911 AnimateDock · 941 AnimateIndicator · 972 ScanButtons · 1102 OnLayoutUpdated · 1119 Attach · 1200 Detach · 1250 RetryTimerProc · 1272 ScheduleRetry · 1280 AttachOrRetry · 1295 TrayUI_StartTaskbar_Hook · 1306 LoadSettings · 1321 HookTaskbarSymbols · 1344 RunOnTaskbar · 1355 Wh_ModInit · 1365 Wh_ModAfterInit · 1370 Wh_ModBeforeUninit · 1382 Wh_ModUninit · 1386 Wh_ModSettingsChanged
+  - 133: `HHOOK hook = call.done && waits[1] ? SetWindowsHookExW(WH_GETMESSAGE, LvThreadCallHook, nullptr, tid`
+  - 1794: `CTaskBand::GetTaskbarHost(void)const`
+  - 1796: `public: int __cdecl TaskbarHost::FrameHeight(void)const`
+  - 1798: `public: void __cdecl std::_Ref_count_base::_Decref(void)`
+  - 1800: `public: virtual void __cdecl TrayUI::StartTaskbar(void)`
+  - 1803: `return WindhawkUtils::HookSymbols(taskbarDll, hooks, ARRAYSIZE(hooks));`
+- **Mapa** (59 funções): 68 LvThreadCall · 75 LvThreadCallMessage · 80 LvThreadCallHook · 99 LvOnWindowThread · 164 LvHandlerFailed · 191 LvThreadJob · 197 LvThreadStart · 213 LvThread · 257 wf · 258 wfn · 259 wuc · 260 xaml · 261 xc · 262 xh · 263 xi · 264 xm · 278 KnownFolder · 279 KnownFolders · 305 SameId · 307 ProcessPath · 318 ProcessHasId · 358 ShortcutTarget · 372 FromShortcut · 381 LvProcesses · 400 ProcessOfApp · 416 Settings · 453 FindCurrentProcessTaskbarWnd · 472 GetTaskbarXamlRoot · 539 FindChildByName · 563 FindChildOfType · 589 AnimationState · 597 Ms · 601 Snap · 610 StartElementAnimation · 639 SetCenter · 658 HasForeignTranslation · 672 AnimateTranslationFrom · 682 AnimateScaleFrom · 720 SnapScaleTo · 729 ResetFacades · 750 Rect · 756 Sound · 758 SoundSign · 767 TrackedButton · 784 TaskbarState · 815 RectOf · 844 FindTracked · 853 UpdateHoverScale · 865 CreatePointerHandlers · 919 AddPointerHandlers · 943 RemovePointerHandlers · 970 FillButtonParts · 1008 SpawnGhost · 1064 IsAnimatedButton · 1071 IsElementShown · 1082 AnimateDock · 1115 ReadIndicator · 1128 UpdateSign · 1209 SoundWatch · 1219 SoundEvents · 1256 ISoundMeter · 1261 SoundLoop · 1379 StartSound · 1392 StopSound · 1403 ScanButtons · 1554 OnLayoutUpdated · 1571 Attach · 1656 Detach · 1712 RetryTimerProc · 1734 ScheduleRetry · 1742 AttachOrRetry · 1757 TrayUI_StartTaskbar_Hook · 1768 LoadSettings · 1783 HookTaskbarSymbols · 1806 RunOnTaskbar · 1817 Wh_ModInit · 1827 Wh_ModAfterInit · 1833 Wh_ModBeforeUninit · 1846 Wh_ModUninit · 1850 Wh_ModSettingsChanged
 - **Citado em:** `docs/TESTES-antigos.md`: 542 (Taskbar Smooth Motion (lv) 1.0-lv.5 (202) · `docs/HISTORICO.md`: 316 (15–16/12: queda ao ligar, vazamento anti)
 
 <!-- /auto -->
@@ -47,3 +47,13 @@
 - **lv.7 (21/12): mexer na barra só pelo laço de mensagens** (peça `lv-na-linha`, no lugar do `SendMessage` + gancho).
   Dentro do `SendMessage` de outra linha o código podia rodar no meio de um layout do XAML; tirar um elemento ali derruba o
   Explorer (PROBLEMAS P-020; quem caía era a ilha, a troca aqui é a mesma).
+- **lv.8 (22/12): quem está fazendo som (ideia 87).** Três barrinhas (2 px, 3/5/4 px de altura) 3 px à direita do risco, da cor dele; caladas,
+  viram três pontos mais fracos. Configuração `soundSign`.
+  - **Desenho:** um visual de composição entregue ao botão (`SetElementChildVisual`; se já houver um de outro, não mexe), então não muda o layout e
+    desliza com o botão. Lugar, cor e tamanho animam em 200 ms, o passo do risco do Windows. `Detach` tira tudo.
+  - **Som:** linha "Barra: som", avisada pelo Windows (sessões, volume, saídas); sem som aberto, dorme. Com uma sessão ativa, mede o pico 2 vezes por
+    segundo: há programa que deixa um som aberto e mudo. Some 2 s depois do último som. De quem é: peça `lv-som-app`, guardado por processo e botão.
+  - O `endpointvolume.h` do compilador só declara o nome do `IAudioMeterInformation`: a interface está escrita aqui (`ISoundMeter`).
+  - Teste: `som_barra.py` (toca, cala, volta, muda a frente, para).
+- **lv.8: o risco esticava antes de encolher (P-046).** O Windows já anima o risco por cima do layout, que pula para a largura final; a nossa animação
+  multiplicava a dele (16 → 37 → 6 px). Saiu, com a configuração `runningIndicator`. Medir de novo: `risco.py`.

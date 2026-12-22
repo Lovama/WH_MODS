@@ -616,3 +616,12 @@ PC, pode assumir o controle".
 - **Barra de captura 2.1:** cores certas em HDR na foto, no vídeo e no GIF (P-045); captura com rolagem → vídeo com diferença de 2 no máximo
   (era 40), 59,8 quadros/s em tela inteira; página de 7200 px sem uma linha repetida. Testes novos: `cores.exe`, `costura.exe`,
   `rolagem.py`, `gravacao.py`, `ritmo_video.py`. Peças novas: `lv-hdr`, `lv-costura`.
+- **Avisos de vidro 1.5:** Ctrl + clique do meio cala um programa; aviso de programa pesado (347 s com os 5 minutos de verdade).
+- **Taskbar Smooth Motion lv.8:** três barrinhas ao lado do risco de quem faz som, pontos quando calado; o risco parou de esticar (P-046).
+- **Desligar:** a lista de quem pode segurar o desligamento; clicar traz o programa.
+- **Achado no caminho (P-047):** cada cartão aberto deixava uma placa de vídeo viva no Explorer: ~20 linhas do driver → 0.
+- **P-044 fechado:** `partida.py` e `voltar.py` passaram com o jogo fechado.
+- **Log de depuração:** só o Center New Windows está com ele ligado. Medido: 0 linhas em 15 s com o PC parado, 1 linha por programa aberto.
+- Peça nova `lv-som-app`. Testes novos: `som_barra.py`, `risco.py`, `desligar.py`, `sobras.py`, `avisos.py calar` e `pesado`.
+- **Erro meu:** no P-043, de manhã, consertei só os dois mods novos e deixei escrito que os outros perdiam a placa "só ao descarregar"; o conversor perdia a
+  cada uso.

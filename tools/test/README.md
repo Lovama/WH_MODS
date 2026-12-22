@@ -54,6 +54,10 @@ toma o PC começa por ela.
 | `avisos.py app [nome]` | Ctrl + roda sobre o Opera e sobre um programa calado; o cartão fica acima da miniatura? | sim |
 | `fecha_app.py [voltas] [exe] [s aberto] [--perfil]` | Quanto um programa demora a fechar (padrão: Gerenciador de Tarefas) | sim |
 | `captura.py` | A Captura instalada, do recorte ao arquivo, com mouse e teclado simulados | sim |
+| `avisos.py calar` · `avisos.py pesado [min]` | Ctrl + clique do meio; aviso de programa pesado (espera os minutos do mod) | sim · não |
+| `som_barra.py` · `risco.py` | O sinal de som ao lado do risco; o risco muda de tamanho sem passar do ponto | sim |
+| `desligar.py` | O cartão Desligar mostra quem segura (sempre em modo de teste) | sim |
+| `sobras.py [cartão]` · `sobras.py explorer` | O cartão devolve a placa de vídeo ao fechar? (P-047) | sim |
 | `rolagem.py` | A captura com rolagem numa página de verdade no Edge: cada faixa uma vez, na ordem (~40 s) | sim |
 | `gravacao.py` | Vídeo e GIF da Captura com cores conhecidas, comuns e HDR (antes: `build.sh cores`) | sim |
 | `ritmo_video.py` | Quadros por segundo do vídeo em tela inteira, e o maior buraco | sim |

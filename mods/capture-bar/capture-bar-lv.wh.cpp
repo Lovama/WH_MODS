@@ -5455,6 +5455,7 @@ void UiThread() {
         const HWND pin = g_pins.back()->hwnd;
         if (!pin || !DestroyWindow(pin)) g_pins.pop_back();
     }
+    if (g_gfx.dcomp) g_gfx.dcomp->Commit();  // Without it the removals wait, and the whole graphics device stays alive (P-047).
     g_gfx = Gfx{};
     DestroyWindow(g_ui.hwnd);
     DestroyWindow(g_ui.pill.hwnd);

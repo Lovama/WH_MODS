@@ -13,6 +13,6 @@ for item in "$@"; do
         -DWINVER=0x0A00 -D_WIN32_WINNT=0x0A00 -DNTDDI_VERSION=0x0A000008 -I include \
         -target x86_64-w64-mingw32 "$(cygpath -w "$src")" -o "$(cygpath -w "$here/bin/$name.exe")" \
         -luser32 -lkernel32 -ld3d11 -ldxgi -lwinmm -ld2d1 -ldwrite -ldcomp -ldwmapi -lole32 -loleaut32 -luuid -lgdi32 \
-        -lruntimeobject -lwindowsapp -lshell32 -lshlwapi -ld3dcompiler)
+        -lruntimeobject -lwindowsapp -lshell32 -lshlwapi -ld3dcompiler -lpsapi)
     echo "ok $name"
 done

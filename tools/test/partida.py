@@ -80,8 +80,9 @@ def main():
     check('outro programa: silêncio', after(when('outro', 'pisca'), 'som em', 1500) is None)
     ms = after(late, 'piscou: a partida vai começar', 500)
     check('jogo sem diário pisca', ms is not None and after(late, 'cartão: apareceu', 1500) is not None, f'{ms} ms')
+    # São 8 toques em 3 grupos: um toque comprido (Sonar) emenda no seguinte, e o ouvinte conta o grupo como um só.
     outs = re.findall(r'total (.*): (\d+) vez', heard)
-    check('som em todas as saídas', bool(outs) and all(int(n) >= 5 for _, n in outs), ', '.join(f'{o} {n}×' for o, n in outs))
+    check('som em todas as saídas', bool(outs) and all(int(n) >= 3 for _, n in outs), ', '.join(f'{o} {n}×' for o, n in outs))
     print('som da partida:', 'RUIM' if bad else 'OK')
     return 1 if bad else 0
 

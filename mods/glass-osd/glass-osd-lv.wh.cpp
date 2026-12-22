@@ -1,8 +1,8 @@
 // ==WindhawkMod==
 // @id              glass-osd-lv
 // @name            Avisos de vidro (lv)
-// @description     Volume e brilho num cartão de vidro ao vivo embaixo da tela: teclas de volume, roda do mouse na barra (volume), Ctrl + roda sobre um app (volume só dele) e Shift + roda na barra (brilho, passo de 1%); bateria dos fones sem fio ao conectar e quando acaba; disco quase cheio e GPU quente
-// @version         1.4
+// @description     Volume e brilho num cartão de vidro ao vivo embaixo da tela: teclas de volume, roda do mouse na barra (volume), Ctrl + roda sobre um app (volume só dele), Ctrl + clique do meio (cala só ele) e Shift + roda na barra (brilho, passo de 1%); bateria dos fones sem fio ao conectar e quando acaba; disco quase cheio, GPU quente e programa pesado esquecido
+// @version         1.5
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
@@ -23,6 +23,10 @@ desenhado pela GPU, embaixo no centro da tela, com entrada e saída suaves.
 - **Roda do mouse na barra de tarefas**: muda o volume (passo de 2%).
 - **Ctrl + roda sobre o ícone de um app na barra**: muda o volume só
   daquele app (o cartão mostra o ícone dele).
+- **Ctrl + clique do meio sobre o ícone de um app**: cala só aquele app; de
+  novo, devolve o som.
+- **Programa pesado**: um programa que passa minutos gastando o processador
+  sem estar na frente aparece no aviso, com o ícone e quanto gasta.
 - **Shift + roda na barra**: muda o brilho do monitor em passos de 1%
   (monitor externo por DDC/CI).
 
@@ -47,6 +51,17 @@ Substitui o mod oficial *Taskbar Volume Control* (deixe-o desligado).
 - appWheel: true
   $name: Ctrl + roda sobre um app na barra muda o volume só dele
   $name:en: Ctrl + wheel over an app on the taskbar changes only its volume
+- appMute: true
+  $name: Ctrl + clique do meio sobre um app na barra cala só ele
+  $name:en: Ctrl + middle click on an app on the taskbar mutes only it
+- heavyCpu: 8
+  $name: Aviso de programa pesado (% do processador)
+  $name:en: Heavy program warning (% of the processor)
+  $description: Um programa que não está na frente e gasta isto ou mais, sem parar, mostra o aviso (uma vez por hora cada um). Num processador de 12 threads, 8% é um núcleo inteiro. Com um jogo em tela cheia, espera ele sair. 0 desliga
+  $description:en: A program that is not in front and uses this much or more, nonstop, shows the card (once an hour each). On a 12-thread processor, 8% is a whole core. With a full-screen game it waits for it to close. 0 turns it off
+- heavyMinutes: 5
+  $name: Programa pesado, depois de quantos minutos
+  $name:en: Heavy program, after how many minutes
 - battery: true
   $name: Bateria dos fones e aparelhos sem fio
   $name:en: Battery of wireless headphones and devices
@@ -114,6 +129,7 @@ struct LvOnlyOne {
 
 #include <windows.h>
 #include <windowsx.h>
+#include <winternl.h>
 #include <d2d1_1.h>
 #include <d2d1effects.h>
 #include <d3d11.h>
@@ -235,6 +251,9 @@ struct {
     bool volumeKeys = true;
     bool taskbarWheel = true;
     bool appWheel = true;
+    bool appMute = true;
+    int heavyCpu = 8;  // % of the whole processor; 0: off.
+    int heavyMinutes = 5;
     int holdMs = 1500;
     bool battery = true;
     int diskLow = 10;  // % free; 0: off.
@@ -247,6 +266,9 @@ void LoadSettings() {
     g_settings.volumeKeys = Wh_GetIntSetting(L"volumeKeys") != 0;
     g_settings.taskbarWheel = Wh_GetIntSetting(L"taskbarWheel") != 0;
     g_settings.appWheel = Wh_GetIntSetting(L"appWheel") != 0;
+    g_settings.appMute = Wh_GetIntSetting(L"appMute") != 0;
+    g_settings.heavyCpu = std::clamp(Wh_GetIntSetting(L"heavyCpu"), 0, 100);
+    g_settings.heavyMinutes = std::clamp(Wh_GetIntSetting(L"heavyMinutes"), 1, 120);
     g_settings.holdMs = std::clamp(Wh_GetIntSetting(L"holdMs"), 500, 10000);
     g_settings.battery = Wh_GetIntSetting(L"battery") != 0;
     g_settings.diskLow = std::clamp(Wh_GetIntSetting(L"diskLow"), 0, 50);
@@ -261,6 +283,8 @@ constexpr UINT WM_OSD_BRIGHT = WM_APP + 0x504; // The brightness thread read the
 constexpr UINT WM_OSD_SESSION = WM_APP + 0x50F;  // A program started to play (while one waits for its volume).
 constexpr UINT WM_OSD_APPWHEEL = WM_APP + 0x505; // wParam: wheel delta, lParam: screen point (Ctrl + wheel).
 constexpr UINT WM_OSD_BATTERY = WM_APP + 0x506;  // wParam: level (0-100), lParam: 1 = low (warn).
+constexpr UINT WM_OSD_APPMUTE = WM_APP + 0x510;  // lParam: screen point (Ctrl + middle click).
+constexpr UINT WM_OSD_HEAVY = WM_APP + 0x511;    // wParam: % of the processor; lParam: new std::wstring, the program's path.
 constexpr UINT WM_OSD_ALERT = WM_APP + 0x507;    // wParam: 0 disk, 1 GPU; lParam: disk (letter << 16 | GB free), GPU °C.
 constexpr wchar_t kWindowClass[] = L"GlassOsdLv";
 
@@ -1206,9 +1230,9 @@ void BrightnessThread() {
 //     chrome shadow, theme veil, edges, icon, number, the bar's track
 //     fill   the bar in the accent color; its clip's right edge moves
 
-enum class Kind { Volume, Brightness, App, Battery, Disk, GpuHot };  // App: one app's audio sessions (Ctrl + wheel).
+enum class Kind { Volume, Brightness, App, Battery, Disk, GpuHot, Heavy };  // App: one app's audio sessions (Ctrl + wheel).
 // Disk, GpuHot (1.3): a warning with a text in place of the bar and the number (g_alertText).
-bool IsAlert(Kind k) { return k == Kind::Disk || k == Kind::GpuHot; }
+bool IsAlert(Kind k) { return k == Kind::Disk || k == Kind::GpuHot || k == Kind::Heavy; }
 [[clang::no_destroy]] std::wstring g_alertText;
 enum class Phase { Hidden, Shown, Closing };
 
@@ -1219,6 +1243,7 @@ constexpr float kIconPx = 16.0f;  // Fluent icons are 16 px glyphs (not text).
 struct Card {
     HWND hwnd = nullptr;
     float s = 1.0f;
+    float width = kCardW;    // Of the card, unscaled: a warning grows with its text.
     int w = 0, h = 0;        // Window size.
     D2D1_RECT_F card{};      // Card rectangle, window coordinates.
     D2D1_RECT_F bar{};       // The bar's track.
@@ -1263,7 +1288,7 @@ void SetTimerStage(int stage, double ms) {
 const wchar_t* IconFor(Kind kind, int value, bool muted) {
     if (kind == Kind::Brightness) return L"\xE706";
     if (kind == Kind::Disk) return L"\xEDA2";    // HardDrive
-    if (kind == Kind::GpuHot) return L"\xE7BA";  // Warning
+    if (kind == Kind::GpuHot || kind == Kind::Heavy) return L"\xE7BA";  // Warning
     if (kind == Kind::Battery) {  // Battery0..Battery9, full: Battery10.
         static const wchar_t levels[11][2] = {{0xE850, 0}, {0xE851, 0}, {0xE852, 0}, {0xE853, 0}, {0xE854, 0}, {0xE855, 0},
                                               {0xE856, 0}, {0xE857, 0}, {0xE858, 0}, {0xE859, 0}, {0xE83F, 0}};
@@ -1345,7 +1370,7 @@ void RenderChrome() {
     const bool lowBattery = (g_card.kind == Kind::Battery && g_card.value < 15) || IsAlert(g_card.kind);
     const float cy = (c.top + c.bottom) / 2;
     brush->SetColor(Rgba(dim || lowBattery ? 0xFF5A5F : 0xFFFFFF, 0.92f));
-    if (g_card.kind == Kind::App && g_card.appIcon) {
+    if ((g_card.kind == Kind::App || g_card.kind == Kind::Heavy) && g_card.appIcon) {
         const float x = c.left + 14 * s + 4 * s;  // 16 px icon in the glyph's 24 px box.
         dc->DrawBitmap(g_card.appIcon.Get(), {x, cy - 8 * s, x + 16 * s, cy + 8 * s}, dim ? 0.5f : 1.0f);
     } else {
@@ -1366,6 +1391,15 @@ void RenderChrome() {
     const float br = (b.bottom - b.top) / 2;
     brush->SetColor(Rgba(0xFFFFFF, 0.22f));
     dc->FillRoundedRectangle({b, br, br}, brush.Get());
+    if (g_card.kind == Kind::App && g_card.muted) {  // Its own icon stands on the left: the "muted" goes in the number's place.
+        const float right = c.right - 14 * s;
+        brush->SetColor(Rgba(0xFF5A5F, 0.95f));
+        dc->DrawText(L"\xE74F", 1, g_card.icon.Get(), {right - 24 * s, cy - 12 * s, right, cy + 12 * s}, brush.Get());
+        dc->EndDraw();
+        dc->SetTarget(nullptr);
+        Present(g_card.chromeSurface.Get(), chrome.Get());
+        return;
+    }
     wchar_t text[8];
     int n = g_card.value < 0 ? wsprintfW(text, L"\x2014") : wsprintfW(text, L"%d", g_card.value);  // —: app without sound
     brush->SetColor(Rgba(0xFFFFFF, dim ? 0.55f : 0.95f));
@@ -1449,18 +1483,19 @@ void ReleaseVisuals() {
 }
 
 // Builds the composition tree for the card's monitor (size by its DPI).
-bool BuildVisuals(HMONITOR monitor) {
+bool BuildVisuals(HMONITOR monitor, float width) {
     UINT dpiX = 96, dpiY = 96;
     using GetDpiForMonitor_t = HRESULT(WINAPI*)(HMONITOR, int, UINT*, UINT*);
     static auto getDpi = reinterpret_cast<GetDpiForMonitor_t>(
         GetProcAddress(LoadLibraryExW(L"shcore.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32), "GetDpiForMonitor"));
     if (getDpi) getDpi(monitor, 0, &dpiX, &dpiY);
     const float s = dpiX / 96.0f;
-    if (g_card.root && g_card.monitor == monitor && std::abs(g_card.s - s) < 0.001f) return true;
+    if (g_card.root && g_card.monitor == monitor && std::abs(g_card.s - s) < 0.001f && g_card.width == width) return true;
     ReleaseVisuals();
     g_card.s = s;
     g_card.monitor = monitor;
-    const float m = kMargin * s, cw = std::round(kCardW * s), ch = std::round(kCardH * s);
+    g_card.width = width;
+    const float m = kMargin * s, cw = std::round(width * s), ch = std::round(kCardH * s);
     g_card.w = static_cast<int>(cw + 2 * m);
     g_card.h = static_cast<int>(ch + 2 * m);
     g_card.card = {m, m, m + cw, m + ch};
@@ -1619,6 +1654,21 @@ void PlaceWindow(HMONITOR monitor) {
                  SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_NOOWNERZORDER);
 }
 
+// A warning as wide as its text (208 to 340 px at 100%); the rest is always 208.
+float CardWidth(Kind kind) {
+    if (!IsAlert(kind)) return kCardW;
+    ComPtr<IDWriteTextFormat> format;
+    ComPtr<IDWriteTextLayout> layout;
+    DWRITE_TEXT_METRICS m{};
+    if (FAILED(g_gfx.dwrite->CreateTextFormat(g_gfx.textFamily.c_str(), nullptr, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL,
+                                              DWRITE_FONT_STRETCH_NORMAL, 13.0f, L"", &format)) ||
+        FAILED(g_gfx.dwrite->CreateTextLayout(g_alertText.c_str(), static_cast<UINT32>(g_alertText.size()), format.Get(), 2000, 40, &layout)) ||
+        FAILED(layout->GetMetrics(&m))) {
+        return kCardW;
+    }
+    return std::clamp(std::ceil(m.widthIncludingTrailingWhitespace) + 64, kCardW, 340.0f);
+}
+
 void Show(Kind kind, int value, bool muted, int holdMs = -1) {
     if (!EnsureGfx()) return;
     if (LvGfxNew()) ReleaseVisuals();  // The driver was updated or reset: made on the old device, dead.
@@ -1626,15 +1676,17 @@ void Show(Kind kind, int value, bool muted, int holdMs = -1) {
     POINT pt{};
     GetCursorPos(&pt);
     HMONITOR monitor = MonitorFromPoint(pt, MONITOR_DEFAULTTOPRIMARY);
-    const bool appearing = g_card.phase == Phase::Hidden || g_card.monitor != monitor;
+    const float width = CardWidth(kind);
+    const bool moved = g_card.monitor != monitor || g_card.width != width;
+    const bool appearing = g_card.phase == Phase::Hidden || moved;
     const bool kindChanged = g_card.kind != kind;
     if (appearing) {
         RefreshTheme();
-        if (g_card.monitor != monitor && g_card.phase != Phase::Hidden) {
+        if (moved && g_card.phase != Phase::Hidden) {
             ShowWindow(g_card.hwnd, SW_HIDE);
             g_card.phase = Phase::Hidden;
         }
-        if (!BuildVisuals(monitor)) return;
+        if (!BuildVisuals(monitor, width)) return;
         g_card.backShown = false;
         g_card.backFx->SetOpacity(0.0f);
         g_card.blurTarget.Reset();
@@ -1697,6 +1749,11 @@ void OnTimer() {
 // that id: packaged app id, a window's explicit id, or the exe path (also in
 // the taskbar's "{known folder}\rest" form).
 
+// ==lv-shared lv-som-app== (tools/shared.py copia shared/lv-som-app.h; editar lá, não aqui)
+// lv: de qual botão da barra é este processo? O botão se chama "Appid: <AppUserModelID>"; um som é dele quando o processo que toca (ou um
+// pai com o mesmo programa: Chrome, Discord) tem esse nome: o do pacote, o de uma janela, o caminho do programa (também na forma
+// "{pasta conhecida}\\resto") ou o do atalho fixado. Precisa de ComPtr, <vector>, <string>, <shlobj.h>, <propsys.h>, <appmodel.h> e -lshell32.
+#include <tlhelp32.h>
 struct KnownFolder { std::wstring path, guid; };
 const std::vector<KnownFolder>& KnownFolders() {
     static const std::vector<KnownFolder> list = [] {
@@ -1799,6 +1856,42 @@ bool FromShortcut(const std::wstring& target, const std::wstring& exe) {
     return SameId(target.substr(dir), exe.substr(name)) || SameId(target.substr(dir), L"Update.exe");
 }
 
+// Os processos de agora, com os pais.
+struct LvProcesses {
+    struct Proc { DWORD parent; std::wstring name; };
+    std::vector<std::pair<DWORD, Proc>> list;
+
+    LvProcesses() {
+        const HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if (snap == INVALID_HANDLE_VALUE) return;
+        PROCESSENTRY32W pe{sizeof(pe)};
+        for (BOOL ok = Process32FirstW(snap, &pe); ok; ok = Process32NextW(snap, &pe))
+            list.push_back({pe.th32ProcessID, {pe.th32ParentProcessID, pe.szExeFile}});
+        CloseHandle(snap);
+    }
+    const Proc* Find(DWORD pid) const {
+        for (auto& p : list) if (p.first == pid) return &p.second;
+        return nullptr;
+    }
+};
+
+// `target`: ShortcutTarget(aumid), guardado por quem chama.
+bool ProcessOfApp(const LvProcesses& procs, DWORD pid, const std::wstring& aumid, const std::wstring& target) {
+    const LvProcesses::Proc* self = procs.Find(pid);
+    for (int depth = 0; depth < 4 && pid; depth++) {
+        if (ProcessHasId(pid, aumid) || FromShortcut(target, ProcessPath(pid))) return true;
+        const LvProcesses::Proc* info = procs.Find(pid);
+        const LvProcesses::Proc* parent = info ? procs.Find(info->parent) : nullptr;
+        // Only up through the same program (its helper processes), never to its launcher. A WebView2's sound is of the
+        // program that shows it.
+        const bool web = info && _wcsicmp(info->name.c_str(), L"msedgewebview2.exe") == 0;
+        pid = info && parent && self && (web || _wcsicmp(parent->name.c_str(), self->name.c_str()) == 0) ? info->parent : 0;
+        if (web) self = parent;
+    }
+    return false;
+}
+// ==/lv-shared lv-som-app==
+
 struct AppAudio {
     std::vector<ComPtr<ISimpleAudioVolume>> volumes;
     std::wstring exe;  // For the icon.
@@ -1807,18 +1900,7 @@ struct AppAudio {
 AppAudio FindAppAudio(const std::wstring& aumid) {
     AppAudio out;
     const std::wstring target = ShortcutTarget(aumid);
-    struct Proc { DWORD parent; std::wstring name; };
-    std::vector<std::pair<DWORD, Proc>> procs;
-    if (HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0); snap != INVALID_HANDLE_VALUE) {
-        PROCESSENTRY32W pe{sizeof(pe)};
-        for (BOOL ok = Process32FirstW(snap, &pe); ok; ok = Process32NextW(snap, &pe))
-            procs.push_back({pe.th32ProcessID, {pe.th32ParentProcessID, pe.szExeFile}});
-        CloseHandle(snap);
-    }
-    auto find = [&](DWORD pid) -> const Proc* {
-        for (auto& p : procs) if (p.first == pid) return &p.second;
-        return nullptr;
-    };
+    const LvProcesses procs;
     ComPtr<IMMDeviceEnumerator> enumerator;
     ComPtr<IMMDeviceCollection> devices;
     UINT count = 0;
@@ -1846,21 +1928,8 @@ AppAudio FindAppAudio(const std::wstring& aumid) {
                 control2->IsSystemSoundsSession() == S_OK || FAILED(control2->GetProcessId(&pid)) || !pid) {
                 continue;
             }
-            const Proc* self = find(pid);
-            bool match = false;
-            DWORD p = pid;
-            for (int depth = 0; depth < 4 && p && !match; depth++) {
-                match = ProcessHasId(p, aumid) || FromShortcut(target, ProcessPath(p));
-                const Proc* info = find(p);
-                const Proc* parent = info ? find(info->parent) : nullptr;
-                // Only up through the same program (its helper processes), never to its launcher. A WebView2's sound is of the
-                // program that shows it.
-                const bool web = info && _wcsicmp(info->name.c_str(), L"msedgewebview2.exe") == 0;
-                p = info && parent && self && (web || _wcsicmp(parent->name.c_str(), self->name.c_str()) == 0) ? info->parent : 0;
-                if (web) self = parent;
-            }
             ComPtr<ISimpleAudioVolume> volume;
-            if (match && SUCCEEDED(control.As(&volume))) {
+            if (ProcessOfApp(procs, pid, aumid, target) && SUCCEEDED(control.As(&volume))) {
                 out.volumes.push_back(volume);
                 if (out.exe.empty()) out.exe = ProcessPath(pid);
             }
@@ -1893,7 +1962,12 @@ struct OnSession final : IAudioSessionNotification {
     }
 };
 struct Waiting {
-    std::vector<std::pair<std::wstring, int>> apps;  // The button's id, the volume.
+    struct App {
+        std::wstring first;  // The button's id.
+        int second;          // The volume.
+        int mute = -1;       // 0 or 1: asked with the middle button. -1: as Windows has it.
+    };
+    std::vector<App> apps;
     std::vector<ComPtr<IAudioSessionManager2>> outputs;
     ComPtr<OnSession> notify;
     void Stop() {
@@ -1931,7 +2005,10 @@ struct Waiting {
 void OnAppSession() {
     std::erase_if(g_waiting.apps, [](const auto& app) {
         AppAudio found = FindAppAudio(app.first);
-        for (auto& v : found.volumes) v->SetMasterVolume(app.second / 100.0f, nullptr);
+        for (auto& v : found.volumes) {
+            if (app.second >= 0) v->SetMasterVolume(app.second / 100.0f, nullptr);
+            if (app.mute >= 0) v->SetMute(app.mute, nullptr);
+        }
         return !found.volumes.empty();
     });
     if (g_waiting.apps.empty()) g_waiting.Stop();
@@ -1972,6 +2049,13 @@ ComPtr<ID2D1Bitmap1> AppIconBitmap(const std::wstring& exe) {
     DeleteDC(dc);
     DestroyIcon(icon);
     return out;
+}
+
+void CardIcon(const std::wstring& exe) {
+    if (exe == g_card.appIconPath && g_card.appIconMade == g_lvGfxMade) return;
+    g_card.appIconPath = exe;
+    g_card.appIcon = AppIconBitmap(exe);
+    g_card.appIconMade = g_lvGfxMade;
 }
 
 // The app under the point: the taskbar button's "Appid: ..." (walking up from
@@ -2026,9 +2110,10 @@ struct AppAudioFound {
 };
 [[clang::no_destroy]] AppAudioFound g_appAudio;  // The card's thread only.
 
-void OnAppVolume(int steps, POINT pt) {
+// The app under the point, in g_appAudio, with its icon in the card. Empty: not over an app button.
+std::wstring AppUnder(POINT pt) {
     const std::wstring aumid = AppIdAt(pt);
-    if (aumid.empty()) return;  // Not over an app button: nothing.
+    if (aumid.empty()) return {};
     // The search walks every process, audio session and window: kept for 1.5 s, not once per wheel notch.
     AppAudio& app = g_appAudio.found;
     const ULONGLONG now = GetTickCount64();
@@ -2037,23 +2122,28 @@ void OnAppVolume(int steps, POINT pt) {
         Wh_Log(L"Avisos: app %s, %d sessões de áudio, exe %s", aumid.c_str(), static_cast<int>(app.volumes.size()),
                app.exe.c_str());
     }
-    if (!EnsureGfx()) return;
-    if (app.exe != g_card.appIconPath || g_card.appIconMade != g_lvGfxMade) {
-        g_card.appIconPath = app.exe;
-        g_card.appIcon = AppIconBitmap(app.exe);
-        g_card.appIconMade = g_lvGfxMade;
-    }
+    if (!EnsureGfx()) return {};
+    CardIcon(app.exe);
+    return aumid;
+}
+
+void OnAppVolume(int steps, POINT pt) {
+    const std::wstring aumid = AppUnder(pt);
+    if (aumid.empty()) return;
+    AppAudio& app = g_appAudio.found;
     if (app.volumes.empty()) {
         auto kept = std::find_if(g_waiting.apps.begin(), g_waiting.apps.end(), [&](const auto& a) { return a.first == aumid; });
         if (kept == g_waiting.apps.end()) {
             // Windows keeps the last volume of each app but does not tell it: the last one this mod gave, or 100.
             kept = g_waiting.apps.insert(g_waiting.apps.end(), {aumid, std::clamp(Wh_GetIntValue(aumid.c_str(), 100), 0, 100)});
         }
+        if (kept->second < 0) kept->second = std::clamp(Wh_GetIntValue(aumid.c_str(), 100), 0, 100);  // Only muted so far.
+        if (steps > 0 && kept->mute == 1) kept->mute = 0;
         const int step = g_settings.volumeStep, value = kept->second;
         kept->second = std::clamp(steps > 0 ? (value / step + steps) * step : ((value + step - 1) / step + steps) * step, 0, 100);
         Wh_SetIntValue(aumid.c_str(), kept->second);
         g_waiting.Start();
-        Show(Kind::App, kept->second, false);
+        Show(Kind::App, kept->second, kept->mute == 1);
         return;
     }
     float scalar = 0;
@@ -2069,6 +2159,43 @@ void OnAppVolume(int steps, POINT pt) {
     }
     Wh_SetIntValue(aumid.c_str(), next);
     Show(Kind::App, next, mute && steps <= 0);
+}
+
+// Ctrl + middle click: silences the app, and again gives its sound back.
+void OnAppMute(POINT pt) {
+    const std::wstring aumid = AppUnder(pt);
+    if (aumid.empty()) return;
+    AppAudio& app = g_appAudio.found;
+    if (app.volumes.empty()) {  // Silent so far: it starts muted when it plays.
+        auto kept = std::find_if(g_waiting.apps.begin(), g_waiting.apps.end(), [&](const auto& a) { return a.first == aumid; });
+        if (kept == g_waiting.apps.end()) kept = g_waiting.apps.insert(g_waiting.apps.end(), {aumid, -1});
+        kept->mute = kept->mute != 1;
+        g_waiting.Start();
+        Show(Kind::App, kept->second >= 0 ? kept->second : std::clamp(Wh_GetIntValue(aumid.c_str(), 100), 0, 100), kept->mute == 1);
+        return;
+    }
+    bool playing = false;
+    for (auto& v : app.volumes) {
+        BOOL mute = FALSE;
+        playing |= SUCCEEDED(v->GetMute(&mute)) && !mute;
+    }
+    for (auto& v : app.volumes) v->SetMute(playing, nullptr);
+    float scalar = 1;
+    app.volumes[0]->GetMasterVolume(&scalar);
+    Show(Kind::App, static_cast<int>(std::lround(scalar * 100.0f)), playing);
+}
+
+// A program working hard with nobody looking at it (WM_OSD_HEAVY).
+void OnHeavy(int percent, const std::wstring& path) {
+    if (!EnsureGfx()) return;
+    CardIcon(path);
+    std::wstring name = path.substr(path.rfind(L'\\') + 1);
+    if (const size_t dot = name.rfind(L'.'); dot != std::wstring::npos) name.resize(dot);
+    if (_wcsicmp(name.c_str(), L"svchost") == 0) name = L"Serviço do Windows";
+    if (name.size() > 24) name = name.substr(0, 23) + L"…";
+    if (!name.empty()) name[0] = static_cast<wchar_t>(towupper(name[0]));
+    g_alertText = name + L": " + std::to_wstring(percent) + L"% do processador";
+    Show(Kind::Heavy, 0, false, 6000);
 }
 
 void OnVolume(int steps, bool toggleMute) {
@@ -2212,6 +2339,90 @@ struct Nvml {
     }
 };
 
+// 1.5: who works hard behind the user's back (ideia 90). One question to Windows brings the processor time of every process; each
+// program (its processes together) that stays over `heavyCpu` for `heavyMinutes`, never being the one in front, is told once an hour.
+struct HeavyWatch {
+    struct Process {
+        DWORD pid;
+        LONGLONG created, used;
+    };
+    struct Program {
+        std::wstring name;
+        double percent = 0;   // In this round.
+        double sum = 0;       // Of the rounds since `since`.
+        int rounds = 0;
+        DWORD pid = 0;        // The one that worked the most.
+        LONGLONG most = 0;
+        ULONGLONG since = 0, told = 0;
+    };
+    std::vector<Process> before;
+    std::vector<Program> programs;
+    ULONGLONG at = 0;
+
+    void Round(HWND card, bool busy) {
+        using Query_t = LONG(NTAPI*)(int, void*, ULONG, ULONG*);
+        static const auto query = reinterpret_cast<Query_t>(GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtQuerySystemInformation"));
+        std::vector<BYTE> data(1 << 20);
+        ULONG need = 0;
+        LONG status = -1;
+        for (int i = 0; query && i < 4 && (status = query(5 /* SystemProcessInformation */, data.data(), ULONG(data.size()), &need)) < 0; i++) {
+            data.resize(size_t(need) + (256 << 10));
+        }
+        if (status < 0) return;
+        const ULONGLONG now = GetTickCount64();
+        const double span = double(now - at) * 10000.0 * std::max<DWORD>(1, GetActiveProcessorCount(ALL_PROCESSOR_GROUPS));
+        std::wstring front;
+        DWORD frontPid = 0;
+        GetWindowThreadProcessId(GetForegroundWindow(), &frontPid);
+        for (auto& p : programs) p.percent = 0, p.most = 0;
+        std::vector<Process> all;
+        for (const BYTE* p = data.data();;) {  // SYSTEM_PROCESS_INFORMATION, 64 bits.
+            const DWORD next = *reinterpret_cast<const DWORD*>(p), pid = DWORD(*reinterpret_cast<const ULONG_PTR*>(p + 80));
+            const LONGLONG created = *reinterpret_cast<const LONGLONG*>(p + 32);
+            const LONGLONG used = *reinterpret_cast<const LONGLONG*>(p + 40) + *reinterpret_cast<const LONGLONG*>(p + 48);
+            const auto& image = *reinterpret_cast<const UNICODE_STRING*>(p + 56);
+            if (pid > 4 && image.Buffer) {
+                const std::wstring name(image.Buffer, image.Length / sizeof(wchar_t));
+                if (pid == frontPid) front = name;
+                all.push_back({pid, created, used});
+                auto old = std::find_if(before.begin(), before.end(), [&](const Process& o) { return o.pid == pid && o.created == created; });
+                const LONGLONG spent = at && old != before.end() ? used - old->used : 0;
+                if (spent > 0) {
+                    auto it = std::find_if(programs.begin(), programs.end(), [&](const Program& g) { return SameId(g.name, name); });
+                    if (it == programs.end()) it = programs.insert(programs.end(), Program{name});
+                    it->percent += 100.0 * double(spent) / span;
+                    if (spent > it->most) it->most = spent, it->pid = pid;
+                }
+            }
+            if (!next) break;
+            p += next;
+        }
+        before = std::move(all);
+        at = now;
+        for (auto& p : programs) {
+            // The conversions are the user's own, with their progress on the screen.
+            if (p.percent < g_settings.heavyCpu || SameId(p.name, front) || _wcsicmp(p.name.c_str(), L"lv-convert.exe") == 0) {
+                p.since = 0;
+                p.sum = p.rounds = 0;
+                continue;
+            }
+            if (!p.since) p.since = now;
+            p.sum += p.percent;
+            p.rounds++;
+            if (now - p.since < g_settings.heavyMinutes * 60000ULL || (p.told && now - p.told < 3600000)) continue;
+            if (busy || !card) continue;  // Later, if it is still at it.
+            const int percent = static_cast<int>(std::lround(p.sum / p.rounds));
+            auto path = std::make_unique<std::wstring>(ProcessPath(p.pid));
+            if (path->empty()) *path = p.name;
+            Wh_Log(L"Avisos: %s gasta %d%% do processador há %d min", p.name.c_str(), percent, static_cast<int>((now - p.since) / 60000));
+            if (PostMessageW(card, WM_OSD_HEAVY, percent, reinterpret_cast<LPARAM>(path.get()))) path.release();
+            p.told = now;
+            break;  // One card at a time.
+        }
+        std::erase_if(programs, [&](const Program& p) { return !p.since && (!p.told || now - p.told > 3600000); });
+    }
+};
+
 void SystemThread() {
     LvOnlyOne one;
     if (!one.Wait(L"Local\\lv-glass-osd-system", g_quit)) return;
@@ -2221,6 +2432,7 @@ void SystemThread() {
     };
     std::vector<DiskStep> disks;
     Nvml nvml;
+    HeavyWatch heavy;
     bool first = true, gpuArmed = true;
     int gpuPeak = -1;  // Hot while a full-screen app was in front: shown when it leaves.
     do {
@@ -2274,6 +2486,8 @@ void SystemThread() {
             }
             if (!gpuArmed && t >= 0 && t <= g_settings.gpuHot - 5 && gpuPeak < 0) gpuArmed = true;
         }
+        if (g_settings.heavyCpu > 0) heavy.Round(h, busy);
+        else heavy = {};
         first = false;
     } while (WaitForSingleObject(g_quit, 30000) == WAIT_TIMEOUT);
     nvml.Close();
@@ -2302,6 +2516,14 @@ LRESULT CALLBACK OsdWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
                 if (!notches) return 0;
                 g_card.wheelPendingApp -= notches * WHEEL_DELTA;
                 OnAppVolume(notches, {GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)});
+                return 0;
+            }
+            case WM_OSD_APPMUTE:
+                OnAppMute({GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)});
+                return 0;
+            case WM_OSD_HEAVY: {
+                std::unique_ptr<std::wstring> path(reinterpret_cast<std::wstring*>(lParam));
+                OnHeavy(static_cast<int>(wParam), *path);
                 return 0;
             }
             case WM_OSD_SESSION:
@@ -2398,6 +2620,7 @@ void OsdThread() {
     g_appAudio = {};
     g_waiting.Stop();
     g_waiting.apps.clear();
+    if (g_gfx.dcomp) g_gfx.dcomp->Commit();  // Without it the removals wait, and the whole graphics device stays alive (P-047).
     g_gfx = Gfx{};
     DestroyWindow(hwnd);
     CloseHandle(g_card.timer);
@@ -2452,6 +2675,19 @@ bool IsTaskbarWindow(HWND hwnd) {
 
 WNDPROC InputSiteWindowProc_Original;
 LRESULT CALLBACK InputSiteWindowProc_Hook(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
+    // Ctrl + middle click over an app's button: silences only it. The press and its release never reach the button (a middle click
+    // opens another window of the app).
+    static bool swallowed = false;
+    if (msg == WM_POINTERDOWN && g_settings.appMute && IS_POINTER_THIRDBUTTON_WPARAM(wParam) && GetKeyState(VK_CONTROL) < 0 &&
+        GetKeyState(VK_MENU) >= 0 && GetKeyState(VK_SHIFT) >= 0) {
+        HWND osd = g_osdWnd;
+        if (osd && IsTaskbarWindow(GetAncestor(hwnd, GA_ROOT))) {
+            swallowed = true;
+            PostMessageW(osd, WM_OSD_APPMUTE, 0, lParam);
+            return 0;
+        }
+    }
+    if (msg == WM_POINTERUP && std::exchange(swallowed, false)) return 0;
     // Ctrl + wheel over an app's button: that app's volume (the card's thread
     // finds the app by UI Automation; nothing here waits on it).
     if (msg == WM_POINTERWHEEL && g_settings.taskbarWheel && g_settings.appWheel && GetCapture() == nullptr &&

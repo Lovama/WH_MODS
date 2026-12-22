@@ -90,6 +90,11 @@ começa, esse deve ser o trigger, quero ser capaz de escolher o som, mas crie si
 
 Marcou só a **82 Captura com rolagem**, e pediu mais sugestões antes de começar. Não marcou o teto de brilho (77 e 78), que foi pergunta dele:
 expliquei, mas não fazer sem ele pedir. Também não marcou 79, 80, 81 e 83.
+Da segunda lista (84 a 91) escolheu 86, 87, 90 e 91; não marcou 84, 85, 88 e 89. Palavras dele:
+- **HDR:** "arrume problemas de capturas pois uso HDR no monitor e sempre sai meio estranho na tela, tudo meio esbranquiçado".
+- **87 Som na barra:** "um simbolozinho como a risca que temos hoje de apps abertos, mas adicione alguma coisa do lado"; o risco muda de tamanho e cor quando
+  o app está na frente, "faça animações também para o tamanho mudando".
+- **Testes:** "Estou longe do PC, pode assumir o controle".
 
 ## Lote de 22/12 (do widget das ideias 66 a 74)
 

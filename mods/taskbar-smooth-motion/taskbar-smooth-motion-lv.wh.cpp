@@ -1,13 +1,13 @@
 // ==WindhawkMod==
 // @id              taskbar-smooth-motion-lv
 // @name            Taskbar Smooth Motion (lv)
-// @description     Ícones da barra de tarefas deslizam ao abrir e fechar apps; o dock acompanha, tudo pela GPU
-// @version         1.0-lv.7
+// @description     Ícones da barra de tarefas deslizam ao abrir e fechar apps; o dock acompanha, e um sinal ao lado do risco mostra quem está fazendo som; tudo pela GPU
+// @version         1.0-lv.8
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
 // @architecture    x86-64
-// @compilerOptions -lole32 -loleaut32 -lruntimeobject -luser32
+// @compilerOptions -lole32 -loleaut32 -luuid -lruntimeobject -luser32 -lshell32
 // @license         MIT
 // ==/WindhawkMod==
 
@@ -20,7 +20,9 @@ o novo lugar em vez de pular.
 
 - Botões novos crescem e aparecem; os que fecham diminuem e somem.
 - O fundo do dock (tema DockLike) estica e encolhe junto com os ícones.
-- O indicador do app ativo cresce e diminui com suavidade.
+- **Quem está fazendo som:** três barrinhas ao lado do risco do app, da cor
+  dele. Calado, viram três pontos. Acompanham o risco quando ele cresce e
+  encolhe.
 - Tudo roda no compositor do Windows, pela GPU, no ritmo do monitor.
 */
 // ==/WindhawkModReadme==
@@ -35,8 +37,8 @@ o novo lugar em vez de pular.
   $name: Dock background follows the icons
 - hoverSpring: true
   $name: Icon grows under the mouse and shrinks when pressed (instant)
-- runningIndicator: true
-  $name: Running indicator grows and shrinks smoothly
+- soundSign: true
+  $name: Three small bars beside the running indicator of the apps that are playing sound (dots when muted)
 - durationMs: 320
   $name: Glide duration (ms)
 - hoverScale: 108
@@ -217,10 +219,19 @@ static HANDLE LvThread(const wchar_t* name, Fn fn, DWORD* threadId = nullptr) {
 // ==/lv-shared lv-base==
 
 #include <windows.h>
+#include <appmodel.h>
+#include <audiopolicy.h>
+#include <mmdeviceapi.h>
+#include <propsys.h>
+#include <shlobj.h>
+#include <wrl/client.h>
 
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <map>
+#include <mutex>
+#include <string>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -235,10 +246,12 @@ static HANDLE LvThread(const wchar_t* name, Fn fn, DWORD* threadId = nullptr) {
 #include <winrt/Windows.UI.Composition.h>
 #include <winrt/Windows.UI.Core.h>
 #include <winrt/Windows.UI.Input.h>
+#include <winrt/Windows.UI.Xaml.Automation.h>
 #include <winrt/Windows.UI.Xaml.Controls.h>
 #include <winrt/Windows.UI.Xaml.Hosting.h>
 #include <winrt/Windows.UI.Xaml.Input.h>
 #include <winrt/Windows.UI.Xaml.Media.h>
+#include <winrt/Windows.UI.Xaml.Shapes.h>
 #include <winrt/Windows.UI.Xaml.h>
 
 namespace wf = winrt::Windows::Foundation;
@@ -253,15 +266,159 @@ namespace xm = winrt::Windows::UI::Xaml::Media;
 using xaml::FrameworkElement;
 using xaml::UIElement;
 using xm::VisualTreeHelper;
+using Microsoft::WRL::ComPtr;
 
 namespace {
+
+// ==lv-shared lv-som-app== (tools/shared.py copia shared/lv-som-app.h; editar lá, não aqui)
+// lv: de qual botão da barra é este processo? O botão se chama "Appid: <AppUserModelID>"; um som é dele quando o processo que toca (ou um
+// pai com o mesmo programa: Chrome, Discord) tem esse nome: o do pacote, o de uma janela, o caminho do programa (também na forma
+// "{pasta conhecida}\\resto") ou o do atalho fixado. Precisa de ComPtr, <vector>, <string>, <shlobj.h>, <propsys.h>, <appmodel.h> e -lshell32.
+#include <tlhelp32.h>
+struct KnownFolder { std::wstring path, guid; };
+const std::vector<KnownFolder>& KnownFolders() {
+    static const std::vector<KnownFolder> list = [] {
+        static const GUID ids[] = {
+            {0x6D809377, 0x6AF0, 0x444B, {0x89, 0x57, 0xA3, 0x77, 0x3F, 0x02, 0x20, 0x0E}},  // ProgramFilesX64
+            {0x7C5A40EF, 0xA0FB, 0x4BFC, {0x87, 0x4A, 0xC0, 0xF2, 0xE0, 0xB9, 0xFA, 0x8E}},  // ProgramFilesX86
+            {0x1AC14E77, 0x02E7, 0x4E5D, {0xB7, 0x44, 0x2E, 0xB1, 0xAE, 0x51, 0x98, 0xB7}},  // System
+            {0xF38BF404, 0x1D43, 0x42F2, {0x93, 0x05, 0x67, 0xDE, 0x0B, 0x28, 0xFC, 0x23}},  // Windows
+            {0x5CD7AEE2, 0x2219, 0x4A67, {0xB8, 0x5D, 0x6C, 0x9C, 0xE1, 0x56, 0x60, 0xCB}},  // UserProgramFiles
+            {0xF1B32785, 0x6FBA, 0x4FCF, {0x9D, 0x55, 0x7B, 0x8E, 0x7F, 0x15, 0x70, 0x91}},  // LocalAppData
+            {0x3EB685DB, 0x65F9, 0x4CF6, {0xA0, 0x3A, 0xE3, 0xEF, 0x65, 0x72, 0x9F, 0x3D}},  // RoamingAppData
+        };
+        std::vector<KnownFolder> out;
+        for (const GUID& id : ids) {
+            PWSTR path = nullptr;
+            if (SUCCEEDED(SHGetKnownFolderPath(id, 0, nullptr, &path)) && path) {
+                wchar_t guid[64];
+                StringFromGUID2(id, guid, ARRAYSIZE(guid));
+                out.push_back({path, guid});
+            }
+            CoTaskMemFree(path);
+        }
+        return out;
+    }();
+    return list;
+}
+
+bool SameId(const std::wstring& a, const std::wstring& b) { return !a.empty() && _wcsicmp(a.c_str(), b.c_str()) == 0; }
+
+std::wstring ProcessPath(DWORD pid) {
+    std::wstring out;
+    if (HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid)) {
+        wchar_t path[MAX_PATH * 2];
+        DWORD n = ARRAYSIZE(path);
+        if (QueryFullProcessImageNameW(h, 0, path, &n)) out.assign(path, n);
+        CloseHandle(h);
+    }
+    return out;
+}
+
+bool ProcessHasId(DWORD pid, const std::wstring& aumid) {
+    if (HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid)) {
+        wchar_t id[130];  // APPLICATION_USER_MODEL_ID_MAX_LENGTH
+        UINT32 len = ARRAYSIZE(id);
+        const bool packaged = GetApplicationUserModelId(h, &len, id) == ERROR_SUCCESS;
+        CloseHandle(h);
+        if (packaged && SameId(id, aumid)) return true;
+    }
+    const std::wstring path = ProcessPath(pid);
+    if (SameId(path, aumid)) return true;
+    for (const auto& kf : KnownFolders()) {
+        if (path.size() > kf.path.size() && _wcsnicmp(path.c_str(), kf.path.c_str(), kf.path.size()) == 0 &&
+            SameId(kf.guid + path.substr(kf.path.size()), aumid)) {
+            return true;
+        }
+    }
+    struct Find { DWORD pid; const std::wstring* aumid; bool found; } find{pid, &aumid, false};
+    EnumWindows([](HWND hwnd, LPARAM param) -> BOOL {
+        auto& f = *reinterpret_cast<Find*>(param);
+        DWORD owner = 0;
+        GetWindowThreadProcessId(hwnd, &owner);
+        if (owner != f.pid) return TRUE;
+        ComPtr<IPropertyStore> store;
+        if (FAILED(SHGetPropertyStoreForWindow(hwnd, IID_PPV_ARGS(&store)))) return TRUE;
+        static const PROPERTYKEY kAppUserModelId = {
+            {0x9F4C2855, 0x9F79, 0x4B39, {0xA8, 0xD0, 0xE1, 0xD4, 0x2D, 0xE1, 0xD5, 0xF3}}, 5};
+        PROPVARIANT value;
+        PropVariantInit(&value);
+        if (SUCCEEDED(store->GetValue(kAppUserModelId, &value)) && value.vt == VT_LPWSTR && value.pwszVal &&
+            SameId(value.pwszVal, *f.aumid)) {
+            f.found = true;
+        }
+        PropVariantClear(&value);
+        return f.found ? FALSE : TRUE;
+    }, reinterpret_cast<LPARAM>(&find));
+    return find.found;
+}
+
+// The program behind a button whose name comes from its shortcut: Opera's window says nothing about itself, and the
+// taskbar calls it "OperaSoftware.OperaWebBrowser.…", as its pinned shortcut does.
+std::wstring ShortcutTarget(const std::wstring& aumid) {
+    ComPtr<IShellItem2> item;
+    static const PROPERTYKEY kLinkTarget = {{0xB9B4B3FC, 0x2B51, 0x4A42, {0xB5, 0xD8, 0x32, 0x41, 0x46, 0xAF, 0xCF, 0x25}}, 2};
+    PWSTR path = nullptr;
+    std::wstring out;
+    if (SUCCEEDED(SHCreateItemFromParsingName((L"shell:AppsFolder\\" + aumid).c_str(), nullptr, IID_PPV_ARGS(&item))) &&
+        SUCCEEDED(item->GetString(kLinkTarget, &path)) && path && path[1] == L':')
+        out = path;
+    CoTaskMemFree(path);
+    return out;
+}
+
+// The shortcut's own program, or the one its launcher keeps in a folder of its own (Discord, Claude: Update.exe or a
+// small claude.exe above app-1.2.3\\claude.exe).
+bool FromShortcut(const std::wstring& target, const std::wstring& exe) {
+    if (target.empty() || exe.empty()) return false;
+    if (SameId(target, exe)) return true;
+    const size_t dir = target.rfind(L'\\') + 1, name = exe.rfind(L'\\') + 1;
+    if (exe.size() <= dir || _wcsnicmp(target.c_str(), exe.c_str(), dir) != 0) return false;
+    return SameId(target.substr(dir), exe.substr(name)) || SameId(target.substr(dir), L"Update.exe");
+}
+
+// Os processos de agora, com os pais.
+struct LvProcesses {
+    struct Proc { DWORD parent; std::wstring name; };
+    std::vector<std::pair<DWORD, Proc>> list;
+
+    LvProcesses() {
+        const HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if (snap == INVALID_HANDLE_VALUE) return;
+        PROCESSENTRY32W pe{sizeof(pe)};
+        for (BOOL ok = Process32FirstW(snap, &pe); ok; ok = Process32NextW(snap, &pe))
+            list.push_back({pe.th32ProcessID, {pe.th32ParentProcessID, pe.szExeFile}});
+        CloseHandle(snap);
+    }
+    const Proc* Find(DWORD pid) const {
+        for (auto& p : list) if (p.first == pid) return &p.second;
+        return nullptr;
+    }
+};
+
+// `target`: ShortcutTarget(aumid), guardado por quem chama.
+bool ProcessOfApp(const LvProcesses& procs, DWORD pid, const std::wstring& aumid, const std::wstring& target) {
+    const LvProcesses::Proc* self = procs.Find(pid);
+    for (int depth = 0; depth < 4 && pid; depth++) {
+        if (ProcessHasId(pid, aumid) || FromShortcut(target, ProcessPath(pid))) return true;
+        const LvProcesses::Proc* info = procs.Find(pid);
+        const LvProcesses::Proc* parent = info ? procs.Find(info->parent) : nullptr;
+        // Only up through the same program (its helper processes), never to its launcher. A WebView2's sound is of the
+        // program that shows it.
+        const bool web = info && _wcsicmp(info->name.c_str(), L"msedgewebview2.exe") == 0;
+        pid = info && parent && self && (web || _wcsicmp(parent->name.c_str(), self->name.c_str()) == 0) ? info->parent : 0;
+        if (web) self = parent;
+    }
+    return false;
+}
+// ==/lv-shared lv-som-app==
 
 struct Settings {
     bool slideIcons = true;
     bool iconInOut = true;
     bool dockBackground = true;
     bool hoverSpring = true;
-    bool runningIndicator = true;
+    bool soundSign = true;
     int durationMs = 320;
     float hoverScale = 1.08f;
     float pressScale = 0.88f;
@@ -594,14 +751,28 @@ struct Rect {
     double x = 0, y = 0, w = 0, h = 0;
 };
 
+// Who is making sound (lv.8): three small bars beside the running indicator, a composition visual handed to the button, so the
+// taskbar's layout never changes and the sign glides with its button.
+enum class Sound { None, Playing, Muted };
+
+struct SoundSign {
+    wuc::ContainerVisual root{nullptr};
+    wuc::SpriteVisual bars[3]{nullptr, nullptr, nullptr};
+    wuc::CompositionColorBrush brush{nullptr};
+    Sound state = Sound::None;
+    wfn::float3 at{};
+    winrt::Windows::UI::Color color{};
+};
+
 struct TrackedButton {
+    std::wstring appId;  // "Appid: ..." without the prefix.
+    SoundSign sign;
     FrameworkElement element{nullptr};
     FrameworkElement icon{nullptr};       // Image#Icon (hover, ghost).
     FrameworkElement indicator{nullptr};  // Rectangle#RunningIndicator.
     xm::ImageSource iconSource{nullptr};
     Rect rect;
     Rect iconRect;  // Relative to the button.
-    double indicatorWidth = 0;
     bool indicatorShown = false;
     bool present = false;
     bool hovered = false;
@@ -938,35 +1109,295 @@ void AnimateDock() {
     g_state->dockKnown = true;
 }
 
-void AnimateIndicator(TrackedButton& button, bool isNew) {
+// The indicator's place and width, for the sound sign. Its own growing and shrinking is Windows' (a scale on top of the layout, which
+// jumps to the final width at once): a second animation here, until lv.7, multiplied that one and the line stretched to 37 px on its way
+// from 16 to 6.
+void ReadIndicator(TrackedButton& button) {
     if (!button.indicator) {
         return;
     }
     double width = button.indicator.ActualWidth();
-    bool shown = button.indicator.Visibility() == xaml::Visibility::Visible &&
-                 button.indicator.Opacity() > 0.01 && width > 0.5;
-    if (g_settings.runningIndicator && !isNew && g_state->baselineDone) {
-        double h = button.indicator.ActualHeight();
-        if (shown && !button.indicatorShown) {
-            // Appears: grows from the centre.
-            SetCenter(button.indicator,
-                wfn::float3{Snap(width / 2), Snap(h / 2), 0});
-            AnimateScaleFromTo(button.indicator, {0.2f, 1, 1}, {1, 1, 1},
-                               g_settings.durationMs * 0.8,
-                               g_anim.glideEasing);
-        } else if (shown && button.indicatorShown &&
-                   std::abs(width - button.indicatorWidth) > 1.5) {
-            // Changes width in one step (a smaller change per layout pass is
-            // Windows' own animation, left alone).
-            SetCenter(button.indicator,
-                wfn::float3{Snap(width / 2), Snap(h / 2), 0});
-            AnimateScaleFrom(button.indicator,
-                             {Snap(button.indicatorWidth / width), 1, 1},
-                             {1, 1, 1}, g_settings.durationMs * 0.8);
+    button.indicatorShown = button.indicator.Visibility() == xaml::Visibility::Visible && button.indicator.Opacity() > 0.01 && width > 0.5;
+}
+
+constexpr float kBarHeight[3] = {3, 5, 4};
+constexpr float kBarWidth = 2, kBarStep = 3, kSignGap = 3;
+
+std::map<std::wstring, Sound> g_sounds;  // By button. Taskbar thread.
+
+void UpdateSign(TrackedButton& button) {
+    auto& sign = button.sign;
+    auto found = g_sounds.find(button.appId);
+    const Sound state = !g_settings.soundSign || found == g_sounds.end() ? Sound::None : found->second;
+    if (state == Sound::None && sign.state == Sound::None) {
+        return;
+    }
+    auto compositor = g_anim.compositor;
+    const auto duration = Ms(g_settings.durationMs * 0.8);
+    // Where, and in which color: the indicator's own.
+    wfn::float3 at{(float)(button.rect.w / 2 + kSignGap), (float)(button.rect.h - 2), 0};
+    winrt::Windows::UI::Color color{0xFF, 0x9A, 0x9A, 0x9A};
+    if (Rect r; button.indicator && RectOf(button.indicator, button.element, &r) && r.w > 0.5 && r.h > 0.5) {
+        at = {(float)std::round(r.x + (button.indicatorShown ? r.w : r.w / 2) + kSignGap), (float)std::round(r.y + r.h), 0};
+        if (auto shape = button.indicator.try_as<xaml::Shapes::Shape>(); shape && button.indicatorShown) {
+            if (auto fill = shape.Fill().try_as<xm::SolidColorBrush>()) {
+                color = fill.Color();
+                color.A = (uint8_t)(color.A * fill.Opacity());
+            }
         }
     }
-    button.indicatorWidth = width;
-    button.indicatorShown = shown;
+    if (!sign.root) {
+        if (xh::ElementCompositionPreview::GetElementChildVisual(button.element)) {
+            return;  // Someone else's: left alone.
+        }
+        sign.root = compositor.CreateContainerVisual();
+        sign.brush = compositor.CreateColorBrush(color);
+        for (int i = 0; i < 3; i++) {
+            auto bar = compositor.CreateSpriteVisual();
+            bar.Brush(sign.brush);
+            bar.Size({kBarWidth, kBarHeight[i]});
+            bar.Offset({i * kBarStep, -kBarHeight[i], 0});
+            bar.CenterPoint({0, kBarHeight[i], 0});
+            bar.Scale({1, 0, 1});
+            sign.root.Children().InsertAtTop(bar);
+            sign.bars[i] = bar;
+        }
+        sign.root.Opacity(0);
+        xh::ElementCompositionPreview::SetElementChildVisual(button.element, sign.root);
+    }
+    if (sign.state == Sound::None) {  // Appears in place.
+        sign.root.StopAnimation(L"Offset");
+        sign.root.Offset(at);
+        sign.brush.StopAnimation(L"Color");
+        sign.brush.Color(color);
+    } else {
+        if (std::abs(at.x - sign.at.x) > 0.25f || std::abs(at.y - sign.at.y) > 0.25f) {
+            auto move = compositor.CreateVector3KeyFrameAnimation();
+            move.InsertKeyFrame(1, at, g_anim.glideEasing);
+            move.Duration(Ms(200));  // Windows' own pace for the indicator.
+            sign.root.StartAnimation(L"Offset", move);
+        }
+        if (color != sign.color) {
+            auto tint = compositor.CreateColorKeyFrameAnimation();
+            tint.InsertKeyFrame(1, color, g_anim.glideEasing);
+            tint.Duration(Ms(200));
+            sign.brush.StartAnimation(L"Color", tint);
+        }
+    }
+    if (state != Sound::None) {
+        sign.at = at;
+        sign.color = color;
+    }
+    if (state == sign.state) {
+        return;
+    }
+    LOGD(L"Som: %s %d", button.appId.c_str(), (int)state);
+    sign.state = state;
+    auto fade = compositor.CreateScalarKeyFrameAnimation();
+    fade.InsertKeyFrame(1, state == Sound::None ? 0.0f : state == Sound::Muted ? 0.6f : 1.0f, g_anim.glideEasing);
+    fade.Duration(duration);
+    sign.root.StartAnimation(L"Opacity", fade);
+    for (int i = 0; i < 3; i++) {
+        auto grow = compositor.CreateVector3KeyFrameAnimation();
+        grow.InsertKeyFrame(1, {1, state == Sound::Playing ? 1.0f : state == Sound::Muted ? 2 / kBarHeight[i] : 0.0f, 1}, g_anim.glideEasing);
+        grow.Duration(duration);
+        sign.bars[i].StartAnimation(L"Scale", grow);
+    }
+}
+
+// The sound thread: which buttons it looks for, and what it found.
+struct SoundWatch {
+    std::mutex mutex;
+    std::vector<std::wstring> ids;                               // The taskbar's buttons.
+    winrt::Windows::System::DispatcherQueue queue{nullptr};      // The taskbar thread's.
+    HANDLE wake = nullptr, quit = nullptr, thread = nullptr;     // `wake`: auto-reset.
+    std::atomic<bool> renew{true};                               // Sessions or devices came or went.
+};
+SoundWatch g_soundWatch;
+
+// Windows tells everything: a new session, a play or a pause, the volume, a device. Nothing here does more than wake the thread.
+struct SoundEvents final : IAudioSessionEvents, IAudioSessionNotification, IMMNotificationClient {
+    std::atomic<ULONG> refs{1};
+    HRESULT Tell(bool renew) {
+        if (renew) g_soundWatch.renew = true;
+        SetEvent(g_soundWatch.wake);
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id, void** out) override {
+        if (id == __uuidof(IUnknown) || id == __uuidof(IAudioSessionEvents)) *out = static_cast<IAudioSessionEvents*>(this);
+        else if (id == __uuidof(IAudioSessionNotification)) *out = static_cast<IAudioSessionNotification*>(this);
+        else if (id == __uuidof(IMMNotificationClient)) *out = static_cast<IMMNotificationClient*>(this);
+        else return *out = nullptr, E_NOINTERFACE;
+        AddRef();
+        return S_OK;
+    }
+    ULONG STDMETHODCALLTYPE AddRef() override { return ++refs; }
+    ULONG STDMETHODCALLTYPE Release() override {
+        const ULONG left = --refs;
+        if (!left) delete this;
+        return left;
+    }
+    HRESULT STDMETHODCALLTYPE OnDisplayNameChanged(LPCWSTR, LPCGUID) override { return S_OK; }
+    HRESULT STDMETHODCALLTYPE OnIconPathChanged(LPCWSTR, LPCGUID) override { return S_OK; }
+    HRESULT STDMETHODCALLTYPE OnSimpleVolumeChanged(float, BOOL, LPCGUID) override { return Tell(false); }
+    HRESULT STDMETHODCALLTYPE OnChannelVolumeChanged(DWORD, float*, DWORD, LPCGUID) override { return S_OK; }
+    HRESULT STDMETHODCALLTYPE OnGroupingParamChanged(LPCGUID, LPCGUID) override { return S_OK; }
+    HRESULT STDMETHODCALLTYPE OnStateChanged(AudioSessionState state) override { return Tell(state == AudioSessionStateExpired); }
+    HRESULT STDMETHODCALLTYPE OnSessionDisconnected(AudioSessionDisconnectReason) override { return Tell(true); }
+    HRESULT STDMETHODCALLTYPE OnSessionCreated(IAudioSessionControl*) override { return Tell(true); }
+    HRESULT STDMETHODCALLTYPE OnDeviceStateChanged(LPCWSTR, DWORD) override { return Tell(true); }
+    HRESULT STDMETHODCALLTYPE OnDeviceAdded(LPCWSTR) override { return Tell(true); }
+    HRESULT STDMETHODCALLTYPE OnDeviceRemoved(LPCWSTR) override { return Tell(true); }
+    HRESULT STDMETHODCALLTYPE OnDefaultDeviceChanged(EDataFlow, ERole, LPCWSTR) override { return S_OK; }
+    HRESULT STDMETHODCALLTYPE OnPropertyValueChanged(LPCWSTR, const PROPERTYKEY) override { return S_OK; }
+};
+
+// The compiler's headers only name it.
+struct ISoundMeter : ::IUnknown {
+    virtual HRESULT STDMETHODCALLTYPE GetPeakValue(float* peak) = 0;
+};
+constexpr GUID kSoundMeterId{0xC02216F6, 0x8C67, 0x4B5B, {0x9D, 0x00, 0xD0, 0x08, 0xE7, 0x3E, 0x00, 0x64}};
+
+void SoundLoop() {
+    struct Session {
+        ComPtr<IAudioSessionControl> control;
+        ComPtr<ISoundMeter> meter;
+        ComPtr<ISimpleAudioVolume> volume;
+        DWORD pid = 0;
+        ULONGLONG loud = 0;  // When it last made a sound.
+    };
+    struct Owner {
+        bool yes;
+        ULONGLONG at;
+    };
+    ComPtr<IMMDeviceEnumerator> enumerator;
+    if (FAILED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&enumerator)))) return;
+    ComPtr<SoundEvents> events;
+    events.Attach(new SoundEvents);
+    enumerator->RegisterEndpointNotificationCallback(events.Get());
+    std::vector<ComPtr<IAudioSessionManager2>> outputs;
+    std::vector<Session> sessions;
+    std::map<std::pair<DWORD, std::wstring>, Owner> owners;
+    std::map<std::wstring, std::wstring> targets;
+    std::map<std::wstring, Sound> told;
+    auto drop = [&] {
+        for (auto& s : sessions) s.control->UnregisterAudioSessionNotification(events.Get());
+        for (auto& m : outputs) m->UnregisterSessionNotification(events.Get());
+        sessions.clear();
+        outputs.clear();
+    };
+    const HANDLE waits[2] = {g_soundWatch.quit, g_soundWatch.wake};
+    for (;;) {
+        if (g_soundWatch.renew.exchange(false)) {
+            drop();
+            ComPtr<IMMDeviceCollection> devices;
+            UINT count = 0;
+            if (SUCCEEDED(enumerator->EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE, &devices))) devices->GetCount(&count);
+            for (UINT d = 0; d < count; d++) {
+                ComPtr<IMMDevice> device;
+                ComPtr<IAudioSessionManager2> manager;
+                ComPtr<IAudioSessionEnumerator> list;
+                int n = 0;
+                if (FAILED(devices->Item(d, &device)) ||
+                    FAILED(device->Activate(__uuidof(IAudioSessionManager2), CLSCTX_ALL, nullptr, reinterpret_cast<void**>(manager.GetAddressOf()))) ||
+                    FAILED(manager->RegisterSessionNotification(events.Get()))) {
+                    continue;
+                }
+                outputs.push_back(manager);
+                if (FAILED(manager->GetSessionEnumerator(&list)) || FAILED(list->GetCount(&n))) continue;
+                for (int i = 0; i < n; i++) {
+                    Session s;
+                    ComPtr<IAudioSessionControl2> more;
+                    if (FAILED(list->GetSession(i, &s.control)) || FAILED(s.control.As(&more)) || more->IsSystemSoundsSession() == S_OK ||
+                        FAILED(more->GetProcessId(&s.pid)) || !s.pid || FAILED(s.control->QueryInterface(kSoundMeterId, reinterpret_cast<void**>(s.meter.GetAddressOf()))) || FAILED(s.control.As(&s.volume)) ||
+                        FAILED(s.control->RegisterAudioSessionNotification(events.Get()))) {
+                        continue;
+                    }
+                    sessions.push_back(std::move(s));
+                }
+            }
+            std::erase_if(owners, [&](const auto& o) {
+                return std::none_of(sessions.begin(), sessions.end(), [&](const Session& s) { return s.pid == o.first.first; });
+            });
+        }
+        std::vector<std::wstring> ids;
+        {
+            std::lock_guard lock(g_soundWatch.mutex);
+            ids = g_soundWatch.ids;
+        }
+        const ULONGLONG now = GetTickCount64();
+        std::map<std::wstring, Sound> states;
+        std::unique_ptr<LvProcesses> processes;  // Only when there is someone new to place.
+        bool open = false;
+        for (auto& s : sessions) {
+            AudioSessionState state{};
+            if (FAILED(s.control->GetState(&state)) || state != AudioSessionStateActive) continue;
+            open = true;
+            BOOL mute = FALSE;
+            float peak = 0;
+            s.volume->GetMute(&mute);
+            if (SUCCEEDED(s.meter->GetPeakValue(&peak)) && peak > 0.0001f) s.loud = now;
+            // An open but silent sound (a game's menu, a paused page) is not "making sound"; short silences do not blink the sign.
+            if (!mute && (!s.loud || now - s.loud > 2000)) continue;
+            for (const auto& id : ids) {
+                auto [owner, fresh] = owners.try_emplace({s.pid, id}, Owner{});
+                if (fresh || (!owner->second.yes && now - owner->second.at > 15000)) {
+                    if (!processes) processes = std::make_unique<LvProcesses>();
+                    auto [target, unknown] = targets.try_emplace(id);
+                    if (unknown) target->second = ShortcutTarget(id);
+                    owner->second = {ProcessOfApp(*processes, s.pid, id, target->second), now};
+                }
+                if (!owner->second.yes) continue;
+                Sound& to = states[id];
+                if (to != Sound::Playing) to = mute ? Sound::Muted : Sound::Playing;
+            }
+        }
+        if (states != told) {
+            told = states;
+            std::lock_guard lock(g_soundWatch.mutex);
+            if (g_soundWatch.queue) {
+                g_soundWatch.queue.TryEnqueue([states] { try {
+                    g_sounds = states;
+                    if (g_state) {
+                        for (auto& [key, button] : g_state->buttons) {
+                            if (button.present) UpdateSign(button);
+                        }
+                    }
+                } catch (...) { LvHandlerFailed(L"Som", __LINE__, (unsigned)winrt::to_hresult().value); }
+                });
+            }
+        }
+        // With no sound open it sleeps until Windows tells; with one open, twice a second it asks whether it is heard.
+        const DWORD r = WaitForMultipleObjects(2, waits, FALSE, open ? 500 : INFINITE);
+        if (r == WAIT_OBJECT_0) break;
+        if (r == WAIT_OBJECT_0 + 1 && WaitForSingleObject(g_soundWatch.quit, 40) == WAIT_OBJECT_0) break;  // Several come together.
+    }
+    drop();
+    enumerator->UnregisterEndpointNotificationCallback(events.Get());
+}
+
+void StartSound() {
+    auto& w = g_soundWatch;
+    if (w.thread || !g_settings.soundSign) return;
+    w.wake = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    w.quit = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    w.renew = true;
+    w.thread = LvThread(L"Barra: som", [] {
+        winrt::init_apartment(winrt::apartment_type::multi_threaded);
+        SoundLoop();
+        winrt::uninit_apartment();
+    });
+}
+
+void StopSound() {
+    auto& w = g_soundWatch;
+    if (!w.thread) return;
+    SetEvent(w.quit);
+    WaitForSingleObject(w.thread, 10000);
+    for (HANDLE* h : {&w.thread, &w.wake, &w.quit}) CloseHandle(std::exchange(*h, nullptr));
+    std::lock_guard lock(w.mutex);
+    w.queue = nullptr;
+    w.ids.clear();
 }
 
 void ScanButtons() {
@@ -990,6 +1421,7 @@ void ScanButtons() {
     };
     std::vector<Change> changes;
     int appeared = 0, disappeared = 0;
+    std::vector<std::wstring> soundIds;
 
     int count = VisualTreeHelper::GetChildrenCount(state.repeater);
     for (int i = 0; i < count; ++i) {
@@ -1038,9 +1470,20 @@ void ScanButtons() {
                 changes.push_back({&button, dx, dy, false});
             }
         }
-        AnimateIndicator(button, !button.present);
+        ReadIndicator(button);
         button.rect = rect;
         button.present = true;
+        if (g_settings.soundSign) {
+            std::wstring_view id;
+            const auto name = xaml::Automation::AutomationProperties::GetAutomationId(element);
+            if (std::wstring_view(name).starts_with(L"Appid: ")) {
+                id = std::wstring_view(name).substr(7);
+                while (!id.empty() && id.back() == L' ') id.remove_suffix(1);
+            }
+            button.appId = id;
+            if (!id.empty()) soundIds.push_back(button.appId);
+            UpdateSign(button);
+        }
     }
 
     // Buttons no longer in the repeater at all: closed.
@@ -1092,6 +1535,15 @@ void ScanButtons() {
         if (!changes.empty() || appeared || disappeared) {
             LOGD(L"Layout: %zu moved/new, %d appeared, %d gone",
                  changes.size(), appeared, disappeared);
+        }
+    }
+
+    if (g_settings.soundSign) {
+        std::sort(soundIds.begin(), soundIds.end());
+        std::lock_guard lock(g_soundWatch.mutex);
+        if (soundIds != g_soundWatch.ids) {
+            g_soundWatch.ids = soundIds;
+            if (g_soundWatch.wake) SetEvent(g_soundWatch.wake);
         }
     }
 
@@ -1180,6 +1632,10 @@ bool Attach() {
         {0.4f, 0.0f}, {0.9f, 0.6f});
 
     g_state = state;
+    {
+        std::lock_guard lock(g_soundWatch.mutex);
+        g_soundWatch.queue = winrt::Windows::System::DispatcherQueue::GetForCurrentThread();
+    }
     state->layoutUpdatedToken = repeater.LayoutUpdated(
         [](auto const&, auto const&) { try { OnLayoutUpdated();  } catch (...) { LvHandlerFailed(L"LayoutUpdated", __LINE__, (unsigned)winrt::to_hresult().value); } // lv: nenhuma exceção escapa para o XAML
 });
@@ -1210,6 +1666,12 @@ void Detach(bool resetVisuals) {
     }
     for (auto& [key, button] : state->buttons) {
         RemovePointerHandlers(button);
+        if (resetVisuals && button.sign.root) {
+            try {
+                xh::ElementCompositionPreview::SetElementChildVisual(button.element, nullptr);
+            } catch (...) {
+            }
+        }
         if (resetVisuals && g_anim.compositor) {
             ResetFacades(button.element);
             if (button.icon) {
@@ -1308,7 +1770,7 @@ void LoadSettings() {
     g_settings.iconInOut = Wh_GetIntSetting(L"iconInOut");
     g_settings.dockBackground = Wh_GetIntSetting(L"dockBackground");
     g_settings.hoverSpring = Wh_GetIntSetting(L"hoverSpring");
-    g_settings.runningIndicator = Wh_GetIntSetting(L"runningIndicator");
+    g_settings.soundSign = Wh_GetIntSetting(L"soundSign");
     g_settings.durationMs =
         std::clamp(Wh_GetIntSetting(L"durationMs"), 60, 2000);
     g_settings.hoverScale =
@@ -1365,11 +1827,13 @@ BOOL Wh_ModInit() {
 void Wh_ModAfterInit() {
     Wh_Log(L">");
     RunOnTaskbar([](void*) { AttachOrRetry(); });
+    StartSound();
 }
 
 void Wh_ModBeforeUninit() {
     Wh_Log(L">");
     g_unloading = true;
+    StopSound();
     RunOnTaskbar([](void*) {
         if (g_retryTimer) {
             KillTimer(nullptr, g_retryTimer);
@@ -1385,9 +1849,12 @@ void Wh_ModUninit() {
 
 void Wh_ModSettingsChanged() {
     Wh_Log(L">");
+    StopSound();
     RunOnTaskbar([](void*) {
+        g_sounds.clear();
         Detach(true);
         LoadSettings();
         AttachOrRetry();
     });
+    StartSound();
 }

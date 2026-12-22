@@ -20,7 +20,8 @@ define antes g_osdWnd, WM_LV_FRAME, kLvGlassThread, kLvGlassLog e kLvCaptureWith
 quadros); lv-relogio (LvFrameClock: o relógio de 180 Hz, espera do compositor com a trava de < 3 ms); lv-um-so
 (LvOnlyOne: com vários explorer.exe, um só faz); lv-na-linha (LvOnWindowThread: rodar na linha da barra pelo laço
 de mensagens dela); lv-cartao (LvCard: um cartão de vidro pronto, usa a lv-vidro); lv-tela-cheia (LvFullScreen: há um jogo na frente?); lv-jogo (LvIsGameWindow: esta janela é de
-um jogo?); lv-hdr (LvHdrShot, LvHdrMap: a foto certa de um monitor em HDR); lv-costura (LvStitch: emenda fotos de uma página que rola). Peça nova: um arquivo em shared/, uma linha aqui e no mapa do CLAUDE.md, e o contrato na CONEXOES.
+um jogo?); lv-hdr (LvHdrShot, LvHdrMap: a foto certa de um monitor em HDR); lv-costura (LvStitch: emenda fotos de uma página que rola);
+lv-som-app (ProcessOfApp: de qual botão da barra é este processo que toca?). Peça nova: um arquivo em shared/, uma linha aqui e no mapa do CLAUDE.md, e o contrato na CONEXOES.
 """
 import glob, os, re, sys
 

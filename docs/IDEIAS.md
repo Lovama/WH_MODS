@@ -164,13 +164,13 @@ O dono perguntou se dá para limitar o brilho da imagem como o volume máximo do
 82. **[FEITA 22/12, 2.1] Captura com rolagem:** a página inteira numa imagem. (Barra de captura)
 83. **Duas pastas lado a lado:** um atalho abre a segunda na outra metade. (Explorer GPU)
 
-Segunda lista (22/12, "sugerir mais mods antes de começar"), esperando ele escolher:
+Segunda lista (22/12, "sugerir mais mods antes de começar"); ele escolheu 86, 87, 90 e 91:
 84. **Salvar na pasta que está aberta:** nas janelas Abrir e Salvar, um atalho pula para a pasta aberta no Explorador. Roda dentro dos outros
     programas: a mais arriscada da lista.
 85. **Nova pasta com os selecionados:** botão direito; Ctrl+Z desfaz. (Context Menu)
-86. **Calar um programa pela barra:** Ctrl + clique do meio no ícone. (Avisos de vidro)
-87. **Ver quem está fazendo som:** um sinal no ícone da barra. (Taskbar Styler)
+86. **[FEITA 22/12, 1.5] Calar um programa pela barra:** Ctrl + clique do meio no ícone. (Avisos de vidro)
+87. **[FEITA 22/12, lv.8] Ver quem está fazendo som:** um sinal ao lado do risco. (Taskbar Smooth Motion)
 88. **Últimas capturas:** as fotos recentes numa fileira. (Barra de captura)
 89. **Colar texto como arquivo:** Ctrl+V numa pasta cria o .txt. (Explorer GPU)
-90. **Aviso de programa pesado:** processador alto por minutos, em segundo plano. (Avisos de vidro)
-91. **Quem segura o desligamento:** no cartão Desligar. (lv-convert `power`)
+90. **[FEITA 22/12, 1.5] Aviso de programa pesado:** processador alto por minutos, em segundo plano. (Avisos de vidro)
+91. **[FEITA 22/12] Quem segura o desligamento:** no cartão Desligar. (lv-convert `power`)

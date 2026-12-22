@@ -4,9 +4,13 @@ O que ainda falta olhar, **o mais novo em cima**. `[ ]` falta ver, `[x]` visto o
 `tools/test/` e não entra aqui. O dono não quer rodada guiada (DECISOES): ele marca quando quiser. As listas de cada versão até
 16/12 estão em `docs/TESTES-antigos.md` (só consulta).
 
-## 22/12 à noite: captura
+## 22/12 à noite: captura, som na barra, desligar
 
 - [ ] **Captura em HDR:** foto e vídeo de um jogo com Auto HDR: a cor parece a da tela, sem ficar esbranquiçada?
+- [ ] **Som na barra:** tocar algo no Opera: três barrinhas ao lado do risco; mudam de cor e lugar com ele. O tamanho agrada?
+- [ ] **Calar:** Ctrl + clique do meio num programa da barra: cala, e de novo devolve.
+- [ ] **Desligar (Alt+F4 na área de trabalho):** com algo sem salvar no VS Code, ele aparece na lista? Clicar traz a janela?
+- [ ] **Programa pesado:** o aviso apareceu numa hora útil, ou incomoda?
 - [ ] **Rolagem:** Win+Shift+S, botão das setas, clicar numa página comprida do Opera: a imagem sai inteira?
 
 ## 22/12 fim da tarde: o aviso da partida

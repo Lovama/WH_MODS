@@ -3310,7 +3310,10 @@ void ReleaseWin() {
     WatchScreen(false);
     StopCapture();
     if (t.hwnd) DestroyWindow(t.hwnd);
+    // As remoções do DirectComposition esperam o próximo Commit; sem ele a placa de vídeo inteira fica viva (P-043, P-047).
+    const ComPtr<IDCompositionDevice> dcomp = t.dcomp;
     t = Win{};
+    if (dcomp) dcomp->Commit();
 }
 
 void BeginFrame() {
