@@ -54,6 +54,11 @@ toma o PC começa por ela.
 | `avisos.py app [nome]` | Ctrl + roda sobre o Opera e sobre um programa calado; o cartão fica acima da miniatura? | sim |
 | `fecha_app.py [voltas] [exe] [s aberto] [--perfil]` | Quanto um programa demora a fechar (padrão: Gerenciador de Tarefas) | sim |
 | `captura.py` | A Captura instalada, do recorte ao arquivo, com mouse e teclado simulados | sim |
+| `rolagem.py` | A captura com rolagem numa página de verdade no Edge: cada faixa uma vez, na ordem (~40 s) | sim |
+| `gravacao.py` | Vídeo e GIF da Captura com cores conhecidas, comuns e HDR (antes: `build.sh cores`) | sim |
+| `ritmo_video.py` | Quadros por segundo do vídeo em tela inteira, e o maior buraco | sim |
+| `bin/cores.exe` | A foto da tela em HDR contra a captura de 8 bits (`mostra <s>`: só mostra as cores) | não (duas janelinhas) |
+| `bin/costura.exe` | A emenda da captura com rolagem, com páginas desenhadas na memória | não |
 | `voltar.py` | O cartão Voltar para a partida: um clique traz o jogo de mentira (~5 s, faz som) | sim |
 | `wine.py [pausas]` | O Win+E abre sempre maximizado? 12 janelas com pausas diferentes (P-037) | sim |
 | `editor.py` | O editor da Captura: cliques, teclas, desfazer, cores, exportar, Salvar como e fixar, num programa à parte, com fotos | não |

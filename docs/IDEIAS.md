@@ -161,7 +161,7 @@ O dono perguntou se dá para limitar o brilho da imagem como o volume máximo do
 79. **Escurecer uma janela só:** para um programa branco demais. (Noite)
 80. **Janela em miniatura fixa:** uma janela ao vivo num canto, por cima. (Thumbnail Previews)
 81. **Avisar quando outro programa piscar:** o dono escolhe os programas. (Som da partida)
-82. **[ESCOLHIDA 22/12, por fazer] Captura com rolagem:** a página inteira numa imagem. (Barra de captura)
+82. **[FEITA 22/12, 2.1] Captura com rolagem:** a página inteira numa imagem. (Barra de captura)
 83. **Duas pastas lado a lado:** um atalho abre a segunda na outra metade. (Explorer GPU)
 
 Segunda lista (22/12, "sugerir mais mods antes de começar"), esperando ele escolher:

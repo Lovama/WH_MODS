@@ -2,12 +2,12 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **Arquivo:** `mods/capture-bar/capture-bar-lv.wh.cpp` (4834 linhas) · versão 2.0.1 · roda em `explorer.exe` · x86-64
-- **O que faz:** Win+Shift+S abre uma barra de vidro: recorte, janela, tela inteira e um editor na própria tela (setas, formas, caneta, texto, números, desfoque, cores, fixar), atraso de 3 s, conta-gotas, régua, gravar vídeo (H.264 pela GPU, com o som do PC) e GIF; salva em Capturas e copia
+- **Arquivo:** `mods/capture-bar/capture-bar-lv.wh.cpp` (5568 linhas) · versão 2.1 · roda em `explorer.exe` · x86-64
+- **O que faz:** Win+Shift+S abre uma barra de vidro: recorte, janela, tela inteira e um editor na própria tela (setas, formas, caneta, texto, números, desfoque, cores, fixar), atraso de 3 s, conta-gotas, régua, captura com rolagem, gravar vídeo (H.264 pela GPU, com o som do PC) e GIF; salva em Capturas e copia
 - **Configurações** (9): `hotkey`, `winShiftS`, `ctrlShiftS`, `editor`, `audio`, `videoFps`, `gifFps`, `gifMaxSeconds`, `gifMaxWidth`
 - **Ganchos e escutas** (1):
-  - 4788: `g_keyHook = SetWindowsHookExW(WH_KEYBOARD_LL, KeyProc, GetModuleHandleW(nullptr), 0);`
-- **Mapa** (156 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/capture-bar/capture-bar-lv.wh.cpp`): 164 LvHandlerFailed · 197 LvThreadStart · 213 LvThread · 428 LvGfxNew · 502 LvThemeValue · 562 LvGlassUse · 617 LvGlassScreen · 630 LvGlassWatchScreen · 660 LvGlassJoinAccess · 676 LvGlassLook · 710 LvGlassProbe · 744 LvGlassDiffers · 927 LvGlassFrame · 4798 Wh_ModInit · 4809 Wh_ModUninit · 4832 Wh_ModSettingsChanged
+  - 5522: `g_keyHook = SetWindowsHookExW(WH_KEYBOARD_LL, KeyProc, GetModuleHandleW(nullptr), 0);`
+- **Mapa** (178 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/capture-bar/capture-bar-lv.wh.cpp`): 169 LvHandlerFailed · 202 LvThreadStart · 218 LvThread · 434 LvGfxNew · 508 LvThemeValue · 568 LvGlassUse · 623 LvGlassScreen · 636 LvGlassWatchScreen · 666 LvGlassJoinAccess · 682 LvGlassLook · 716 LvGlassProbe · 750 LvGlassDiffers · 933 LvGlassFrame · 1028 LvHdrMonitor · 1199 LvHdrShot · 5532 Wh_ModInit · 5543 Wh_ModUninit · 5566 Wh_ModSettingsChanged
 
 <!-- /auto -->
 
@@ -68,6 +68,20 @@
 - **Vidro compartilhado (15/12):** o núcleo de vidro (D3D11/D2D/DComp, captura WGC, `OnFrame`,
   `Ease`, `Present`) vem da peça `shared/lv-vidro.h`, igual nos 4 mods de vidro novos. Corrigir lá
   (`tools/shared.py` copia); o mod só define antes os nomes e `kLvCaptureWithFrame`.
+- **2.1 (22/12), monitor em HDR (P-045).** Conteúdo comum já saía exato nos 8 bits da captura; o que passa do branco comum (jogo com
+  Auto HDR, vídeo HDR) era cortado por canal e virava branco. Agora, com HDR ligado: foto em ponto flutuante (`LvHdrShot`, 46 ms, num
+  dispositivo próprio, pico do recorte) e gravação com `LvHdrMap` por quadro (o pico muda devagar). **Vídeo:** o conversor do Sink
+  Writer passava RGB para NV12 em BT.601 e o arquivo não dizia nada; os leitores supõem 709 e as cores fortes mudavam (diferença de
+  até 40). `VideoColors` converte na GPU em 709, 16–235, e o arquivo diz isso. Medido (`gravacao.py`): vídeo com diferença de 2 no
+  máximo, GIF e foto 0; tela inteira a 59,8 quadros/s (`ritmo_video.py`).
+- **2.1, rolagem (ideia 82).** Botão das setas (`Kind::Scroll`), abre em "janela"; recorte também serve. `ScrollLoop` numa linha e num
+  dispositivo D3D próprios (`AreaReader`): roda com `SendInput` no meio da área, espera a página parar (3 olhadas iguais), emenda com
+  `LvStitch` (`shared/lv-costura.h`), passo de meia altura. Para: fim da página, Esc, ■, o atalho de novo, o mouse do dono mexido, 32000
+  px. Sai direto salva e copiada, sem editor. A barra de rolagem da janela aparece repetida na borda: recortar sem ela. Teste:
+  `rolagem.py` (Edge de verdade: 120 faixas, nenhuma repetida nem faltando; ~7 s para 7200 px).
+- **Armadilha (rolagem):** a barra de título muda de cor no primeiro passo; comparar linha igual não basta para saber o que está preso.
+  A divisa do cabeçalho é a que melhor explica as linhas (parada acima, andando abaixo).
+- **Botão novo na barra:** o `captura.py`, o `rolagem.py`, o `gravacao.py` e o `ritmo_video.py` calculam o clique pela posição do botão.
 - **Quadros (15/12):** peça `shared/lv-quadros.h`; cada aparição grava uma linha em
   `%LOCALAPPDATA%\lv-quadros.log` (o `verify.sh` mostra a última).
 - **Vazamento, 19/12:** medido de novo com `tools/test/alcas.py --linhas`: 3 reinstalações da Barra de captura

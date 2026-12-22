@@ -10,6 +10,7 @@ Problema novo: o próximo número, no topo da tabela e no topo da lista. Status:
 
 | ID | Data | Mod | Problema | Status |
 |---|---|---|---|---|
+| P-045 | 22/12 | Barra de captura | Captura "meio esbranquiçada" com o monitor em HDR; cores fortes trocadas no vídeo | resolvido |
 | P-044 | 22/12 | testes, Som da partida | Um teste meu abriu cartões por cima da partida do dono e tirou o jogo da frente | monitorando |
 | P-043 | 22/12 | Som da partida, Noite | Cada abertura do cartão deixava uma placa de vídeo inteira viva no processo | resolvido |
 | P-042 | 22/12 | Som da partida | A partida do World of Tanks começou e o mod não avisou | resolvido |
@@ -56,6 +57,18 @@ Problema novo: o próximo número, no topo da tabela e no topo da lista. Status:
 | P-001 | 10–14/12 | Island, Instant Thumbnail Previews | Travamento ao ligar o PC; quedas do XAML | resolvido |
 
 ---
+
+### P-045 · Capturas "meio esbranquiçadas" com o monitor em HDR · resolvido
+- **Sintoma:** o dono: "uso HDR no monitor e sempre sai meio estranho na tela, tudo meio esbranquiçado".
+- **Medido:** janela comum: a captura de 8 bits sai idêntica (diferença 0). Conteúdo HDR (jogo com Auto HDR, vídeo): tudo acima do branco comum
+  virava 255 por canal, laranja virava amarelo claro. Vídeo gravado: cores fortes até 40 fora, e nenhuma informação de cor no arquivo.
+- **Causa:** duas. A captura em 8 bits corta o que passa do branco comum; e o conversor do Media Foundation passa para NV12 em BT.601, que os
+  leitores mostram como 709.
+- **Solução:** Barra de captura 2.1: captura em ponto flutuante e curva de tons quando há algo acima do branco (sem isso, idêntico); conversão do
+  vídeo na GPU em 709 e o arquivo diz isso.
+- **Resultado:** foto e GIF com diferença 0, vídeo 2; tons acima do branco separados; 59,8 quadros/s em tela inteira.
+- **Como testar:** `bin/cores.exe`, `gravacao.py`, `ritmo_video.py`. Fotos feitas por outros programas (Print Screen do Windows) não passam por aqui.
+- **Lição:** cinza certo não prova cor certa: a matriz errada só aparece nas cores fortes.
 
 ### P-044 · Um teste tirou o jogo do dono da frente, no meio da partida · monitorando
 - **Sintoma:** 22/12, 16:34:58 e 16:35:34: 0,3 s depois de cada cartão do `partida.py`, o World of Tanks calou o som (perdeu a frente). O dono

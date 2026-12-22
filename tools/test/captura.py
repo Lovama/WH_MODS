@@ -182,10 +182,10 @@ def main():
         time.sleep(.3)
         for p in photos() - old:
             shutil.move(p, os.path.join(OUT, 'direta.png'))
-        # Conta-gotas: o 10º botão (LayoutBar). A cor do pixel do meio da tela vira texto; antes, 300 movimentos.
+        # Conta-gotas: o 11º botão (LayoutBar). A cor do pixel do meio da tela vira texto; antes, 300 movimentos.
         bar()
         s, sw = u.GetDpiForSystem() / 96, u.GetSystemMetrics(0)
-        u.SetCursorPos(round(sw / 2 + (-259 + 6 + 9 * 38 + 3 * 13 + 18) * s), round(46 * s))
+        u.SetCursorPos(round(sw / 2 + (-278 + 6 + 10 * 38 + 3 * 13 + 18) * s), round(46 * s))
         time.sleep(.1)
         u.mouse_event(2, 0, 0, 0, 0), u.mouse_event(4, 0, 0, 0, 0)
         for i in range(300):

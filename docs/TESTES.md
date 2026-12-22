@@ -4,6 +4,11 @@ O que ainda falta olhar, **o mais novo em cima**. `[ ]` falta ver, `[x]` visto o
 `tools/test/` e não entra aqui. O dono não quer rodada guiada (DECISOES): ele marca quando quiser. As listas de cada versão até
 16/12 estão em `docs/TESTES-antigos.md` (só consulta).
 
+## 22/12 à noite: captura
+
+- [ ] **Captura em HDR:** foto e vídeo de um jogo com Auto HDR: a cor parece a da tela, sem ficar esbranquiçada?
+- [ ] **Rolagem:** Win+Shift+S, botão das setas, clicar numa página comprida do Opera: a imagem sai inteira?
+
 ## 22/12 fim da tarde: o aviso da partida
 
 - [x] **Som da partida 1.2.1, numa partida de verdade** (22/12): som, cartão "Partida encontrada" e clique para voltar. "Deu certo, sensacional".

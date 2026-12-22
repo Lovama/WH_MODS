@@ -1,13 +1,13 @@
 // ==WindhawkMod==
 // @id              capture-bar-lv
 // @name            Barra de captura (lv)
-// @description     Win+Shift+S abre uma barra de vidro: recorte, janela, tela inteira e um editor na própria tela (setas, formas, caneta, texto, números, desfoque, cores, fixar), atraso de 3 s, conta-gotas, régua, gravar vídeo (H.264 pela GPU, com o som do PC) e GIF; salva em Capturas e copia
-// @version         2.0.1
+// @description     Win+Shift+S abre uma barra de vidro: recorte, janela, tela inteira e um editor na própria tela (setas, formas, caneta, texto, números, desfoque, cores, fixar), atraso de 3 s, conta-gotas, régua, captura com rolagem, gravar vídeo (H.264 pela GPU, com o som do PC) e GIF; salva em Capturas e copia
+// @version         2.1
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
 // @architecture    x86-64
-// @compilerOptions -ld2d1 -ldwrite -ldcomp -ld3d11 -ldxgi -ldwmapi -lgdi32 -luser32 -lole32 -loleaut32 -luuid -lruntimeobject -lwindowsapp -lmfplat -lmfreadwrite -lmfuuid -lwindowscodecs -lshell32 -lshlwapi
+// @compilerOptions -ld2d1 -ldwrite -ldcomp -ld3d11 -ldxgi -ldwmapi -lgdi32 -luser32 -lole32 -loleaut32 -luuid -lruntimeobject -lwindowsapp -lmfplat -lmfreadwrite -lmfuuid -lwindowscodecs -ld3dcompiler -lshell32 -lshlwapi
 // @license         MIT
 // ==/WindhawkMod==
 
@@ -28,6 +28,11 @@ no alto da tela, com a tela escurecida por baixo:
   foto ainda estica. **Enter** copia e salva, **Ctrl+C** só copia, **Ctrl+S**
   salva como (PNG ou JPG), **Ctrl+F** fixa a foto na tela. Segure **Ctrl** ao
   soltar o mouse para copiar e salvar direto, sem o editor.
+- **Rolagem** (o botão das setas): escolha a janela ou recorte a parte que rola.
+  A página desce sozinha, de onde está até o fim, e vira uma imagem só. Esc,
+  mexer o mouse ou o botão ■ param antes e guardam o que já foi.
+- **HDR**: com o HDR do monitor ligado, jogos e vídeos HDR saem com a cor certa
+  (antes estouravam para branco); o resto sai idêntico ao que está na tela.
 - **Última área**: a mesma área da captura anterior, com um clique.
 - **Atraso de 3 s**: a barra sai da frente e a captura acontece depois (para
   abrir um menu, por exemplo). Um clique no aviso cancela.
@@ -272,12 +277,13 @@ constexpr UINT WM_CB_ESC = WM_APP + 0x802;      // Esc while the bar is open.
 constexpr UINT WM_LV_FRAME = WM_APP + 0x803;    // A new capture frame.
 constexpr UINT WM_CB_SAVED = WM_APP + 0x804;    // lParam: Saved* (owned by the receiver).
 constexpr UINT WM_CB_RECSTOP = WM_APP + 0x805;  // A GIF reached its longest length.
+constexpr UINT WM_CB_SCROLL = WM_APP + 0x806;   // The scrolling capture: wParam 1 ended; lParam the height so far.
 constexpr wchar_t kOverlayClass[] = L"CaptureBarLv";
 constexpr wchar_t kPillClass[] = L"CaptureBarLv.Pill";
 constexpr wchar_t kPinClass[] = L"CaptureBarLv.Pin";
 
 std::atomic<HWND> g_osdWnd{nullptr};  // The overlay (the capture code posts frames here).
-std::atomic<bool> g_overlayOpen{false}, g_recording{false};
+std::atomic<bool> g_overlayOpen{false}, g_recording{false}, g_scrolling{false};
 HANDLE g_uiThread = nullptr, g_keysThread = nullptr, g_quit = nullptr;
 DWORD g_keysThreadId = 0;
 
@@ -1008,6 +1014,382 @@ void Present(IDCompositionSurface* surface, ID2D1Bitmap1* bitmap) {
 }
 // ==/lv-shared lv-vidro==
 
+// ==lv-shared lv-hdr== (tools/shared.py copia shared/lv-hdr.h; editar lá, não aqui)
+// lv: a foto certa de um monitor em HDR. A captura do Windows em 8 bits corta tudo o que passa do branco comum: um jogo com
+// Auto HDR ou um vídeo HDR sai estourado e esbranquiçado (P-045). Aqui a tela é pedida em ponto flutuante (scRGB) e convertida
+// na GPU: o que cabe no SDR sai idêntico, bit a bit; o que passa é comprimido pelo canal mais forte, que segura a cor.
+//   LvHdrMonitor(monitor, &white)   o monitor está em HDR? `white`: o branco comum em scRGB (1 = 80 nits)
+//   LvHdrMap::Run(...)              um quadro em ponto flutuante → uma textura BGRA8 (com `ease`, o pico anda devagar: gravação)
+//   LvHdrShot(...)                  uma foto só do monitor, já convertida (~30 ms); falso: use a de 8 bits
+// Precisa de: lv-vidro (interfaces da captura) antes, e -ld3dcompiler nas opções do mod.
+#include <d3dcompiler.h>
+#include <dxgi1_6.h>
+
+inline bool LvHdrMonitor(HMONITOR monitor, float* white) {
+    *white = 1;
+    MONITORINFOEXW info{};
+    info.cbSize = sizeof(info);
+    if (!GetMonitorInfoW(monitor, &info)) return false;
+    ComPtr<IDXGIFactory1> factory;  // Uma nova a cada vez: ela guarda o que viu ao nascer.
+    if (FAILED(CreateDXGIFactory1(IID_PPV_ARGS(&factory)))) return false;
+    bool hdr = false;
+    ComPtr<IDXGIAdapter1> adapter;
+    for (UINT i = 0; !hdr && factory->EnumAdapters1(i, adapter.ReleaseAndGetAddressOf()) == S_OK; i++) {
+        ComPtr<IDXGIOutput> output;
+        for (UINT j = 0; adapter->EnumOutputs(j, output.ReleaseAndGetAddressOf()) == S_OK; j++) {
+            ComPtr<IDXGIOutput6> output6;
+            DXGI_OUTPUT_DESC1 desc{};
+            if (FAILED(output.As(&output6)) || FAILED(output6->GetDesc1(&desc)) || desc.Monitor != monitor) continue;
+            hdr = desc.ColorSpace == DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020;
+        }
+    }
+    if (!hdr) return false;
+    UINT32 paths = 0, modes = 0;
+    if (GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &paths, &modes) != ERROR_SUCCESS) return false;
+    std::vector<DISPLAYCONFIG_PATH_INFO> path(paths);
+    std::vector<DISPLAYCONFIG_MODE_INFO> mode(modes);
+    if (QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, &paths, path.data(), &modes, mode.data(), nullptr) != ERROR_SUCCESS) return false;
+    for (UINT32 i = 0; i < paths; i++) {
+        DISPLAYCONFIG_SOURCE_DEVICE_NAME source{};
+        source.header = {DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME, sizeof(source), path[i].sourceInfo.adapterId, path[i].sourceInfo.id};
+        if (DisplayConfigGetDeviceInfo(&source.header) != ERROR_SUCCESS || wcscmp(source.viewGdiDeviceName, info.szDevice)) continue;
+        DISPLAYCONFIG_SDR_WHITE_LEVEL level{};
+        level.header = {DISPLAYCONFIG_DEVICE_INFO_GET_SDR_WHITE_LEVEL, sizeof(level), path[i].targetInfo.adapterId, path[i].targetInfo.id};
+        if (DisplayConfigGetDeviceInfo(&level.header) != ERROR_SUCCESS || !level.SDRWhiteLevel) return false;
+        *white = level.SDRWhiteLevel / 1000.0f;
+        return true;
+    }
+    return false;
+}
+
+struct LvHdrMap {
+    ComPtr<ID3D11ComputeShader> peak, settle;
+    ComPtr<ID3D11VertexShader> vertex;
+    ComPtr<ID3D11PixelShader> pixel;
+    ComPtr<ID3D11Buffer> constants, state;
+    ComPtr<ID3D11UnorderedAccessView> stateWrite;
+    ComPtr<ID3D11ShaderResourceView> stateRead;
+    bool first = true;
+
+    bool Make(ID3D11Device* device) {
+        static const char kCode[] = R"(
+cbuffer C : register(b0) { uint2 at; uint2 size; float scale; float ease; uint2 from; };
+Texture2D<float4> shot : register(t0);
+ByteAddressBuffer seen : register(t1);
+RWByteAddressBuffer state : register(u0);
+groupshared uint strongest;
+[numthreads(16, 16, 1)] void peak(uint3 id : SV_DispatchThreadID, uint index : SV_GroupIndex) {
+    if (index == 0) strongest = 0;
+    GroupMemoryBarrierWithGroupSync();
+    if (all(id.xy < size)) {
+        float3 c = shot.Load(int3(at + id.xy, 0)).rgb;
+        InterlockedMax(strongest, asuint(min(max(max(c.r, max(c.g, c.b)) * scale, 0), 100)));
+    }
+    GroupMemoryBarrierWithGroupSync();
+    if (index == 0) state.InterlockedMax(0, strongest);
+}
+[numthreads(1, 1, 1)] void settle() {
+    float now = max(asfloat(state.Load(0)), 1), before = max(asfloat(state.Load(4)), 1);
+    state.Store(4, asuint(lerp(before, now, ease)));
+    state.Store(0, 0);
+}
+float4 vertex(uint id : SV_VertexID) : SV_Position { return float4(id == 2 ? 3 : -1, id == 1 ? 3 : -1, 0, 1); }
+float4 pixel(float4 p : SV_Position) : SV_Target {
+    float3 c = max(shot.Load(int3(from + uint2(p.xy), 0)).rgb * scale, 0);
+    float top = max(asfloat(seen.Load(4)), 1), strong = max(c.r, max(c.g, c.b));
+    const float knee = 0.6;
+    if (top > 1.004 && strong > knee) {  // 1,004: o arredondamento de uma tela comum não conta.
+        float a = min((strong - knee) / (1 - knee), (top - knee) / (1 - knee)), whole = (top - knee) / (1 - knee);
+        c *= (knee + (1 - knee) * a * (1 + a / (whole * whole)) / (1 + a)) / strong;
+    }
+    c = saturate(c);
+    return float4(c <= 0.0031308 ? c * 12.92 : 1.055 * pow(c, 1 / 2.4) - 0.055, 1);
+})";
+        auto compile = [&](const char* entry, const char* target, ComPtr<ID3DBlob>& out) {
+            return SUCCEEDED(D3DCompile(kCode, sizeof(kCode) - 1, nullptr, nullptr, nullptr, entry, target, D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &out,
+                                        nullptr));
+        };
+        // Compilados uma vez por processo (~50 ms).
+        [[clang::no_destroy]] static ComPtr<ID3DBlob> a, b, c, d;
+        static std::mutex once;
+        {
+            std::lock_guard lock(once);
+            if (!d && (!compile("peak", "cs_5_0", a) || !compile("settle", "cs_5_0", b) || !compile("vertex", "vs_5_0", c) ||
+                       !compile("pixel", "ps_5_0", d))) {
+                return false;
+            }
+        }
+        D3D11_BUFFER_DESC cb{32, D3D11_USAGE_DEFAULT, D3D11_BIND_CONSTANT_BUFFER, 0, 0, 0};
+        D3D11_BUFFER_DESC raw{16, D3D11_USAGE_DEFAULT, D3D11_BIND_UNORDERED_ACCESS | D3D11_BIND_SHADER_RESOURCE, 0,
+                              D3D11_RESOURCE_MISC_BUFFER_ALLOW_RAW_VIEWS, 0};
+        const UINT zeros[4]{};
+        D3D11_SUBRESOURCE_DATA zero{zeros, 0, 0};
+        D3D11_UNORDERED_ACCESS_VIEW_DESC write{};
+        write.Format = DXGI_FORMAT_R32_TYPELESS;
+        write.ViewDimension = D3D11_UAV_DIMENSION_BUFFER;
+        write.Buffer = {0, 4, D3D11_BUFFER_UAV_FLAG_RAW};
+        D3D11_SHADER_RESOURCE_VIEW_DESC read{};
+        read.Format = DXGI_FORMAT_R32_TYPELESS;
+        read.ViewDimension = D3D11_SRV_DIMENSION_BUFFEREX;
+        read.BufferEx = {0, 4, D3D11_BUFFEREX_SRV_FLAG_RAW};
+        first = true;
+        return SUCCEEDED(device->CreateComputeShader(a->GetBufferPointer(), a->GetBufferSize(), nullptr, &peak)) &&
+               SUCCEEDED(device->CreateComputeShader(b->GetBufferPointer(), b->GetBufferSize(), nullptr, &settle)) &&
+               SUCCEEDED(device->CreateVertexShader(c->GetBufferPointer(), c->GetBufferSize(), nullptr, &vertex)) &&
+               SUCCEEDED(device->CreatePixelShader(d->GetBufferPointer(), d->GetBufferSize(), nullptr, &pixel)) &&
+               SUCCEEDED(device->CreateBuffer(&cb, nullptr, &constants)) && SUCCEEDED(device->CreateBuffer(&raw, &zero, &state)) &&
+               SUCCEEDED(device->CreateUnorderedAccessView(state.Get(), &write, &stateWrite)) &&
+               SUCCEEDED(device->CreateShaderResourceView(state.Get(), &read, &stateRead));
+    }
+
+    // `area`: o pedaço de `source` (ponto flutuante) que enche `out` (BGRA8, alvo de desenho, do tamanho da área). `focus`: de onde
+    // sai o pico.
+    bool Run(ID3D11Device* device, ID3D11DeviceContext* ctx, ID3D11Texture2D* source, RECT area, RECT focus, ID3D11Texture2D* out,
+             float white, float ease = 1) {
+        ComPtr<ID3D11ShaderResourceView> view;
+        ComPtr<ID3D11RenderTargetView> target;
+        if (!pixel || FAILED(device->CreateShaderResourceView(source, nullptr, &view)) ||
+            FAILED(device->CreateRenderTargetView(out, nullptr, &target))) {
+            return false;
+        }
+        const UINT w = area.right - area.left, h = area.bottom - area.top;
+        struct {
+            UINT at[2], size[2];
+            float scale, ease;
+            UINT from[2];
+        } c{{UINT(focus.left), UINT(focus.top)}, {UINT(focus.right - focus.left), UINT(focus.bottom - focus.top)}, 1 / white,
+            first ? 1 : ease, {UINT(area.left), UINT(area.top)}};
+        first = false;
+        ctx->UpdateSubresource(constants.Get(), 0, nullptr, &c, 0, 0);
+        ID3D11ShaderResourceView* views[] = {view.Get(), nullptr};
+        ID3D11UnorderedAccessView* noWrite = nullptr;
+        ctx->CSSetConstantBuffers(0, 1, constants.GetAddressOf());
+        ctx->CSSetShaderResources(0, 2, views);
+        ctx->CSSetUnorderedAccessViews(0, 1, stateWrite.GetAddressOf(), nullptr);
+        ctx->CSSetShader(peak.Get(), nullptr, 0);
+        ctx->Dispatch((c.size[0] + 15) / 16, (c.size[1] + 15) / 16, 1);
+        ctx->CSSetShader(settle.Get(), nullptr, 0);
+        ctx->Dispatch(1, 1, 1);
+        ctx->CSSetUnorderedAccessViews(0, 1, &noWrite, nullptr);
+        ID3D11ShaderResourceView* none[2]{};
+        ctx->CSSetShaderResources(0, 2, none);
+        views[1] = stateRead.Get();
+        const D3D11_VIEWPORT port{0, 0, float(w), float(h), 0, 1};
+        ctx->IASetInputLayout(nullptr);
+        ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        ctx->RSSetState(nullptr);
+        ctx->RSSetViewports(1, &port);
+        ctx->OMSetBlendState(nullptr, nullptr, ~0u);
+        ctx->OMSetDepthStencilState(nullptr, 0);
+        ctx->OMSetRenderTargets(1, target.GetAddressOf(), nullptr);
+        ctx->VSSetShader(vertex.Get(), nullptr, 0);
+        ctx->GSSetShader(nullptr, nullptr, 0);
+        ctx->PSSetShader(pixel.Get(), nullptr, 0);
+        ctx->PSSetConstantBuffers(0, 1, constants.GetAddressOf());
+        ctx->PSSetShaderResources(0, 2, views);
+        ctx->Draw(3, 0);
+        ctx->PSSetShaderResources(0, 2, none);
+        ctx->OMSetRenderTargets(0, nullptr, nullptr);
+        return true;
+    }
+};
+
+// Uma foto do pedaço `area` do monitor (em pixels dele), convertida: BGRA, de cima para baixo. Num aparelho D3D só dela, para nunca
+// esperar pelo vidro. O pico é o de `focus`, o que interessa: um vídeo HDR no canto não escurece o recorte de um texto.
+inline bool LvHdrShot(HMONITOR monitor, float white, RECT area, RECT focus, std::vector<BYTE>& pixels) {
+    try {
+        ComPtr<ID3D11Device> device;
+        ComPtr<ID3D11DeviceContext> ctx;
+        const D3D_FEATURE_LEVEL level = D3D_FEATURE_LEVEL_11_0;
+        winrt::check_hresult(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT, &level, 1,
+                                               D3D11_SDK_VERSION, &device, nullptr, &ctx));
+        LvHdrMap map;
+        if (!map.Make(device.Get())) return false;
+        auto factory = winrt::get_activation_factory<capture::GraphicsCaptureItem>();
+        winrt::com_ptr<IGraphicsCaptureItemInterop> interop;
+        winrt::check_hresult(reinterpret_cast<::IUnknown*>(winrt::get_abi(factory))
+                                 ->QueryInterface(kIID_IGraphicsCaptureItemInterop, interop.put_void()));
+        void* raw = nullptr;
+        winrt::check_hresult(interop->CreateForMonitor(monitor, kIID_IGraphicsCaptureItem, &raw));
+        capture::GraphicsCaptureItem item{raw, winrt::take_ownership_from_abi};
+        ComPtr<IDXGIDevice> dxgi;
+        winrt::check_hresult(device.As(&dxgi));
+        winrt::com_ptr<::IInspectable> inspectable;
+        winrt::check_hresult(CreateDirect3D11DeviceFromDXGIDevice(dxgi.Get(), inspectable.put()));
+        auto pool = capture::Direct3D11CaptureFramePool::CreateFreeThreaded(
+            inspectable.as<direct3d11::IDirect3DDevice>(), directx::DirectXPixelFormat::R16G16B16A16Float, 1, item.Size());
+        auto session = pool.CreateCaptureSession(item);
+        try { session.IsBorderRequired(false); } catch (...) {}
+        try { session.IsCursorCaptureEnabled(false); } catch (...) {}
+        winrt::handle arrived{CreateEventW(nullptr, FALSE, FALSE, nullptr)};
+        const HANDLE wake = arrived.get();
+        auto token = pool.FrameArrived([wake](auto&&, auto&&) { SetEvent(wake); });
+        session.StartCapture();
+        bool ok = false;
+        if (WaitForSingleObject(wake, 400) == WAIT_OBJECT_0) {
+            if (auto frame = pool.TryGetNextFrame()) {
+                winrt::com_ptr<IDirect3DDxgiInterfaceAccess> access;
+                winrt::check_hresult(reinterpret_cast<::IUnknown*>(winrt::get_abi(frame.Surface()))
+                                         ->QueryInterface(kIID_IDirect3DDxgiInterfaceAccess, access.put_void()));
+                ComPtr<ID3D11Texture2D> source, out, staging;
+                winrt::check_hresult(access->GetInterface(__uuidof(ID3D11Texture2D), reinterpret_cast<void**>(source.GetAddressOf())));
+                D3D11_TEXTURE2D_DESC desc{};
+                source->GetDesc(&desc);
+                const UINT w = area.right - area.left, h = area.bottom - area.top;
+                D3D11_TEXTURE2D_DESC to{};
+                to.Width = w;
+                to.Height = h;
+                to.MipLevels = to.ArraySize = 1;
+                to.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+                to.SampleDesc.Count = 1;
+                to.BindFlags = D3D11_BIND_RENDER_TARGET;
+                if (area.left >= 0 && area.top >= 0 && area.right <= LONG(desc.Width) && area.bottom <= LONG(desc.Height)) {
+                    winrt::check_hresult(device->CreateTexture2D(&to, nullptr, &out));
+                    to.BindFlags = 0;
+                    to.Usage = D3D11_USAGE_STAGING;
+                    to.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+                    winrt::check_hresult(device->CreateTexture2D(&to, nullptr, &staging));
+                    D3D11_MAPPED_SUBRESOURCE m{};
+                    if (map.Run(device.Get(), ctx.Get(), source.Get(), area, focus, out.Get(), white)) {
+                        ctx->CopyResource(staging.Get(), out.Get());
+                        if (SUCCEEDED(ctx->Map(staging.Get(), 0, D3D11_MAP_READ, 0, &m))) {
+                            pixels.resize(size_t(w) * h * 4);
+                            for (UINT y = 0; y < h; y++) {
+                                memcpy(pixels.data() + size_t(y) * w * 4, static_cast<BYTE*>(m.pData) + size_t(y) * m.RowPitch, size_t(w) * 4);
+                            }
+                            ctx->Unmap(staging.Get(), 0);
+                            ok = true;
+                        }
+                    }
+                }
+                frame.Close();
+            }
+        }
+        try { pool.FrameArrived(token); } catch (...) {}
+        try { session.Close(); } catch (...) {}
+        try { pool.Close(); } catch (...) {}
+        return ok;
+    } catch (...) {
+        return false;
+    }
+}
+// ==/lv-shared lv-hdr==
+
+// ==lv-shared lv-costura== (tools/shared.py copia shared/lv-costura.h; editar lá, não aqui)
+// lv: emenda fotos de uma janela que rola numa imagem comprida (captura com rolagem). Só contas, sem Windows: o teste
+// (tools/test/src/costura.cpp) roda com páginas desenhadas.
+//   LvStitch s;  s.Begin(w, h, pixels);  s.Add(pixels, esperado) → quantos pixels a página andou (0: nada, -1: não achou a emenda)
+// Os pixels são BGRA, de cima para baixo. O que não se mexe entre duas fotos (cabeçalho e rodapé presos, barras laterais) não
+// conta para achar a emenda; o cabeçalho fica só no topo e o rodapé só no fim.
+struct LvStitch {
+    static constexpr int kCols = 48;
+    int w = 0, h = 0, at = 0;       // `at`: onde a última foto começa na imagem.
+    std::vector<BYTE> image;        // w × (at + h).
+    std::vector<int> cells;         // A média de cada pedaço de linha da última foto.
+
+    int Height() const { return at + h; }
+
+    std::vector<int> CellsOf(const std::vector<BYTE>& p) const {
+        std::vector<int> out(size_t(h) * kCols);
+        for (int y = 0; y < h; y++) {
+            const BYTE* row = p.data() + size_t(y) * w * 4;
+            for (int c = 0; c < kCols; c++) {
+                const int from = w * c / kCols, to = std::max(from + 1, w * (c + 1) / kCols);
+                int sum = 0;
+                for (int x = from; x < to && x < w; x++) sum += row[x * 4] + 2 * row[x * 4 + 1] + row[x * 4 + 2];
+                out[size_t(y) * kCols + c] = sum * 4 / (to - from);  // Em 1/16 de tom.
+            }
+        }
+        return out;
+    }
+    static bool Near(int a, int b) { return std::abs(a - b) <= 24; }  // 1,5 tom.
+
+    // Quanto de duas fotos seguidas é diferente (0 a 1): a rolagem suave ainda anda?
+    static double Changed(const std::vector<int>& a, const std::vector<int>& b) {
+        size_t n = 0;
+        for (size_t i = 0; i < a.size(); i++) n += !Near(a[i], b[i]);
+        return a.empty() ? 0 : double(n) / a.size();
+    }
+
+    void Begin(int width, int height, const std::vector<BYTE>& pixels) {
+        w = width;
+        h = height;
+        at = 0;
+        image = pixels;
+        cells = CellsOf(pixels);
+    }
+
+    int Add(const std::vector<BYTE>& pixels, int expected) {
+        std::vector<int> now = CellsOf(pixels);
+        // As linhas de cima e de baixo que ficaram iguais: presas (ou vazias, e aí tanto faz).
+        auto same = [&](int y) {
+            for (int c = 0; c < kCols; c++) {
+                if (!Near(cells[size_t(y) * kCols + c], now[size_t(y) * kCols + c])) return false;
+            }
+            return true;
+        };
+        int head = 0, foot = 0;
+        while (head < h && same(head)) head++;
+        if (head == h) return 0;
+        while (foot < h - head && same(h - 1 - foot)) foot++;
+        // Os pedaços que dizem alguma coisa: mudaram de uma foto para a outra e não são fundo liso.
+        struct Cell {
+            int y, c, value;
+        };
+        std::vector<Cell> marks;
+        for (int y = head; y < h - foot; y++) {
+            for (int c = 0; c < kCols; c++) {
+                const size_t i = size_t(y) * kCols + c;
+                const bool edge = (y > 0 && !Near(now[i], now[i - kCols])) || (y + 1 < h && !Near(now[i], now[i + kCols]));
+                if (edge && !Near(now[i], cells[i])) marks.push_back({y, c, now[i]});
+            }
+        }
+        if (marks.size() < 12) {  // Quase nada se mexeu: um cursor piscando, um relógio. Não é rolagem.
+            cells = std::move(now);
+            return 0;
+        }
+        const int longest = h - foot - head - std::max(16, (h - foot - head) / 10);
+        double best = 0;
+        std::vector<double> score(std::max(1, longest + 1));
+        for (int d = 1; d <= longest; d++) {
+            int hit = 0, seen = 0;
+            for (const Cell& m : marks) {
+                if (m.y + d >= h - foot) break;
+                seen++;
+                hit += Near(cells[size_t(m.y + d) * kCols + m.c], m.value);
+            }
+            if (seen >= 12 && seen >= int(marks.size()) / 12) score[d] = double(hit) / seen;
+            best = std::max(best, score[d]);
+        }
+        if (best < 0.6) return -1;
+        int found = 0;
+        for (int d = 1; d <= longest; d++) {  // Empate (linhas repetidas de uma tabela): a mais perto do passo de antes.
+            if (score[d] < best - 0.02) continue;
+            if (!found || std::abs(d - expected) < std::abs(found - expected)) found = d;
+        }
+        // Até onde vai o cabeçalho preso: a divisa que melhor explica as linhas, paradas acima dela e andando abaixo. (Uma barra de
+        // título que só mudou de cor não casa com nenhuma das duas, e fica do lado das vizinhas.)
+        head = 0;
+        for (int y = 0, sum = 0, top = 0; y + found < h - foot; y++) {
+            for (int c = 0; c < kCols; c++) {
+                const int v = now[size_t(y) * kCols + c];
+                sum += Near(cells[size_t(y) * kCols + c], v) - Near(cells[size_t(y + found) * kCols + c], v);
+            }
+            if (sum > top) {
+                top = sum;
+                head = y + 1;
+            }
+        }
+        at += found;
+        image.resize(size_t(w) * 4 * (at + h));
+        // Por cima do fim da foto anterior: o rodapé preso dela some debaixo da página.
+        memcpy(image.data() + size_t(at + head) * w * 4, pixels.data() + size_t(head) * w * 4, size_t(h - head) * w * 4);
+        cells = std::move(now);
+        return found;
+    }
+};
+// ==/lv-shared lv-costura==
+
 
 ////////////////////////////////////////////////////////////////////////////////
 // Live glass: a WGC capture of the monitor (the card's window is excluded
@@ -1121,8 +1503,8 @@ std::wstring AskPath() {
 }
 
 // BGRA pixels (top-down) → a PNG on disk and in memory, and a DIB.
-void SavePhoto(std::vector<BYTE> pixels, int w, int h, Finish how) {
-    HANDLE thread = LvThread(L"Captura: salvar", [pixels = std::move(pixels), w, h, how]() mutable {
+void SavePhoto(std::vector<BYTE> pixels, int w, int h, Finish how, const std::wstring& done = L"Captura copiada e salva") {
+    HANDLE thread = LvThread(L"Captura: salvar", [pixels = std::move(pixels), w, h, how, done]() mutable {
         auto saved = std::make_unique<Saved>();
         if (SUCCEEDED(CoInitializeEx(nullptr, how == Finish::Ask ? COINIT_APARTMENTTHREADED : COINIT_MULTITHREADED))) {
             ComPtr<IWICImagingFactory> wic;
@@ -1215,7 +1597,7 @@ void SavePhoto(std::vector<BYTE> pixels, int w, int h, Finish how) {
         saved->text = how == Finish::CopyOnly ? L"Captura copiada"
                       : saved->path.empty()   ? L"Captura copiada (não foi salva)"
                       : how == Finish::Pin    ? L"Fixada na tela: a roda muda o tamanho, o botão direito fecha"
-                                              : L"Captura copiada e salva";
+                                              : done;
         HWND owner = g_osdWnd;
         if (!owner || !PostMessageW(owner, WM_CB_SAVED, 0, reinterpret_cast<LPARAM>(saved.get()))) return;
         saved.release();
@@ -1239,6 +1621,45 @@ struct GifFrame {
     LONGLONG time = 0;  // 100 ns since the start.
 };
 
+// BGRA → NV12 on the GPU, with the matrix said out loud: BT.709, 16–235. Left to itself the sink writer's own converter uses BT.601,
+// which players read as 709: strong colors came out shifted (P-045).
+struct VideoColors {
+    ComPtr<ID3D11VideoDevice> device;
+    ComPtr<ID3D11VideoContext1> context;
+    ComPtr<ID3D11VideoProcessorEnumerator> modes;
+    ComPtr<ID3D11VideoProcessor> processor;
+
+    bool Make(ID3D11Device* d3d, ID3D11DeviceContext* ctx, UINT w, UINT h) {
+        D3D11_VIDEO_PROCESSOR_CONTENT_DESC desc{D3D11_VIDEO_FRAME_FORMAT_PROGRESSIVE, {60, 1}, w, h, {60, 1}, w, h, D3D11_VIDEO_USAGE_OPTIMAL_QUALITY};
+        if (FAILED(d3d->QueryInterface(IID_PPV_ARGS(&device))) || FAILED(ctx->QueryInterface(IID_PPV_ARGS(&context))) ||
+            FAILED(device->CreateVideoProcessorEnumerator(&desc, &modes)) || FAILED(device->CreateVideoProcessor(modes.Get(), 0, &processor))) {
+            processor.Reset();
+            return false;
+        }
+        context->VideoProcessorSetStreamColorSpace1(processor.Get(), 0, DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709);
+        context->VideoProcessorSetOutputColorSpace1(processor.Get(), DXGI_COLOR_SPACE_YCBCR_STUDIO_G22_LEFT_P709);
+        context->VideoProcessorSetStreamAutoProcessingMode(processor.Get(), 0, FALSE);  // No "enhancements" of the driver.
+        return true;
+    }
+
+    bool Run(ID3D11Texture2D* from, ID3D11Texture2D* to) {
+        D3D11_VIDEO_PROCESSOR_INPUT_VIEW_DESC in{};
+        in.ViewDimension = D3D11_VPIV_DIMENSION_TEXTURE2D;
+        D3D11_VIDEO_PROCESSOR_OUTPUT_VIEW_DESC out{};
+        out.ViewDimension = D3D11_VPOV_DIMENSION_TEXTURE2D;
+        ComPtr<ID3D11VideoProcessorInputView> input;
+        ComPtr<ID3D11VideoProcessorOutputView> output;
+        if (FAILED(device->CreateVideoProcessorInputView(from, modes.Get(), &in, &input)) ||
+            FAILED(device->CreateVideoProcessorOutputView(to, modes.Get(), &out, &output))) {
+            return false;
+        }
+        D3D11_VIDEO_PROCESSOR_STREAM stream{};
+        stream.Enable = TRUE;
+        stream.pInputSurface = input.Get();
+        return SUCCEEDED(context->VideoProcessorBlt(processor.Get(), output.Get(), 0, 1, &stream));
+    }
+};
+
 struct Recorder {
     bool gif = false, audio = false;
     std::wstring path;
@@ -1254,6 +1675,11 @@ struct Recorder {
     DWORD videoStream = 0, audioStream = 0;
     std::mutex writeMutex;
     ComPtr<ID3D11Texture2D> lastTexture, staging;
+    bool hdr = false;  // The monitor is in HDR: frames come in floating point and go through `map`.
+    float white = 1;
+    LvHdrMap map;
+    ComPtr<ID3D11Texture2D> converted;  // GIF; the video's BGRA picture before NV12.
+    VideoColors colors;
     capture::GraphicsCaptureItem item{nullptr};
     capture::Direct3D11CaptureFramePool pool{nullptr};
     capture::GraphicsCaptureSession session{nullptr};
@@ -1306,6 +1732,19 @@ HRESULT WriteVideo(Recorder& r, ID3D11Texture2D* texture, LONGLONG time) {
     return r.writer ? r.writer->WriteSample(r.videoStream, sample.Get()) : E_FAIL;
 }
 
+// The recorded area of a frame, as BGRA8.
+bool CopyRecorded(Recorder& r, ID3D11Texture2D* source, ID3D11Texture2D* to) {
+    if (!r.hdr) {
+        const D3D11_BOX box{static_cast<UINT>(r.crop.left), static_cast<UINT>(r.crop.top), 0, static_cast<UINT>(r.crop.left + r.w),
+                            static_cast<UINT>(r.crop.top + r.h), 1};
+        r.context->CopySubresourceRegion(to, 0, 0, 0, 0, source, 0, &box);
+        return true;
+    }
+    const RECT area{r.crop.left, r.crop.top, r.crop.left + r.w, r.crop.top + r.h};
+    // The peak moves slowly: a flash in a game must not dim the whole picture at once.
+    return r.map.Run(r.device.Get(), r.context.Get(), source, area, area, to, r.white, 0.08f);
+}
+
 void OnRecFrame(capture::Direct3D11CaptureFramePool const& sender, winrt::Windows::Foundation::IInspectable const&) {
     g_recCalls++;  // Counted before looking: StopRecorder waits for it to reach 0 before the recorder goes away.
     struct Leave {
@@ -1326,28 +1765,31 @@ void OnRecFrame(capture::Direct3D11CaptureFramePool const& sender, winrt::Window
                 ComPtr<ID3D11Texture2D> source;
                 if (access && SUCCEEDED(access->GetInterface(__uuidof(ID3D11Texture2D),
                                                              reinterpret_cast<void**>(source.GetAddressOf())))) {
-                    D3D11_BOX box{static_cast<UINT>(r->crop.left), static_cast<UINT>(r->crop.top), 0,
-                                  static_cast<UINT>(r->crop.left + r->w), static_cast<UINT>(r->crop.top + r->h), 1};
                     if (!r->gif) {
                         D3D11_TEXTURE2D_DESC desc{};
                         desc.Width = r->w;
                         desc.Height = r->h;
                         desc.MipLevels = 1;
                         desc.ArraySize = 1;
-                        desc.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+                        desc.Format = r->colors.processor ? DXGI_FORMAT_NV12 : DXGI_FORMAT_B8G8R8A8_UNORM;
                         desc.SampleDesc.Count = 1;
                         desc.Usage = D3D11_USAGE_DEFAULT;
-                        desc.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
+                        desc.BindFlags = r->colors.processor ? D3D11_BIND_RENDER_TARGET : D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
                         ComPtr<ID3D11Texture2D> texture;
-                        if (SUCCEEDED(r->device->CreateTexture2D(&desc, nullptr, &texture))) {
-                            r->context->CopySubresourceRegion(texture.Get(), 0, 0, 0, 0, source.Get(), 0, &box);
+                        if (SUCCEEDED(r->device->CreateTexture2D(&desc, nullptr, &texture)) &&
+                            CopyRecorded(*r, source.Get(), r->converted ? r->converted.Get() : texture.Get()) &&
+                            (!r->colors.processor || r->colors.Run(r->converted.Get(), texture.Get()))) {
                             if (SUCCEEDED(WriteVideo(*r, texture.Get(), now))) {
                                 r->lastVideo = now;
                                 r->lastTexture = texture;
                             }
                         }
                     } else {
-                        r->context->CopySubresourceRegion(r->staging.Get(), 0, 0, 0, 0, source.Get(), 0, &box);
+                        if (r->converted && CopyRecorded(*r, source.Get(), r->converted.Get())) {
+                            r->context->CopyResource(r->staging.Get(), r->converted.Get());
+                        } else {
+                            CopyRecorded(*r, source.Get(), r->staging.Get());
+                        }
                         D3D11_MAPPED_SUBRESOURCE map{};
                         if (SUCCEEDED(r->context->Map(r->staging.Get(), 0, D3D11_MAP_READ, 0, &map))) {
                             GifFrame f;
@@ -1600,6 +2042,7 @@ bool StartRecorder(bool gif, RECT area /* screen */, HMONITOR monitor, bool audi
     } catch (...) {
         return false;
     }
+    r->hdr = LvHdrMonitor(monitor, &r->white) && r->map.Make(r->device.Get());
     if (gif) {
         D3D11_TEXTURE2D_DESC desc{};
         desc.Width = r->w;
@@ -1611,10 +2054,27 @@ bool StartRecorder(bool gif, RECT area /* screen */, HMONITOR monitor, bool audi
         desc.Usage = D3D11_USAGE_STAGING;
         desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
         if (FAILED(r->device->CreateTexture2D(&desc, nullptr, &r->staging))) return false;
+        if (r->hdr) {
+            desc.Usage = D3D11_USAGE_DEFAULT;
+            desc.CPUAccessFlags = 0;
+            desc.BindFlags = D3D11_BIND_RENDER_TARGET;
+            if (FAILED(r->device->CreateTexture2D(&desc, nullptr, &r->converted))) return false;
+        }
         r->gifWake = CreateEventW(nullptr, FALSE, FALSE, nullptr);
     } else {
         if (!g_mfStarted) g_mfStarted = SUCCEEDED(MFStartup(MF_VERSION, MFSTARTUP_FULL));
         if (!g_mfStarted) return false;
+        if (r->colors.Make(r->device.Get(), r->context.Get(), r->w, r->h)) {
+            D3D11_TEXTURE2D_DESC desc{};
+            desc.Width = r->w;
+            desc.Height = r->h;
+            desc.MipLevels = desc.ArraySize = 1;
+            desc.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+            desc.SampleDesc.Count = 1;
+            desc.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
+            if (FAILED(r->device->CreateTexture2D(&desc, nullptr, &r->converted))) return false;
+        }
+        const bool own = r->colors.processor != nullptr;
         UINT token = 0;
         ComPtr<IMFAttributes> attributes;
         if (FAILED(MFCreateDXGIDeviceManager(&token, &r->manager)) ||
@@ -1638,15 +2098,25 @@ bool StartRecorder(bool gif, RECT area /* screen */, HMONITOR monitor, bool audi
         MFSetAttributeSize(out.Get(), MF_MT_FRAME_SIZE, r->w, r->h);
         MFSetAttributeRatio(out.Get(), MF_MT_FRAME_RATE, fps, 1);
         MFSetAttributeRatio(out.Get(), MF_MT_PIXEL_ASPECT_RATIO, 1, 1);
+        // Which colors these are. Without it each player guesses, and a wrong guess washes the picture out (P-045).
+        out->SetUINT32(MF_MT_VIDEO_NOMINAL_RANGE, MFNominalRange_16_235);
+        out->SetUINT32(MF_MT_YUV_MATRIX, own ? MFVideoTransferMatrix_BT709 : MFVideoTransferMatrix_BT601);
+        out->SetUINT32(MF_MT_VIDEO_PRIMARIES, MFVideoPrimaries_BT709);
+        out->SetUINT32(MF_MT_TRANSFER_FUNCTION, MFVideoTransFunc_709);
         if (FAILED(r->writer->AddStream(out.Get(), &r->videoStream))) return false;
         MFCreateMediaType(&in);
+        in->SetUINT32(MF_MT_VIDEO_NOMINAL_RANGE, own ? MFNominalRange_16_235 : MFNominalRange_0_255);
+        if (own) in->SetUINT32(MF_MT_YUV_MATRIX, MFVideoTransferMatrix_BT709);
+        in->SetUINT32(MF_MT_VIDEO_PRIMARIES, MFVideoPrimaries_BT709);
+        in->SetUINT32(MF_MT_TRANSFER_FUNCTION, MFVideoTransFunc_709);
         in->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video);
-        in->SetGUID(MF_MT_SUBTYPE, MFVideoFormat_ARGB32);
+        in->SetGUID(MF_MT_SUBTYPE, own ? MFVideoFormat_NV12 : MFVideoFormat_ARGB32);
         in->SetUINT32(MF_MT_INTERLACE_MODE, MFVideoInterlace_Progressive);
         MFSetAttributeSize(in.Get(), MF_MT_FRAME_SIZE, r->w, r->h);
         MFSetAttributeRatio(in.Get(), MF_MT_FRAME_RATE, fps, 1);
         MFSetAttributeRatio(in.Get(), MF_MT_PIXEL_ASPECT_RATIO, 1, 1);
         if (FAILED(r->writer->SetInputMediaType(r->videoStream, in.Get(), nullptr))) {
+            if (own) return false;
             in->SetGUID(MF_MT_SUBTYPE, MFVideoFormat_RGB32);
             if (FAILED(r->writer->SetInputMediaType(r->videoStream, in.Get(), nullptr))) return false;
         }
@@ -1721,7 +2191,8 @@ bool StartRecorder(bool gif, RECT area /* screen */, HMONITOR monitor, bool audi
         winrt::check_hresult(CreateDirect3D11DeviceFromDXGIDevice(dxgi.Get(), inspectable.put()));
         auto device = inspectable.as<direct3d11::IDirect3DDevice>();
         r->pool = capture::Direct3D11CaptureFramePool::CreateFreeThreaded(
-            device, directx::DirectXPixelFormat::B8G8R8A8UIntNormalized, 2, r->item.Size());
+            device, r->hdr ? directx::DirectXPixelFormat::R16G16B16A16Float : directx::DirectXPixelFormat::B8G8R8A8UIntNormalized, 2,
+            r->item.Size());
         r->session = r->pool.CreateCaptureSession(r->item);
         try { r->session.IsBorderRequired(false); } catch (...) {}
         try { r->session.IsCursorCaptureEnabled(true); } catch (...) {}
@@ -1821,11 +2292,11 @@ void StopRecorder(bool wait) {
 // The overlay: the whole monitor, a dim veil with the glass bar on top.
 
 enum class Mode { Rect, Window, Picker, Ruler };
-enum class Kind { Photo, Video, Gif };
-enum class Pill { None, Countdown, Recording, Toast };
+enum class Kind { Photo, Video, Gif, Scroll };
+enum class Pill { None, Countdown, Recording, Scrolling, Toast };
 
 enum ButtonId {
-    kPhoto, kVideo, kGif, kRect, kWindow, kFull, kLast, kDelay, kAudio, kPicker, kRuler, kClose, kButtonCount
+    kPhoto, kVideo, kGif, kScroll, kRect, kWindow, kFull, kLast, kDelay, kAudio, kPicker, kRuler, kClose, kButtonCount
 };
 struct ButtonDef {
     ButtonId id;
@@ -1837,6 +2308,7 @@ const ButtonDef kButtons[] = {
     {kPhoto, L"\xE722", L"Foto", false},
     {kVideo, L"\xE714", L"Gravar vídeo (H.264 pela GPU)", false},
     {kGif, L"GIF", L"Gravar um GIF curto", false},
+    {kScroll, L"\xEC8F", L"Rolagem: a página inteira numa imagem", false},
     {kRect, L"\xF407", L"Recorte retangular", true},
     {kWindow, L"\xE7C4", L"Janela", false},
     {kFull, L"\xE740", L"Tela inteira", false},
@@ -1869,7 +2341,7 @@ struct PillUi {
     ComPtr<ID2D1Bitmap1> blurTarget;
     std::wstring text, path;
     UINT32 swatch = 0xFFFFFFFF;
-    int countdown = 0;
+    int countdown = 0, scrolled = 0;
     LARGE_INTEGER recStart{};
     HANDLE tick = nullptr, hide = nullptr;
     bool redraw = false;  // DrawPending draws it.
@@ -2068,6 +2540,7 @@ bool Selected(ButtonId id) {
         case kPhoto: return g_ui.kind == Kind::Photo;
         case kVideo: return g_ui.kind == Kind::Video;
         case kGif: return g_ui.kind == Kind::Gif;
+        case kScroll: return g_ui.kind == Kind::Scroll;
         case kRect: return g_ui.mode == Mode::Rect;
         case kWindow: return g_ui.mode == Mode::Window;
         case kDelay: return g_ui.delay;
@@ -2252,7 +2725,6 @@ struct Editor {
 
 void CloseOverlay(bool now = false);
 void RedrawOverlay();
-void SavePhoto(std::vector<BYTE> pixels, int w, int h, Finish how);
 void PinPhoto(const std::vector<BYTE>& pixels, int w, int h, POINT at);
 
 D2D1_POINT_2F Pt(POINT p) { return {float(p.x), float(p.y)}; }
@@ -3761,6 +4233,7 @@ void RenderOverlay() {
     } else if (!onBar) {
         const wchar_t* hint = g_ui.mode == Mode::Picker   ? L"Clique para copiar a cor"
                               : g_ui.mode == Mode::Ruler  ? L"Arraste entre dois pontos"
+                              : g_ui.kind == Kind::Scroll ? (g_ui.mode == Mode::Window ? L"Clique na janela que rola" : L"Arraste sobre a parte que rola")
                               : g_ui.mode == Mode::Window ? L"Clique numa janela"
                               : g_ui.kind == Kind::Photo  ? L"Arraste para recortar"
                                                           : L"Arraste a área a gravar";
@@ -3800,6 +4273,7 @@ std::wstring PillText() {
             swprintf_s(text, L"%s  %02d:%02d", g_rec && g_rec->gif ? L"GIF" : L"Gravando", sec / 60, sec % 60);
             return text;
         }
+        case Pill::Scrolling: return L"Rolando…  " + std::to_wstring(p.scrolled) + L" px";
         case Pill::Toast: return p.text;
         default: return {};
     }
@@ -3834,13 +4308,13 @@ void RenderPill() {
         dc->DrawRoundedRectangle({{x, midY - 7 * s, x + 14 * s, midY + 7 * s}, 3 * s, 3 * s}, brush.Get(), 1.0f);
         x += 22 * s;
     } else {
-        const wchar_t* glyph = p.state == Pill::Countdown ? L"\xE916" : L"\xE73E";
+        const wchar_t* glyph = p.state == Pill::Countdown ? L"\xE916" : p.state == Pill::Scrolling ? L"\xEC8F" : L"\xE73E";
         brush->SetColor(Rgba(p.state == Pill::Toast ? g_glass.accent : 0xFFFFFF, 0.95f));
         dc->DrawText(glyph, 1, g_ui.icon.Get(), {x - 4 * s, c.top, x + 20 * s, c.bottom}, brush.Get());
         x += 24 * s;
     }
     const std::wstring text = PillText();
-    const bool side = p.state == Pill::Recording || (p.state == Pill::Toast && !p.path.empty());
+    const bool side = p.state == Pill::Recording || p.state == Pill::Scrolling || (p.state == Pill::Toast && !p.path.empty());
     const float sideLeft = c.right - 40 * s;
     if (p.hover == 0 && p.state == Pill::Toast && !p.path.empty()) {
         brush->SetColor(Rgba(0xFFFFFF, 0.08f));
@@ -3858,7 +4332,7 @@ void RenderPill() {
             dc->FillRoundedRectangle({b, radius - 4 * s, radius - 4 * s}, brush.Get());
         }
         brush->SetColor(Rgba(0xFFFFFF, 0.92f));
-        const wchar_t* glyph = p.state == Pill::Recording ? L"\xE71A" : L"\xE838";  // Stop / folder.
+        const wchar_t* glyph = p.state == Pill::Toast ? L"\xE838" : L"\xE71A";  // Stop / folder.
         dc->DrawText(glyph, 1, g_ui.icon.Get(), b, brush.Get());
     }
     dc->EndDraw();
@@ -3943,7 +4417,7 @@ void ShowPill(Pill state) {
         layout->GetMetrics(&metrics);
         textW = std::ceil(metrics.widthIncludingTrailingWhitespace);
     }
-    const bool side = state == Pill::Recording || (state == Pill::Toast && !p.path.empty());
+    const bool side = state == Pill::Recording || state == Pill::Scrolling || (state == Pill::Toast && !p.path.empty());
     const float cw = std::round(16 * s + 24 * s + textW + (side ? 48 * s : 16 * s)), ch = std::round(40 * s);
     const int w = static_cast<int>(cw + 2 * m), h = static_cast<int>(ch + 2 * m);
     if (w != p.w || h != p.h || !p.root) {
@@ -4101,7 +4575,7 @@ void CloseOverlay(bool now) {
         g_gfx.dcomp->Commit();
         SetWaitable(g_ui.closeTimer, 140);
     }
-    if (g_ui.pill.state == Pill::None && !g_recording) StopCapture();
+    if (g_ui.pill.state == Pill::None && !g_recording && !g_scrolling) StopCapture();
 }
 
 void ShowOverlay();
@@ -4189,8 +4663,21 @@ void ShowOverlay() {
     g_gfx.dcomp->Commit();
 }
 
-// BGRA pixels of a screen rectangle, from the live capture.
-bool GrabPixels(RECT screen, std::vector<BYTE>& pixels, int& w, int& h) {
+// BGRA pixels of a screen rectangle. On a monitor in HDR, a shot of its own in floating point, with its peak taken from `focus`
+// (the 8-bit one cuts everything over the common white, P-045); else from the live capture.
+bool GrabPixels(RECT screen, RECT focus, std::vector<BYTE>& pixels, int& w, int& h) {
+    if (float white = 1; g_ui.monitor && LvHdrMonitor(g_ui.monitor, &white)) {
+        RECT area{}, part{};
+        if (IntersectRect(&area, &screen, &g_ui.mon) && IntersectRect(&part, &focus, &area)) {
+            OffsetRect(&area, -g_ui.mon.left, -g_ui.mon.top);
+            OffsetRect(&part, -g_ui.mon.left, -g_ui.mon.top);
+            if (LvHdrShot(g_ui.monitor, white, area, part, pixels)) {
+                w = area.right - area.left;
+                h = area.bottom - area.top;
+                return true;
+            }
+        }
+    }
     if (!g_cap.valid || !g_cap.last) return false;
     RECT r{screen.left - g_cap.monRect.left, screen.top - g_cap.monRect.top, screen.right - g_cap.monRect.left,
            screen.bottom - g_cap.monRect.top};
@@ -4243,6 +4730,232 @@ bool GrabPixels(RECT screen, std::vector<BYTE>& pixels, int& w, int& h) {
     return ok;
 }
 
+////////////////////////////////////////////////////////////////////////////////
+// The scrolling capture: the wheel turns over the chosen area, each stop is
+// photographed and sewn to the one before (shared/lv-costura.h). On a thread
+// and a D3D device of its own: the glass and the pill never wait for it.
+
+HANDLE g_scrollThread = nullptr, g_scrollStop = nullptr;
+
+// The chosen area, read again and again (the bar's windows are out of every capture).
+struct AreaReader {
+    ComPtr<ID3D11Device> device;
+    ComPtr<ID3D11DeviceContext> ctx;
+    ComPtr<ID3D11Texture2D> staging, converted;
+    capture::Direct3D11CaptureFramePool pool{nullptr};
+    capture::GraphicsCaptureSession session{nullptr};
+    LvHdrMap map;
+    bool hdr = false, filled = false;
+    float white = 1;
+    RECT area{};
+
+    bool Open(HMONITOR monitor, RECT part) {
+        area = part;
+        const D3D_FEATURE_LEVEL level = D3D_FEATURE_LEVEL_11_0;
+        if (FAILED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT, &level, 1, D3D11_SDK_VERSION,
+                                     &device, nullptr, &ctx))) {
+            return false;
+        }
+        hdr = LvHdrMonitor(monitor, &white) && map.Make(device.Get());
+        D3D11_TEXTURE2D_DESC desc{};
+        desc.Width = area.right - area.left;
+        desc.Height = area.bottom - area.top;
+        desc.MipLevels = desc.ArraySize = 1;
+        desc.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+        desc.SampleDesc.Count = 1;
+        desc.BindFlags = D3D11_BIND_RENDER_TARGET;
+        if (FAILED(device->CreateTexture2D(&desc, nullptr, &converted))) return false;
+        desc.BindFlags = 0;
+        desc.Usage = D3D11_USAGE_STAGING;
+        desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+        if (FAILED(device->CreateTexture2D(&desc, nullptr, &staging))) return false;
+        auto factory = winrt::get_activation_factory<capture::GraphicsCaptureItem>();
+        winrt::com_ptr<IGraphicsCaptureItemInterop> interop;
+        winrt::check_hresult(reinterpret_cast<::IUnknown*>(winrt::get_abi(factory))
+                                 ->QueryInterface(kIID_IGraphicsCaptureItemInterop, interop.put_void()));
+        void* raw = nullptr;
+        winrt::check_hresult(interop->CreateForMonitor(monitor, kIID_IGraphicsCaptureItem, &raw));
+        capture::GraphicsCaptureItem item{raw, winrt::take_ownership_from_abi};
+        ComPtr<IDXGIDevice> dxgi;
+        winrt::check_hresult(device.As(&dxgi));
+        winrt::com_ptr<::IInspectable> inspectable;
+        winrt::check_hresult(CreateDirect3D11DeviceFromDXGIDevice(dxgi.Get(), inspectable.put()));
+        pool = capture::Direct3D11CaptureFramePool::CreateFreeThreaded(
+            inspectable.as<direct3d11::IDirect3DDevice>(),
+            hdr ? directx::DirectXPixelFormat::R16G16B16A16Float : directx::DirectXPixelFormat::B8G8R8A8UIntNormalized, 2, item.Size());
+        session = pool.CreateCaptureSession(item);
+        try { session.IsBorderRequired(false); } catch (...) {}
+        try { session.IsCursorCaptureEnabled(false); } catch (...) {}
+        session.StartCapture();
+        return true;
+    }
+
+    // The area as it is now (a still screen sends nothing: then it is the one before). False: no picture yet.
+    bool Read(std::vector<BYTE>& pixels) {
+        capture::Direct3D11CaptureFrame frame{nullptr};
+        while (auto next = pool.TryGetNextFrame()) {
+            if (frame) frame.Close();
+            frame = next;
+        }
+        if (frame) {
+            winrt::com_ptr<IDirect3DDxgiInterfaceAccess> access;
+            winrt::check_hresult(reinterpret_cast<::IUnknown*>(winrt::get_abi(frame.Surface()))
+                                     ->QueryInterface(kIID_IDirect3DDxgiInterfaceAccess, access.put_void()));
+            ComPtr<ID3D11Texture2D> source;
+            winrt::check_hresult(access->GetInterface(__uuidof(ID3D11Texture2D), reinterpret_cast<void**>(source.GetAddressOf())));
+            const D3D11_BOX box{UINT(area.left), UINT(area.top), 0, UINT(area.right), UINT(area.bottom), 1};
+            if (!hdr) ctx->CopySubresourceRegion(staging.Get(), 0, 0, 0, 0, source.Get(), 0, &box);
+            else if (map.Run(device.Get(), ctx.Get(), source.Get(), area, area, converted.Get(), white)) ctx->CopyResource(staging.Get(), converted.Get());
+            filled = true;
+            frame.Close();
+        }
+        D3D11_MAPPED_SUBRESOURCE m{};
+        if (!filled || FAILED(ctx->Map(staging.Get(), 0, D3D11_MAP_READ, 0, &m))) return false;
+        const size_t w = area.right - area.left, h = area.bottom - area.top;
+        pixels.resize(w * h * 4);
+        for (size_t y = 0; y < h; y++) memcpy(pixels.data() + y * w * 4, static_cast<BYTE*>(m.pData) + y * m.RowPitch, w * 4);
+        ctx->Unmap(staging.Get(), 0);
+        return true;
+    }
+    ~AreaReader() {
+        try { if (session) session.Close(); } catch (...) {}
+        try { if (pool) pool.Close(); } catch (...) {}
+    }
+};
+
+void TurnWheel(int notches) {
+    INPUT in{};
+    in.type = INPUT_MOUSE;
+    in.mi.dwFlags = MOUSEEVENTF_WHEEL;
+    in.mi.mouseData = static_cast<DWORD>(-WHEEL_DELTA);
+    for (int i = 0; i < notches; i++) SendInput(1, &in, sizeof(in));
+}
+
+void ScrollLoop(HMONITOR monitor, RECT mon, RECT screen) {
+    constexpr int kTallest = 32000;
+    auto stopped = [](DWORD ms) { return WaitForSingleObject(g_scrollStop, ms) == WAIT_OBJECT_0; };
+    // Ctrl would zoom the page and Shift would turn it sideways.
+    for (int i = 0; i < 100 && (GetAsyncKeyState(VK_CONTROL) < 0 || GetAsyncKeyState(VK_SHIFT) < 0 || GetAsyncKeyState(VK_MENU) < 0); i++) {
+        if (stopped(20)) return;
+    }
+    POINT before{};
+    GetCursorPos(&before);
+    const POINT over{(screen.left + screen.right) / 2, (screen.top + screen.bottom) / 2};
+    SetCursorPos(over.x, over.y);
+    // Moved by the user: the capture ends there and the pointer is theirs.
+    auto theirs = [&] {
+        POINT now{};
+        return GetCursorPos(&now) && (std::abs(now.x - over.x) > 24 || std::abs(now.y - over.y) > 24);
+    };
+    RECT part = screen;
+    OffsetRect(&part, -mon.left, -mon.top);
+    LvStitch page;
+    std::vector<BYTE> shot;
+    std::vector<int> cells, last;
+    AreaReader reader;
+    // The page at rest: three looks in a row with nothing moving (or 1.2 s: a video on the page never rests).
+    auto settle = [&](DWORD first) {
+        last.clear();
+        if (stopped(first)) return false;
+        for (int i = 0, still = 0; i < 40 && still < 3; i++) {
+            if (!reader.Read(shot)) {
+                if (stopped(20)) return false;
+                continue;
+            }
+            cells = page.CellsOf(shot);
+            still = !last.empty() && LvStitch::Changed(last, cells) < 0.004 ? still + 1 : 0;
+            last.swap(cells);
+            if (still < 3 && stopped(30)) return false;
+        }
+        return true;
+    };
+    bool any = false, lost = false;
+    page.w = part.right - part.left;
+    page.h = part.bottom - part.top;
+    if (reader.Open(monitor, part) && settle(150) && !shot.empty()) {
+        page.Begin(page.w, page.h, shot);
+        any = true;
+        int notches = 1, expected = 1, idle = 0;
+        while (!theirs() && page.Height() < kTallest && size_t(page.w) * page.Height() < 120'000'000) {
+            TurnWheel(notches);
+            if (!settle(70)) break;
+            const int moved = page.Add(shot, expected);
+            if (moved < 0) {
+                // Too far for one step (or the page changed on its own): back a little and shorter steps.
+                if (notches > 1) {
+                    INPUT in{};
+                    in.type = INPUT_MOUSE;
+                    in.mi.dwFlags = MOUSEEVENTF_WHEEL;
+                    in.mi.mouseData = WHEEL_DELTA;
+                    for (int i = 0; i < notches - 1; i++) SendInput(1, &in, sizeof(in));
+                    expected = std::max(1, expected / notches);
+                    notches = 1;
+                    if (!settle(70)) break;
+                    if (page.Add(shot, expected) >= 0) continue;
+                }
+                lost = true;
+                break;
+            }
+            if (!moved) {  // The end; a second look for the pages that load more as they go.
+                if (++idle == 2 || stopped(350)) break;
+                continue;
+            }
+            idle = 0;
+            // As many notches as leave half of the area to match.
+            const double each = double(moved) / notches;
+            notches = std::clamp(int(page.h * 0.5 / each), 1, 8);
+            expected = int(each * notches);
+            if (HWND h = g_osdWnd) PostMessageW(h, WM_CB_SCROLL, 0, page.Height());
+        }
+    }
+    if (!theirs()) SetCursorPos(before.x, before.y);
+    if (HWND h = g_osdWnd) PostMessageW(h, WM_CB_SCROLL, 1, page.Height());
+    if (!any) return;
+    const std::wstring size = std::to_wstring(page.w) + L" × " + std::to_wstring(page.Height());
+    const bool rolled = page.at > 0;
+    const int width = page.w, height = page.Height();
+    SavePhoto(std::move(page.image), width, height, Finish::Both,
+              !rolled ? L"Esta parte não rolou: salvei só o que aparece"
+              : lost  ? L"A página mudou no meio: salva até ali (" + size + L")"
+                      : L"Página copiada e salva (" + size + L")");
+}
+
+void StopScrolling(bool wait) {
+    if (!g_scrollThread) return;
+    SetEvent(g_scrollStop);
+    if (!wait) return;
+    WaitForSingleObject(g_scrollThread, 8000);
+    CloseHandle(std::exchange(g_scrollThread, nullptr));
+    CloseHandle(std::exchange(g_scrollStop, nullptr));
+}
+
+void StartScrolling(RECT screen) {
+    RECT area{};
+    if (g_scrolling || !IntersectRect(&area, &screen, &g_ui.mon) || area.right - area.left < 64 || area.bottom - area.top < 64) {
+        auto saved = std::make_unique<Saved>();
+        saved->text = L"Área pequena demais para rolar";
+        Toast(std::move(saved));
+        return;
+    }
+    StopScrolling(true);  // The handles of the one before.
+    g_scrollStop = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    g_scrolling = true;
+    g_ui.pill.scrolled = area.bottom - area.top;
+    g_ui.pill.path.clear();
+    ShowPill(Pill::Scrolling);
+    const HMONITOR monitor = g_ui.monitor;
+    const RECT mon = g_ui.mon;
+    g_scrollThread = LvThread(L"Captura: rolagem", [monitor, mon, area] {
+        struct Leave {
+            ~Leave() { g_scrolling = false; }
+        } leave;
+        winrt::init_apartment(winrt::apartment_type::multi_threaded);
+        ScrollLoop(monitor, mon, area);
+        winrt::uninit_apartment();
+    });
+    if (!g_scrollThread) g_scrolling = false;
+}
+
 void StartRecording(RECT screen, Kind kind) {
     if (!StartRecorder(kind == Kind::Gif, screen, g_ui.monitor, g_ui.audio)) {
         auto saved = std::make_unique<Saved>();
@@ -4265,7 +4978,7 @@ void Act(RECT screen) {
         if (kind == Kind::Photo) {
             std::vector<BYTE> pixels;
             int w = 0, h = 0;
-            if (edit && GrabPixels(g_ui.mon, pixels, w, h)) {
+            if (edit && GrabPixels(g_ui.mon, screen, pixels, w, h)) {
                 RECT area = screen;
                 OffsetRect(&area, -g_ui.mon.left, -g_ui.mon.top);
                 OpenEditor(std::move(pixels), w, h, area);
@@ -4278,7 +4991,7 @@ void Act(RECT screen) {
                 SetFocus(g_ui.hwnd);
                 return;
             }
-            const bool ok = GrabPixels(screen, pixels, w, h);
+            const bool ok = GrabPixels(screen, screen, pixels, w, h);
             CloseOverlay();
             if (ok) {
                 SavePhoto(std::move(pixels), w, h, Finish::Both);
@@ -4287,6 +5000,9 @@ void Act(RECT screen) {
                 saved->text = L"Não deu para capturar";
                 Toast(std::move(saved));
             }
+        } else if (kind == Kind::Scroll) {
+            CloseOverlay(true);
+            StartScrolling(screen);
         } else {
             CloseOverlay();
             StartRecording(screen, kind);
@@ -4317,7 +5033,14 @@ void OnButton(ButtonId id) {
         case kWindow:
             g_ui.mode = id == kRect ? Mode::Rect : Mode::Window;
             break;
-        case kFull: Act(g_ui.mon); return;
+        case kScroll:
+            g_ui.kind = Kind::Scroll;
+            g_ui.mode = Mode::Window;
+            break;
+        case kFull:
+            // Scrolling: the window on top (the taskbar would come along).
+            Act(g_ui.kind == Kind::Scroll && !g_ui.windows.empty() ? g_ui.windows[0].rect : g_ui.mon);
+            return;
         case kLast: {
             RECT r{};
             if (!IntersectRect(&r, &g_ui.last, &g_ui.mon)) return;  // None yet, or on the other monitor.
@@ -4381,7 +5104,8 @@ LRESULT CALLBACK OverlayWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
         if (LRESULT result = 0; g_ed.on && g_ui.open && EdMessage(msg, wParam, lParam, result)) return result;
         switch (msg) {
             case WM_CB_HOTKEY:
-                if (g_recording) StopRecordingNow();
+                if (g_scrolling) StopScrolling(false);
+                else if (g_recording) StopRecordingNow();
                 else if (g_ui.open) CloseOverlay();
                 else if (g_ui.pill.state != Pill::Countdown) OpenOverlay();
                 return 0;
@@ -4389,7 +5113,14 @@ LRESULT CALLBACK OverlayWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
                 if (wParam != VK_ESCAPE) break;
                 [[fallthrough]];
             case WM_CB_ESC:
-                if (g_ui.open) CloseOverlay();
+                if (g_scrolling) StopScrolling(false);
+                else if (g_ui.open) CloseOverlay();
+                return 0;
+            case WM_CB_SCROLL:
+                if (g_ui.pill.state != Pill::Scrolling) return 0;
+                g_ui.pill.scrolled = static_cast<int>(lParam);
+                if (wParam) HidePill();  // The photo's own "saved" comes next.
+                else ShowPill(Pill::Scrolling);
                 return 0;
             case WM_CB_RECSTOP:
                 StopRecordingNow();
@@ -4492,7 +5223,7 @@ LRESULT CALLBACK PillWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) 
                 pt.y >= c.bottom) {
                 return -1;
             }
-            const bool side = p.state == Pill::Recording || (p.state == Pill::Toast && !p.path.empty());
+            const bool side = p.state == Pill::Recording || p.state == Pill::Scrolling || (p.state == Pill::Toast && !p.path.empty());
             return side && pt.x >= c.right - 40 * g_ui.s ? 1 : 0;
         };
         switch (msg) {
@@ -4520,7 +5251,9 @@ LRESULT CALLBACK PillWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) 
             case WM_LBUTTONUP: {
                 const int hit = hitOf({GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)});
                 if (hit < 0) return 0;
-                if (p.state == Pill::Recording) {
+                if (p.state == Pill::Scrolling) {
+                    if (hit == 1) StopScrolling(false);
+                } else if (p.state == Pill::Recording) {
                     if (hit == 1) StopRecordingNow();
                 } else if (p.state == Pill::Toast && !p.path.empty()) {
                     const std::wstring path = p.path;
@@ -4701,6 +5434,7 @@ void UiThread() {
         }
     }
     g_osdWnd = nullptr;
+    StopScrolling(true);
     StopRecorder(true);
     StopCapture();
     ReleasePillVisuals();
@@ -4775,7 +5509,7 @@ LRESULT CALLBACK KeyProc(int code, WPARAM wParam, LPARAM lParam) {
                     g_swallowS = false;
                     return 1;
                 }
-            } else if (k->vkCode == VK_ESCAPE && down && g_overlayOpen) {
+            } else if (k->vkCode == VK_ESCAPE && down && (g_overlayOpen || g_scrolling)) {
                 if (HWND h = g_osdWnd) PostMessageW(h, WM_CB_ESC, 0, 0);
                 return 1;
             }

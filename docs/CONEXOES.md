@@ -268,6 +268,12 @@ vez na peça `lv-um-so` (`LvOnlyOne::Wait(nome, sair)`): se o Explorer dono fech
 | `Local\lv-win-hold-shortcuts` | cartão de atalhos |
 | `windhawk-tool-mod_<id>` | o processo de um mod de ferramenta; o novo **espera** o velho sair (P-016) |
 
+## Foto e gravação da tela com o monitor em HDR (22/12)
+- A captura do Windows em `B8G8R8A8` corta tudo que passa do branco comum. Quem salva ou mostra uma foto da tela usa a peça `lv-hdr`
+  (`LvHdrMonitor`, `LvHdrShot`, `LvHdrMap`; pede `-ld3dcompiler`). O vidro não precisa: ele é borrado e escurecido.
+- Vídeo: dizer sempre de que cores se trata (BT.709, 16–235) e converter para NV12 com a matriz explícita (`VideoColors` na Barra de
+  captura). O conversor do Media Foundation usa BT.601 sem avisar (P-045).
+
 ## Jogo em tela cheia (21/12)
 - **Há um jogo na frente?** Peça `lv-tela-cheia` (`LvFullScreen()`): D3D exclusivo, apresentação, ou uma janela sem título
   cobrindo o monitor. Não usar `SHQueryUserNotificationState` direto: depois de voltar da área de trabalho, o Windows contava

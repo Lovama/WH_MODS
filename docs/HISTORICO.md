@@ -609,3 +609,10 @@ começou a piscar".
 - **Som da partida 1.2.1:** a volta ao jogo é sempre percebida; sem cartão por cima de uma tela cheia. A 1.2 avisou de uma partida de verdade em 34 ms.
 - **1.2.1 testada numa partida de verdade, combinada com o dono:** aviso ~1 s depois de carregar, clique traz o jogo em 72 ms. "Deu certo, sensacional".
 Ficou: reiniciar uma vez; `partida.py` e `voltar.py` na 1.2.1, com o jogo fechado. Push: não.
+## 22/12 (captura em HDR e com rolagem, som na barra e outros, noite)
+Pedido do dono: captura com rolagem; calar um programa pela barra; "arrume problemas de capturas pois uso HDR"; ver quem está fazendo som, com
+um sinal ao lado do risco e animação no tamanho; aviso de programa pesado; quem segura o desligamento; log de depuração pesa? "Estou longe do
+PC, pode assumir o controle".
+- **Barra de captura 2.1:** cores certas em HDR na foto, no vídeo e no GIF (P-045); captura com rolagem → vídeo com diferença de 2 no máximo
+  (era 40), 59,8 quadros/s em tela inteira; página de 7200 px sem uma linha repetida. Testes novos: `cores.exe`, `costura.exe`,
+  `rolagem.py`, `gravacao.py`, `ritmo_video.py`. Peças novas: `lv-hdr`, `lv-costura`.
