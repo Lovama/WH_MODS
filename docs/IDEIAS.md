@@ -148,3 +148,6 @@ Sugeridas, esperando ele escolher (cada uma diz onde entraria):
 ## Infraestrutura: feita (C, G, H, I)
 Peças compartilhadas (`shared/`), medidor de quadros (`lv-quadros`), fiscal de animação na tela (`animacao.py`) e teste das
 conversões (`conversoes.py`).
+## Pedidos do dono fora da lista (22/12)
+75. **[FEITO 22/12] Noite, tela apagada:** a tela apaga e o PC continua trabalhando. (Noite)
+76. **[FEITO 22/12] Noite, volume máximo:** um teto para filmes, com um botão que toca nesse volume. (Noite)

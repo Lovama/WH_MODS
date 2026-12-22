@@ -2,7 +2,7 @@
 // @id              win-hold-shortcuts-lv
 // @name            Atalhos ao segurar Win (lv)
 // @description     Segurar a tecla Windows mostra um cartão de vidro ao vivo com os atalhos do Windows, do Explorador e dos mods; soltando o Win, dá para pesquisar e usar um atalho
-// @version         1.0.3
+// @version         1.0.4
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
@@ -980,7 +980,8 @@ const Shortcut kShortcuts[] = {
     {L"Mods (lv)", L"Alt+F4", L"Desligar de vidro (na área de trabalho)", L"reiniciar suspender bloquear energia"},
     {L"Mods (lv)", L"Ctrl+Shift+T", L"Explorador: reabrir a aba fechada", L"pasta voltar"},
     {L"Mods (lv)", L"Win+Shift+G", L"Magic Pointer: mandar para a IA", L"claude gemini"},
-    {L"Mods (lv)", L"Win+Shift+S", L"Barra de captura", L"print recorte gravar"},
+    {L"Mods (lv)", L"Win+Shift+S", L"Barra de captura", L"print recorte gravar desenhar editar"},
+    {L"Mods (lv)", L"Win+Alt+N", L"Noite: apagar a tela, volume máximo", L"filme dormir brilho som limite"},
     {L"Mods (lv)", L"Roda na barra", L"Volume", L"som"},
     {L"Mods (lv)", L"Shift+Roda na barra", L"Brilho do monitor (1%)", L"tela luz"},
     {L"Mods (lv)", L"Ctrl+Roda num app", L"Volume só desse app (na barra)", L"som mixer"},

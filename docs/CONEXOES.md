@@ -289,7 +289,7 @@ janela escondida (cloak) nesse instante não conta, ele não olha de novo, e a b
 ## Janela nossa do tamanho do monitor (21/12)
 Para o Windows, qualquer janela que cubra o monitor (mesmo transparente e sem nunca ser a ativa) é um programa em tela
 cheia: a barra sai do topo e os avisos calam, os nossos também (P-032). Logo depois de criá-la:
-`SetPropW(hwnd, L"NonRudeHWND", (HANDLE)TRUE)`. Têm a marca: palco do lv-convert. Ficam sem, de propósito (calar avisos ali
+`SetPropW(hwnd, L"NonRudeHWND", (HANDLE)TRUE)`. Têm a marca: palco do lv-convert e o preto do Noite. Ficam sem, de propósito (calar avisos ali
 ajuda): Flip 3D e Barra de captura. Conferir: `python tools/test/tela_cheia.py`.
 
 ## Quem estava na frente (21/12)
@@ -308,6 +308,11 @@ esconde enquanto ela estiver lá. Usa: Media Island (painel aberto ou fechando).
 ## Som ao terminar — Barra de downloads avisa, Som da partida toca (22/12)
 `PostMessage` de `WM_APP+0x701` para a janela da classe `LvBattleSound`: `wParam` 0 conversão, 1 cópia, 2 download; `lParam`
 quantos segundos durou. Quem decide se toca (tempo mínimo, jogo na frente) é o Som da partida.
+
+## A noite — `LvNightHost` (22/12)
+`PostMessage` de `WM_APP+0x701` para a janela da classe `LvNightHost`: `wParam` 0 abre ou fecha o painel, 1 apaga a tela, 2 acende. No
+escuro a tela continua "ligada" para o Windows: capturas, animações e testes funcionam, e `SendInput` não acende. As janelas pretas
+(`LvNightDark`) têm `NonRudeHWND`, `LvOwnGlass` e `LvMotionSkip`.
 
 ## Mods oficiais ligados ao lado dos nossos (21/12)
 `tools/conflicts.py` olha os 13. **Só um briga:** Windows Animations × Window Motion (os dois animam minimizar e restaurar;

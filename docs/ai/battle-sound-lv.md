@@ -8,7 +8,7 @@
 - **Ganchos e escutas** (1):
   - 1990: `Wh_SetFunctionHook(reinterpret_cast<BYTE*>(dos) + nt->OptionalHeader.AddressOfEntryPoint,`
 - **Mapa** (75 funções): 140 LvHandlerFailed · 167 LvThreadJob · 173 LvThreadStart · 189 LvThread · 241 capture · 242 directx · 243 direct3d11 · 268 IGraphicsCaptureItemInterop · 272 IDirect3DDxgiInterfaceAccess · 278 Gfx · 296 LvGfxNew · 301 FamilyExists · 312 EnsureGfx · 365 Rgba · 370 LvThemeValue · 378 ThemeGlass · 383 RefreshTheme · 397 LvGlassArea · 402 Capture · 430 LvGlassUse · 455 RequestBorderless · 485 LvGlassScreen · 498 LvGlassWatchScreen · 528 LvGlassJoinAccess · 542 LvLook · 544 LvGlassLook · 578 LvGlassProbe · 612 LvGlassDiffers · 635 OnFrame · 682 StopCapture · 709 StartCapture · 795 LvGlassFrame · 814 NowMs · 825 SinceMs · 836 EaseInOut · 843 Ease · 854 TargetBitmap · 863 Present · 886 LvCard · 1358 LvFullScreen · 1370 Role · 1380 Sound · 1391 Partial · 1395 Smooth · 1402 Strike · 1425 Harmonics · 1433 Room · 1475 Loudness · 1505 Level · 1531 Make · 1605 Wav · 1636 ReadFileSound · 1690 Lower · 1696 LoadSettings · 1743 Play · 1767 HideCard · 1774 GoToGame · 1786 DrawCard · 1795 ShowCard · 1830 Blink · 1837 IsGameWaiting · 1863 OnBlink · 1878 OnDone · 1884 WindowProc · 1904 Work · 1946 KeepAlive · 1951 EntryPoint_Hook · 1955 IsWindhawkProcess · 1965 Wh_ModInit · 1995 Wh_ModAfterInit · 2019 Wh_ModSettingsChanged · 2023 Wh_ModUninit
-- **Citado em:** `docs/TESTES.md`: 32 (21/12: revisão geral (o que só dá para v) · `docs/HISTORICO.md`: 547 (21/12 noite, fim: World of Tanks, deslig)
+- **Citado em:** `docs/TESTES.md`: 36 (21/12: revisão geral (o que só dá para v) · `docs/HISTORICO.md`: 547 (21/12 noite, fim: World of Tanks, deslig)
 
 <!-- /auto -->
 

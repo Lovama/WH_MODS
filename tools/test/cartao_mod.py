@@ -19,7 +19,8 @@ CASES = {
     # mod: (arquivo, código que abre o cartão, [segundos das fotos])
     'battle': (r'mods\battle-sound\battle-sound-lv.wh.cpp',
                'LoadSettings(); g_counts = true; g_gameName = L"World of Tanks"; ShowCard(GetDesktopWindow());', [1.2, 6.5]),
-    'night': (r'mods\night\night-lv.wh.cpp', 'TestOpen();', [1.2]),
+    'night': (r'mods\night\night-lv.wh.cpp', 'LoadSettings(); g_stop = CreateEventW(nullptr, TRUE, FALSE, nullptr); g_limit = true; g_held = 6; g_master = 0.9; '
+              'g_night = wcsstr(GetCommandLineW(), L"-noite"); OpenPanel();', [1.2]),
 }
 
 
@@ -70,7 +71,7 @@ int wmain() {{
     if (wcsstr(GetCommandLineW(), L"-duas")) {{  // A segunda abertura: a permissão já veio.
         for (int i = 0; i < 3; i++) {{
             for (ULONGLONG t = GetTickCount64(); GetTickCount64() - t < 1500;) {{ MSG m; while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) DispatchMessageW(&m); MsgWaitForMultipleObjects(0, nullptr, FALSE, 20, QS_ALLINPUT); }}
-            if (i == 1) {{ {code} }} else HideCard();
+            if (i == 1) {{ {code} }} else g_osdWnd ? (void)ShowWindow(g_osdWnd, SW_HIDE) : (void)0;
         }}
         for (ULONGLONG t = GetTickCount64(); GetTickCount64() - t < 1500;) {{ MSG m; while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) DispatchMessageW(&m); MsgWaitForMultipleObjects(0, nullptr, FALSE, 20, QS_ALLINPUT); }}
         {code}
@@ -95,7 +96,7 @@ int wmain() {{
                     '-target', target, temp + '.cpp', '-o', temp + '.exe'] + field('compilerOptions').split(),
                    cwd=WH + r'\Compiler', check=True)
     tela.acordar()  # Com a tela apagada o compositor para e a foto sai sem o cartão (P-019).
-    p = subprocess.Popen([temp + '.exe'], stdout=subprocess.PIPE, text=True, encoding='utf-8', errors='replace')
+    p = subprocess.Popen([temp + '.exe'] + [a for a in sys.argv[2:] if a == '-noite'], stdout=subprocess.PIPE, text=True, encoding='utf-8', errors='replace')
     box = None
     for line in p.stdout:
         print(line.rstrip())

@@ -17,7 +17,7 @@ Antes de sugerir ou investigar qualquer coisa: `python tools/jafeito.py <palavra
 
 ## Estado
 
-29 mods do Windhawk (um deles liga o fundo animado) + o conversor (`lv-convert`), todos instalados e medidos: nenhum defeito
+30 mods do Windhawk (um deles liga o fundo animado) + o conversor (`lv-convert`), todos instalados e medidos: nenhum defeito
 conhecido nosso. A revisão geral de 21/12 mudou 18 mods e o conversor (HISTORICO; P-019 a P-033) e criou o `battle-sound-lv`. Se
 um estranhar: `python tools/versoes.py voltar <id>`.
 
@@ -31,10 +31,10 @@ Marcar aqui a cada item pronto. Palavras dele em `DECISOES.md` ("Lote de 22/12")
 - [x] E1. **69 Filtrar digitando** (antes só pulava para o nome).
 - [x] E2. **71 Cor das pastas.**
 - [x] F. **72 Captura recriada:** desenho, formas (círculo, quadrado), cores, tintas, texto; "deixe cheia de funcionalidades".
-- [ ] G. **Noite, tela apagada:** o Claude trabalha enquanto ele dorme; apagar a tela (ou só o brilho) sem atrapalhar o Claude.
-  Ele tem o desligar automático em 5 min: "altere se precisar".
-- [ ] H. **Noite, filme:** volume máximo que nada passa, com um botão que toca nesse volume para ele ouvir e ajustar.
-- [ ] I. **Testes na tela:** só com o ok dele (ele está no PC).
+- [x] G. **Noite, tela apagada** e H. **Noite, filme com volume máximo:** mod novo `night-lv` (Win+Alt+N). O desligar em 5 min do
+  Windows não precisou mudar.
+- [ ] I. **Testes na tela:** só com o ok dele: apagar a tela de verdade (e `monitorOff`), a captura pelo atalho, clicar em Voltar para a
+  partida, a ilha fechando com a barra.
 
 ## Espera o dono
 

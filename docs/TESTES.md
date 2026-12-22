@@ -18,6 +18,10 @@ O que ainda falta olhar, **o mais novo em cima**. `[ ]` falta ver, `[x]` visto o
 - [ ] **Captura 2.0:** Win+Shift+S, recortar: o editor abre no lugar, com a barra de ferramentas embaixo. Desenhar é liso? Enter copia
   e salva; Ctrl+F fixa na tela (roda muda o tamanho, botão direito fecha); Ctrl+S salva como.
 
+- [ ] **Noite (Win+Alt+N), tela:** Apagar: a tela some em meio segundo; mexer no mouse acende na hora e o brilho volta? Sobra algum
+  ponto aceso? Se o preto ainda incomodar, testar a opção "Desligar o monitor de verdade" com ele por perto.
+- [ ] **Noite, filme:** ligar o volume máximo, "Ouvir o máximo", ajustar; numa cena barulhenta o painel mostra "Segurando agora".
+
 ## 21/12: revisão geral (o que só dá para ver na tela)
 
 - [ ] Media Island lv.23: abrir e fechar o painel com música, com a barra à mostra: liso, e o brilho da barra de progresso igual a antes.

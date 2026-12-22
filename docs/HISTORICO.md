@@ -569,3 +569,8 @@ se perder", "faça o que achar melhor".
 - **Context Menu 1.0-lv.24:** Cor da pasta, 8 cores e Padrão → a lista aberta troca na hora, datas intactas.
 - **Barra de captura 2.0:** a foto abre um editor na própria tela (12 ferramentas, cores, desfazer, Salvar como, fixar) → `editor.py`
   com as 37 contas certas, 0,9 ms por quadro. Teste novo: `tools/test/editor.py`.
+- **Noite 1.0 (mod novo, `night-lv`):** Win+Alt+N: apagar a tela sem parar o PC, e volume máximo com "Ouvir o máximo" → `noite.py`:
+  o tom alto cai exatamente no máximo em 20 ms, o baixo passa inteiro. Atalhos 1.0.4: a linha nova.
+- **Erro meu, corrigido no teste:** a trava contra o primeiro estrondo baixava também as falas; de 12 para 20 dB.
+- **Respondido:** o Windows Animations (P-026) e o nível de esforço. **Ficou:** o que toma a tela, com o ok dele (PLANO, item I).
+- **Commits (locais, sem push):** 0186c9e, d7a0fa0, 69525a3 e o do Noite.

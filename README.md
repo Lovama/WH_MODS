@@ -42,6 +42,7 @@ instantâneo. Tamanhos de texto e linhas iguais aos do Windows.
 | [Avisos de vidro](mods/glass-osd/glass-osd-lv.wh.cpp) | Volume, volume por app e brilho num cartão de vidro; bateria dos fones, disco quase cheio e GPU quente | próprio |
 | [Atalhos ao segurar Win](mods/win-hold-shortcuts/win-hold-shortcuts-lv.wh.cpp) | Segurar a tecla Windows mostra um cartão com os atalhos do Windows, do Explorador e dos mods, com busca | próprio |
 | [Rolagem suave](mods/smooth-scroll/smooth-scroll-lv.wh.cpp) | A roda do mouse desliza nas listas antigas (painel de navegação, Regedit, MMC), sem saltos | próprio |
+| [Noite](mods/night/night-lv.wh.cpp) | Win+Alt+N: apaga a tela com o PC ligado e trabalhando (preto e brilho zero; mexer no mouse acende), e um volume máximo para filmes, com um botão que toca nesse volume | próprio |
 | [Som da partida](mods/battle-sound/battle-sound-lv.wh.cpp) | Um som curto quando a partida do World of Tanks vai começar e você está fora do jogo: 8 sons ou o seu arquivo; um cartão com a contagem que leva de volta ao jogo; e um som quando uma conversão, cópia ou download longo termina | próprio |
 
 O [lv-convert](converter/lv-convert.cpp) é o conversor por trás do Context
