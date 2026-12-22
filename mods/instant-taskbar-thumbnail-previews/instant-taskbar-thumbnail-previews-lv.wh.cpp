@@ -2,7 +2,7 @@
 // @id              instant-taskbar-thumbnail-previews-lv
 // @name            Miniaturas da barra (lv)
 // @description     Miniaturas da barra de tarefas sem atraso, com movimento sem mola e vidro do Tema
-// @version         1.2.1-lv.2
+// @version         1.2.1-lv.3
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @license         MIT
@@ -1771,7 +1771,9 @@ void LvRememberFrame(void* frameImpl) {
 
 void LvStyleFlyout() {
     try {
-        if (auto grid = LvGrid(LvFrame())) LvPrepare(grid);
+        if (auto grid = LvGrid(LvFrame())) {
+            LvPrepare(grid);
+        }
     } catch (...) {
     }
 }
@@ -2228,6 +2230,35 @@ void WINAPI HoverFlyoutModelOnVisualStateStateChanged_Hook(
         object, itemKey, hasHoverFlyout, previousState, currentState);
 }
 
+// lv: o topo da miniatura na tela, para o cartão do volume de um app (Avisos
+// de vidro) ficar acima dela: a janela da miniatura vive numa faixa acima de
+// todas as janelas comuns. Fica na barra, como a propriedade "LvThumbTop"
+// (y + 0x10000), e é só a última posição conhecida.
+// Medida uma vez por miniatura, quando o conteúdo já tem o tamanho dele.
+constexpr UINT_PTR LV_TOP_TIMER_ID = 0x4C56544F;
+thread_local HWND g_lvTopTimerWindow = nullptr;
+
+void LvStopTellTop() {
+    if (g_lvTopTimerWindow) KillTimer(g_lvTopTimerWindow, LV_TOP_TIMER_ID);
+    g_lvTopTimerWindow = nullptr;
+}
+
+void CALLBACK LvTellTop(HWND, UINT, UINT_PTR, DWORD) {
+    LvStopTellTop();
+    HWND window = g_hoverAimState.flyoutWindow;
+    HWND taskbar = g_activeTaskbarWindow;
+    if (!window || !taskbar) return;
+    try {
+        HoverAimBounds bounds = {};
+        winrt::Windows::UI::Xaml::FrameworkElement card = GetHoverAimPreviewCard();
+        if (!card || !GetElementScreenBounds(card, window, &bounds)) return;
+        const LONG_PTR value = static_cast<LONG_PTR>(bounds.top) + 0x10000;
+        if (reinterpret_cast<LONG_PTR>(GetPropW(taskbar, L"LvThumbTop")) != value)
+            SetPropW(taskbar, L"LvThumbTop", reinterpret_cast<HANDLE>(value));
+    } catch (...) {
+    }
+}
+
 void CALLBACK HoverAimTimerProc(HWND window,
                                 UINT message,
                                 UINT_PTR timer,
@@ -2251,6 +2282,9 @@ void CALLBACK HoverAimTimerProc(HWND window,
 void StartHoverAimTracking() {
     HoverAimState& state = g_hoverAimState;
     HWND taskbarWindow = g_activeTaskbarWindow;
+    if (taskbarWindow && state.flyoutWindow &&
+        SetTimer(taskbarWindow, LV_TOP_TIMER_ID, 50, LvTellTop))
+        g_lvTopTimerWindow = taskbarWindow;
     if (state.timerWindow || !taskbarWindow ||
         !g_aimTowardPreviews.load(std::memory_order_relaxed) ||
         !HasHoverAimSymbols()) {
@@ -2271,6 +2305,7 @@ void StartHoverAimTracking() {
 }
 
 void StopHoverAimTracking() {
+    LvStopTellTop();
     HoverAimState& state = g_hoverAimState;
     if (state.timerWindow) {
         KillTimer(state.timerWindow, HOVER_AIM_TIMER_ID);

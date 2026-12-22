@@ -49,6 +49,10 @@ toma o PC começa por ela.
 | `filtro.ps1 [-Colar] [-Pasta <caminho> [-Durante <script>]]` | Digitar filtra a pasta; Ctrl+V cria o PNG (guarda e devolve a área de transferência): janela fora da tela. `-Pasta` só abre e fotografa uma pasta | não (PC parado) |
 | `pilula.py` | A pílula da Barra de downloads ao lado do Cartão de cópia | não |
 | `noite.py [escuro]` | O Noite: o volume máximo com tons inaudíveis e uma escuta; `escuro`: apagar e acender com um monitor falso | não |
+| `brilho.py` | O brilho dos Avisos com um monitor falso que apaga, volta, mente e fica surdo | não |
+| `avisos.py brilho` | O brilho de verdade: +1, +1, −2 e o que o monitor responde | não |
+| `avisos.py app [nome]` | Ctrl + roda sobre o Opera e sobre um programa calado; o cartão fica acima da miniatura? | sim |
+| `fecha_app.py [voltas] [exe] [s aberto] [--perfil]` | Quanto um programa demora a fechar (padrão: Gerenciador de Tarefas) | sim |
 | `captura.py` | A Captura instalada, do recorte ao arquivo, com mouse e teclado simulados | sim |
 | `voltar.py` | O cartão Voltar para a partida: um jogo de mentira pisca e um clique o traz (~55 s, faz som) | sim |
 | `wine.py [pausas]` | O Win+E abre sempre maximizado? 12 janelas com pausas diferentes (P-037) | sim |

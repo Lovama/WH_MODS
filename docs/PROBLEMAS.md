@@ -10,6 +10,10 @@ Problema novo: o próximo número, no topo da tabela e no topo da lista. Status:
 
 | ID | Data | Mod | Problema | Status |
 |---|---|---|---|---|
+| P-041 | 22/12 | Windows (não é mod) | Gerenciador de Tarefas preso até ~5 s depois de aberto: não fecha antes disso | espera o dono |
+| P-040 | 22/12 | Avisos de vidro | Ctrl + roda não mudava o Opera, nem app que ainda não tocou; cartão atrás da miniatura | resolvido |
+| P-039 | 22/12 | Avisos de vidro | Shift + roda mostrava o cartão e o brilho não mudava depois de o monitor apagar e voltar | resolvido |
+| P-038 | 22/12 | Context Menu | Cor da pasta não aparecia | resolvido |
 | P-037 | 22/12 | Center New Windows | Uma janela do Win+E abriu sem maximizar, uma vez em 20 | monitorando |
 | P-036 | 22/12 | Noite, testes | Monitor desligado pelo cabo (DDC) some e nenhum comando o religa | resolvido (opção tirada) |
 | P-035 | 22/12 | Media Island, Autohide | A barra se escondia antes de o painel da ilha fechar | resolvido |
@@ -49,6 +53,35 @@ Problema novo: o próximo número, no topo da tabela e no topo da lista. Status:
 | P-001 | 10–14/12 | Island, Instant Thumbnail Previews | Travamento ao ligar o PC; quedas do XAML | resolvido |
 
 ---
+
+### P-041 · O Gerenciador de Tarefas demora a fechar · espera o dono
+- **Sintoma:** "às vezes leva uns segundinhos para fechar". Medido: fechado 1,2 / 2,5 / 4 s depois de abrir, some em 3,6 / 2,3 / 0,8 s;
+  aberto há 8 s, some em 38 ms. Sempre ~5,3 s depois de **abrir**.
+- **Causa:** ao abrir, uma linha dele pergunta o histórico de uso dos programas ao serviço DPS (Política de Diagnóstico). O serviço tenta ligar
+  e sai com "Acesso negado", a pergunta só desiste depois de ~5 s, e ao fechar o Gerenciador espera essa linha. Nenhum mod na
+  pilha. O serviço não grava desde julho: uma permissão do Windows neste PC está fora do padrão (detalhe só em `backups/`).
+- **Solução:** devolver a permissão padrão; é mudança no Windows, espera o ok. Sem isso: esperar 5 s antes de fechar.
+- **Lição:** `fecha_app.py` mede; o retrato pequeno (MiniDump) lido por `dumpstack.py --todas` diz em que cada linha espera; `wpr` +
+  `xperf` (já instalados) mostram qual arquivo foi negado.
+
+### P-040 · Volume de um app: Opera e app calado · resolvido
+- **Sintoma:** Ctrl + roda no Opera mostrava "—" ou nada; o cartão às vezes ficava atrás da miniatura.
+- **Causa:** o botão se chama `OperaSoftware.OperaWebBrowser.…` (o nome vem do atalho), mas a janela e o processo não dizem isso. App sem som
+  não tem volume no Windows. A miniatura vive numa faixa acima das janelas comuns.
+- **Solução:** Avisos 1.4 e Miniaturas lv.3 (fichas). **Resultado:** Opera 98 → 96 → 98; programa de teste calado, pedido 90, começou em 90;
+  cartão acaba em y=842, miniatura começa em 867.
+
+### P-039 · O brilho parava de obedecer · resolvido
+- **Sintoma:** o cartão do Shift + roda andava e o monitor não; só o botão dele funcionava. Depois do Noite, e no passado depois de 5 min parado.
+- **Causa:** a alça do monitor morre quando ele sai do cabo e volta, e a linha do brilho guardava a primeira para sempre; pior, dava a ordem
+  por cumprida mesmo quando falhava. Reproduzido: 1, 1, 1, 1 com +1 +1 −2.
+- **Solução:** Avisos 1.4: reabre, relê, confere e insiste (ficha). **Resultado:** 1 → 2 → 3 → 1 no monitor dele; 9 casos com monitor falso.
+- **Lição:** o teste com o monitor falso achou o caso da alça que diz "sim" e não faz nada; o de verdade não mostraria.
+
+### P-038 · A cor da pasta não aparecia · resolvido
+- **Sintoma:** pintar uma pasta gravava o `desktop.ini`, mas ela seguia amarela em ícones médios e grandes.
+- **Causa:** nesses tamanhos o Windows mostra a *prévia* da pasta, guardada pelo caminho; mudar o ícone, a data ou avisar o shell não a renova.
+- **Solução:** Context Menu lv.25 pede a prévia uma vez à força. **Resultado:** verde na hora, visto na tela.
 
 ### P-037 · Uma janela do Win+E abriu sem maximizar · monitorando
 - **Sintoma:** no `rede.ps1` de 22/12 (13h40) a primeira janela do Win+E não ficou maximizada. Não se repetiu em 18 aberturas, com pausas de

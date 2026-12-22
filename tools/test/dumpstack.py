@@ -62,11 +62,13 @@ def q(addr):
     b = read(addr, 8)
     return struct.unpack('<Q', b)[0] if b else None
 
-size, rva = streams[6]
-tid = struct.unpack_from('<I', data, rva)[0]
-code, flags, rec, addr, nparams = struct.unpack_from('<IIQQI', data, rva + 8)
-params = struct.unpack_from('<15Q', data, rva + 8 + 32)
-print('exceção 0x%08x em %s, thread %d' % (code, where(addr), tid))
+tid = code = None  # Sem exceção: um retrato tirado de um programa vivo (use --todas).
+if 6 in streams:
+    size, rva = streams[6]
+    tid = struct.unpack_from('<I', data, rva)[0]
+    code, flags, rec, addr, nparams = struct.unpack_from('<IIQQI', data, rva + 8)
+    params = struct.unpack_from('<15Q', data, rva + 8 + 32)
+    print('exceção 0x%08x em %s, thread %d' % (code, where(addr), tid))
 if code == 0xC000027B:
     arr, count = params[0], params[1]
     for i in range(count):
@@ -120,7 +122,7 @@ def scan(t_id, stack):
 
 names = pilha.Names(modules)
 all_threads = list(threads())
-ex_ctx = struct.unpack_from('<II', data, streams[6][1] + 8 + 152)[1]
+ex_ctx = struct.unpack_from('<II', data, streams[6][1] + 8 + 152)[1] if tid else 0
 for t_id, ctx, stack in all_threads:
     if t_id == tid:
         if '--varredura' in sys.argv or show(t_id, ex_ctx, names) < 4:

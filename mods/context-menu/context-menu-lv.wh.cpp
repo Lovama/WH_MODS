@@ -2,7 +2,7 @@
 // @id              context-menu-lv
 // @name            Context Menu (lv)
 // @description     Menu do botão direito em vidro desfocado ao vivo, desenhado pela GPU no Explorer, na área de trabalho e na barra de tarefas: animações suaves, itens organizados
-// @version         1.0-lv.24
+// @version         1.0-lv.25
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
@@ -30,8 +30,6 @@ desenhado pela GPU, no ritmo do monitor.
   o lugar e o item já fica pronto para renomear.
 - **Perguntar ao Claude / ao Gemini**: abre o app com os arquivos anexados.
 - **Copiar caminho** em vários formatos, cada um com prévia.
-- **Cor da pasta**: a pasta aparece na cor escolhida; Padrão devolve o ícone
-  de antes.
 - **Converter para**: só os formatos que fazem sentido.
   - Imagens: PNG, JPG, HEIC, BMP, TIFF, ICO, PDF (várias: juntar em um PDF),
     reduzir para 1920 ou 1280 px.
@@ -54,6 +52,8 @@ desenhado pela GPU, no ritmo do monitor.
     som, salvar um quadro; sem recodificar quando dá.
   - **Organizar pasta**: Imagens, Vídeos, Documentos… (Ctrl+Z desfaz).
   - **Achar duplicados**: pelo conteúdo; as cópias vão para a Lixeira.
+  - **Cor da pasta**: a pasta aparece na cor escolhida; Padrão devolve o ícone
+    de antes.
   - No fundo da pasta: **Organizar esta pasta** e **Achar duplicados aqui**.
 
 O trabalho roda no lv-convert, fora do Explorer. A animação roda dentro dele,
@@ -97,7 +97,7 @@ Requer o lv-convert em `%LOCALAPPDATA%\Programs\lv-convert`
   $description: Submenu com Quem está usando?, Renomear em lote, Limpar dados da foto, Marca d'água, Cortar vídeo, Organizar pasta e Achar duplicados (com o lv-convert)
 - folderColor: true
   $name: Cor da pasta
-  $description: Pinta o ícone das pastas selecionadas; Padrão devolve o ícone de antes
+  $description: Em Ferramentas, pinta o ícone das pastas selecionadas; Padrão devolve o ícone de antes
 - powerCard: true
   $name: Desligar de vidro (Alt+F4)
   $description: Alt+F4 na área de trabalho abre um cartão de vidro com Desligar, Reiniciar, Suspender e Bloquear no lugar da caixa antiga (com o lv-convert). Com uma atualização esperando o reinício, o cartão oferece instalá-la
@@ -184,6 +184,7 @@ static HANDLE LvThread(const wchar_t* name, Fn fn, DWORD* threadId = nullptr) {
 #include <uiautomation.h>
 #include <wincodec.h>
 #include <exdisp.h>
+#include <thumbcache.h>
 #include <servprov.h>
 #include <wrl/client.h>
 
@@ -3550,6 +3551,18 @@ std::wstring FolderColorFile(const FolderColor& color) {
     return ok && MoveFileExW(made.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING) ? path : L"";
 }
 
+// Large and medium icons show the folder's preview, which Windows keeps by the path: the old color stayed there however
+// the folder changed (P-038). Asking for it once by force throws the kept ones away, in every size.
+void ForgetFolderPreview(const std::wstring& folder) {
+    ComPtr<IThumbnailCache> cache;
+    ComPtr<IShellItem> item;
+    ComPtr<ISharedBitmap> bitmap;
+    if (FAILED(CoCreateInstance(__uuidof(LocalThumbnailCache), nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&cache))) ||
+        FAILED(SHCreateItemFromParsingName(folder.c_str(), nullptr, IID_PPV_ARGS(&item))))
+        return;
+    cache->GetThumbnail(item.Get(), 256, WTS_FORCEEXTRACTION, &bitmap, nullptr, nullptr);
+}
+
 // index: kFolderColors, or one past it for the icon of before.
 void ColorFolders(const std::vector<std::wstring>& folders, UINT index) {
     const bool plain = index >= ARRAYSIZE(kFolderColors);
@@ -3585,6 +3598,7 @@ void ColorFolders(const std::vector<std::wstring>& folders, UINT index) {
         }
         if (dated) SetFileTime(h, nullptr, nullptr, &written);
         if (h != INVALID_HANDLE_VALUE) CloseHandle(h);
+        ForgetFolderPreview(folder);
         SHChangeNotify(SHCNE_UPDATEITEM, SHCNF_PATHW | SHCNF_FLUSHNOWAIT, folder.c_str(), nullptr);
         Wh_Log(L"color: %s = %u, hr=0x%08X", folder.c_str(), index, static_cast<unsigned>(hr));
     }
@@ -5140,11 +5154,16 @@ BOOL RunMenu(HMENU menu, UINT flags, int x, int y, HWND owner, const TPMPARAMS* 
             for (auto& e : MakeArchiveEntries(sel, ss.convertTargets)) asks.push_back(std::move(e));
             ss.zipPaths = sel.paths;
             Entry color = MakeColorGroup(sel, static_cast<int>(std::lround(16 * root->s)));
-            if (color.kind == Entry::Group) {
-                asks.push_back(std::move(color));
-                ss.colorPaths = sel.paths;
-            }
             Entry tools = MakeToolsGroup(sel, ss.convertTargets);
+            if (color.kind == Entry::Group) {
+                ss.colorPaths = sel.paths;
+                if (tools.kind == Entry::Group) {
+                    tools.children.push_back(SeparatorEntry());
+                    tools.children.push_back(std::move(color));
+                } else {
+                    asks.push_back(std::move(color));  // The tools are off.
+                }
+            }
             if (tools.kind == Entry::Group) {
                 asks.push_back(std::move(tools));
                 ss.toolPaths = sel.paths;

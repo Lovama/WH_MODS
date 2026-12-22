@@ -318,3 +318,6 @@ escuro a tela continua "ligada" para o Windows: capturas, animações e testes f
 `tools/conflicts.py` olha os 13. **Só um briga:** Windows Animations × Window Motion (os dois animam minimizar e restaurar;
 P-026, espera o dono). Convivem: Taskbar Auto-Hide When Maximized (decide quando esconder; o Autohide anima), Taskbar Clock
 Customization (escreve o medidor que o Clique no medidor lê).
+## A miniatura e o cartão do volume de um app (22/12)
+As Miniaturas (lv) põem na barra (`Shell_TrayWnd`) a propriedade `LvThumbTop` = y do topo da última miniatura + 0x10000. Os Avisos de vidro
+a leem para pôr o cartão do Ctrl + roda acima dela; sem a propriedade, usam 176 px a 100%. É a última posição conhecida, não "há uma aberta".

@@ -582,3 +582,15 @@ se perder", "faça o que achar melhor".
 - **"Faça todos os testes e suba tudo" (o dono, 13h37):** ilha 177 fps; captura; rede 5 de 6 (P-037); Flip 3D 179 a 181 fps; barra; jogo em
   tela cheia 3 de 3; travadas nenhuma; 16 cartões a 179 fps; 20 de 20 conversões; volume, editor, voltar: OK. O teste da captura do
   `mods-novos.py` clicava num lugar fixo e usava o primeiro Bloco de Notas que achasse: saiu, o `captura.py` cobre. Push feito.
+## 22/12 (sete pontos do dono, à tarde)
+Pedido do dono: cor da pasta não pegou e deve ir para Ferramentas; o texto do Win+V sobre o Windows Animations; Shift + roda não muda o brilho;
+Gerenciador de Tarefas demora a fechar; precisa mesmo da paginação?; Ctrl + roda no Opera sem dar play, e o cartão atrás da miniatura; dongle
+Bluetooth sempre ligado?
+- **Context Menu lv.25:** Cor da pasta em Ferramentas; a cor aparece na hora. (P-038)
+- **Avisos de vidro 1.4:** brilho que sobrevive ao monitor apagar e voltar (P-039); volume do Opera e de app que ainda não tocou; cartão acima da
+  miniatura (P-040). **Miniaturas lv.3:** diz onde a miniatura começa.
+- **Gerenciador de Tarefas:** não é mod; serviço do Windows negado. Espera o ok. (P-041)
+- **Win+V:** era só o histórico dele (frases do chat que ele copiou), não um aviso de mod.
+- Ferramentas: `brilho.py`, `avisos.py`, `fecha_app.py`, `sons.ps1`, `botoes.ps1`; `dumpstack.py` lê um retrato sem queda.
+- Erro meu: a 1.3.1 marcava a ordem de brilho como cumprida sem olhar a resposta; nenhum teste desligava o monitor e olhava a roda depois.
+Ficou: permissão do serviço (P-041), Windows Animations (P-026), paginação (P-029). Push: não.

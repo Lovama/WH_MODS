@@ -4,6 +4,12 @@ O que ainda falta olhar, **o mais novo em cima**. `[ ]` falta ver, `[x]` visto o
 `tools/test/` e não entra aqui. O dono não quer rodada guiada (DECISOES): ele marca quando quiser. As listas de cada versão até
 16/12 estão em `docs/TESTES-antigos.md` (só consulta).
 
+## 22/12 à tarde: brilho e volume do app
+
+- [ ] Shift + roda depois de o monitor ter apagado sozinho (5 min parado): o brilho muda? Se ele acabou de ligar, o cartão pode mostrar
+  "—" por alguns segundos e então obedecer.
+- [ ] Ctrl + roda sobre Discord, Steam ou outro app calado: ao tocar, ele já começa no volume pedido?
+
 ## 22/12: o lote das ideias
 
 - [ ] Copiar algo grande: só o cartão de cópia aparece. Com um download junto, a pílula fica acima dele.
@@ -12,7 +18,7 @@ O que ainda falta olhar, **o mais novo em cima**. `[ ]` falta ver, `[x]` visto o
   Clicar nele volta para o jogo?
 - [ ] Som ao terminar: uma conversão ou um download de mais de 20 s toca a marimba no fim.
 - [ ] **Filtrar digitando:** numa pasta, digitar parte de um nome (sem acento vale); Esc volta.
-- [ ] **Cor da pasta:** botão direito numa pasta → Cor da pasta; Padrão devolve.
+- [x] (conferido por teste, 22/12) **Cor da pasta:** botão direito numa pasta → Ferramentas → Cor da pasta; Padrão devolve.
 - [ ] **Colar imagem:** PrintScreen (ou copiar uma imagem no navegador), Ctrl+V numa pasta e na área de trabalho; Ctrl+Z desfaz.
 
 - [ ] **Captura 2.0:** Win+Shift+S, recortar: o editor abre no lugar, com a barra de ferramentas embaixo. Desenhar é liso? Enter copia

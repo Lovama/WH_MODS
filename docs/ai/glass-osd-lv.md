@@ -2,14 +2,14 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **Arquivo:** `mods/glass-osd/glass-osd-lv.wh.cpp` (2354 linhas) · versão 1.3.1 · roda em `explorer.exe` · x86-64
+- **Arquivo:** `mods/glass-osd/glass-osd-lv.wh.cpp` (2567 linhas) · versão 1.4 · roda em `explorer.exe` · x86-64
 - **O que faz:** Volume e brilho num cartão de vidro ao vivo embaixo da tela: teclas de volume, roda do mouse na barra (volume), Ctrl + roda sobre um app (volume só dele) e Shift + roda na barra (brilho, passo de 1%); bateria dos fones sem fio ao conectar e quando acaba; disco quase cheio e GPU quente
 - **Configurações** (9): `volumeStep`, `brightnessStep`, `volumeKeys`, `taskbarWheel`, `appWheel`, `battery`, `diskLow`, `gpuHot`, `holdMs`
 - **Ganchos e escutas** (3):
-  - 2221: `g_keyHook = SetWindowsHookExW(WH_KEYBOARD_LL, KeyboardProc, self, 0);`
-  - 2283: `WindhawkUtils::SetFunctionHook(wndProc, InputSiteWindowProc_Hook, &InputSiteWindowProc_Original);`
-  - 2318: `WindhawkUtils::SetFunctionHook(p, CreateWindowInBand_Hook, &CreateWindowInBand_Original);`
-- **Mapa** (82 funções): 78 LvFullScreen · 94 LvOnlyOne · 165 LvHandlerFailed · 192 LvThreadJob · 198 LvThreadStart · 214 LvThread · 227 capture · 228 directx · 229 direct3d11 · 244 LoadSettings · 292 LvFrameMeter · 392 IGraphicsCaptureItemInterop · 396 IDirect3DDxgiInterfaceAccess · 402 Gfx · 420 LvGfxNew · 425 FamilyExists · 436 EnsureGfx · 489 Rgba · 494 LvThemeValue · 502 ThemeGlass · 507 RefreshTheme · 521 LvGlassArea · 526 Capture · 554 LvGlassUse · 579 RequestBorderless · 609 LvGlassScreen · 622 LvGlassWatchScreen · 652 LvGlassJoinAccess · 666 LvLook · 668 LvGlassLook · 702 LvGlassProbe · 736 LvGlassDiffers · 759 OnFrame · 806 StopCapture · 833 StartCapture · 919 LvGlassFrame · 938 NowMs · 949 SinceMs · 960 EaseInOut · 967 Ease · 978 TargetBitmap · 987 Present · 1012 WithEndpointVolume · 1028 ChangeVolume · 1062 BrightnessThread · 1131 Kind · 1133 IsAlert · 1135 Phase · 1141 Card · 1177 SetTimerStage · 1185 IconFor · 1201 Glass · 1203 RenderChrome · 1301 RenderFill · 1328 RenderBack · 1362 ReleaseVisuals · 1374 BuildVisuals · 1472 CurrentOpacity · 1478 AnimateOpacity · 1492 AnimateBar · 1508 PlaceWindow · 1526 Show · 1571 OnTimer · 1601 KnownFolder · 1602 KnownFolders · 1628 SameId · 1630 ProcessPath · 1641 ProcessHasId · 1679 AppAudio · 1684 FindAppAudio · 1747 AppIconBitmap · 1785 AppIdAt · 1827 AppAudioFound · 1834 OnAppVolume · 1869 OnVolume · 1875 OnBrightness · 1900 BatteryDevice · 1905 ReadBatteries · 1934 BatteryThread · 1978 Nvml · 2009 SystemThread · 2076 OsdWndProc · 2138 OsdThread · 2203 KeyboardProc · 2217 KeysThread · 2234 IsTaskbarWindow · 2241 InputSiteWindowProc_Hook · 2271 HookInputSite · 2288 HookExistingTaskbar · 2300 CreateWindowInBand_Hook · 2314 Wh_ModInit · 2332 Wh_ModAfterInit · 2336 Wh_ModUninit · 2352 Wh_ModSettingsChanged
+  - 2434: `g_keyHook = SetWindowsHookExW(WH_KEYBOARD_LL, KeyboardProc, self, 0);`
+  - 2496: `WindhawkUtils::SetFunctionHook(wndProc, InputSiteWindowProc_Hook, &InputSiteWindowProc_Original);`
+  - 2531: `WindhawkUtils::SetFunctionHook(p, CreateWindowInBand_Hook, &CreateWindowInBand_Original);`
+- **Mapa** (88 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/glass-osd/glass-osd-lv.wh.cpp`): 78 LvFullScreen · 165 LvHandlerFailed · 198 LvThreadStart · 214 LvThread · 421 LvGfxNew · 495 LvThemeValue · 555 LvGlassUse · 610 LvGlassScreen · 623 LvGlassWatchScreen · 653 LvGlassJoinAccess · 669 LvGlassLook · 703 LvGlassProbe · 737 LvGlassDiffers · 920 LvGlassFrame · 2454 InputSiteWindowProc_Hook · 2484 HookInputSite · 2501 HookExistingTaskbar · 2513 CreateWindowInBand_Hook · 2527 Wh_ModInit · 2545 Wh_ModAfterInit · 2549 Wh_ModUninit · 2565 Wh_ModSettingsChanged
 - **Citado em:** `docs/CONEXOES.md`: 266 (Quem é o único — vários `explorer.exe` ()
 
 <!-- /auto -->
@@ -83,3 +83,15 @@
   - Tela cheia pela peça `lv-tela-cheia`: o Windows às vezes conta uma janela maximizada como tela cheia (P-031) e isso
     segurava os avisos.
   - **Conferido e deixado como está:** a varredura da bateria a cada 30 s olha todos os aparelhos, mas é rápida.
+- **1.4 (22/12): o brilho que parava de obedecer (P-039).** A linha `BrightnessThread` abria o monitor uma vez só. Quando ele apaga e volta
+  (5 min parado, botão, Noite), a alça morre e as ordens somem. Agora: reabre e relê depois de 3 s sem uso, numa ordem que falha e
+  quando a confirmação não vem; o passo parte do brilho que o monitor tem de verdade (se mudou no botão dele, vale o de lá); confere ~0,3 s
+  depois da última ordem; um monitor que acabou de voltar ignora tudo por até 20 s, e a linha insiste (cartão com "—" enquanto isso).
+  Parado, não faz nada. Testes: `brilho.py` (monitor falso, 9 casos) e `avisos.py brilho` (o de verdade).
+- **1.4: Ctrl + roda no Opera e em quem ainda não tocou (P-040).** `ShortcutTarget` traduz o nome do botão pelo atalho
+  (`shell:AppsFolder`), `FromShortcut` aceita também o programa que mora abaixo do lançador (Discord, Claude) e o som de um WebView2 é do
+  programa que o mostra. Sem sessão de áudio o Windows não tem volume para mudar: o pedido fica em `g_waiting` e é dado quando o som
+  começa (`IAudioSessionNotification`; registrada só enquanto alguém espera). O último volume de cada app fica guardado no mod
+  (`Wh_SetIntValue` com o nome do botão), porque o Windows não conta o que lembra.
+- **1.4: o cartão de um app fica acima da miniatura.** Ela vive numa janela do tamanho do monitor numa faixa (band 7) acima das janelas
+  comuns: nenhum `HWND_TOPMOST` passa. `ThumbnailTop` lê a propriedade `LvThumbTop` (ver CONEXOES) ou usa a altura padrão.

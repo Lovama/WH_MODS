@@ -39,6 +39,7 @@ Marcar aqui a cada item pronto. Palavras dele em `DECISOES.md` ("Lote de 22/12")
 
 ## Espera o dono
 
+- **Gerenciador de Tarefas lento (P-041):** devolver uma permissão padrão do Windows (uma linha, com volta; está em `backups/`).
 - **Desligar o Windows Animations (oficial):** o nosso Window Motion já faz o mesmo. Com os dois ligados, um "fantasma" fica
   ~100 ms por cima da janela restaurada, e o oficial derruba jogos de tela cheia exclusiva (P-026, P-028; o World of Tanks já
   está na exclusão dele).

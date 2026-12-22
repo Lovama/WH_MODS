@@ -7,3 +7,4 @@ tools/test/bin/
 backups/
 release/
 __pycache__/
+desktop.ini

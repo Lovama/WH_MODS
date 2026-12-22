@@ -100,6 +100,13 @@ Escolheu 66, 67, 69, 70, 71 e 72, "faça o que achar melhor". Não marcou 68, 73
 - **Windows Animations:** perguntou "para que isso?" (desligar). Só explicar; não desligar sem o sim dele.
 - **Push (22/12):** "faça todos testes e termine subindo para o GitHub tudo, por favor". Vale para este lote; os próximos, perguntar.
 
+## Sete pontos de 22/12 (tarde)
+
+- **Cor da pasta** fica **dentro de Ferramentas**: "para não poluir".
+- **Volume de um app** muda na hora, "right away", mesmo sem nada tocando ("não queria ter que dar play").
+- O cartão do volume de um app nunca fica atrás da miniatura.
+- Perguntou se precisa mesmo dos arquivos de paginação: a P-029 pode voltar à conversa.
+
 ## Escolhas por mod
 
 - **Desktop Marquee:** atraso 50, fade 150, velocidade 100, ajustados por ele (19/12). **Não mexer.**

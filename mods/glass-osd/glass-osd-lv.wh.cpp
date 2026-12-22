@@ -2,7 +2,7 @@
 // @id              glass-osd-lv
 // @name            Avisos de vidro (lv)
 // @description     Volume e brilho num cartão de vidro ao vivo embaixo da tela: teclas de volume, roda do mouse na barra (volume), Ctrl + roda sobre um app (volume só dele) e Shift + roda na barra (brilho, passo de 1%); bateria dos fones sem fio ao conectar e quando acaba; disco quase cheio e GPU quente
-// @version         1.3.1
+// @version         1.4
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
@@ -258,6 +258,7 @@ constexpr UINT WM_OSD_KEY = WM_APP + 0x501;    // wParam: VK_VOLUME_*.
 constexpr UINT WM_OSD_WHEEL = WM_APP + 0x502;  // wParam: wheel delta, lParam: 1 = Shift (brightness).
 constexpr UINT WM_LV_FRAME = WM_APP + 0x503;   // A new capture frame.
 constexpr UINT WM_OSD_BRIGHT = WM_APP + 0x504; // The brightness thread read the monitor.
+constexpr UINT WM_OSD_SESSION = WM_APP + 0x50F;  // A program started to play (while one waits for its volume).
 constexpr UINT WM_OSD_APPWHEEL = WM_APP + 0x505; // wParam: wheel delta, lParam: screen point (Ctrl + wheel).
 constexpr UINT WM_OSD_BATTERY = WM_APP + 0x506;  // wParam: level (0-100), lParam: 1 = low (warn).
 constexpr UINT WM_OSD_ALERT = WM_APP + 0x507;    // wParam: 0 disk, 1 GPU; lParam: disk (letter << 16 | GB free), GPU °C.
@@ -1059,6 +1060,9 @@ std::atomic<int> g_brightApplied{-1};
 std::atomic<bool> g_brightOk{false};
 std::atomic<int> g_brightPendingSteps{0};  // Steps asked before the first read.
 
+// The handle of a monitor dies when the monitor goes off and comes back (5 minutes away, its own button), and nothing says
+// so: every order "works" or fails and the brightness stays (P-039). So after a pause the monitor is opened and read
+// again (its buttons or Noite may have changed it too), an order that fails opens it again, and the last one is checked.
 void BrightnessThread() {
     HMONITOR lastMonitor = nullptr;
     std::vector<PHYSICAL_MONITOR> monitors;
@@ -1067,55 +1071,129 @@ void BrightnessThread() {
         monitors.clear();
     };
     HANDLE waits[2] = {g_quit, g_brightWake};
+    // False: the mod is going away.
+    auto rest = [&](DWORD ms) { return WaitForMultipleObjects(2, waits, FALSE, ms) != WAIT_OBJECT_0; };
     DWORD rangeMin = 0, rangeMax = 100;
+    auto read = [&](int* percent) {
+        DWORD minimum = 0, current = 0, maximum = 0;
+        if (monitors.empty() || !GetMonitorBrightness(monitors[0].hPhysicalMonitor, &minimum, &current, &maximum) ||
+            maximum <= minimum)
+            return false;
+        rangeMin = minimum, rangeMax = maximum;
+        *percent = static_cast<int>(((current - minimum) * 100 + (maximum - minimum) / 2) / (maximum - minimum));
+        return true;
+    };
+    constexpr ULONGLONG kStaleMs = 3000;
+    ULONGLONG usedAt = 0;
+    int failures = 0, checks = 0, again = 0, ordered = -1;  // In a row; checks left of the last order; repeats of it.
+    bool unsure = false, reopen = false, dash = false;  // The last order has not been seen on the monitor; its handle looks
+                                                       // dead; the card shows "—".
     for (;;) {
         // The monitor with the taskbar the wheel was over is the primary one
         // in practice; the cursor's monitor covers the other cases.
         POINT pt{};
         GetCursorPos(&pt);
         HMONITOR monitor = MonitorFromPoint(pt, MONITOR_DEFAULTTOPRIMARY);
-        if (monitor != lastMonitor || !g_brightOk) {
+        const bool asked = g_brightPendingSteps || (g_brightTarget >= 0 && g_brightTarget != g_brightApplied);
+        if (monitor != lastMonitor || (asked && (!g_brightOk || GetTickCount64() - usedAt > kStaleMs)) || reopen ||
+            lastMonitor == nullptr) {
             release();
-            lastMonitor = monitor;
             DWORD count = 0;
             if (GetNumberOfPhysicalMonitorsFromHMONITOR(monitor, &count) && count) {
                 monitors.resize(count);
                 if (!GetPhysicalMonitorsFromHMONITOR(monitor, count, monitors.data())) monitors.clear();
             }
             // DDC/CI sometimes refuses a read right after another: a few tries.
-            DWORD minimum = 0, current = 0, maximum = 0;
+            int percent = 0;
             bool ok = false;
             for (int attempt = 0; attempt < 4 && !monitors.empty() && !ok; attempt++) {
                 if (attempt) Sleep(60);
-                ok = GetMonitorBrightness(monitors[0].hPhysicalMonitor, &minimum, &current, &maximum) &&
-                     maximum > minimum;
+                ok = read(&percent);
             }
-            g_brightOk = ok;
-            if (ok) rangeMin = minimum, rangeMax = maximum;
-            if (g_brightOk) {
-                int percent = static_cast<int>((current - minimum) * 100 / (maximum - minimum));
+            const bool same = monitor == lastMonitor;
+            lastMonitor = monitor;
+            if (ok) {
+                usedAt = GetTickCount64();
+                failures = 0;
+                reopen = false;
+                // The steps asked meanwhile count from what the monitor really has.
+                const int was = same ? g_brightApplied.load() : -1;
                 g_brightApplied = percent;
-                int expected = -1;
-                g_brightTarget.compare_exchange_strong(expected, percent);
-            }
-            if (int pending = g_brightPendingSteps.exchange(0); pending && g_brightOk) {
-                g_brightTarget = std::clamp(g_brightTarget + pending * g_settings.brightnessStep, 0, 100);
-                if (HWND h = g_osdWnd) PostMessageW(h, WM_OSD_BRIGHT, 0, 1);
+                const int pending = g_brightPendingSteps.exchange(0) * g_settings.brightnessStep;
+                int target = g_brightTarget, wanted;
+                do {
+                    wanted = std::clamp((target < 0 || was < 0 ? percent : unsure ? target : percent + target - was) + pending, 0, 100);
+                } while (!g_brightTarget.compare_exchange_weak(target, wanted));
+                g_brightOk = true;
+                if ((asked && wanted != target) || dash) {
+                    dash = false;
+                    if (HWND h = g_osdWnd) PostMessageW(h, WM_OSD_BRIGHT, 0, 1);
+                }
+            } else {
+                g_brightOk = false;
+                // One that has just come back ignores everything for up to 20 s.
+                if ((asked || reopen) && ++failures < 40) {
+                    if (!dash && asked) {
+                        dash = true;
+                        if (HWND h = g_osdWnd) PostMessageW(h, WM_OSD_BRIGHT, 1, 1);
+                    }
+                    if (!rest(500)) break;
+                    continue;
+                }
+                failures = 0;
+                g_brightPendingSteps = 0;
+                g_brightTarget = g_brightApplied = -1;
+                unsure = reopen = false;
+                checks = 0;
             }
         }
-        int target = g_brightTarget;
+        const int target = g_brightTarget;
         if (g_brightOk && target >= 0 && target != g_brightApplied) {
+            bool all = true;
             for (auto& m : monitors) {
                 const DWORD value = rangeMin + (rangeMax - rangeMin) * static_cast<DWORD>(target) / 100;
                 if (!SetMonitorBrightness(m.hPhysicalMonitor, value)) {
                     Sleep(60);
-                    SetMonitorBrightness(m.hPhysicalMonitor, value);
+                    all = SetMonitorBrightness(m.hPhysicalMonitor, value) && all;
                 }
             }
-            g_brightApplied = target;
+            usedAt = GetTickCount64();
+            if (all) {
+                again = target == ordered ? again + 1 : 0;
+                ordered = target;
+                g_brightApplied = target;
+                checks = 20;
+                unsure = true;
+                failures = 0;
+            } else {
+                g_brightOk = false;  // Open it again.
+                if (++failures >= 40) g_brightTarget = g_brightApplied.load(), failures = 0;
+                else if (!rest(failures > 2 ? 500 : 60)) break;
+            }
             continue;  // A newer target may have arrived meanwhile.
         }
-        if (WaitForMultipleObjects(2, waits, FALSE, INFINITE) == WAIT_OBJECT_0) break;
+        if (g_brightOk && checks > 0) {  // Did it obey? Read once the wheel rests.
+            const DWORD r = WaitForMultipleObjects(2, waits, FALSE, checks == 20 ? 300 : 1000);
+            if (r == WAIT_OBJECT_0) break;
+            int percent = 0;
+            if (r != WAIT_TIMEOUT) continue;
+            checks--;
+            if (read(&percent)) {
+                usedAt = GetTickCount64();
+                unsure = false;
+                if (std::abs(percent - g_brightApplied) > 1) {
+                    g_brightApplied = percent;  // Ordered again, from the top.
+                    int mine = ordered;
+                    if (again >= 5) g_brightTarget.compare_exchange_strong(mine, percent), ordered = -1;
+                } else {
+                    checks = 0;
+                }
+            } else if (checks % 2 == 0) {
+                reopen = true;  // Two silent reads: it said yes, but may be dead.
+            }
+            continue;
+        }
+        if (!rest(INFINITE)) break;
     }
     release();
 }
@@ -1505,6 +1583,14 @@ void AnimateBar(double to) {
     }
 }
 
+// Where the taskbar's thumbnails start (screen y): the last ones told by Miniaturas instantâneas, or Windows' usual size.
+int ThumbnailTop(HWND tray, int taskbarTop) {
+    const auto told = reinterpret_cast<LONG_PTR>(GetPropW(tray, L"LvThumbTop"));
+    const int top = told ? static_cast<int>(told - 0x10000) : 0;
+    const int usual = taskbarTop - static_cast<int>(176 * g_card.s);
+    return told && top < taskbarTop && top > taskbarTop - static_cast<int>(700 * g_card.s) ? std::min(top, usual) : usual;
+}
+
 void PlaceWindow(HMONITOR monitor) {
     MONITORINFO mi{sizeof(mi)};
     GetMonitorInfoW(monitor, &mi);
@@ -1518,7 +1604,17 @@ void PlaceWindow(HMONITOR monitor) {
         }
     }
     const int x = (mi.rcMonitor.left + mi.rcMonitor.right) / 2 - g_card.w / 2;
-    const int y = static_cast<int>(mi.rcMonitor.bottom - taskbar - kGap * g_card.s - g_card.card.bottom);
+    int bottom = static_cast<int>(mi.rcMonitor.bottom - taskbar);
+    // One app's volume: the wheel is over its button, whose thumbnail opens in this place, in a window band above every
+    // ordinary window. So the card goes above it.
+    if (g_card.kind == Kind::App) {
+        if (HWND tray = FindWindowW(L"Shell_TrayWnd", nullptr);
+            tray && MonitorFromWindow(tray, MONITOR_DEFAULTTONEAREST) == monitor) {
+            bottom = ThumbnailTop(tray, bottom);
+        }
+    }
+    const int y = static_cast<int>(bottom - kGap * g_card.s - g_card.card.bottom);
+    if (RECT now{}; IsWindowVisible(g_card.hwnd) && GetWindowRect(g_card.hwnd, &now) && now.left == x && now.top == y) return;
     SetWindowPos(g_card.hwnd, HWND_TOPMOST, x, y, g_card.w, g_card.h,
                  SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_NOOWNERZORDER);
 }
@@ -1555,6 +1651,9 @@ void Show(Kind kind, int value, bool muted, int holdMs = -1) {
         PlaceWindow(monitor);
         StartCapture(monitor);
         RenderBack();
+    } else {
+        PlaceWindow(monitor);  // Only moves if the kind, or the thumbnail, changed its place.
+        if (kindChanged) RenderBack();
     }
     if (g_card.phase != Phase::Shown) {
         if (g_card.phase == Phase::Hidden) {
@@ -1676,6 +1775,30 @@ bool ProcessHasId(DWORD pid, const std::wstring& aumid) {
     return find.found;
 }
 
+// The program behind a button whose name comes from its shortcut: Opera's window says nothing about itself, and the
+// taskbar calls it "OperaSoftware.OperaWebBrowser.…", as its pinned shortcut does.
+std::wstring ShortcutTarget(const std::wstring& aumid) {
+    ComPtr<IShellItem2> item;
+    static const PROPERTYKEY kLinkTarget = {{0xB9B4B3FC, 0x2B51, 0x4A42, {0xB5, 0xD8, 0x32, 0x41, 0x46, 0xAF, 0xCF, 0x25}}, 2};
+    PWSTR path = nullptr;
+    std::wstring out;
+    if (SUCCEEDED(SHCreateItemFromParsingName((L"shell:AppsFolder\\" + aumid).c_str(), nullptr, IID_PPV_ARGS(&item))) &&
+        SUCCEEDED(item->GetString(kLinkTarget, &path)) && path && path[1] == L':')
+        out = path;
+    CoTaskMemFree(path);
+    return out;
+}
+
+// The shortcut's own program, or the one its launcher keeps in a folder of its own (Discord, Claude: Update.exe or a
+// small claude.exe above app-1.2.3\\claude.exe).
+bool FromShortcut(const std::wstring& target, const std::wstring& exe) {
+    if (target.empty() || exe.empty()) return false;
+    if (SameId(target, exe)) return true;
+    const size_t dir = target.rfind(L'\\') + 1, name = exe.rfind(L'\\') + 1;
+    if (exe.size() <= dir || _wcsnicmp(target.c_str(), exe.c_str(), dir) != 0) return false;
+    return SameId(target.substr(dir), exe.substr(name)) || SameId(target.substr(dir), L"Update.exe");
+}
+
 struct AppAudio {
     std::vector<ComPtr<ISimpleAudioVolume>> volumes;
     std::wstring exe;  // For the icon.
@@ -1683,6 +1806,7 @@ struct AppAudio {
 
 AppAudio FindAppAudio(const std::wstring& aumid) {
     AppAudio out;
+    const std::wstring target = ShortcutTarget(aumid);
     struct Proc { DWORD parent; std::wstring name; };
     std::vector<std::pair<DWORD, Proc>> procs;
     if (HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0); snap != INVALID_HANDLE_VALUE) {
@@ -1726,11 +1850,14 @@ AppAudio FindAppAudio(const std::wstring& aumid) {
             bool match = false;
             DWORD p = pid;
             for (int depth = 0; depth < 4 && p && !match; depth++) {
-                match = ProcessHasId(p, aumid);
+                match = ProcessHasId(p, aumid) || FromShortcut(target, ProcessPath(p));
                 const Proc* info = find(p);
                 const Proc* parent = info ? find(info->parent) : nullptr;
-                // Only up through the same program (its helper processes), never to its launcher.
-                p = info && parent && self && _wcsicmp(parent->name.c_str(), self->name.c_str()) == 0 ? info->parent : 0;
+                // Only up through the same program (its helper processes), never to its launcher. A WebView2's sound is of the
+                // program that shows it.
+                const bool web = info && _wcsicmp(info->name.c_str(), L"msedgewebview2.exe") == 0;
+                p = info && parent && self && (web || _wcsicmp(parent->name.c_str(), self->name.c_str()) == 0) ? info->parent : 0;
+                if (web) self = parent;
             }
             ComPtr<ISimpleAudioVolume> volume;
             if (match && SUCCEEDED(control.As(&volume))) {
@@ -1739,7 +1866,75 @@ AppAudio FindAppAudio(const std::wstring& aumid) {
             }
         }
     }
+    if (out.exe.empty()) out.exe = target;  // Silent for now: the icon all the same.
     return out;
+}
+
+// An app that has played nothing yet has no volume in Windows. The one asked for is kept and given to it when its sound
+// starts: Windows tells when, nothing polls. The card's thread only.
+void OnAppSession();
+struct OnSession final : IAudioSessionNotification {
+    std::atomic<ULONG> refs{1};
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id, void** out) override {
+        if (id != __uuidof(IUnknown) && id != __uuidof(IAudioSessionNotification)) return *out = nullptr, E_NOINTERFACE;
+        AddRef();
+        *out = this;
+        return S_OK;
+    }
+    ULONG STDMETHODCALLTYPE AddRef() override { return ++refs; }
+    ULONG STDMETHODCALLTYPE Release() override {
+        const ULONG left = --refs;
+        if (!left) delete this;
+        return left;
+    }
+    HRESULT STDMETHODCALLTYPE OnSessionCreated(IAudioSessionControl*) override {
+        if (HWND h = g_osdWnd) PostMessageW(h, WM_OSD_SESSION, 0, 0);
+        return S_OK;
+    }
+};
+struct Waiting {
+    std::vector<std::pair<std::wstring, int>> apps;  // The button's id, the volume.
+    std::vector<ComPtr<IAudioSessionManager2>> outputs;
+    ComPtr<OnSession> notify;
+    void Stop() {
+        for (auto& m : outputs) m->UnregisterSessionNotification(notify.Get());
+        outputs.clear();
+        notify.Reset();
+    }
+    void Start() {
+        if (!outputs.empty()) return;
+        ComPtr<IMMDeviceEnumerator> enumerator;
+        ComPtr<IMMDeviceCollection> devices;
+        UINT count = 0;
+        if (FAILED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&enumerator))) ||
+            FAILED(enumerator->EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE, &devices)) || FAILED(devices->GetCount(&count)))
+            return;
+        notify.Attach(new OnSession);
+        for (UINT i = 0; i < count; i++) {
+            ComPtr<IMMDevice> device;
+            ComPtr<IAudioSessionManager2> manager;
+            ComPtr<IAudioSessionEnumerator> sessions;
+            int n = 0;
+            if (SUCCEEDED(devices->Item(i, &device)) &&
+                SUCCEEDED(device->Activate(__uuidof(IAudioSessionManager2), CLSCTX_ALL, nullptr,
+                                           reinterpret_cast<void**>(manager.GetAddressOf()))) &&
+                SUCCEEDED(manager->RegisterSessionNotification(notify.Get()))) {
+                // Windows only tells who has already asked for the list.
+                if (SUCCEEDED(manager->GetSessionEnumerator(&sessions))) sessions->GetCount(&n);
+                outputs.push_back(manager);
+            }
+        }
+    }
+};
+[[clang::no_destroy]] Waiting g_waiting;
+
+void OnAppSession() {
+    std::erase_if(g_waiting.apps, [](const auto& app) {
+        AppAudio found = FindAppAudio(app.first);
+        for (auto& v : found.volumes) v->SetMasterVolume(app.second / 100.0f, nullptr);
+        return !found.volumes.empty();
+    });
+    if (g_waiting.apps.empty()) g_waiting.Stop();
 }
 
 // The app's icon for the card (16 px at the card's scale), drawn by GDI into a
@@ -1849,7 +2044,16 @@ void OnAppVolume(int steps, POINT pt) {
         g_card.appIconMade = g_lvGfxMade;
     }
     if (app.volumes.empty()) {
-        Show(Kind::App, -1, false);  // The app plays nothing now.
+        auto kept = std::find_if(g_waiting.apps.begin(), g_waiting.apps.end(), [&](const auto& a) { return a.first == aumid; });
+        if (kept == g_waiting.apps.end()) {
+            // Windows keeps the last volume of each app but does not tell it: the last one this mod gave, or 100.
+            kept = g_waiting.apps.insert(g_waiting.apps.end(), {aumid, std::clamp(Wh_GetIntValue(aumid.c_str(), 100), 0, 100)});
+        }
+        const int step = g_settings.volumeStep, value = kept->second;
+        kept->second = std::clamp(steps > 0 ? (value / step + steps) * step : ((value + step - 1) / step + steps) * step, 0, 100);
+        Wh_SetIntValue(aumid.c_str(), kept->second);
+        g_waiting.Start();
+        Show(Kind::App, kept->second, false);
         return;
     }
     float scalar = 0;
@@ -1863,6 +2067,7 @@ void OnAppVolume(int steps, POINT pt) {
         v->SetMasterVolume(next / 100.0f, nullptr);
         if (steps > 0 && mute) v->SetMute(FALSE, nullptr);
     }
+    Wh_SetIntValue(aumid.c_str(), next);
     Show(Kind::App, next, mute && steps <= 0);
 }
 
@@ -1879,9 +2084,10 @@ void OnBrightness(int steps) {
         SetEvent(g_brightWake);
         return;
     }
-    const int step = g_settings.brightnessStep;
-    int next = std::clamp(current + steps * step, 0, 100);
-    g_brightTarget = next;
+    int next;
+    do {
+        next = std::clamp(current + steps * g_settings.brightnessStep, 0, 100);
+    } while (!g_brightTarget.compare_exchange_weak(current, next));
     SetEvent(g_brightWake);
     Show(Kind::Brightness, next, false);
 }
@@ -2098,6 +2304,9 @@ LRESULT CALLBACK OsdWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
                 OnAppVolume(notches, {GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)});
                 return 0;
             }
+            case WM_OSD_SESSION:
+                OnAppSession();
+                return 0;
             case WM_LV_FRAME:
                 if (!LvGlassFrame(wParam, g_card.phase != Phase::Hidden)) return 0;
                 g_meter.Begin();
@@ -2122,7 +2331,9 @@ LRESULT CALLBACK OsdWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
                 return 0;
             }
             case WM_OSD_BRIGHT:
-                if (lParam && g_brightTarget >= 0) Show(Kind::Brightness, g_brightTarget, false);
+                // wParam 1: the monitor does not answer yet ("—").
+                if (wParam) Show(Kind::Brightness, -1, false);
+                else if (g_brightTarget >= 0) Show(Kind::Brightness, g_brightTarget, false);
                 return 0;
             case WM_MOUSEACTIVATE:
                 return MA_NOACTIVATE;
@@ -2185,6 +2396,8 @@ void OsdThread() {
     g_card.appIcon.Reset();
     g_card.appIconPath.clear();
     g_appAudio = {};
+    g_waiting.Stop();
+    g_waiting.apps.clear();
     g_gfx = Gfx{};
     DestroyWindow(hwnd);
     CloseHandle(g_card.timer);

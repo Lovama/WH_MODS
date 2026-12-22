@@ -2,15 +2,15 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **Arquivo:** `mods/context-menu/context-menu-lv.wh.cpp` (5359 linhas) · versão 1.0-lv.24 · roda em `explorer.exe` · x86-64
+- **Arquivo:** `mods/context-menu/context-menu-lv.wh.cpp` (5378 linhas) · versão 1.0-lv.25 · roda em `explorer.exe` · x86-64
 - **O que faz:** Menu do botão direito em vidro desfocado ao vivo, desenhado pela GPU no Explorer, na área de trabalho e na barra de tarefas: animações suaves, itens organizados
 - **Configurações** (11): `iconRow`, `groupPrograms`, `animate`, `glass`, `askAssistants`, `terminalHere`, `quickNew`, `convert`, `tools`, `folderColor`, `powerCard`
 - **Ganchos e escutas** (3):
-  - 5310: `Wh_SetFunctionHook(reinterpret_cast<void*>(TrackPopupMenuEx), reinterpret_cast<void*>(TrackPopupMenu`
-  - 5312: `Wh_SetFunctionHook(reinterpret_cast<void*>(TrackPopupMenu), reinterpret_cast<void*>(TrackPopupMenu_H`
-  - 5316: `Wh_SetFunctionHook(exitDialog, reinterpret_cast<void*>(ExitWindowsDialog_Hook),`
-- **Mapa** (196 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/context-menu/context-menu-lv.wh.cpp`): 112 LvHandlerFailed · 145 LvThreadStart · 161 LvThread · 292 LvGfxNew · 366 LvThemeValue · 426 LvGlassUse · 481 LvGlassScreen · 494 LvGlassWatchScreen · 524 LvGlassJoinAccess · 540 LvGlassLook · 574 LvGlassProbe · 608 LvGlassDiffers · 791 LvGlassFrame · 4096 ExitWindowsDialog_Hook · 4220 RuntimeKey · 4870 RunLoop · 5068 RunMenu · 5265 TrackPopupMenuEx_Hook · 5272 TrackPopupMenu_Hook · 5295 Wh_ModInit · 5323 Wh_ModUninit · 5355 Wh_ModSettingsChanged
-- **Citado em:** `docs/CONEXOES.md`: 247 (Alt+F4 → cartão Desligar (20/12)) · `docs/TESTES.md`: 126 (Context Menu (lv) lv.19: Lixeira (2026-1) · `docs/TESTES-antigos.md`: 160 (context-menu-lv 1.0-lv.1 (substitui o Ni), 175 (context-menu-lv 1.0-lv.12 + lv-convert 1), 206 (context-menu-lv 1.0-lv.13 + explorer-gpu), 223 (Conexões (2026-12-12): Tema, Espiar com ), 248 (Ferramentas (2026-12-13): context-menu-l), 309 (Conversor: caber em um tamanho, juntar v), 550 (Context Menu (lv) 1.0-lv.18 e Bolinha su) · `docs/HISTORICO.md`: 80 (Grupo B: Conversor (lv-convert.cpp, cont)
+  - 5329: `Wh_SetFunctionHook(reinterpret_cast<void*>(TrackPopupMenuEx), reinterpret_cast<void*>(TrackPopupMenu`
+  - 5331: `Wh_SetFunctionHook(reinterpret_cast<void*>(TrackPopupMenu), reinterpret_cast<void*>(TrackPopupMenu_H`
+  - 5335: `Wh_SetFunctionHook(exitDialog, reinterpret_cast<void*>(ExitWindowsDialog_Hook),`
+- **Mapa** (197 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/context-menu/context-menu-lv.wh.cpp`): 112 LvHandlerFailed · 145 LvThreadStart · 161 LvThread · 293 LvGfxNew · 367 LvThemeValue · 427 LvGlassUse · 482 LvGlassScreen · 495 LvGlassWatchScreen · 525 LvGlassJoinAccess · 541 LvGlassLook · 575 LvGlassProbe · 609 LvGlassDiffers · 792 LvGlassFrame · 4110 ExitWindowsDialog_Hook · 4234 RuntimeKey · 4884 RunLoop · 5082 RunMenu · 5284 TrackPopupMenuEx_Hook · 5291 TrackPopupMenu_Hook · 5314 Wh_ModInit · 5342 Wh_ModUninit · 5374 Wh_ModSettingsChanged
+- **Citado em:** `docs/CONEXOES.md`: 247 (Alt+F4 → cartão Desligar (20/12)) · `docs/TESTES.md`: 132 (Context Menu (lv) lv.19: Lixeira (2026-1) · `docs/TESTES-antigos.md`: 160 (context-menu-lv 1.0-lv.1 (substitui o Ni), 175 (context-menu-lv 1.0-lv.12 + lv-convert 1), 206 (context-menu-lv 1.0-lv.13 + explorer-gpu), 223 (Conexões (2026-12-12): Tema, Espiar com ), 248 (Ferramentas (2026-12-13): context-menu-l), 309 (Conversor: caber em um tamanho, juntar v), 550 (Context Menu (lv) 1.0-lv.18 e Bolinha su) · `docs/HISTORICO.md`: 80 (Grupo B: Conversor (lv-convert.cpp, cont)
 
 <!-- /auto -->
 
@@ -62,3 +62,8 @@
   O ícone que ela tinha (Downloads tem o dele) fica guardado no mesmo `desktop.ini`, em `[LvCor] Antes`, e Padrão o devolve; as datas
   da pasta não mudam (a ordem "mais novo primeiro" fica). Configuração `folderColor`. **Medido:** 16 a 35 ms por pasta; a lista
   do Explorer GPU aberta troca na hora. Falta ver o submenu na tela.
+- **lv.25 (22/12): Cor da pasta dentro de Ferramentas, e a cor aparece na hora (P-038).** O grupo vai no fim de Ferramentas, depois de um
+  separador (com as ferramentas desligadas, volta ao primeiro nível). `ForgetFolderPreview` pede a prévia da pasta uma vez à força
+  (`IThumbnailCache`, `WTS_FORCEEXTRACTION`): é o que joga fora a prévia amarela guardada, em todos os tamanhos. Visto na tela: pasta com
+  arquivos, ícones grandes, verde em menos de 2 s.
+- Para fotografar o menu: a janela de vidro não sai em captura; pôr `glass` = 0 na configuração por alguns segundos e devolver.
