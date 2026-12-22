@@ -178,12 +178,20 @@ def leaks():
 
 
 def vigia_actions(days):
+    """O que o vigia fez, menos a volta de versão de um mod que já foi instalado de novo depois dela."""
     p = r'C:\ProgramData\Windhawk\lv-versoes\vigia.log'
     if not os.path.exists(p):
         return []
     lim = (datetime.datetime.now() - datetime.timedelta(days=days)).strftime('%Y-%m-%d %H:%M:%S')
     rows = [ln.strip() for ln in open(p, encoding='utf-8') if ln[:19] >= lim]
-    return ['Vigia agiu: ' + r for r in rows if ' AGIU ' in r or 'sem suspeito' in r or 'paro de mexer' in r][-3:]
+    rows = [r for r in rows if ' AGIU ' in r or 'sem suspeito' in r or 'paro de mexer' in r]
+    try:
+        import versoes
+        again = [(row[2], row[0]) for row in versoes.ultimos(days * 24) if row[1] == 'instalou']
+        rows = [r for r in rows if not any(f'→ {mod} ' in r and when > r[:19] for mod, when in again)]
+    except Exception:  # noqa: BLE001
+        pass
+    return ['Vigia agiu: ' + r for r in rows[-3:]]
 
 
 def task_ok():
