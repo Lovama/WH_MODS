@@ -10,6 +10,7 @@ Problema novo: o próximo número, no topo da tabela e no topo da lista. Status:
 
 | ID | Data | Mod | Problema | Status |
 |---|---|---|---|---|
+| P-049 | 22/12 | Taskbar Smooth Motion | Do 5º app aberto e fechado em diante, o mod animava peças que já não estavam na tela | resolvido |
 | P-048 | 22/12 | lv-convert | O conserto do P-047 travava a DLL do palco ao descarregar (pego no teste, antes de o dono usar) | resolvido |
 | P-047 | 22/12 | lv-convert, mods de vidro | Cada cartão aberto deixava uma placa de vídeo viva no Explorer | resolvido |
 | P-046 | 22/12 | Taskbar Smooth Motion | O risco do app esticava até 37 px antes de encolher | resolvido |
@@ -60,6 +61,15 @@ Problema novo: o próximo número, no topo da tabela e no topo da lista. Status:
 | P-001 | 10–14/12 | Island, Instant Thumbnail Previews | Travamento ao ligar o PC; quedas do XAML | resolvido |
 
 ---
+
+### P-049 · Botões reciclados da barra: o mod olhava para as peças velhas · resolvido
+- **Sintoma:** o sinal de som novo aparecia nas primeiras vezes e depois não aparecia mais. O teste passou várias vezes antes de falhar.
+- **Causa:** o Windows guarda 4 botões de apps fechados e remonta o botão por dentro ao reaproveitá-lo. O ícone e o risco guardados pelo mod ficavam
+  soltos: o risco dava x = −1137 e a cor parada, e o sinal ia parar longe. Defeito antigo: valia também para o tamanho do ícone no hover e no aperto.
+- **Solução:** lv.8: conferir a cada passada se a peça guardada ainda está dentro do botão (`IsInside`).
+- **Resultado:** `som_fundo.py`: antes, falha exata da 5ª vez em diante; depois, 10 de 10.
+- **Lição:** o que mexe com botões da barra se testa com mais de 5 apps abertos e fechados. E, num defeito intermitente, registrar os valores antes de
+  consertar: três suposições minhas (Win+V, avisos do Windows, desenho preso) estavam erradas ou eram só parte.
 
 ### P-048 · A placa de vídeo morrendo dentro do FreeLibrary trava tudo · resolvido
 - **Sintoma:** depois do conserto do P-047, uma conversão de teste no hospedeiro acabou a animação e o processo nunca fechou. A versão ficou instalada

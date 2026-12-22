@@ -626,3 +626,5 @@ PC, pode assumir o controle".
 - **Erro meu:** no P-043, de manhã, consertei só os dois mods novos e deixei escrito que os outros perdiam a placa "só ao descarregar"; o conversor perdia a
   cada uso.
 - **Erro meu, pego no teste (P-048):** a primeira versão do conserto do P-047 travava ao fim de uma conversão. Instalada ~15 minutos, sem uso.
+- **P-049:** o sinal de som sumia do 5º app em diante (botões reciclados). A versão do commit e6cce9c tinha o defeito; corrigido na mesma noite. O dono voltou
+  ao PC no meio: dali em diante só testes em segundo plano (`som_fundo.py`, novo).

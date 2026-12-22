@@ -751,8 +751,8 @@ struct Rect {
     double x = 0, y = 0, w = 0, h = 0;
 };
 
-// Who is making sound (lv.8): three small bars beside the running indicator, a composition visual handed to the button, so the
-// taskbar's layout never changes and the sign glides with its button.
+// Who is making sound (lv.8): three small bars beside the running indicator. A composition visual handed to the button, so
+// the taskbar's layout never changes and the sign glides with its button.
 enum class Sound { None, Playing, Muted };
 
 struct SoundSign {
@@ -967,7 +967,25 @@ void RemovePointerHandlers(TrackedButton& button) {
 // explorer (Windows.UI.Xaml.dll 0xc000027b). The hover highlight stays
 // instant.
 
+// Windows parks the buttons of closed apps and rebuilds their insides for the next one.
+bool IsInside(xaml::DependencyObject part, FrameworkElement const& button) {
+    for (int depth = 0; part && depth < 12; depth++) {
+        if (part == button) {
+            return true;
+        }
+        part = VisualTreeHelper::GetParent(part);
+    }
+    return false;
+}
+
 void FillButtonParts(TrackedButton& button) {
+    // lv.8 (P-049): until here, from the fifth app opened and closed on, this mod kept animating parts no longer on the screen.
+    if (button.icon && !IsInside(button.icon, button.element)) {
+        button.icon = nullptr;
+    }
+    if (button.indicator && !IsInside(button.indicator, button.element)) {
+        button.indicator = nullptr;
+    }
     if (!button.icon) {
         button.icon = FindChildByName(button.element, L"Icon", 6);
         if (button.icon && !button.icon.try_as<xc::Image>()) {
@@ -1125,6 +1143,18 @@ constexpr float kBarWidth = 2, kBarStep = 3, kSignGap = 3;
 
 std::map<std::wstring, Sound> g_sounds;  // By button. Taskbar thread.
 
+void RemoveSign(TrackedButton& button) {
+    if (!button.sign.root) {
+        return;
+    }
+    button.sign = {};
+    try {
+        xh::ElementCompositionPreview::SetElementChildVisual(button.element, nullptr);
+    } catch (...) {
+        // The element is already gone.
+    }
+}
+
 void UpdateSign(TrackedButton& button) {
     auto& sign = button.sign;
     auto found = g_sounds.find(button.appId);
@@ -1135,7 +1165,7 @@ void UpdateSign(TrackedButton& button) {
     auto compositor = g_anim.compositor;
     const auto duration = Ms(g_settings.durationMs * 0.8);
     // Where, and in which color: the indicator's own.
-    wfn::float3 at{(float)(button.rect.w / 2 + kSignGap), (float)(button.rect.h - 2), 0};
+    wfn::float3 at{(float)std::round(button.rect.w / 2 + kSignGap), (float)std::round(button.rect.h - 2), 0};
     winrt::Windows::UI::Color color{0xFF, 0x9A, 0x9A, 0x9A};
     if (Rect r; button.indicator && RectOf(button.indicator, button.element, &r) && r.w > 0.5 && r.h > 0.5) {
         at = {(float)std::round(r.x + (button.indicatorShown ? r.w : r.w / 2) + kSignGap), (float)std::round(r.y + r.h), 0};
@@ -1211,7 +1241,7 @@ struct SoundWatch {
     std::vector<std::wstring> ids;                               // The taskbar's buttons.
     winrt::Windows::System::DispatcherQueue queue{nullptr};      // The taskbar thread's.
     HANDLE wake = nullptr, quit = nullptr, thread = nullptr;     // `wake`: auto-reset.
-    std::atomic<bool> renew{true};                               // Sessions or devices came or went.
+    std::atomic<bool> renew{true}, devices{true};                // Sessions came or went; outputs did.
 };
 SoundWatch g_soundWatch;
 
@@ -1222,6 +1252,10 @@ struct SoundEvents final : IAudioSessionEvents, IAudioSessionNotification, IMMNo
         if (renew) g_soundWatch.renew = true;
         SetEvent(g_soundWatch.wake);
         return S_OK;
+    }
+    HRESULT Outputs() {
+        g_soundWatch.devices = true;
+        return Tell(true);
     }
     HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id, void** out) override {
         if (id == __uuidof(IUnknown) || id == __uuidof(IAudioSessionEvents)) *out = static_cast<IAudioSessionEvents*>(this);
@@ -1245,9 +1279,9 @@ struct SoundEvents final : IAudioSessionEvents, IAudioSessionNotification, IMMNo
     HRESULT STDMETHODCALLTYPE OnStateChanged(AudioSessionState state) override { return Tell(state == AudioSessionStateExpired); }
     HRESULT STDMETHODCALLTYPE OnSessionDisconnected(AudioSessionDisconnectReason) override { return Tell(true); }
     HRESULT STDMETHODCALLTYPE OnSessionCreated(IAudioSessionControl*) override { return Tell(true); }
-    HRESULT STDMETHODCALLTYPE OnDeviceStateChanged(LPCWSTR, DWORD) override { return Tell(true); }
-    HRESULT STDMETHODCALLTYPE OnDeviceAdded(LPCWSTR) override { return Tell(true); }
-    HRESULT STDMETHODCALLTYPE OnDeviceRemoved(LPCWSTR) override { return Tell(true); }
+    HRESULT STDMETHODCALLTYPE OnDeviceStateChanged(LPCWSTR, DWORD) override { return Outputs(); }
+    HRESULT STDMETHODCALLTYPE OnDeviceAdded(LPCWSTR) override { return Outputs(); }
+    HRESULT STDMETHODCALLTYPE OnDeviceRemoved(LPCWSTR) override { return Outputs(); }
     HRESULT STDMETHODCALLTYPE OnDefaultDeviceChanged(EDataFlow, ERole, LPCWSTR) override { return S_OK; }
     HRESULT STDMETHODCALLTYPE OnPropertyValueChanged(LPCWSTR, const PROPERTYKEY) override { return S_OK; }
 };
@@ -1282,37 +1316,53 @@ void SoundLoop() {
     std::map<std::wstring, Sound> told;
     auto drop = [&] {
         for (auto& s : sessions) s.control->UnregisterAudioSessionNotification(events.Get());
-        for (auto& m : outputs) m->UnregisterSessionNotification(events.Get());
         sessions.clear();
+    };
+    auto dropOutputs = [&] {
+        drop();
+        for (auto& m : outputs) m->UnregisterSessionNotification(events.Get());
         outputs.clear();
     };
     const HANDLE waits[2] = {g_soundWatch.quit, g_soundWatch.wake};
+    // A new session that starts to play between being listed and being listened to may never tell:
+    // for a moment after each arrival the list is read again.
+    ULONGLONG settle = 0;
     for (;;) {
-        if (g_soundWatch.renew.exchange(false)) {
-            drop();
+        if (g_soundWatch.renew.exchange(false)) settle = GetTickCount64() + 1500;
+        if (g_soundWatch.devices.exchange(false)) {
+            dropOutputs();
             ComPtr<IMMDeviceCollection> devices;
             UINT count = 0;
             if (SUCCEEDED(enumerator->EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE, &devices))) devices->GetCount(&count);
             for (UINT d = 0; d < count; d++) {
                 ComPtr<IMMDevice> device;
                 ComPtr<IAudioSessionManager2> manager;
+                if (SUCCEEDED(devices->Item(d, &device)) &&
+                    SUCCEEDED(device->Activate(__uuidof(IAudioSessionManager2), CLSCTX_ALL, nullptr, reinterpret_cast<void**>(manager.GetAddressOf()))) &&
+                    SUCCEEDED(manager->RegisterSessionNotification(events.Get()))) {
+                    outputs.push_back(manager);
+                }
+            }
+        }
+        const bool settling = GetTickCount64() < settle;
+        if (settling) {
+            std::map<DWORD, ULONGLONG> loud;
+            for (const auto& s : sessions) loud[s.pid] = std::max(loud[s.pid], s.loud);
+            drop();
+            for (auto& manager : outputs) {
                 ComPtr<IAudioSessionEnumerator> list;
                 int n = 0;
-                if (FAILED(devices->Item(d, &device)) ||
-                    FAILED(device->Activate(__uuidof(IAudioSessionManager2), CLSCTX_ALL, nullptr, reinterpret_cast<void**>(manager.GetAddressOf()))) ||
-                    FAILED(manager->RegisterSessionNotification(events.Get()))) {
-                    continue;
-                }
-                outputs.push_back(manager);
                 if (FAILED(manager->GetSessionEnumerator(&list)) || FAILED(list->GetCount(&n))) continue;
                 for (int i = 0; i < n; i++) {
                     Session s;
                     ComPtr<IAudioSessionControl2> more;
                     if (FAILED(list->GetSession(i, &s.control)) || FAILED(s.control.As(&more)) || more->IsSystemSoundsSession() == S_OK ||
-                        FAILED(more->GetProcessId(&s.pid)) || !s.pid || FAILED(s.control->QueryInterface(kSoundMeterId, reinterpret_cast<void**>(s.meter.GetAddressOf()))) || FAILED(s.control.As(&s.volume)) ||
-                        FAILED(s.control->RegisterAudioSessionNotification(events.Get()))) {
+                        FAILED(more->GetProcessId(&s.pid)) || !s.pid ||
+                        FAILED(s.control->QueryInterface(kSoundMeterId, reinterpret_cast<void**>(s.meter.GetAddressOf()))) ||
+                        FAILED(s.control.As(&s.volume)) || FAILED(s.control->RegisterAudioSessionNotification(events.Get()))) {
                         continue;
                     }
+                    s.loud = loud[s.pid];
                     sessions.push_back(std::move(s));
                 }
             }
@@ -1367,12 +1417,12 @@ void SoundLoop() {
                 });
             }
         }
-        // With no sound open it sleeps until Windows tells; with one open, twice a second it asks whether it is heard.
-        const DWORD r = WaitForMultipleObjects(2, waits, FALSE, open ? 500 : INFINITE);
+        // Just after an arrival it looks again soon. With no sound open it sleeps until Windows tells; with one open, twice a second it asks whether it is heard.
+        const DWORD r = WaitForMultipleObjects(2, waits, FALSE, settling ? 200 : open ? 500 : INFINITE);
         if (r == WAIT_OBJECT_0) break;
         if (r == WAIT_OBJECT_0 + 1 && WaitForSingleObject(g_soundWatch.quit, 40) == WAIT_OBJECT_0) break;  // Several come together.
     }
-    drop();
+    dropOutputs();
     enumerator->UnregisterEndpointNotificationCallback(events.Get());
 }
 
@@ -1381,7 +1431,7 @@ void StartSound() {
     if (w.thread || !g_settings.soundSign) return;
     w.wake = CreateEventW(nullptr, FALSE, FALSE, nullptr);
     w.quit = CreateEventW(nullptr, TRUE, FALSE, nullptr);
-    w.renew = true;
+    w.renew = w.devices = true;
     w.thread = LvThread(L"Barra: som", [] {
         winrt::init_apartment(winrt::apartment_type::multi_threaded);
         SoundLoop();
@@ -1451,6 +1501,7 @@ void ScanButtons() {
                 }
             }
             button.present = false;
+            RemoveSign(button);
             continue;
         }
 
@@ -1473,12 +1524,18 @@ void ScanButtons() {
         ReadIndicator(button);
         button.rect = rect;
         button.present = true;
-        if (g_settings.soundSign) {
+        if (rect.x < -1000 || rect.y < -1000) {  // Closed, and parked by the taskbar around -10000 for the next app.
+            RemoveSign(button);
+            button.appId.clear();
+        } else if (g_settings.soundSign) {
             std::wstring_view id;
             const auto name = xaml::Automation::AutomationProperties::GetAutomationId(element);
             if (std::wstring_view(name).starts_with(L"Appid: ")) {
                 id = std::wstring_view(name).substr(7);
                 while (!id.empty() && id.back() == L' ') id.remove_suffix(1);
+            }
+            if (button.appId != id) {
+                RemoveSign(button);  // The same element, now another app's.
             }
             button.appId = id;
             if (!id.empty()) soundIds.push_back(button.appId);
@@ -1496,6 +1553,7 @@ void ScanButtons() {
                 }
             }
             RemovePointerHandlers(it->second);
+            RemoveSign(it->second);
             it = state.buttons.erase(it);
         } else {
             ++it;
@@ -1666,11 +1724,8 @@ void Detach(bool resetVisuals) {
     }
     for (auto& [key, button] : state->buttons) {
         RemovePointerHandlers(button);
-        if (resetVisuals && button.sign.root) {
-            try {
-                xh::ElementCompositionPreview::SetElementChildVisual(button.element, nullptr);
-            } catch (...) {
-            }
+        if (resetVisuals) {
+            RemoveSign(button);
         }
         if (resetVisuals && g_anim.compositor) {
             ResetFacades(button.element);

@@ -10,7 +10,7 @@ import tela
 from PIL import Image, ImageGrab
 
 u = a.u
-CHILD = a.CHILD.replace("sys.stdin.readline(); t.after(0, t.destroy)", "sys.stdin.readline(); winsound.PlaySound(None, 0); sys.stdin.readline(); t.after(0, t.destroy)")
+CHILD = a.CHILD.replace("sys.stdin.readline(); t.after(0, t.destroy)", "sys.stdin.readline(); winsound.PlaySound(None, 0); sys.stdin.readline(); winsound.PlaySound(sys.argv[1], 9 | 131072); sys.stdin.readline(); t.after(0, t.destroy)")
 
 
 def main():
@@ -66,9 +66,12 @@ def main():
         say()
         gone = film('para', 3.2)
         a.check(len(sign(gone)[0]) < len(sign(front)[0]) - 3, f'parou: o sinal some ({len(sign(front)[0])} → {len(sign(gone)[0])})')
+        say()
+        again = film('toca de novo', 1.4)
+        a.check(len(sign(again)[0]) > len(sign(gone)[0]) + 3, f'de novo, sem abrir outro programa: volta ({len(sign(gone)[0])} → {len(sign(again)[0])})')
     finally:
         u.SetCursorPos(old.x, old.y)
-        for _ in range(3):
+        for _ in range(4):
             if child.poll() is None:
                 say()
         try:
