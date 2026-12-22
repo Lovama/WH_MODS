@@ -557,3 +557,4 @@ tudo sozinho. Garanta excelência."
   o que vem do registro do Windhawk se confere lá, não na nota. (5) Os testes minimizaram e restauraram o jogo dele muitas vezes (na garagem, nunca em partida) e
   deixaram algumas centenas de MB de memória de vídeo no Explorer até ele reiniciar.
 Ficou (PLANO): três decisões do dono (Windows Animations, arquivo de paginação, push) e o que só ele vê (TESTES).
+Commits: f5de73a. Push: não.
