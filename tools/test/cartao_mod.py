@@ -18,7 +18,7 @@ WH = r'C:\Program Files\Windhawk'
 CASES = {
     # mod: (arquivo, código que abre o cartão, [segundos das fotos])
     'battle': (r'mods\battle-sound\battle-sound-lv.wh.cpp',
-               'LoadSettings(); g_counts = true; g_gameName = L"World of Tanks"; ShowCard(GetDesktopWindow());', [1.2, 6.5]),
+               'LoadSettings(); g_gameName = L"World of Tanks"; g_call = wcsstr(GetCommandLineW(), L"-carrega") ? Call::Loading : Call::Battle; ShowCard(GetDesktopWindow());', [1.2]),
     'night': (r'mods\night\night-lv.wh.cpp', 'LoadSettings(); g_stop = CreateEventW(nullptr, TRUE, FALSE, nullptr); g_limit = true; g_held = 6; g_master = 0.9; '
               'g_night = wcsstr(GetCommandLineW(), L"-noite"); OpenPanel();', [1.2]),
 }
@@ -96,7 +96,7 @@ int wmain() {{
                     '-target', target, temp + '.cpp', '-o', temp + '.exe'] + field('compilerOptions').split(),
                    cwd=WH + r'\Compiler', check=True)
     tela.acordar()  # Com a tela apagada o compositor para e a foto sai sem o cartão (P-019).
-    p = subprocess.Popen([temp + '.exe'] + [a for a in sys.argv[2:] if a == '-noite'], stdout=subprocess.PIPE, text=True, encoding='utf-8', errors='replace')
+    p = subprocess.Popen([temp + '.exe'] + [a for a in sys.argv[2:] if a in ('-noite', '-carrega')], stdout=subprocess.PIPE, text=True, encoding='utf-8', errors='replace')
     box = None
     for line in p.stdout:
         print(line.rstrip())

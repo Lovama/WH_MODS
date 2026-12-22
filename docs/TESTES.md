@@ -4,6 +4,13 @@ O que ainda falta olhar, **o mais novo em cima**. `[ ]` falta ver, `[x]` visto o
 `tools/test/` e não entra aqui. O dono não quer rodada guiada (DECISOES): ele marca quando quiser. As listas de cada versão até
 16/12 estão em `docs/TESTES-antigos.md` (só consulta).
 
+## 22/12 fim da tarde: o aviso da partida
+
+- [ ] **Som da partida 1.2, numa partida de verdade:** na fila, sair do jogo. Quando a partida carrega (~30 s antes), o som toca e o cartão "Partida
+  encontrada" aparece; ao piscar, a contagem de 5. Clicar volta para o jogo? Insistir está bom ou irrita?
+- [ ] Minimizar e restaurar janelas sem o Windows Animations: igual ou melhor?
+- [ ] Depois de reiniciar: o segundo desligamento leva quanto?
+
 ## 22/12 à tarde: brilho e volume do app
 
 - [ ] Shift + roda depois de o monitor ter apagado sozinho (5 min parado): o brilho muda? Se ele acabou de ligar, o cartão pode mostrar

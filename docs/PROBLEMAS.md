@@ -10,7 +10,9 @@ Problema novo: o próximo número, no topo da tabela e no topo da lista. Status:
 
 | ID | Data | Mod | Problema | Status |
 |---|---|---|---|---|
-| P-041 | 22/12 | Windows (não é mod) | Gerenciador de Tarefas preso até ~5 s depois de aberto: não fecha antes disso | espera o dono |
+| P-043 | 22/12 | Som da partida, Noite | Cada abertura do cartão deixava uma placa de vídeo inteira viva no processo | resolvido |
+| P-042 | 22/12 | Som da partida | A partida do World of Tanks começou e o mod não avisou | monitorando |
+| P-041 | 22/12 | Windows (não é mod) | Gerenciador de Tarefas preso até ~5 s depois de aberto: não fecha antes disso | resolvido |
 | P-040 | 22/12 | Avisos de vidro | Ctrl + roda não mudava o Opera, nem app que ainda não tocou; cartão atrás da miniatura | resolvido |
 | P-039 | 22/12 | Avisos de vidro | Shift + roda mostrava o cartão e o brilho não mudava depois de o monitor apagar e voltar | resolvido |
 | P-038 | 22/12 | Context Menu | Cor da pasta não aparecia | resolvido |
@@ -22,10 +24,10 @@ Problema novo: o próximo número, no topo da tabela e no topo da lista. Status:
 | P-032 | 21/12 | lv-convert | Uma conversão contava como jogo em tela cheia: barra fora do topo, pílula sumia | resolvido |
 | P-031 | 21/12 | Window Motion | Barra escondida não subia com o mouse depois de voltar da área de trabalho | resolvido |
 | P-030 | 21/12 | testes | Um teste meu reiniciou o Explorer com o dono no PC | resolvido |
-| P-029 | 21/12 | Windows (desligar) | Desligar leva 1 a 6 min: o Windows zera 24 GB de arquivo de paginação | espera o dono |
+| P-029 | 21/12 | Windows (desligar) | Desligar leva 1 a 6 min: o Windows zera 24 GB de arquivo de paginação | monitorando |
 | P-028 | 21/12 | Windows Animations (oficial), Window Motion, Flip 3D | World of Tanks em tela cheia não voltava da área de trabalho | resolvido |
 | P-027 | 21/12 | Window Motion | O Windhawk recusava a página de configurações (texto com ": " sem aspas) | resolvido |
-| P-026 | 21/12 | Windows Animations (oficial) × Window Motion | Dois mods animam minimizar e restaurar | espera o dono |
+| P-026 | 21/12 | Windows Animations (oficial) × Window Motion | Dois mods animam minimizar e restaurar | resolvido |
 | P-025 | 21/12 | vigia | Voltou a versão do mod errado num laço de quedas | resolvido |
 | P-024 | 21/12 | Área de transferência, Segurar Win | Digitar esperava a área de transferência; atalhos mortos depois de Win+L | resolvido |
 | P-023 | 21/12 | Cartão de cópia, Barra de downloads | Linhas acordando para sempre sem nada a fazer | resolvido |
@@ -54,13 +56,39 @@ Problema novo: o próximo número, no topo da tabela e no topo da lista. Status:
 
 ---
 
-### P-041 · O Gerenciador de Tarefas demora a fechar · espera o dono
+### P-043 · O cartão de vidro não devolvia a placa de vídeo · resolvido
+- **Sintoma:** o processo do Som da partida com 218 linhas e o do Noite com 258, parados. Cada abertura do cartão somava 20 a 42 linhas do
+  driver da NVIDIA, que nunca saíam.
+- **Causa:** ao soltar os visuais do DirectComposition, as remoções ficam pendentes até o próximo `Commit`, e seguram o compositor, que segura
+  a placa (209 referências depois de "soltar tudo").
+- **Solução:** peça `lv-cartao`: `LetGo()` dá um `Commit` antes de `g_gfx = Gfx{}`. Som da partida 1.2, Noite 1.0.3.
+- **Resultado:** 0 referências; 10 linhas depois de três aberturas, 11 MB.
+- **Falta:** os outros mods com vidro soltam a placa só ao descarregar, sem esse `Commit`: cada reinstalação deixa uma para trás no Explorer (uma
+  parte do que o `saude.py` chama de possível vazamento em dias de muito teste). Pôr o `Commit` quando cada um for mexido.
+- **Lição:** soltar a GPU se confere contando as linhas do processo, não só a memória.
+
+### P-042 · A partida começou e o mod ficou calado · monitorando
+- **Sintoma:** o dono perdeu uma partida em 22/12: "o mod não me avisou quando a thumbnailzinha começou a piscar". O diário do jogo diz que ela
+  carregou às 15:51:37 e começou às 15:52:15.
+- **O que se provou:** nem o cartão abriu (cada abertura deixa linhas com hora de nascimento, P-043, e não há nenhuma nessa hora). E a saída
+  padrão do Windows, das 15:48 às 15:52:30, não era a do monitor: o som, se tocasse, só sairia lá.
+- **Causa (reproduzida com um jogo de mentira; a da partida dele não deixou registro):** o Windows só manda "piscou" (0x8006) quando o botão
+  estava apagado. Se ele já estava aceso por outro motivo (o jogo pediu a frente e o Windows negou), a piscada da partida chega como
+  "redesenhou" (6), que a 1.1 jogava fora. O mesmo com `FLASHW_ALL`.
+- **Solução (1.2):** três gatilhos em vez de um: o diário do jogo (a partida começa a carregar, ~30 s antes), "piscou", e "redesenhou" com
+  a partida já carregada. Som em todas as saídas ativas; insiste até ele voltar; e o `lv-partida.log` conta o que o mod viu e fez.
+- **Resultado:** `partida.py` 7 de 7: carregar → aviso em 0,5 s; botão já aceso → 0 ms; 4 saídas tocando. Falta uma partida de verdade.
+- **Lição:** um aviso que não pode falhar precisa de mais de um gatilho e de um registro. Um teste de som tem de olhar todas as saídas: o
+  antigo ficou "RUIM" só porque a padrão trocou no meio.
+
+### P-041 · O Gerenciador de Tarefas demora a fechar · resolvido (22/12)
 - **Sintoma:** "às vezes leva uns segundinhos para fechar". Medido: fechado 1,2 / 2,5 / 4 s depois de abrir, some em 3,6 / 2,3 / 0,8 s;
   aberto há 8 s, some em 38 ms. Sempre ~5,3 s depois de **abrir**.
 - **Causa:** ao abrir, uma linha dele pergunta o histórico de uso dos programas ao serviço DPS (Política de Diagnóstico). O serviço tenta ligar
   e sai com "Acesso negado", a pergunta só desiste depois de ~5 s, e ao fechar o Gerenciador espera essa linha. Nenhum mod na
   pilha. O serviço não grava desde julho: uma permissão do Windows neste PC está fora do padrão (detalhe só em `backups/`).
-- **Solução:** devolver a permissão padrão; é mudança no Windows, espera o ok. Sem isso: esperar 5 s antes de fechar.
+- **Solução:** a permissão padrão voltou, com o ok do dono ("Pode fazer os três"); o serviço liga. Como desfazer: `backups/`.
+- **Resultado:** fechado 3 s depois de abrir, a janela some em 56 a 95 ms (era ~1,9 s) e o processo sai em 116 a 165 ms.
 - **Lição:** `fecha_app.py` mede; o retrato pequeno (MiniDump) lido por `dumpstack.py --todas` diz em que cada linha espera; `wpr` +
   `xperf` (já instalados) mostram qual arquivo foi negado.
 
@@ -156,14 +184,15 @@ Problema novo: o próximo número, no topo da tabela e no topo da lista. Status:
 - **Lição:** provar uma trava com um teste que não faça mal se ela falhar. Teste que toma o PC: avisar e esperar o ok
   (DECISOES).
 
-### P-029 · Desligar e reiniciar levam de 1 a 6 minutos · espera o dono
+### P-029 · Desligar e reiniciar levam de 1 a 6 minutos · monitorando
 - **Sintoma:** os últimos 11 desligamentos: 223, 64, 124, 344, 161, 62, 58, 71, 157, 65 e 60 s. O dono passou a desligar no
   botão da torre.
 - **Causa:** `ClearPageFileAtShutdown = 1` (em `HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management`):
   o Windows escreve zeros no arquivo de paginação inteiro, de 24 GB fixos, a cada desligamento. Fechar programas e serviços
   leva só 4 a 14 s. O SSD quase cheio não é a causa, mas deixa a escrita mais lenta e irregular.
-- **Solução proposta:** voltar ao padrão do Windows (0). Expõe: o que ficou da memória nesse arquivo continua no disco, e quem
-  levar o SSD pode ler. Decisão do dono (é uma proteção).
+- **Solução (22/12, ok do dono):** o arquivo de paginação passou de 24 GB (até 48) para **4 GB (até 16)**, e continua sendo zerado: a proteção
+  fica. O uso máximo medido foi 452 MB. Vale depois do próximo reinício; esse primeiro desligamento ainda zera os 24 GB.
+- **Se faltar:** aviso de pouca memória ou um programa que fecha sozinho. A chave antiga está em `backups/`.
 - **Como testar:** a linha "Último desligamento" do `saude.py` (acima de 30 s ela diz LENTO).
 - **Lição:** desligar no botão da torre no meio disso corta gravações: foi assim que o `main` zerou (P-003).
 
@@ -189,12 +218,12 @@ Problema novo: o próximo número, no topo da tabela e no topo da lista. Status:
 - **Solução:** aspas (lv.12) e a regra `config` no fiscal, que a trava de commit também roda.
 - **Lição:** a conferência que só existia no `check.sh` não protegia o commit.
 
-### P-026 · Dois mods animam minimizar e restaurar · espera o dono
+### P-026 · Dois mods animam minimizar e restaurar · resolvido (22/12)
 - **Sintoma:** medido em 21/12: com o oficial **Windows Animations** e o **Window Motion** ligados, a janela "fantasma" do
   oficial fica ~100 ms por cima da janela já aberta. Com o oficial desligado, só a nossa (230 e 244 ms).
 - **Mais um efeito (P-028):** o oficial derruba jogos em tela cheia exclusiva ao voltar para eles. O World of Tanks está na
   lista de exclusão dele; qualquer outro jogo assim teria de entrar também.
-- **Solução proposta:** desligar o oficial (o Window Motion já faz tudo o que ele faz). Decisão do dono. Pode ser a causa do
+- **Solução:** o oficial foi desligado, com o ok do dono (voltar: `python tools/versoes.py ligar windows-animations`). Podia ser a causa do
   "Window Motion ainda pisca?" que ele não respondeu.
 - **Lição:** o `conflicts.py` só olhava os nossos mods; agora olha também os 13 oficiais ligados.
 

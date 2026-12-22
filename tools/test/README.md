@@ -54,11 +54,14 @@ toma o PC começa por ela.
 | `avisos.py app [nome]` | Ctrl + roda sobre o Opera e sobre um programa calado; o cartão fica acima da miniatura? | sim |
 | `fecha_app.py [voltas] [exe] [s aberto] [--perfil]` | Quanto um programa demora a fechar (padrão: Gerenciador de Tarefas) | sim |
 | `captura.py` | A Captura instalada, do recorte ao arquivo, com mouse e teclado simulados | sim |
-| `voltar.py` | O cartão Voltar para a partida: um jogo de mentira pisca e um clique o traz (~55 s, faz som) | sim |
+| `voltar.py` | O cartão Voltar para a partida: um clique traz o jogo de mentira (~5 s, faz som) | sim |
 | `wine.py [pausas]` | O Win+E abre sempre maximizado? 12 janelas com pausas diferentes (P-037) | sim |
 | `editor.py` | O editor da Captura: cliques, teclas, desfazer, cores, exportar, Salvar como e fixar, num programa à parte, com fotos | não |
 | `cartao_mod.py <battle ou night>` | Fotografa o cartão de um mod de ferramenta sem instalar | não |
-| `som.py`, `sons.py [--pagina]` | Som da partida: um jogo de mentira pisca e o mod toca; mede cada som | não (faz som) |
+| `partida.py` | Som da partida: um jogo de mentira carrega a partida e pisca, até com o botão já aceso; em quais saídas tocou (~1 min) | não (faz som) |
+| `sons.py [--pagina]` | Mede cada som do Som da partida | não (faz som) |
+| `piscadas.py [min] [arquivo]` | O que o Windows avisa dos botões da barra, ao lado do diário do World of Tanks | não |
+| `bin/saidas.exe <s> <classe ou pid>` | Em quais saídas de som um programa toca, e quando a padrão troca | não |
 
 ## Medir e investigar
 

@@ -2,7 +2,7 @@
 // @id              night-lv
 // @name            Noite (lv)
 // @description     Win+Alt+N: apaga a tela com o PC ligado e trabalhando, e um volume máximo que nenhum filme passa, com um botão para ouvi-lo
-// @version         1.0.2
+// @version         1.0.3
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         windhawk.exe
@@ -855,9 +855,7 @@ struct LvCard {
     void Destroy() {
         if (!hwnd) return;
         g_osdWnd = nullptr;
-        StopCapture();
-        Free();
-        g_gfx = Gfx{};
+        LetGo();
         DestroyWindow(hwnd);
         hwnd = nullptr;
         UnregisterClassW(cls, GetModuleHandleW(nullptr));
@@ -1032,6 +1030,15 @@ private:
         monitor = nullptr;
         opFrom = opTo = 0;
         opMs = 1;
+    }
+
+    // Solta a captura e a GPU. Sem o Commit o compositor guarda as remoções pendentes e nada morre: cada abertura
+    // deixava uma placa inteira viva (medido em 22/12: 209 referências e 20 a 42 linhas do driver por vez).
+    void LetGo() {
+        StopCapture();
+        Free();
+        if (g_gfx.dcomp) g_gfx.dcomp->Commit();
+        g_gfx = Gfx{};
     }
 
     bool Build(HMONITOR wanted) {
@@ -1245,9 +1252,7 @@ private:
                 if (wParam == kFreeTimer) {
                     KillTimer(hwnd, kFreeTimer);
                     if (open) return 0;
-                    StopCapture();
-                    Free();
-                    g_gfx = Gfx{};
+                    LetGo();
                     SetProcessWorkingSetSize(GetCurrentProcess(), SIZE_T(-1), SIZE_T(-1));
                     return 0;
                 }

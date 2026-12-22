@@ -2,7 +2,7 @@
 // @id              battle-sound-lv
 // @name            Som da partida (lv)
 // @description     Um som curto e um cartão para voltar quando a partida do World of Tanks vai começar e você está fora do jogo; e um som ao terminar uma conversão, cópia ou download longo
-// @version         1.1
+// @version         1.2
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         windhawk.exe
@@ -14,16 +14,16 @@
 /*
 # Som da partida (lv)
 
-Você entrou na fila, saiu do jogo e o botão do World of Tanks pisca na barra
-de tarefas: a partida vai começar. Este mod toca um som nessa hora.
+Você entrou na fila e saiu do jogo. Este mod avisa duas vezes que a partida
+vem: quando ela **começa a carregar** (uns 30 segundos antes) e quando o botão
+do World of Tanks **pisca** na barra (faltam 5 segundos). E insiste até você
+voltar.
 
-O jogo pisca o botão quando faltam **5 segundos** para os tanques poderem
-andar. Ele também pisca num convite de pelotão e no aviso de inatividade: o
-som toca nos três. Com o jogo na frente o botão não pisca, e não há som.
-
+- **Em todas as saídas de som:** alto-falantes, monitor e fone ao mesmo tempo,
+  seja qual for a padrão do Windows. Dá para usar só a padrão.
 - **Voltar para a partida:** junto com o som, um cartão de vidro embaixo, no
-  meio da tela, com a contagem. Clicar nele volta para o jogo; o botão direito o
-  dispensa. Há uma opção para voltar sozinho.
+  meio da tela, com a contagem. Clicar nele volta para o jogo; o botão direito
+  dispensa o cartão e cala o som. Há uma opção para voltar sozinho.
 - **Som ao terminar:** outro som quando acaba uma conversão, uma cópia do
   Explorer ou um download que demorou (20 segundos ou mais). Precisa do mod
   Barra de downloads (lv). Com um jogo em tela cheia na frente, fica calado.
@@ -34,9 +34,12 @@ som toca nos três. Com o jogo na frente o botão não pisca, e não há som.
   .m4a, .flac, .wma). Tocam os primeiros 20 segundos, no mesmo volume dos
   outros. Se o arquivo não abrir, toca a Gota.
 - **Outros jogos** que piscam o botão: acrescente o nome do .exe na lista.
-- Não mexe no jogo: nada é carregado nele e nada é lido dele. O mod ouve o
-  aviso que o Windows dá quando um botão da barra pisca.
-- Parado não gasta nada: só acorda com esse aviso.
+- O jogo também pisca num convite de pelotão e no aviso de inatividade: aí o
+  cartão só diz que o jogo está chamando.
+- Não mexe no jogo: nada é carregado nele nem enviado a ele. O mod ouve o aviso
+  que o Windows dá quando um botão da barra pisca e lê o diário que o jogo
+  escreve (`game.log`), só com o jogo aberto e fora da frente.
+- O que ele viu e fez fica em `%LOCALAPPDATA%\lv-partida.log`.
 */
 // ==/WindhawkModReadme==
 
@@ -82,6 +85,21 @@ som toca nos três. Com o jogo na frente o botão não pisca, e não há som.
   $name:pt-BR: Jogos
   $description: Programs whose taskbar button blinks when the battle begins
   $description:pt-BR: Programas que piscam o botão da barra quando a partida começa
+- early: true
+  $name: Warn as soon as the battle loads
+  $name:pt-BR: Avisar já quando a partida carrega
+  $description: "About 30 seconds before it begins (World of Tanks: read from its game.log)"
+  $description:pt-BR: "Uns 30 segundos antes de começar (World of Tanks: lido do game.log dele)"
+- insist: true
+  $name: Insist until you are back
+  $name:pt-BR: Insistir até você voltar
+  $description: Repeats the sound; a right click on the card silences it
+  $description:pt-BR: Repete o som; o botão direito no cartão cala
+- everywhere: true
+  $name: Play on every sound output
+  $name:pt-BR: Tocar em todas as saídas de som
+  $description: "Speakers, monitor and headphones at once (off: only the Windows default)"
+  $description:pt-BR: "Alto-falantes, monitor e fone ao mesmo tempo (desligado: só a padrão do Windows)"
 - card: true
   $name: Card to go back to the battle
   $name:pt-BR: Cartão para voltar à partida
@@ -90,8 +108,8 @@ som toca nos três. Com o jogo na frente o botão não pisca, e não há som.
 - autoReturn: false
   $name: Go back by itself
   $name:pt-BR: Voltar sozinho
-  $description: Brings the game to the front as soon as its button blinks, whatever you are doing
-  $description:pt-BR: Traz o jogo para a frente assim que o botão pisca, mesmo que você esteja digitando
+  $description: Brings the game to the front as soon as the battle loads or its button blinks, whatever you are doing
+  $description:pt-BR: Traz o jogo para a frente assim que a partida carrega ou o botão pisca, mesmo que você esteja digitando
 - doneSound: marimba
   $name: Sound when something finishes
   $name:pt-BR: Som ao terminar
@@ -201,9 +219,13 @@ static HANDLE LvThread(const wchar_t* name, Fn fn, DWORD* threadId = nullptr) {
 #include <dwrite.h>
 #include <dxgi1_2.h>
 #include <inspectable.h>
+#include <audioclient.h>
+#include <endpointvolume.h>
+#include <functiondiscoverykeys_devpkey.h>
 #include <mfapi.h>
 #include <mfidl.h>
 #include <mfreadwrite.h>
+#include <mmdeviceapi.h>
 #include <mmsystem.h>
 #include <windowsx.h>
 #include <wrl/client.h>
@@ -216,6 +238,7 @@ static HANDLE LvThread(const wchar_t* name, Fn fn, DWORD* threadId = nullptr) {
 #include <functional>
 #include <initializer_list>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <string_view>
@@ -925,9 +948,7 @@ struct LvCard {
     void Destroy() {
         if (!hwnd) return;
         g_osdWnd = nullptr;
-        StopCapture();
-        Free();
-        g_gfx = Gfx{};
+        LetGo();
         DestroyWindow(hwnd);
         hwnd = nullptr;
         UnregisterClassW(cls, GetModuleHandleW(nullptr));
@@ -1102,6 +1123,15 @@ private:
         monitor = nullptr;
         opFrom = opTo = 0;
         opMs = 1;
+    }
+
+    // Solta a captura e a GPU. Sem o Commit o compositor guarda as remoções pendentes e nada morre: cada abertura
+    // deixava uma placa inteira viva (medido em 22/12: 209 referências e 20 a 42 linhas do driver por vez).
+    void LetGo() {
+        StopCapture();
+        Free();
+        if (g_gfx.dcomp) g_gfx.dcomp->Commit();
+        g_gfx = Gfx{};
     }
 
     bool Build(HMONITOR wanted) {
@@ -1315,9 +1345,7 @@ private:
                 if (wParam == kFreeTimer) {
                     KillTimer(hwnd, kFreeTimer);
                     if (open) return 0;
-                    StopCapture();
-                    Free();
-                    g_gfx = Gfx{};
+                    LetGo();
                     SetProcessWorkingSetSize(GetCurrentProcess(), SIZE_T(-1), SIZE_T(-1));
                     return 0;
                 }
@@ -1683,9 +1711,122 @@ bool ReadFileSound(const std::wstring& path, Sound& s) {
 
 std::vector<uint8_t> g_wav, g_doneWav;  // PlaySound reads them while they play.
 std::wstring g_soundName, g_doneName;
-bool g_card = true, g_autoReturn = false, g_doneKinds[3] = {true, true, true};
+bool g_card = true, g_autoReturn = false, g_early = true, g_insist = true, g_everywhere = true, g_doneKinds[3] = {true, true, true};
 int g_doneSeconds = 20;
 std::vector<std::wstring> g_games;     // Lower case.
+
+// What the mod saw and did, so that a silent battle can be explained afterwards.
+void Note(const wchar_t* format, ...) {
+    wchar_t text[600], path[MAX_PATH];
+    va_list args;
+    va_start(args, format);
+    const int n = vswprintf(text, ARRAYSIZE(text), format, args);
+    va_end(args);
+    if (n < 0) return;
+    Wh_Log(L"%s", text);
+    if (!ExpandEnvironmentStringsW(L"%LOCALAPPDATA%\\lv-partida.log", path, ARRAYSIZE(path))) return;
+    HANDLE file = CreateFileW(path, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_ALWAYS, 0, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return;
+    LARGE_INTEGER size{};
+    if (GetFileSizeEx(file, &size) && size.QuadPart > 256 * 1024) {  // Months of battles: the older half goes.
+        CloseHandle(file);
+        const std::wstring old = std::wstring(path) + L".1";
+        MoveFileExW(path, old.c_str(), MOVEFILE_REPLACE_EXISTING);
+        file = CreateFileW(path, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_ALWAYS, 0, nullptr);
+        if (file == INVALID_HANDLE_VALUE) return;
+    }
+    SYSTEMTIME now;
+    GetLocalTime(&now);
+    wchar_t line[700];
+    swprintf(line, ARRAYSIZE(line), L"%04d-%02d-%02d %02d:%02d:%02d.%03d %ls\r\n", now.wYear, now.wMonth, now.wDay, now.wHour,
+             now.wMinute, now.wSecond, now.wMilliseconds, text);
+    char out[2100];
+    DWORD done = 0;
+    if (const int bytes = WideCharToMultiByte(CP_UTF8, 0, line, -1, out, sizeof(out), nullptr, nullptr); bytes > 1)
+        WriteFile(file, out, bytes - 1, &done, nullptr);
+    CloseHandle(file);
+}
+
+// One sound on every output at once. The Windows default may not be the one being listened to: it moves by itself when
+// a game changes the screen's mode (the monitor's output goes away for a moment).
+HANDLE g_hush = nullptr, g_player = nullptr;
+
+void PlayOnAll(const std::vector<uint8_t>& wav) {
+    struct Out {
+        ComPtr<IAudioClient> client;
+        ComPtr<IAudioRenderClient> render;
+        UINT32 size = 0, sent = 0;
+    };
+    const HRESULT com = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    {
+        const auto at = [&](size_t i) { return UINT32(wav[i]) | UINT32(wav[i + 1]) << 8 | UINT32(wav[i + 2]) << 16 | UINT32(wav[i + 3]) << 24; };
+        WAVEFORMATEX format{WAVE_FORMAT_PCM, 2, at(24), at(24) * 4, 4, 16, 0};  // As Wav() writes it.
+        const UINT32 frames = static_cast<UINT32>((wav.size() - 44) / 4);
+        ComPtr<IMMDeviceEnumerator> all;
+        ComPtr<IMMDeviceCollection> list;
+        UINT count = 0;
+        std::vector<Out> outs;
+        std::wstring names;
+        CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&all));
+        if (all && SUCCEEDED(all->EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE, &list))) list->GetCount(&count);
+        for (UINT i = 0; i < count; i++) {
+            ComPtr<IMMDevice> device;
+            Out o;
+            if (FAILED(list->Item(i, &device))) continue;
+            std::wstring name = L"?";
+            ComPtr<IPropertyStore> props;
+            PROPVARIANT v{};
+            static constexpr PROPERTYKEY kFriendly{{0xa45c254e, 0xdf1c, 0x4efd, {0x80, 0x20, 0x67, 0xd1, 0x46, 0xa8, 0x50, 0xe0}}, 14};
+            if (SUCCEEDED(device->OpenPropertyStore(STGM_READ, &props)) && SUCCEEDED(props->GetValue(kFriendly, &v)) && v.vt == VT_LPWSTR) name = v.pwszVal;
+            PropVariantClear(&v);
+            HRESULT hr = device->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr, reinterpret_cast<void**>(o.client.GetAddressOf()));
+            if (SUCCEEDED(hr)) hr = o.client->Initialize(AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY,
+                                                         5000000, 0, &format, nullptr);  // Half a second.
+            if (SUCCEEDED(hr)) hr = o.client->GetBufferSize(&o.size);
+            if (SUCCEEDED(hr)) hr = o.client->GetService(IID_PPV_ARGS(&o.render));
+            ComPtr<IAudioEndpointVolume> volume;
+            BOOL mute = FALSE;
+            float level = 1;
+            if (SUCCEEDED(device->Activate(__uuidof(IAudioEndpointVolume), CLSCTX_ALL, nullptr, reinterpret_cast<void**>(volume.GetAddressOf())))) {
+                volume->GetMute(&mute);
+                volume->GetMasterVolumeLevelScalar(&level);
+            }
+            wchar_t part[200];
+            if (SUCCEEDED(hr)) swprintf(part, ARRAYSIZE(part), L"; %ls %d%%%ls", name.c_str(), static_cast<int>(level * 100 + 0.5f), mute ? L" (mudo)" : L"");
+            else swprintf(part, ARRAYSIZE(part), L"; %ls falhou 0x%08X", name.c_str(), static_cast<unsigned>(hr));
+            names += part;
+            if (SUCCEEDED(hr)) outs.push_back(o);
+        }
+        const auto fill = [&](Out& o) {
+            UINT32 queued = 0;
+            BYTE* to = nullptr;
+            if (o.sent >= frames || FAILED(o.client->GetCurrentPadding(&queued))) return;
+            const UINT32 n = std::min(o.size - queued, frames - o.sent);
+            if (!n || FAILED(o.render->GetBuffer(n, &to))) return;
+            memcpy(to, wav.data() + 44 + size_t(o.sent) * 4, size_t(n) * 4);
+            o.render->ReleaseBuffer(n, 0);
+            o.sent += n;
+        };
+        for (Out& o : outs) fill(o);
+        for (Out& o : outs) o.client->Start();
+        Note(L"som em %d saída(s)%ls", static_cast<int>(outs.size()), names.c_str());
+        // Fed every 100 ms while it sounds; the end is by the clock, for an output may go away in the middle.
+        const ULONGLONG end = GetTickCount64() + ULONGLONG(frames) * 1000 / format.nSamplesPerSec + 150;
+        while (!outs.empty() && GetTickCount64() < end && WaitForSingleObject(g_hush, 100) == WAIT_TIMEOUT)
+            for (Out& o : outs) fill(o);
+        for (Out& o : outs) o.client->Stop();
+    }
+    if (SUCCEEDED(com)) CoUninitialize();
+}
+
+void Quiet() {
+    PlaySoundW(nullptr, nullptr, 0);
+    if (!g_player) return;
+    SetEvent(g_hush);
+    WaitForSingleObject(g_player, 3000);
+    CloseHandle(g_player);
+    g_player = nullptr;
+}
 
 std::wstring Lower(std::wstring text) {
     if (!text.empty()) CharLowerBuffW(text.data(), static_cast<DWORD>(text.size()));
@@ -1710,7 +1851,7 @@ bool LoadSettings() {
         if (!ready) Wh_Log(L"Can't play '%s': the drop instead", path.c_str());
     }
     if (!ready) sound = Make(name);
-    PlaySoundW(nullptr, nullptr, 0);  // Lets go of the old one before it is replaced.
+    Quiet();  // Lets go of the old one before it is replaced.
     const int volume = Wh_GetIntSetting(L"volume");
     g_wav = Wav(sound, volume);
     PCWSTR done = Wh_GetStringSetting(L"doneSound");
@@ -1722,6 +1863,9 @@ bool LoadSettings() {
     Wh_FreeStringSetting(done);
     g_card = Wh_GetIntSetting(L"card") != 0;
     g_autoReturn = Wh_GetIntSetting(L"autoReturn") != 0;
+    g_early = Wh_GetIntSetting(L"early") != 0;
+    g_insist = Wh_GetIntSetting(L"insist") != 0;
+    g_everywhere = Wh_GetIntSetting(L"everywhere") != 0;
     g_doneSeconds = std::max(0, Wh_GetIntSetting(L"doneSeconds"));
     g_doneKinds[0] = Wh_GetIntSetting(L"doneConvert") != 0;
     g_doneKinds[1] = Wh_GetIntSetting(L"doneCopy") != 0;
@@ -1745,6 +1889,20 @@ void Play(const std::vector<uint8_t>& wav) {
         Wh_Log(L"PlaySound failed (%u)", GetLastError());
 }
 
+// The battle's sound: on every output, or on the Windows default.
+void Ring() {
+    if (!g_everywhere) {
+        Play(g_wav);
+        Note(L"som na saída padrão");
+        return;
+    }
+    if (g_wav.empty()) return;
+    Quiet();
+    if (!g_hush) g_hush = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    ResetEvent(g_hush);
+    g_player = LvThread(L"Som em todas as saídas", [wav = g_wav] { PlayOnAll(wav); });
+}
+
 ////////////////////////////////////////////////////////////////////////////////
 // The taskbar button. Windows tells the shell (and whoever registers as one) each time a button blinks.
 
@@ -1753,26 +1911,37 @@ constexpr ULONGLONG kSeriesMs = 4000;              // The next blink comes soone
 constexpr double kStartSeconds = 45;               // A game that is opening blinks too, when Windows keeps it back.
 
 ////////////////////////////////////////////////////////////////////////////////
-// The card: the countdown, and a click goes back to the game.
+// The card: the battle is loading, the countdown, it began. A click goes back to the game.
 
+enum class Call { None, Loading, Battle, Other };  // Other: the game blinks for something else (a platoon, inactivity).
+Call g_call = Call::None;
 [[clang::no_destroy]] LvCard g_cardView;
-HWND g_game = nullptr;
-int g_left = 0;          // Seconds until the battle; negative: it began.
-bool g_counts = false;   // World of Tanks blinks at 5 s; what other games mean by it nobody knows.
+HWND g_main = nullptr, g_game = nullptr;
+UINT g_shellMessage = 0, g_taskbarCreated = 0;
+int g_age = 0;           // Seconds since this call began.
 bool g_over = false;
 std::wstring g_gameName;
-constexpr UINT_PTR kTick = 1;
-constexpr int kLeadSeconds = 5, kStaySeconds = 12;
+constexpr UINT_PTR kAlertTimer = 1, kWatchTimer = 2;
+constexpr int kLeadSeconds = 5;
 
-void HideCard() {
-    if (g_cardView.hwnd) KillTimer(g_cardView.hwnd, kTick);
+// A minimized game can still be the "foreground" window for a moment, when nothing else took its place.
+HWND Front() {
+    const HWND front = GetForegroundWindow();
+    return front && IsIconic(front) ? GetDesktopWindow() : front;
+}
+
+// Ends the call: back in the game, dismissed, or too late.
+void EndCall(const wchar_t* why) {
+    if (g_call == Call::None) return;
+    Note(L"fim do aviso: %ls", why);
+    g_call = Call::None;
+    KillTimer(g_main, kAlertTimer);
     g_cardView.Close();
-    g_game = nullptr;
+    Quiet();
 }
 
 // As the taskbar does it: a game in exclusive full screen must not be restored from outside (P-028).
 void GoToGame(HWND game) {
-    HideCard();
     if (!IsWindow(game)) return;
     // Without a click on the card this process may not take the front: an empty key makes it the last one used.
     INPUT in[2]{};
@@ -1784,93 +1953,257 @@ void GoToGame(HWND game) {
 }
 
 void DrawCard(LvCard& c) {
+    const int left = g_call == Call::Battle ? kLeadSeconds - g_age : 0;
     c.Box({12, 12, 48, 48}, 6, Rgba(0xFFFFFF, g_over ? 0.12f : 0.07f));
-    if (g_counts && g_left > 0) c.Text(std::to_wstring(g_left), {12, 12, 48, 48}, 14, Rgba(0xFFFFFF, 0.95f), true, LvCard::Center);
+    if (left > 0) c.Text(std::to_wstring(left), {12, 12, 48, 48}, 14, Rgba(0xFFFFFF, 0.95f), true, LvCard::Center);
     else c.Text(L"\xE7FC", {12, 12, 48, 48}, 16, Rgba(0xFFFFFF, 0.95f), false, LvCard::Center, true);  // Game controller
-    const std::wstring line = !g_counts ? g_gameName + L" está chamando" : g_left > 0 ? L"A partida vai começar" : L"A partida começou";
+    const std::wstring line = g_call == Call::Loading ? L"Partida encontrada" : g_call == Call::Other ? g_gameName + L" está chamando"
+                              : left > 0 ? L"A partida vai começar" : L"A partida começou";
     c.Text(line, {60, 11, c.width - 14, 31}, 14, Rgba(0xFFFFFF, 0.95f), true);
-    c.Text(L"Clique para voltar", {60, 30, c.width - 14, 48}, 12, Rgba(0xFFFFFF, g_over ? 0.95f : 0.70f));
+    c.Text(g_call == Call::Loading ? L"Está carregando. Clique para voltar" : L"Clique para voltar", {60, 30, c.width - 14, 48}, 12,
+           Rgba(0xFFFFFF, g_over ? 0.95f : 0.70f));
 }
 
-void ShowCard(HWND game) {
+bool ShowCard(HWND game) {
     g_game = game;
-    g_left = kLeadSeconds;
     g_over = false;
     auto& c = g_cardView;
     if (!c.hwnd) {
         c.width = 268;
         c.height = 60;
-        // In the middle, above the taskbar's place even while it hides.
+        // In the middle, above where the taskbar's thumbnails open: no window covers those, and the blinking button makes
+        // people hover it (docs/CONEXOES.md, LvThumbTop).
         c.place = [](const MONITORINFO& m, SIZE card, float s) {
-            return POINT{(m.rcMonitor.left + m.rcMonitor.right - card.cx) / 2, m.rcMonitor.bottom - LONG(60 * s) - card.cy};
+            const int usual = m.rcMonitor.bottom - static_cast<int>(224 * s);
+            int top = usual;
+            if (HWND tray = FindWindowW(L"Shell_TrayWnd", nullptr)) {
+                const auto told = reinterpret_cast<LONG_PTR>(GetPropW(tray, L"LvThumbTop"));
+                const int y = static_cast<int>(told - 0x10000);
+                if (told && y < usual && y > m.rcMonitor.bottom - static_cast<int>(750 * s)) top = y;
+            }
+            return POINT{(m.rcMonitor.left + m.rcMonitor.right - card.cx) / 2, top - LONG(84 * s) - card.cy};  // And the volume notice.
         };
         c.draw = DrawCard;
         c.mouse = [](UINT msg, WPARAM, D2D1_POINT_2F) {
-            if (msg == WM_LBUTTONUP) GoToGame(g_game);
-            else if (msg == WM_RBUTTONUP || msg == WM_MBUTTONUP) HideCard();
+            if (msg == WM_LBUTTONUP) {
+                const HWND game = g_game;
+                EndCall(L"clique no cartão");
+                GoToGame(game);
+            } else if (msg == WM_RBUTTONUP || msg == WM_MBUTTONUP) EndCall(L"dispensado");
             else if (const bool over = msg != WM_MOUSELEAVE; over != g_over) {
                 g_over = over;
                 g_cardView.Redraw();
             }
         };
-        c.other = [](UINT msg, WPARAM wParam, LPARAM lParam) -> LRESULT {
-            if (msg != WM_TIMER || wParam != kTick) return DefWindowProcW(g_cardView.hwnd, msg, wParam, lParam);
-            if (--g_left <= kLeadSeconds - kStaySeconds || GetForegroundWindow() == g_game) HideCard();
-            else if (g_counts && g_left >= 0) g_cardView.Redraw();
-            return 0;
-        };
-        if (!c.Create(L"LvBattleCard")) return;
+        if (!c.Create(L"LvBattleCard")) return false;
     }
-    if (!c.Open(MonitorFromPoint({0, 0}, MONITOR_DEFAULTTOPRIMARY))) return;
-    if (g_counts) c.Strip({12, 55, c.width - 12, 57}, g_glass.accent, 1, 0, kLeadSeconds * 1000.0);
+    if (!c.Open(MonitorFromPoint({0, 0}, MONITOR_DEFAULTTOPRIMARY))) return false;
+    if (g_call == Call::Battle) c.Strip({12, 55, c.width - 12, 57}, g_glass.accent, 1, 0, kLeadSeconds * 1000.0);
     else c.NoStrip();
-    SetTimer(c.hwnd, kTick, 1000, nullptr);
+    return IsWindowVisible(c.hwnd);
 }
 
-struct Blink {
-    ULONGLONG last = 0;
-};
-std::map<HWND, Blink> g_blinks;
-UINT g_shellMessage = 0, g_taskbarCreated = 0;
+// Rings again at these seconds, and gives up at the last one.
+constexpr int kRings[][8] = {{7, 14, 21, 28, 36, 44, 60, 90}, {2, 4, 7, 11, 16, 24, 34, 60}, {4, 10, 20, 0, 0, 0, 0, 0}};
 
-// The window's program is one of the games, and it has been open for a while.
-bool IsGameWaiting(HWND hwnd) {
+void StartCall(Call call, HWND game) {
+    g_call = call;
+    g_age = 0;
+    Ring();
+    if (g_card) Note(L"cartão: %ls", ShowCard(game) ? L"apareceu" : L"NÃO ABRIU");
+    g_game = game;
+    SetTimer(g_main, kAlertTimer, 1000, nullptr);
+    if (g_autoReturn) GoToGame(game);
+}
+
+void AlertSecond() {
+    if (g_call == Call::None) return;
+    if (!IsWindow(g_game)) return EndCall(L"o jogo fechou");
+    if (Front() == g_game) return EndCall(L"o jogo está na frente");
+    g_age++;
+    const auto& rings = kRings[static_cast<int>(g_call) - 1];
+    int last = 0;
+    for (int at : rings) last = std::max(last, at);
+    if (g_age >= last) return EndCall(L"ninguém voltou");
+    if (g_insist && std::find(std::begin(rings), std::end(rings), g_age) != std::end(rings)) Ring();
+    if (g_call == Call::Battle && g_age <= kLeadSeconds) g_cardView.Redraw();
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// The game: which window it is, whether it is in front, and what its own log says (only read, only while it is away).
+
+struct GameLog {
+    HANDLE file = INVALID_HANDLE_VALUE;
+    LONGLONG at = 0;
+    std::string rest;
+    bool battle = false;
+
+    bool Open() const { return file != INVALID_HANDLE_VALUE; }
+    void Close() {
+        if (Open()) CloseHandle(file);
+        *this = GameLog{};
+    }
+    // World of Tanks writes game.log one folder above its program (win64\WorldOfTanks.exe).
+    void Start(std::wstring exe) {
+        Close();
+        for (int up = 0; up < 2 && !Open(); up++) {
+            const size_t cut = exe.find_last_of(L'\\');
+            if (cut == std::wstring::npos) return;
+            exe.resize(cut);
+            file = CreateFileW((exe + L"\\game.log").c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+                               OPEN_EXISTING, 0, nullptr);
+        }
+        LARGE_INTEGER size{};
+        if (!Open() || !GetFileSizeEx(file, &size)) return Close();
+        at = std::max<LONGLONG>(0, size.QuadPart - 2 * 1024 * 1024);
+        More();  // Where it is now: no news.
+    }
+    // The new lines. True: a battle began to load.
+    bool More() {
+        LARGE_INTEGER size{};
+        if (!Open() || !GetFileSizeEx(file, &size)) return false;
+        if (size.QuadPart < at) at = 0, rest.clear();  // Written again from the start.
+        bool news = false;
+        char buffer[65536];
+        while (at < size.QuadPart) {
+            OVERLAPPED where{};
+            where.Offset = static_cast<DWORD>(at);
+            where.OffsetHigh = static_cast<DWORD>(at >> 32);
+            DWORD got = 0;
+            if (!ReadFile(file, buffer, sizeof(buffer), &got, &where) || !got) break;
+            at += got;
+            rest.append(buffer, got);
+            size_t from = 0;
+            for (size_t end; (end = rest.find('\n', from)) != std::string::npos; from = end + 1) {
+                const std::string_view line(rest.data() + from, end - from);
+                const size_t space = line.find("Space is changed: "), to = line.find("-> ", space == line.npos ? 0 : space);
+                if (space == line.npos || to == line.npos) continue;
+                const bool now = line.substr(to + 3, 6) == "Battle";  // BattleLoadingSpace, BattleSpace
+                news |= now && !battle;
+                battle = now;
+            }
+            rest.erase(0, from);
+        }
+        return news;
+    }
+};
+GameLog g_log;
+HWND g_watched = nullptr;      // The game's window, open and not in front.
+ULONGLONG g_awaySince = 0;
+std::wstring g_title;
+
+struct Program {
+    std::wstring path, name;
+    double seconds = 0;  // Since it opened.
+    bool game = false;
+};
+
+Program ProgramOf(HWND hwnd) {
+    Program p;
     DWORD pid = 0;
     GetWindowThreadProcessId(hwnd, &pid);
     HANDLE process = pid ? OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid) : nullptr;
-    if (!process) return false;
+    if (!process) return p;
     wchar_t path[1024];
     DWORD size = ARRAYSIZE(path);
-    std::wstring name;
-    if (QueryFullProcessImageNameW(process, 0, path, &size)) name = Lower(path);
-    name = name.substr(name.find_last_of(L'\\') + 1);
-    double seconds = kStartSeconds;
+    if (QueryFullProcessImageNameW(process, 0, path, &size)) p.path = path;
+    p.name = Lower(p.path.substr(p.path.find_last_of(L'\\') + 1));
     FILETIME created, exited, kernel, user, now;
     if (GetProcessTimes(process, &created, &exited, &kernel, &user)) {
         GetSystemTimeAsFileTime(&now);
         const auto ticks = [](FILETIME t) { return (LONGLONG(t.dwHighDateTime) << 32) | t.dwLowDateTime; };
-        seconds = (ticks(now) - ticks(created)) / 1e7;
+        p.seconds = (ticks(now) - ticks(created)) / 1e7;
     }
     CloseHandle(process);
-    if (std::find(g_games.begin(), g_games.end(), name) == g_games.end()) return false;
-    g_counts = name == L"worldoftanks.exe";
-    wchar_t title[64];
-    g_gameName = GetWindowTextW(hwnd, title, ARRAYSIZE(title)) ? title : name;
-    if (seconds < kStartSeconds) Wh_Log(L"%s blinked %.0f s after opening: not a battle", name.c_str(), seconds);
-    return seconds >= kStartSeconds;
+    p.game = std::find(g_games.begin(), g_games.end(), p.name) != g_games.end();
+    return p;
 }
 
-void OnBlink(HWND hwnd) {
+std::wstring TitleOf(HWND hwnd) {
+    wchar_t title[128];
+    return std::wstring(title, GetWindowTextW(hwnd, title, ARRAYSIZE(title)));
+}
+
+void StopWatching() {
+    g_watched = nullptr;
+    g_log.Close();
+    KillTimer(g_main, kWatchTimer);
+}
+
+// The game went behind (or was found there): from now on its log is read, once a second.
+void Watch(HWND hwnd, const Program& p) {
+    if (g_watched == hwnd) return;
+    g_watched = hwnd;
+    g_awaySince = GetTickCount64();
+    g_title = TitleOf(hwnd);
+    g_log.Close();
+    if (p.name == L"worldoftanks.exe") g_log.Start(p.path);
+    Note(L"%ls fora da frente; diário %ls", p.name.c_str(), !g_log.Open() ? L"não achado" : g_log.battle ? L"aberto (em partida)" : L"aberto (na garagem)");
+    if (g_log.Open()) SetTimer(g_main, kWatchTimer, 1000, nullptr);
+}
+
+HWND g_front = nullptr;  // The game's window, last seen in front.
+void FrontChanged() {
+    const HWND front = Front();
+    if (front && (front == g_front || front == g_watched || ProgramOf(front).game)) {
+        g_front = front;
+        if (g_watched == front) Note(L"jogo na frente");
+        if (g_watched) StopWatching();
+        EndCall(L"o jogo está na frente");
+    } else if (g_front && front) {
+        const HWND game = std::exchange(g_front, nullptr);
+        if (IsWindow(game)) Watch(game, ProgramOf(game));
+    }
+}
+
+// A game that is already open: when the mod starts, and when another one closes.
+BOOL CALLBACK FindGameIn(HWND hwnd, LPARAM) {
+    if (!IsWindowVisible(hwnd) || GetWindow(hwnd, GW_OWNER) || TitleOf(hwnd).empty()) return TRUE;
+    const Program p = ProgramOf(hwnd);
+    if (!p.game) return TRUE;
+    if (hwnd == Front()) g_front = hwnd;
+    else Watch(hwnd, p);
+    return FALSE;
+}
+void FindGame() { EnumWindows(FindGameIn, 0); }
+
+void WatchSecond() {
+    if (!IsWindow(g_watched)) return StopWatching();
+    if (!g_log.More()) return;
+    Note(L"o diário diz: a partida está carregando");
+    if (g_early && g_call == Call::None && Front() != g_watched) StartCall(Call::Loading, g_watched);
+}
+
+ULONGLONG g_lastBlink = 0;
+
+// `sure`: Windows said "it blinks". When the button was already lit for something else it only says "redraw".
+void OnBlink(HWND hwnd, bool sure) {
     const ULONGLONG now = GetTickCount64();
-    std::erase_if(g_blinks, [&](const auto& item) { return now - item.second.last > kSeriesMs; });
-    Blink& blink = g_blinks[hwnd];
-    const bool first = !blink.last;
-    blink.last = now;
-    if (!first || !IsGameWaiting(hwnd)) return;
-    Wh_Log(L"The battle is about to begin");
-    Play(g_wav);
-    if (g_autoReturn) GoToGame(hwnd);
-    else if (g_card) ShowCard(hwnd);
+    if (!sure && (hwnd != g_watched || !g_log.battle || now - g_awaySince < 3000)) return;
+    const bool same = now - g_lastBlink < kSeriesMs;
+    if (sure || !same) {
+        const Program p = ProgramOf(hwnd);
+        if (!p.game) return;
+        if (!sure) {
+            const std::wstring title = TitleOf(hwnd);
+            if (title != std::exchange(g_title, title)) return;  // Only a new title.
+        }
+        g_lastBlink = now;
+        if (same) return;
+        const wchar_t* how = sure ? L"piscou" : L"redesenhou o botão";
+        if (Front() == hwnd) return Note(L"%ls %ls, já na frente", p.name.c_str(), how);
+        if (!g_watched) Watch(hwnd, p);
+        if (g_log.Open()) g_log.More();
+        const bool known = g_log.Open() && g_watched == hwnd;  // Its log tells a battle from a platoon's invitation.
+        const bool battle = p.name == L"worldoftanks.exe" && (!known || g_log.battle);
+        if (p.seconds < kStartSeconds && !(known && g_log.battle))
+            return Note(L"%ls %ls %.0f s depois de abrir: não é partida", p.name.c_str(), how, p.seconds);
+        g_gameName = TitleOf(hwnd);
+        if (g_gameName.empty()) g_gameName = p.name;
+        if (g_call == Call::Battle) return;
+        Note(L"%ls %ls: %ls", p.name.c_str(), how, battle ? L"a partida vai começar" : L"está chamando");
+        StartCall(battle ? Call::Battle : Call::Other, hwnd);
+    }
 }
 
 // Barra de downloads tells when something finishes (docs/CONEXOES.md). wParam: 0 conversion, 1 copy, 2 download.
@@ -1884,9 +2217,23 @@ void OnDone(WPARAM kind, LPARAM seconds) {
 LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam) {
     if (message == g_shellMessage && g_shellMessage) {
         const HWND which = reinterpret_cast<HWND>(lParam);
-        if (wParam == kFlash) OnBlink(which);
-        else if ((wParam & 0x7FFF) == HSHELL_WINDOWACTIVATED && which == g_game) HideCard();  // Already back.
-        else if (wParam == HSHELL_WINDOWDESTROYED && which == g_game) HideCard();
+        const WPARAM what = wParam & 0x7FFF;
+        if (wParam == kFlash) OnBlink(which, true);
+        else if (what == HSHELL_REDRAW) OnBlink(which, false);
+        else if (what == HSHELL_WINDOWACTIVATED || what == HSHELL_GETMINRECT) FrontChanged();
+        else if (what == HSHELL_WINDOWDESTROYED && (which == g_watched || which == g_front)) {
+            g_front = nullptr;
+            if (g_call != Call::None && which == g_game) EndCall(L"o jogo fechou");
+            StopWatching();
+            FindGame();
+        } else if (what == HSHELL_WINDOWCREATED && which != Front()) {
+            if (const Program p = ProgramOf(which); p.game) Watch(which, p);  // It opened behind.
+        }
+        return 0;
+    }
+    if (message == WM_TIMER) {
+        if (wParam == kAlertTimer) AlertSecond();
+        else if (wParam == kWatchTimer) WatchSecond();
         return 0;
     }
     if (message == kDoneMessage) {
@@ -1918,18 +2265,22 @@ void Work() {
                                 nullptr, wc.hInstance, nullptr);
     if (!hwnd || !RegisterShellHookWindow(hwnd)) Wh_Log(L"No shell messages (%u)", GetLastError());
     if (hwnd) ChangeWindowMessageFilterEx(hwnd, kDoneMessage, MSGFLT_ALLOW, nullptr);  // From Explorer, which isn't elevated.
+    g_main = hwnd;
+    FindGame();
     const HANDLE waits[] = {g_stop, g_change};
     for (;;) {
         const DWORD r = MsgWaitForMultipleObjectsEx(2, waits, INFINITE, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
         if (r == WAIT_OBJECT_0) break;
         if (r == WAIT_OBJECT_0 + 1) {
             const bool done = LoadSettings();
-            Play(done ? g_doneWav : g_wav);  // So the owner hears the choice.
+            if (done) Play(g_doneWav);  // So the owner hears the choice.
+            else Ring();
         }
         MSG msg;
         while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) DispatchMessageW(&msg);
     }
-    PlaySoundW(nullptr, nullptr, 0);
+    StopWatching();
+    Quiet();
     g_cardView.Destroy();
     LvGlassJoinAccess();
     if (hwnd) {

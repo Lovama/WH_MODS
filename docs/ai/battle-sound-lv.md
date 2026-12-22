@@ -2,13 +2,13 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **Arquivo:** `mods/battle-sound/battle-sound-lv.wh.cpp` (2028 linhas) · versão 1.1 · roda em `windhawk.exe`
+- **Arquivo:** `mods/battle-sound/battle-sound-lv.wh.cpp` (2379 linhas) · versão 1.2 · roda em `windhawk.exe`
 - **O que faz:** Um som curto e um cartão para voltar quando a partida do World of Tanks vai começar e você está fora do jogo; e um som ao terminar uma conversão, cópia ou download longo
-- **Configurações** (47): `sound`, `drop`, `glass`, `pulse`, `rise`, `marimba`, `sonar`, `chord`, `call`, `file`, `drop`, `glass`, `pulse`, `rise`, `marimba`, `sonar`, `chord`, `call`, `file`, `volume`, `file`, `games`, `card`, `autoReturn`, `doneSound`, `none`, `drop`, `glass`, `pulse`, `rise`, `marimba`, `sonar`, `chord`, `call`, `none`, `drop`, `glass`, `pulse`, `rise`, `marimba`, `sonar`, `chord`, `call`, `doneSeconds`, `doneConvert`, `doneCopy`, `doneDownload`
+- **Configurações** (50): `sound`, `drop`, `glass`, `pulse`, `rise`, `marimba`, `sonar`, `chord`, `call`, `file`, `drop`, `glass`, `pulse`, `rise`, `marimba`, `sonar`, `chord`, `call`, `file`, `volume`, `file`, `games`, `early`, `insist`, `everywhere`, `card`, `autoReturn`, `doneSound`, `none`, `drop`, `glass`, `pulse`, `rise`, `marimba`, `sonar`, `chord`, `call`, `none`, `drop`, `glass`, `pulse`, `rise`, `marimba`, `sonar`, `chord`, `call`, `doneSeconds`, `doneConvert`, `doneCopy`, `doneDownload`
 - **Ganchos e escutas** (1):
-  - 1990: `Wh_SetFunctionHook(reinterpret_cast<BYTE*>(dos) + nt->OptionalHeader.AddressOfEntryPoint,`
-- **Mapa** (75 funções): 140 LvHandlerFailed · 167 LvThreadJob · 173 LvThreadStart · 189 LvThread · 241 capture · 242 directx · 243 direct3d11 · 268 IGraphicsCaptureItemInterop · 272 IDirect3DDxgiInterfaceAccess · 278 Gfx · 296 LvGfxNew · 301 FamilyExists · 312 EnsureGfx · 365 Rgba · 370 LvThemeValue · 378 ThemeGlass · 383 RefreshTheme · 397 LvGlassArea · 402 Capture · 430 LvGlassUse · 455 RequestBorderless · 485 LvGlassScreen · 498 LvGlassWatchScreen · 528 LvGlassJoinAccess · 542 LvLook · 544 LvGlassLook · 578 LvGlassProbe · 612 LvGlassDiffers · 635 OnFrame · 682 StopCapture · 709 StartCapture · 795 LvGlassFrame · 814 NowMs · 825 SinceMs · 836 EaseInOut · 843 Ease · 854 TargetBitmap · 863 Present · 886 LvCard · 1358 LvFullScreen · 1370 Role · 1380 Sound · 1391 Partial · 1395 Smooth · 1402 Strike · 1425 Harmonics · 1433 Room · 1475 Loudness · 1505 Level · 1531 Make · 1605 Wav · 1636 ReadFileSound · 1690 Lower · 1696 LoadSettings · 1743 Play · 1767 HideCard · 1774 GoToGame · 1786 DrawCard · 1795 ShowCard · 1830 Blink · 1837 IsGameWaiting · 1863 OnBlink · 1878 OnDone · 1884 WindowProc · 1904 Work · 1946 KeepAlive · 1951 EntryPoint_Hook · 1955 IsWindhawkProcess · 1965 Wh_ModInit · 1995 Wh_ModAfterInit · 2019 Wh_ModSettingsChanged · 2023 Wh_ModUninit
-- **Citado em:** `docs/TESTES.md`: 42 (21/12: revisão geral (o que só dá para v) · `docs/HISTORICO.md`: 547 (21/12 noite, fim: World of Tanks, deslig)
+  - 2341: `Wh_SetFunctionHook(reinterpret_cast<BYTE*>(dos) + nt->OptionalHeader.AddressOfEntryPoint,`
+- **Mapa** (94 funções): 158 LvHandlerFailed · 185 LvThreadJob · 191 LvThreadStart · 207 LvThread · 264 capture · 265 directx · 266 direct3d11 · 291 IGraphicsCaptureItemInterop · 295 IDirect3DDxgiInterfaceAccess · 301 Gfx · 319 LvGfxNew · 324 FamilyExists · 335 EnsureGfx · 388 Rgba · 393 LvThemeValue · 401 ThemeGlass · 406 RefreshTheme · 420 LvGlassArea · 425 Capture · 453 LvGlassUse · 478 RequestBorderless · 508 LvGlassScreen · 521 LvGlassWatchScreen · 551 LvGlassJoinAccess · 565 LvLook · 567 LvGlassLook · 601 LvGlassProbe · 635 LvGlassDiffers · 658 OnFrame · 705 StopCapture · 732 StartCapture · 818 LvGlassFrame · 837 NowMs · 848 SinceMs · 859 EaseInOut · 866 Ease · 877 TargetBitmap · 886 Present · 909 LvCard · 1386 LvFullScreen · 1398 Role · 1408 Sound · 1419 Partial · 1423 Smooth · 1430 Strike · 1453 Harmonics · 1461 Room · 1503 Loudness · 1533 Level · 1559 Make · 1633 Wav · 1664 ReadFileSound · 1719 Note · 1754 PlayOnAll · 1822 Quiet · 1831 Lower · 1837 LoadSettings · 1887 Play · 1893 Ring · 1916 Call · 1928 Front · 1934 EndCall · 1944 GoToGame · 1955 DrawCard · 1967 ShowCard · 2009 StartCall · 2019 AlertSecond · 2035 GameLog · 2095 Program · 2101 ProgramOf · 2122 TitleOf · 2127 StopWatching · 2134 Watch · 2146 FrontChanged · 2160 FindGameIn · 2168 FindGame · 2170 WatchSecond · 2180 OnBlink · 2211 OnDone · 2217 WindowProc · 2251 Work · 2297 KeepAlive · 2302 EntryPoint_Hook · 2306 IsWindhawkProcess · 2316 Wh_ModInit · 2346 Wh_ModAfterInit · 2370 Wh_ModSettingsChanged · 2374 Wh_ModUninit
+- **Citado em:** `docs/TESTES.md`: 49 (21/12: revisão geral (o que só dá para v) · `docs/HISTORICO.md`: 547 (21/12 noite, fim: World of Tanks, deslig)
 
 <!-- /auto -->
 
@@ -32,8 +32,8 @@
   primeiros 20 s, com o mesmo nivelamento; se o arquivo sumir, toca a Gota.
 - **Escolher:** Windhawk → Som da partida (lv) → Configurações. Ao salvar, o som escolhido toca uma vez.
 - **Outros jogos:** acrescentar o `.exe` na lista. Serve a qualquer programa que pisque o botão da barra.
-- **Testar:** `python tools/test/sons.py` (mede cada som; `--pagina` faz uma página para ouvir) e `python tools/test/som.py`
-  (jogo de mentira que pisca; escuta o medidor de áudio do mod, 1 min 20 s, em segundo plano, com som).
+- **Testar:** `python tools/test/sons.py` (mede cada som; `--pagina` faz uma página para ouvir) e `python tools/test/partida.py`
+  (jogo de mentira que carrega a partida e pisca, ~1 min, em segundo plano, com som; o `som.py` antigo saiu).
 - **Medido (21/12):** 340 e 78 ms entre a piscada e o som; outro programa piscando e jogo recém-aberto: silêncio; parado,
   0,0 ms de CPU em 10 s e 5 MB. Numa partida de verdade: em TESTES.
 - **1.1 (22/12): Voltar para a partida e Som ao terminar (ideias 66 e 67, escolhidas pelo dono).**
@@ -48,3 +48,17 @@
     o jogo de verdade.
 - **1.1, conferido na tela (22/12):** `python tools/test/voltar.py`: o cartão aparece sem tomar a frente, o clique traz o jogo (de mentira) em
   21 ms e o cartão some. Falta com o World of Tanks em tela cheia exclusiva.
+- **1.2 (22/12): refeito depois de uma partida perdida (P-042).** O dono: "o mod não me avisou quando a thumbnailzinha começou a piscar".
+  - **Três gatilhos:** o diário do jogo (`GameLog`: "Space is changed: … -> BattleLoadingSpace()", ~30 s antes; opção `early`), a piscada (0x8006) e
+    o "redesenhou" (6) com a partida carregada, longe da frente há 3 s e o mesmo título. O jogo pisca com `FLASHW_TRAY | FLASHW_TIMER`; se o
+    botão já estava aceso, o Windows só manda o 6.
+  - **O diário é só lido,** aberto deixando o jogo escrever e apagar, uma vez por segundo e **só** com o jogo aberto e fora da frente
+    (~0,1% de um núcleo). O jogo escreve com o arquivo sempre aberto, e nesse caso o Windows não garante o aviso de mudança de pasta: por isso
+    olhar o tamanho. O diário também separa partida de convite de pelotão ("está chamando").
+  - **`Ring` toca em todas as saídas ativas** (WASAPI, `everywhere`): a padrão do Windows muda sozinha quando um jogo troca o modo da tela. "Som ao
+    terminar" segue só na padrão.
+  - **Insiste** (`insist`, `kRings`): 7, 14, 21… s ao carregar; 2, 4, 7, 11… s ao piscar; para ao voltar, no botão direito, ou em 60 a 90 s.
+  - **Registro:** `%LOCALAPPDATA%\lv-partida.log` (cada aviso, o motivo de um silêncio, saídas e volumes). **Primeiro lugar a olhar se falhar.**
+  - O cartão fica acima de onde a miniatura abre (`LvThumbTop`): embaixo, ela o cobria. Janela minimizada não conta como "na frente" (`Front`).
+  - **Medido:** `partida.py` 7 de 7 (carregar → 0,5 s; já aceso → 0 ms; 4 de 4 saídas); clique traz o jogo em 62 ms; 10 linhas e 11 MB depois de
+    três cartões (antes, 218 linhas: P-043). **Falta uma partida de verdade.**

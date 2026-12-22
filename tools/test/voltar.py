@@ -1,8 +1,9 @@
-"""O cartão "Voltar para a partida": um jogo de mentira (WorldOfTanks.exe) pisca minimizado, e um clique no cartão traz ele.
+"""O cartão "Voltar para a partida": um jogo de mentira (WorldOfTanks.exe, minimizado) diz no diário
+que a partida está carregando, e um clique no cartão traz ele e cala o som.
 
   python tools/test/voltar.py
 
-~55 s (o mod só acredita num jogo aberto há 45 s). PC livre: clica no cartão. Faz um som.
+~5 s. PC livre: clica no cartão. Faz um som.
 """
 import ctypes, ctypes.wintypes as w, os, shutil, subprocess, sys, tempfile, time
 
@@ -27,14 +28,16 @@ def main():
     tela.acordar()
     tela.livre()
     folder = tempfile.mkdtemp(prefix='lv-voltar-')
-    game = os.path.join(folder, 'WorldOfTanks.exe')
-    shutil.copy(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'bin', 'pisca.exe'), game)
+    game = os.path.join(folder, 'win64', 'WorldOfTanks.exe')
+    os.mkdir(os.path.dirname(game))
+    open(os.path.join(folder, 'game.log'), 'w').close()
+    shutil.copy(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'bin', 'partida.exe'), game)
     front, at = u.GetForegroundWindow(), w.POINT()
     u.GetCursorPos(ctypes.byref(at))
-    fake, ok = subprocess.Popen([game, '47', '8'], stdout=subprocess.DEVNULL), False
+    fake, ok = subprocess.Popen([game, '1', '=BattleLoadingSpace', '20'], stdout=subprocess.DEVNULL), False
     try:
         t, card = time.time(), None
-        while time.time() - t < 58 and not card:
+        while time.time() - t < 8 and not card:
             h = u.FindWindowW('LvBattleCard', None)
             card = h if h and u.IsWindowVisible(h) else None
             time.sleep(.05)
@@ -48,7 +51,7 @@ def main():
             time.sleep(.1)
             u.mouse_event(2, 0, 0, 0, 0), u.mouse_event(4, 0, 0, 0, 0)
             t = time.time()
-            while time.time() - t < 2 and pid_of(u.GetForegroundWindow()) != fake.pid:
+            while time.time() - t < 2 and (pid_of(h := u.GetForegroundWindow()) != fake.pid or u.IsIconic(w.HWND(h))):
                 time.sleep(.01)
             h = u.GetForegroundWindow()
             ok = pid_of(h) == fake.pid and not u.IsIconic(w.HWND(h))

@@ -12,7 +12,7 @@
   - 1541: `!WindhawkUtils::SetFunctionHook(CreateWindowExA, CreateWindowExA_Hook, &g_createWindowExAOriginal)) `
   - 3564: `Wh_SetFunctionHook(entryPoint, (void*)EntryPoint_Hook, nullptr);`
 - **Mapa** (117 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/window-motion/window-motion-lv.wh.cpp`): 109 LvIsGameWindow · 1441 TrackHookProc · 1520 CreateWindowExW_Hook · 1528 CreateWindowExA_Hook · 1835 LvTickProc · 1847 LvTickStart · 1856 LvTickStop · 1864 LvWaitForTick · 3496 EntryPoint_Hook · 3510 Wh_ModInit · 3649 Wh_ModAfterInit · 3664 Wh_ModSettingsChanged · 3675 Wh_ModUninit
-- **Citado em:** `docs/TESTES.md`: 118 (Window Motion (lv) lv.8: fechar programa) · `docs/TESTES-antigos.md`: 225 (Conexões (2026-12-12): Tema, Espiar com ), 248 (Ferramentas (2026-12-13): context-menu-l)
+- **Citado em:** `docs/TESTES.md`: 125 (Window Motion (lv) lv.8: fechar programa) · `docs/TESTES-antigos.md`: 225 (Conexões (2026-12-12): Tema, Espiar com ), 248 (Ferramentas (2026-12-13): context-menu-l)
 
 <!-- /auto -->
 
@@ -94,7 +94,7 @@
     fiscal agora acusa (regra `config`).
 - **Dois mods animam minimizar e restaurar (21/12):** o oficial **Windows Animations** faz o mesmo que este. Com os dois
   ligados, a janela "fantasma" do oficial fica ~100 ms por cima da janela já aberta; com ele desligado, só a nossa (230 e
-  244 ms). Espera a decisão do dono (PLANO).
+  244 ms). O oficial foi desligado em 22/12, com o ok do dono.
 - **lv.13 (21/12): jogo em tela cheia fica de fora (P-028).** A janela dele nunca é escondida (cloak) nem animada, ao abrir,
   minimizar ou voltar (peça `lv-jogo`, `LvIsGameWindow`); com um jogo na frente, o processo central também não anima as outras
   janelas por cima (`GameOnScreen`: deixa com o Windows). Escondido enquanto toma a tela exclusiva, o jogo a perde e se

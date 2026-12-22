@@ -106,6 +106,9 @@ Escolheu 66, 67, 69, 70, 71 e 72, "faça o que achar melhor". Não marcou 68, 73
 - **Volume de um app** muda na hora, "right away", mesmo sem nada tocando ("não queria ter que dar play").
 - O cartão do volume de um app nunca fica atrás da miniatura.
 - Perguntou se precisa mesmo dos arquivos de paginação: a P-029 pode voltar à conversa.
+- **"Pode fazer os três"** (fim da tarde): desligar o Windows Animations, devolver a permissão do Windows e reduzir a paginação para 4 GB. Feito.
+- **Aviso da partida:** "refazer... eu perdi uma partida". Um aviso perdido custa a partida: melhor avisar demais (cedo, em todas as saídas, repetindo)
+  do que de menos. Cada parte se desliga nas configurações.
 
 ## Escolhas por mod
 

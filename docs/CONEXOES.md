@@ -296,6 +296,8 @@ ajuda): Flip 3D e Barra de captura. Conferir: `python tools/test/tela_cheia.py`.
 O `EVENT_SYSTEM_FOREGROUND` às vezes falta quando um jogo toma a tela. O certo é o *shell hook* (`RegisterShellHookWindow`
 numa janela de topo escondida + a mensagem registrada `SHELLHOOK`): 4 = ativada, 0x8004 = ativada em tela cheia, 0x8006 =
 botão piscando. Usam: Flip 3D (a ordem do Alt+Tab), Som da partida (a piscada).
+**O 0x8006 não é garantido:** só vem se o botão estava apagado; já aceso, ou com `FLASHW_ALL`, chega um 6 ("redesenhou"), o mesmo de um título novo
+(P-042). Ver ao vivo: `python tools/test/piscadas.py`.
 
 ## Quem mostra a cópia — Cartão de cópia e Barra de downloads (22/12)
 A janela `CopyCardLv` tem a propriedade `LvCopyCard` (o cartão cuida das cópias do Explorer: a pílula não as mostra) e, com o
@@ -315,9 +317,9 @@ escuro a tela continua "ligada" para o Windows: capturas, animações e testes f
 (`LvNightDark`) têm `NonRudeHWND`, `LvOwnGlass` e `LvMotionSkip`.
 
 ## Mods oficiais ligados ao lado dos nossos (21/12)
-`tools/conflicts.py` olha os 13. **Só um briga:** Windows Animations × Window Motion (os dois animam minimizar e restaurar;
-P-026, espera o dono). Convivem: Taskbar Auto-Hide When Maximized (decide quando esconder; o Autohide anima), Taskbar Clock
+`tools/conflicts.py` olha todos. O único que brigava, o Windows Animations, foi desligado em 22/12 (P-026: animava o mesmo que o Window
+Motion). Convivem: Taskbar Auto-Hide When Maximized (decide quando esconder; o Autohide anima), Taskbar Clock
 Customization (escreve o medidor que o Clique no medidor lê).
 ## A miniatura e o cartão do volume de um app (22/12)
 As Miniaturas (lv) põem na barra (`Shell_TrayWnd`) a propriedade `LvThumbTop` = y do topo da última miniatura + 0x10000. Os Avisos de vidro
-a leem para pôr o cartão do Ctrl + roda acima dela; sem a propriedade, usam 176 px a 100%. É a última posição conhecida, não "há uma aberta".
+e o Som da partida (24 px a mais, para não cobrir o volume) a leem para pôr o cartão acima dela; sem a propriedade, usam 176 px a 100%. É a última posição conhecida, não "há uma aberta".

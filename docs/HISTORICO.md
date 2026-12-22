@@ -594,3 +594,14 @@ Bluetooth sempre ligado?
 - Ferramentas: `brilho.py`, `avisos.py`, `fecha_app.py`, `sons.ps1`, `botoes.ps1`; `dumpstack.py` lê um retrato sem queda.
 - Erro meu: a 1.3.1 marcava a ordem de brilho como cumprida sem olhar a resposta; nenhum teste desligava o monitor e olhava a roda depois.
 Ficou: permissão do serviço (P-041), Windows Animations (P-026), paginação (P-029). Push: não.
+## 22/12 (três mudanças no Windows e o aviso da partida, fim da tarde)
+Pedido do dono: "Pode fazer os três, e refazer o do World of Tanks, pois eu perdi uma partida, o mod não me avisou quando a thumbnailzinha
+começou a piscar".
+- **Windows Animations (oficial) desligado** (P-026). **Permissão do serviço devolvida:** o Gerenciador de Tarefas fecha em 56 a 95 ms, era ~1,9 s
+  (P-041). **Paginação de 24 para 4 GB**, até 16, ainda zerada ao desligar; vale depois de reiniciar (P-029).
+- **Som da partida 1.2:** avisa ao carregar e ao piscar, em todas as saídas de som, insiste e guarda um registro. (P-042)
+- **Noite 1.0.3 e a peça `lv-cartao`:** devolvem a placa de vídeo ao fechar. (P-043)
+- **Testes:** `partida.py` (no lugar do `som.py`), `piscadas.py`, `saidas.exe`; `voltar.py` caiu de 55 para 5 s.
+- **Erros meus:** a 1.1 nunca foi vista numa partida de verdade e não deixava registro; um teste de piscar tomou o foco por ~20 s com o dono no
+  PC; e chamei de "defeito do som" um engano do medidor (a saída padrão trocou no meio), corrigido na mesma sessão.
+Ficou: reiniciar uma vez; uma partida de verdade. Push: não.

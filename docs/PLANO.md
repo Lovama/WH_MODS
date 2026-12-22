@@ -39,12 +39,9 @@ Marcar aqui a cada item pronto. Palavras dele em `DECISOES.md` ("Lote de 22/12")
 
 ## Espera o dono
 
-- **Gerenciador de Tarefas lento (P-041):** devolver uma permissão padrão do Windows (uma linha, com volta; está em `backups/`).
-- **Desligar o Windows Animations (oficial):** o nosso Window Motion já faz o mesmo. Com os dois ligados, um "fantasma" fica
-  ~100 ms por cima da janela restaurada, e o oficial derruba jogos de tela cheia exclusiva (P-026, P-028; o World of Tanks já
-  está na exclusão dele).
-- **Desligar o PC em segundos (P-029):** o Windows zera 24 GB de arquivo de paginação a cada desligamento
-  (`ClearPageFileAtShutdown`). Voltar ao padrão expõe os restos de memória nesse arquivo a quem levar o SSD.
+- **Reiniciar o PC uma vez (P-029):** a paginação de 4 GB só vale depois disso. Conferir a linha "Último desligamento" do `saude.py` a partir do
+  segundo.
+- **Uma partida de verdade com o Som da partida 1.2 (P-042):** se falhar, ler o `%LOCALAPPDATA%\lv-partida.log`.
 
 ## Espera algo de fora
 
@@ -55,7 +52,7 @@ Marcar aqui a cada item pronto. Palavras dele em `DECISOES.md` ("Lote de 22/12")
 ## Falta o dono ver
 
 Os itens `[ ]` de `docs/TESTES.md`, o mais novo em cima (o `saude.py` conta). Antigos ainda sem resposta: microfone no Island,
-atalhos por segurar Win, avisos de volume e brilho, Shift+roda = brilho, Window Motion (ainda pisca? pode ser o P-026), Shift+X na
+atalhos por segurar Win, avisos de volume e brilho, Shift+roda = brilho, Window Motion (ainda pisca? o P-026 foi resolvido em 22/12), Shift+X na
 miniatura, prateleira da Área de transferência. **Ele não quer rodada guiada** (DECISOES): só lembrar se ele perguntar.
 
 ## Não sugerir de novo
@@ -63,7 +60,8 @@ miniatura, prateleira da Área de transferência. **Ele não quer rodada guiada*
 Feito, recusado ou decidido; detalhes em `PROBLEMAS.md` e `DECISOES.md`.
 - Memória/vazamento do Explorer → feito (P-008). O que sobra por janela (~1 MB, 4,4 MB de vídeo) não é mod nosso (P-033).
 - 180 fps e GPU nos mods → feito (P-009 a P-014, P-019 a P-023); o resto do Magic Pointer na GPU → não vale.
-- World of Tanks não volta da área de trabalho → feito (P-028). Desligar lento → causa achada (P-029), é decisão dele.
+- World of Tanks não volta da área de trabalho → feito (P-028). Desligar lento → feito (P-029), falta reiniciar.
+- Windows Animations → desligado a pedido dele (P-026). Gerenciador de Tarefas → feito (P-041).
 - Hash no menu, renomear em lote, PDF, texto da imagem, mapa de espaço, remover fundo, favoritos → recusados.
 - Cor de destaque tirada do fundo → testada e recusada (o roxo fica).
 - Mover o Windhawk de disco → já está no NVMe.
@@ -72,6 +70,7 @@ Feito, recusado ou decidido; detalhes em `PROBLEMAS.md` e `DECISOES.md`.
 
 ## Últimas sessões (detalhes no HISTORICO)
 
+- **22/12 fim da tarde:** Som da partida 1.2 (P-042), Windows Animations desligado, paginação menor, Gerenciador de Tarefas.
 - **21/12 noite, fim:** World of Tanks (P-028), desligar lento (P-029), barra presa (P-031), conversão × tela cheia (P-032), mod
   novo Som da partida.
 - **21/12 noite: revisão geral** (P-019 a P-027): vidro a 180, painel da ilha, barra escondida, laços eternos, processos
