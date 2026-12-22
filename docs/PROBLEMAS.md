@@ -10,6 +10,8 @@ Problema novo: o próximo número, no topo da tabela e no topo da lista. Status:
 
 | ID | Data | Mod | Problema | Status |
 |---|---|---|---|---|
+| P-035 | 22/12 | Media Island, Autohide | A barra se escondia antes de o painel da ilha fechar | monitorando |
+| P-034 | 22/12 | Barra de downloads, Cartão de cópia | Dois avisos da mesma cópia, um em cima do outro | resolvido |
 | P-033 | 21/12 | Explorer do Windows (não é mod nosso) | Cada janela de pasta deixa ~4,4 MB de memória de vídeo | aberto (baixo) |
 | P-032 | 21/12 | lv-convert | Uma conversão contava como jogo em tela cheia: barra fora do topo, pílula sumia | resolvido |
 | P-031 | 21/12 | Window Motion | Barra escondida não subia com o mouse depois de voltar da área de trabalho | resolvido |
@@ -45,6 +47,24 @@ Problema novo: o próximo número, no topo da tabela e no topo da lista. Status:
 | P-001 | 10–14/12 | Island, Instant Thumbnail Previews | Travamento ao ligar o PC; quedas do XAML | resolvido |
 
 ---
+
+### P-035 · A barra se escondia antes de o painel da ilha fechar · monitorando
+- **Sintoma (o dono, 22/12):** "Quando eu fecho a ilha e a taskbar encolhe antes de a ilha fechar, a ilha fica meio bugada pois
+  não tem para onde ir"; só visual, some depois.
+- **Causa:** fechar o painel anima de volta para a ilha, que mora na barra; o clique fora do painel também conta como "o mouse
+  saiu da barra", e o Autohide a escondia no meio da animação.
+- **Solução:** a ilha marca a barra com `LvKeepBar` enquanto o painel existe (lv.24) e o Autohide adia o esconder (vsync.6). Se a
+  barra já saiu, o painel fecha de uma vez.
+- **Como testar:** abrir o painel com a barra escondida, clicar fora. Falta ver na tela.
+- **Lição:** o que anima até a barra tem de segurar a barra.
+
+### P-034 · Dois avisos da mesma cópia · resolvido
+- **Sintoma (o dono, 22/12, com foto):** "tenho dois popups aí, o menor é inútil".
+- **Causa:** o Cartão de cópia e a Barra de downloads nasceram separados e os dois mostram cópias do Explorer.
+- **Solução:** o Cartão de cópia avisa que cuida delas; a pílula deixa as cópias para ele e fica acima dele quando tem um
+  download para mostrar.
+- **Resultado:** `pilula.py`: nada na cópia; com um download, a pílula termina 12 px acima do cartão.
+- **Lição:** ao criar um mod que mostra algo, procurar quem já mostra a mesma coisa.
 
 ### P-033 · Cada janela de pasta deixa memória de vídeo no Explorer · aberto (baixo)
 - **Sintoma:** medido em 21/12: cada janela de pasta aberta e fechada deixa ~4,4 MB de memória de vídeo, 0,7 MB de memória e

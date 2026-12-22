@@ -2,7 +2,7 @@
 // @id              copy-card-lv
 // @name            Cartão de cópia (lv)
 // @description     As cópias e movimentações do Explorador aparecem num cartão de vidro ao vivo (velocidade, tempo que falta, pausar e cancelar) no lugar da janela do Windows, que continua fazendo o trabalho; depois de apagar, mover ou renomear, um aviso de desfazer
-// @version         1.3
+// @version         1.4
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
@@ -165,6 +165,7 @@ void LoadSettings() {
 
 constexpr UINT WM_LV_FRAME = WM_APP + 0x703;   // A new capture frame.
 constexpr UINT WM_CC_UPDATE = WM_APP + 0x701;  // The reader has a new snapshot.
+constexpr UINT WM_CC_SETTINGS = WM_APP + 0x702;  // The settings changed.
 constexpr wchar_t kWindowClass[] = L"CopyCardLv";
 
 std::atomic<HWND> g_osdWnd{nullptr};  // The card's window (the capture code posts frames here).
@@ -1813,6 +1814,18 @@ void PlaceWindow() {
     SetWindowPos(g_card.hwnd, HWND_TOPMOST, x, y, g_card.w, g_card.h, SWP_NOACTIVATE | SWP_SHOWWINDOW);
 }
 
+// For the downloads bar (docs/CONEXOES.md): "LvCopyCard" says this mod shows the copies (the bar leaves them out), and
+// "LvCopyCardTop" is where the card begins on the screen while it shows (the bar floats above it).
+void TellDownloadsBar(bool shown) {
+    if (!g_card.hwnd) return;
+    if (g_settings.enabled) SetPropW(g_card.hwnd, L"LvCopyCard", reinterpret_cast<HANDLE>(1));
+    else RemovePropW(g_card.hwnd, L"LvCopyCard");
+    RECT rc{};
+    if (shown && GetWindowRect(g_card.hwnd, &rc))
+        SetPropW(g_card.hwnd, L"LvCopyCardTop", reinterpret_cast<HANDLE>(INT_PTR(rc.top + int(g_card.card.top)) + 0x10000));
+    else RemovePropW(g_card.hwnd, L"LvCopyCardTop");
+}
+
 void SetWaitable(HANDLE timer, double ms) {
     LARGE_INTEGER due;
     due.QuadPart = -static_cast<LONGLONG>(std::max(ms, 1.0) * 10000.0);
@@ -1841,6 +1854,7 @@ void OnUpdate() {
     if (shown.empty()) {
         if (g_card.phase == Phase::Shown) {
             g_card.phase = Phase::Closing;
+            TellDownloadsBar(false);
             AnimateOpacity(0.0, kOutMs);
             g_gfx.dcomp->Commit();
             SetWaitable(g_card.closeTimer, g_card.opMs + 20);
@@ -1873,6 +1887,7 @@ void OnUpdate() {
                                : g_card.monitor;
         if (!BuildVisuals(monitor, count)) return;
         PlaceWindow();
+        TellDownloadsBar(true);
         StartCapture(monitor);
     }
     bool repaint = false;
@@ -1917,6 +1932,9 @@ int HitButton(POINT pt) {
 LRESULT CALLBACK CardWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
     try {
         switch (msg) {
+            case WM_CC_SETTINGS:
+                TellDownloadsBar(g_card.phase == Phase::Shown);
+                return 0;
             case WM_CC_UPDATE:
                 OnUpdate();
                 return 0;
@@ -2019,6 +2037,7 @@ void UiThread() {
     g_card.hwnd = hwnd;
     g_card.closeTimer = CreateWaitableTimerW(nullptr, FALSE, nullptr);
     g_card.undoTimer = CreateWaitableTimerW(nullptr, FALSE, nullptr);
+    TellDownloadsBar(false);
     g_osdWnd = hwnd;
     HANDLE waits[3] = {g_quit, g_card.closeTimer, g_card.undoTimer};
     for (;;) {
@@ -2146,4 +2165,5 @@ void Wh_ModUninit() {
 
 void Wh_ModSettingsChanged() {
     LoadSettings();
+    if (HWND hwnd = g_osdWnd) PostMessageW(hwnd, WM_CC_SETTINGS, 0, 0);
 }

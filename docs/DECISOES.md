@@ -44,6 +44,7 @@ mudou, sem apagar.
 | Hash SHA-256/MD5 no menu | 20/12 | "não vi utilidade" (expliquei para que serve; continua não) |
 | Passar o resto do Magic Pointer para a GPU | 20/12 | ele perguntou "vale a pena?"; não vale: ~177 fps já |
 | Cor de destaque tirada do fundo | 20/12 | testou: "gosto mais do roxo padrão" (Tema 1.1, opção desligada) |
+| Comparar duas imagens (ideia 73) | 22/12 | "Já tenho iCAT nvidia para isso" |
 | Brilho, glow, névoa, granulado que clareia | — | usa modo escuro em tudo; nada que levante os pretos |
 | Investigar a memória do Explorer de novo | 20/12 | "você já não fez isso?": feito em P-008 |
 | Mover o Windhawk para outro disco | 20/12 | já está no NVMe (C:) |
@@ -84,6 +85,19 @@ só com ele longe do PC** (`python tools/test/tela.py` diz há quanto tempo ning
 No meio da revisão ele pediu mais três coisas (o resultado está no HISTORICO): World of Tanks que não voltava da área de
 trabalho, desligar lento, e o **Som da partida**: "o próprio jogo faz a thumbnail da taskbar piscar vermelho laranja quando
 começa, esse deve ser o trigger, quero ser capaz de escolher o som, mas crie simples modernos para mim (novo mod)".
+
+## Lote de 22/12 (do widget das ideias 66 a 74)
+
+Escolheu 66, 67, 69, 70, 71 e 72, "faça o que achar melhor". Não marcou 68, 73 (**"já tenho iCAT nvidia para isso"**: não sugerir), 74 e 15.
+- **69 Filtrar digitando:** "já não tenho isso?".
+- **72 Captura:** "quero deixar a captura top, com desenhos, círculos, quadrados (formas), mudar cores, tintas, bloco de texto,
+  recrie ela, deixe cheia de funcionalidades".
+- **Ilha:** "quando eu fecho a island e a taskbar encolhe antes da island fechar, a island fica meia bugada pois não tem para onde ir".
+- **Noite:** "gosto de deixar o Claude trabalhando enquanto eu durmo, gostaria de um mod que desligasse a tela se possível (se não
+  atrapalhar você), desligar somente o brilho do monitor... cuidado pois tenho desligar automático em 5 minutos, altere se precisar".
+- **Filme à noite:** "um threshold de volume máximo, para nunca passar daquilo, ter um botão que teste o volume máximo para eu ouvir".
+- **Cópia:** "tenho dois popups, o menor é inútil" (a pílula da Barra de downloads em cima do Cartão de cópia).
+- **Windows Animations:** perguntou "para que isso?" (desligar). Só explicar; não desligar sem o sim dele.
 
 ## Escolhas por mod
 

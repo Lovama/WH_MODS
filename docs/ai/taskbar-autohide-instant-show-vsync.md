@@ -2,19 +2,19 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **Arquivo:** `mods/taskbar-autohide-instant-show/taskbar-autohide-instant-show-vsync.wh.cpp` (1155 linhas) · versão 2.2-vsync.5 · roda em `explorer.exe` · x86-64
+- **Arquivo:** `mods/taskbar-autohide-instant-show/taskbar-autohide-instant-show-vsync.wh.cpp` (1189 linhas) · versão 2.2-vsync.6 · roda em `explorer.exe` · x86-64
 - **O que faz:** Barra de tarefas oculta que aparece na hora, com animação travada no vsync
 - **Configurações** (11): `animationType`, `showSpeedup`, `hideSpeedup`, `showDuration`, `hideDuration`, `vsyncLock`, `frameRate`, `unhideDelay`, `hideDelay`, `oldTaskbarOnWin11`, `edgeDetection`
 - **Ganchos e escutas** (8):
-  - 848: `public: virtual void __cdecl TrayUI::SlideWindow(struct HWND__ *,struct tagRECT const *,struct HMONI`
-  - 854: `if (!HookSymbols(module, symbolHooks, ARRAYSIZE(symbolHooks))) {`
-  - 855: `Wh_Log(L"HookSymbols failed");`
-  - 963: `Wh_SetFunctionHook(ptr, hook.hookFunction, hook.pOriginalFunction);`
-  - 1095: `WindhawkUtils::SetFunctionHook(pKernelBaseLoadLibraryExW,`
-  - 1101: `WindhawkUtils::SetFunctionHook(`
-  - 1106: `WindhawkUtils::SetFunctionHook(pKernelBaseSleep, Sleep_Hook,`
-  - 1112: `WindhawkUtils::SetFunctionHook(pSetTimer, SetTimer_Hook,`
-- **Mapa** (39 funções): 116 LvFrameMeter · 211 WinVersion · 231 TimerInitialize · 238 TimerGetCycles · 244 TimerGetSeconds · 259 FrameClock · 290 ReadCompositorTiming · 303 WaitUntil · 324 WaitForNextFrame · 367 LogFrameStats · 381 AnimationPriority · 402 EaseOutCubic · 407 EaseInCubic · 411 EaseOutQuint · 416 EaseInQuint · 421 EaseInOutCubic · 427 GetTickCount_Hook · 440 Sleep_Hook · 452 Lerp · 699 SetTimer_Hook · 721 FindTaskbarForMonitor · 741 IsTaskbarEffectivelyHidden · 762 IsCursorAtMonitorEdge · 773 EdgeCheckThreadProc · 814 StartEdgeCheckThread · 823 StopEdgeCheckThread · 833 HookTaskbarSymbols · 862 GetModuleVersionInfo · 889 GetExplorerVersion · 917 EXPLORER_PATCHER_HOOK · 935 HookExplorerPatcherSymbols · 978 IsExplorerPatcherModule · 1003 HandleLoadedExplorerPatcher · 1020 LoadLibraryExW_Hook · 1033 LoadSettings · 1061 Wh_ModInit · 1126 Wh_ModAfterInit · 1134 Wh_ModUninit · 1139 Wh_ModSettingsChanged
+  - 878: `public: virtual void __cdecl TrayUI::SlideWindow(struct HWND__ *,struct tagRECT const *,struct HMONI`
+  - 884: `if (!HookSymbols(module, symbolHooks, ARRAYSIZE(symbolHooks))) {`
+  - 885: `Wh_Log(L"HookSymbols failed");`
+  - 993: `Wh_SetFunctionHook(ptr, hook.hookFunction, hook.pOriginalFunction);`
+  - 1125: `WindhawkUtils::SetFunctionHook(pKernelBaseLoadLibraryExW,`
+  - 1131: `WindhawkUtils::SetFunctionHook(`
+  - 1136: `WindhawkUtils::SetFunctionHook(pKernelBaseSleep, Sleep_Hook,`
+  - 1142: `WindhawkUtils::SetFunctionHook(pSetTimer, SetTimer_Hook,`
+- **Mapa** (42 funções): 116 LvFrameMeter · 211 WinVersion · 231 TimerInitialize · 238 TimerGetCycles · 244 TimerGetSeconds · 259 FrameClock · 290 ReadCompositorTiming · 303 WaitUntil · 324 WaitForNextFrame · 367 LogFrameStats · 381 AnimationPriority · 402 EaseOutCubic · 407 EaseInCubic · 411 EaseOutQuint · 416 EaseInQuint · 421 EaseInOutCubic · 427 GetTickCount_Hook · 440 Sleep_Hook · 452 Lerp · 701 SetTimer_Hook · 723 KeepBarProc · 731 FindOwnTaskbar · 741 WatchKeepBar · 751 FindTaskbarForMonitor · 771 IsTaskbarEffectivelyHidden · 792 IsCursorAtMonitorEdge · 803 EdgeCheckThreadProc · 844 StartEdgeCheckThread · 853 StopEdgeCheckThread · 863 HookTaskbarSymbols · 892 GetModuleVersionInfo · 919 GetExplorerVersion · 947 EXPLORER_PATCHER_HOOK · 965 HookExplorerPatcherSymbols · 1008 IsExplorerPatcherModule · 1033 HandleLoadedExplorerPatcher · 1050 LoadLibraryExW_Hook · 1063 LoadSettings · 1091 Wh_ModInit · 1156 Wh_ModAfterInit · 1165 Wh_ModUninit · 1173 Wh_ModSettingsChanged
 
 <!-- /auto -->
 
@@ -37,3 +37,5 @@
   quadro anterior; quando o timer acordava um pouco cedo, um período não bastava e o mesmo quadro saía duas vezes (até 235 fps
   numa animação). O `if` virou `while`. **Medido:** 25 vezes mostrar e esconder: 7 quadros a mais antes, 0 depois; 367
   animações desde a instalação: 180 a 184 fps, nenhum quadro atrasado.
+- **vsync.6 (22/12): espera quem está pendurado na barra (P-035).** Uma subclasse da barra (`KeepBarProc`, na linha dela) vê o
+  timer 2 (esconder) e, com a propriedade `LvKeepBar` na janela, o adia de 50 em 50 ms, só enquanto o painel da ilha existe.

@@ -2,7 +2,7 @@
 // @id              explorer-gpu-lv
 // @name            Explorer GPU (lv)
 // @description     Explorador de Arquivos desenhado pela GPU: listas fluidas, transições de pasta e aba, cores sólidas em camadas
-// @version         1.2.3-lv.17
+// @version         1.2.3-lv.18
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
@@ -148,6 +148,16 @@ Multiple Explorer Tabs, de Kitsune.
       $name:pt-BR: Ctrl+Shift+T reabre a última aba fechada
       $description: In an Explorer window, Ctrl+Shift+T opens the last closed tab or window again, as a new tab (the last 25 are kept).
       $description:pt-BR: Numa janela do Explorador, Ctrl+Shift+T abre de novo a última aba ou janela fechada, numa aba nova (guarda as 25 últimas).
+    - typeToFilter: true
+      $name: Typing filters the folder
+      $name:pt-BR: Digitar filtra a pasta
+      $description: Typing leaves only the items with that text; Backspace takes a letter back and Esc shows everything. Off, typing jumps to the first item that starts with the text.
+      $description:pt-BR: Digitar deixa só os itens com aquele texto; Backspace apaga uma letra e Esc mostra tudo. Desligado, digitar pula para o primeiro item que começa com o texto.
+    - pasteImage: true
+      $name: Ctrl+V saves a copied image as a file
+      $name:pt-BR: Ctrl+V cria um arquivo da imagem copiada
+      $description: In a folder or on the desktop, with an image on the clipboard, Ctrl+V creates the PNG there. Ctrl+Z undoes it.
+      $description:pt-BR: Numa pasta ou na área de trabalho, com uma imagem copiada, Ctrl+V cria o PNG ali. Ctrl+Z desfaz.
     - twoFingerContextMenu: true
       $name: Two-finger tap for context menus
       $description: On a touchscreen, tap an item or empty space with two fingers to show the same context menu as right-click.
@@ -311,6 +321,67 @@ Multiple Explorer Tabs, de Kitsune.
 #include <charconv>
 #include <stdexcept>
 #include <windhawk_utils.h>
+// ==lv-shared lv-base== (tools/shared.py copia shared/lv-base.h; editar lá, não aqui)
+// lv: an exception that would reach XAML (and make it end Explorer with
+// 0xc000027b) is caught and written here instead: the Windhawk log and
+// %LOCALAPPDATA%\lv-erros.log (tools/saude.py shows that file).
+static void LvHandlerFailed(const wchar_t* name, int line, unsigned hr) {
+    Wh_Log(L"lv: %s falhou (linha %d): 0x%08X", name, line, hr);
+    wchar_t path[MAX_PATH];
+    if (!ExpandEnvironmentStringsW(L"%LOCALAPPDATA%\\lv-erros.log", path, MAX_PATH)) return;
+    HANDLE file = CreateFileW(path, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                              nullptr, OPEN_ALWAYS, 0, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return;
+    SYSTEMTIME t;
+    GetLocalTime(&t);
+    wchar_t text[400];
+    int n = wsprintfW(text, L"%04u-%02u-%02u %02u:%02u:%02u %s %s linha %d 0x%08X\r\n",
+                       t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond,
+                       WH_MOD_ID, name, line, hr);
+    if (n > 0) {
+        char utf8[1200];
+        int bytes = WideCharToMultiByte(CP_UTF8, 0, text, n, utf8, sizeof(utf8), nullptr, nullptr);
+        DWORD written;
+        if (bytes > 0) WriteFile(file, utf8, bytes, &written, nullptr);
+    }
+    CloseHandle(file);
+}
+
+// lv: a thread of the mod's own that can't end the process. An exception
+// escaping a thread is std::terminate (0x40000015 in libc++.whl); here it is
+// written by LvHandlerFailed instead. Use for every new thread:
+//   HANDLE h = LvThread(L"Busca", [] { ... });   // close or wait on h as usual
+template <class Fn>
+struct LvThreadJob {
+    const wchar_t* name;
+    Fn fn;
+};
+
+template <class Fn>
+static DWORD WINAPI LvThreadStart(LPVOID param) {
+    LvThreadJob<Fn>* job = static_cast<LvThreadJob<Fn>*>(param);
+    try {
+        job->fn();
+    } catch (...) {
+#ifdef WINRT_BASE_H
+        LvHandlerFailed(job->name, __LINE__, static_cast<unsigned>(winrt::to_hresult().value));
+#else
+        LvHandlerFailed(job->name, __LINE__, 0xE06D7363u);  // C++ exception
+#endif
+    }
+    delete job;
+    return 0;
+}
+
+template <class Fn>
+static HANDLE LvThread(const wchar_t* name, Fn fn, DWORD* threadId = nullptr) {
+    auto* job = new LvThreadJob<Fn>{name, static_cast<Fn&&>(fn)};
+    HANDLE thread = CreateThread(nullptr, 0, LvThreadStart<Fn>, job, 0, threadId);
+    if (!thread) delete job;
+    return thread;
+}
+// ==/lv-shared lv-base==
+
 // ==lv-shared lv-quadros== (tools/shared.py copia shared/lv-quadros.h; editar lá, não aqui)
 // lv: frame meter. Begin() when a frame's work starts, End() after its
 // Commit/Present, Report() when the animation or the card ends. Report writes
@@ -2314,6 +2385,8 @@ enum class FolderPlacement { ExplorerDefault, AlwaysTop, AlwaysBottom, Mixed };
 std::atomic<FolderPlacement> g_folderPlacement{FolderPlacement::ExplorerDefault};
 std::atomic<bool> g_lvNewestFirst{true};  // lv: folders open newest first (Columns.newestFirst).
 std::atomic<bool> g_lvVideoPreview{true};  // lv: Hover.videoPreview (vídeo na miniatura).
+std::atomic<bool> g_lvTypeFilter{true};   // lv: typing filters the folder (Gestures.typeToFilter).
+std::atomic<bool> g_lvPasteImage{true};   // lv: Ctrl+V makes a file of a copied image (Gestures.pasteImage).
 std::atomic<bool> g_lvReopenTab{true};    // lv: Ctrl+Shift+T reopens a closed tab (Gestures.reopenClosedTab).
 struct ShellGroupSpec {
     PROPERTYKEY key{};
@@ -2973,7 +3046,9 @@ struct ShellVisibilityPolicy {
     bool showHidden = false;
     bool showProtected = false;
     bool showExtensions = true;
+    std::shared_ptr<const std::wstring> lvFilter;  // lv: the text typed to filter this folder (LvFilter).
     bool operator==(const ShellVisibilityPolicy& other) const {
+        if ((lvFilter ? *lvFilter : std::wstring()) != (other.lvFilter ? *other.lvFilter : std::wstring())) return false;
         return showHidden == other.showHidden &&
                showProtected == other.showProtected &&
                showExtensions == other.showExtensions;
@@ -3042,8 +3117,14 @@ ShellClickPolicy ReadShellClickPolicy() {
 // A protected-file override does not implicitly turn on ordinary hidden items.
 // SYSTEM alone is not protected: CFSFolder lists it (customized folders and
 // cloud drive roots commonly carry READONLY|SYSTEM).
+// lv: the typed text anywhere in the name; upper case and accents don't matter.
+bool LvNameMatches(const wchar_t* name, const std::wstring& text) {
+    return FindNLSStringEx(LOCALE_NAME_USER_DEFAULT, FIND_FROMSTART | LINGUISTIC_IGNORECASE | LINGUISTIC_IGNOREDIACRITIC,
+        name, -1, text.c_str(), int(text.size()), nullptr, nullptr, nullptr, 0) >= 0;
+}
 bool ShellItemVisible(DWORD attributes, const ShellVisibilityPolicy& policy,
                       const wchar_t* name) {
+    if (policy.lvFilter && name && !LvNameMatches(name, *policy.lvFilter)) return false;  // lv
     // Office owner/lock files are implementation details, not selectable
     // documents. Filter before publishing names/indices, even if hidden items
     // are shown or Office has not applied the hidden attribute yet. Keep
@@ -11053,6 +11134,8 @@ bool LoadSettings() {
     RefreshWheelSettings();
     g_lvNewestFirst.store(intSetting(L"Columns.newestFirst") != 0, std::memory_order_relaxed);  // lv
     g_lvReopenTab.store(intSetting(L"Gestures.reopenClosedTab") != 0, std::memory_order_relaxed);  // lv
+    g_lvTypeFilter.store(intSetting(L"Gestures.typeToFilter") != 0, std::memory_order_relaxed);  // lv
+    g_lvPasteImage.store(intSetting(L"Gestures.pasteImage") != 0, std::memory_order_relaxed);  // lv
     const auto placementSetting = stringSetting(L"Columns.folderPlacement");
     const wchar_t* placement = placementSetting.get();
     g_folderPlacement.store(
@@ -17409,6 +17492,7 @@ unsigned long long DateGroupingStamp(const ViewState& state) {
         (unsigned(now.wYear)<<9) | (unsigned(now.wMonth)<<5) | now.wDay;
 }
 
+constexpr UINT_PTR kLvFilterTimer = 0x4C56;  // lv filter
 void QueueDirectoryRefresh(ViewState& state, bool replacePending = false,
                            bool preserveViewport = false, bool verifyNamespace = false) {
     // The open folder's own list (column 0): a Shell change can arrive while a
@@ -17506,6 +17590,12 @@ void QueueDirectoryRefresh(ViewState& state, bool replacePending = false,
         ModLog(L"[GPU names] REFRESH folder=%s loaded=%d pending=%d verify=%d watched=%d",
             state.folderPath.c_str(), state.loaded, state.directoryPending, verifyNamespace,
             state.watchedChangePending);
+    // lv: a file came or went: Explorer's view has it (matching or not) a moment later (up to ~1.5 s
+    // when the window is behind). Checked twice, not a poll.
+    if (state.visibility.lvFilter) {
+        SetTimer(state.hwnd, kLvFilterTimer, 300, nullptr);
+        SetTimer(state.hwnd, kLvFilterTimer + 1, 2000, nullptr);
+    }
     // Capture only the viewport here. Previously visited rows were remembered
     // when their details completed, even if a new sort brings them from offscreen.
     if (state.loaded)
@@ -17657,7 +17747,15 @@ void ReviewEditedItem(ViewState& state, const std::wstring& folder);
 // expandedFolders: also list every expanded folder again (F5, returning to
 // the tab). Explorer's own enumeration events describe its folder only, so
 // they leave expanded folders to their own change notifications.
+// lv: the typed filter (LvFilter, near the end of the file).
+bool LvFiltering(const ViewState& state);
+bool LvFilterFresh(const ViewState& state);  // Still typing: Space is a letter, not a preview.
+bool LvFilterType(ViewState& state, wchar_t ch);
+bool LvFilterClear(ViewState& state);
+void LvFilterGone(ViewState& state);  // The folder was left.
+void LvFilterAgain(ViewState& state);  // The folder is listed again (F5, back to the window): the filter stays.
 void ForceRefresh(ViewState& state, bool expandedFolders = true) {
+    LvFilterAgain(state);  // lv
     InvalidateDetailJobs(state);
     ++state.detailsRefreshEpoch;
     state.columnFitPendingEpoch = 0;
@@ -17993,7 +18091,8 @@ void UnbindNativeViewInput(HWND native, HWND overlay) {
 void ReconcileCompactRows(ViewState& state);
 void ReconcileShellVisibility(ViewState& state) {
     ReconcileCompactRows(state);
-    const ShellVisibilityPolicy current = ReadShellVisibilityPolicy();
+    ShellVisibilityPolicy current = ReadShellVisibilityPolicy();
+    current.lvFilter = state.visibility.lvFilter;  // lv
     if (current == state.visibility) return;
     state.visibility = current;
     // Pending native selection verification happens only after the new rows
@@ -19361,6 +19460,7 @@ bool RequestInlineTreeNode(ViewState& state, ViewState::InlineTreeNode& node, bo
     job.ownSort = ownSort;
     if (ownSort && node.chosenSort) { job.chosenSort = node.chosenSort; job.chosenGrouping = node.chosenGrouping; }
     job.visibility = state.visibility;
+    job.visibility.lvFilter.reset();  // lv: the filter is for the open folder's own items.
     job.depth = node.depth;
     job.folder = node.identity;
     job.shell = node.shell;
@@ -34303,7 +34403,7 @@ void Paint(ViewState& state) {
     // This PC's own list is never empty; a folder listed from it can be.
     if (state.loaded && !state.namesPreview && !(state.thisPcGpu && !ListColumn(state)) &&
         state.enumerationError == ERROR_SUCCESS && state.total == 0 &&
-        !state.rowTransitionActive && !g_emptyFolderCaption.empty() &&
+        !state.rowTransitionActive && !g_emptyFolderCaption.empty() && !state.visibility.lvFilter &&
         header < contentBottom && state.textFormat) {
         // Center the localized caption across the entire visible list row,
         // not just the Name column, in the regular body font. Its own layout
@@ -35985,6 +36085,7 @@ void ApplyImportedNativeSelection(ViewState& state,
 
 // Explorer's view lists items while the completed GPU snapshot is empty.
 bool EmptySnapshotContradicted(const ViewState& state, int* nativeCount = nullptr) {
+    if (state.visibility.lvFilter) return false;  // lv: nothing has the typed text.
     if (!state.loaded || state.namesPreview || state.directoryPending || state.total ||
         state.thisPcGpu || state.enumerationError != ERROR_SUCCESS ||
         state.optimisticStartedAt || !state.folderView) return false;
@@ -41853,6 +41954,7 @@ TypeSearchCandidates* PrepareTypeSearchCandidates(TypeSearchCandidates& cache,co
     return nullptr;
 }
 bool TypeSearchActive(const ViewState& state) {
+    if (LvFiltering(state)) return LvFilterFresh(state);  // lv
     return !state.typeSearch.empty() && state.lastTyped && GetTickCount64()-state.lastTyped<=kTypeSearchTimeoutMs;
 }
 void ClearTypeSearch(ViewState& state) {
@@ -41877,6 +41979,7 @@ void ObserveTypeSearchPointerInput(const MSG& message) {
 
 void ApplyTypeSearch(ViewState& state,wchar_t ch);
 void TypeToSelect(ViewState& state, wchar_t ch) {
+    if (LvFilterType(state, ch)) return;  // lv
     state.keyboardSectionKey.reset();
     if (ch == L'\b' || (ch >= L' ' && ch != 0x7F))
         SuppressPointerHoverForKeyboard(state);
@@ -50607,6 +50710,7 @@ LRESULT CALLBACK OverlayListProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
         StopTouchpad(*s, false);
     if (s && msg == WM_KEYDOWN && wParam == VK_ESCAPE) {
         DiscardCompletedMouseClick(*s);
+        if (!s->columnDragArmed && LvFilterClear(*s)) return 0;  // lv
         if (s->columnDragArmed) {
             CancelColumnDrag(*s);
             if (GetCapture() == hwnd) ReleaseCapture();
@@ -53190,10 +53294,11 @@ LRESULT CALLBACK OverlayListProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
             }
             switch (wParam) {
             case VK_RETURN:
+                if (LvFiltering(*s) && s->selected < 0 && s->total > 0) Select(*s, 0, true);  // lv: the first match.
                 if (!control && !shift) Open(*s,s->selected);
                 return 0;
             case VK_BACK:
-                if (TypeSearchActive(*s) && !control &&
+                if ((TypeSearchActive(*s) || LvFiltering(*s)) && !control &&
                     !(GetKeyState(VK_MENU) & 0x8000)) {
                     TypeToSelect(*s,L'\b');
                     return 0;
@@ -54223,6 +54328,7 @@ void ResetForNewDirectory(ViewState& state, const std::wstring& path,
     CacheDepartingFolder(state);
     state.directoryFolderIdentity = cachedPreviewOnly ? destinationIdentity : SharedPidl{};
     RetireCachedEntries(state, state.namespaceIdentities);
+    LvFilterGone(state);  // lv
     state.visibility = ReadShellVisibilityPolicy();
     state.compactRows = ReadCompactMode();
     state.clickPolicy = ReadShellClickPolicy();
@@ -56355,7 +56461,8 @@ HWND OverlayKeyboardTarget(const MSG& msg, bool frameOnly = false) {
     if (!state || msg.hwnd == overlay || !state->visible ||
         !OverlayHasInputFocus(*state) ||
         !state->detailsViewActive || state->emptyNative ||
-        !IsWindowVisible(overlay) || !IsOverlayKeyboardCommand(msg, state->gridView,TypeSearchActive(*state),
+        !IsWindowVisible(overlay) || !IsOverlayKeyboardCommand(msg, state->gridView,
+            TypeSearchActive(*state) || (msg.wParam == VK_BACK && LvFiltering(*state)),
             KeyboardFocusedSection(*state)>=0,!state->sections.empty()))
         return nullptr;
     if (frameKey) {
@@ -60241,12 +60348,370 @@ void LvApplyFrameColor(HWND frame, bool on) {
     }
 }
 
+// ==== lv filter ==============================================================
+// lv: typing in a folder leaves only the items with that text (idea 69, owner 22/12). The mod's own listing leaves the
+// others out (ShellVisibilityPolicy::lvFilter) and the same items leave Explorer's view, which keeps the selection:
+// both lists always agree. No file is touched. A small card says what is typed; a click on it, or Esc, shows all.
+constexpr wchar_t kLvFilterClass[] = L"ExplorerGpuLvFilter";
+bool g_lvFilterClassRegistered = false;
+
+// Not in the headers. Taking 2,571 of 3,000 items out takes 9 ms, putting them back 8 ms (22/12).
+struct LvFolderRows : IUnknown {
+    virtual HRESULT STDMETHODCALLTYPE Rearrange(LPARAM) = 0;
+    virtual HRESULT STDMETHODCALLTYPE GetArrangeParam(LPARAM*) = 0;
+    virtual HRESULT STDMETHODCALLTYPE ArrangeGrid() = 0;
+    virtual HRESULT STDMETHODCALLTYPE AutoArrange() = 0;
+    virtual HRESULT STDMETHODCALLTYPE GetAutoArrange() = 0;
+    virtual HRESULT STDMETHODCALLTYPE AddObject(PCUITEMID_CHILD, UINT*) = 0;
+    virtual HRESULT STDMETHODCALLTYPE GetObject(PITEMID_CHILD*, UINT) = 0;
+    virtual HRESULT STDMETHODCALLTYPE RemoveObject(PCUITEMID_CHILD, UINT*) = 0;
+    virtual HRESULT STDMETHODCALLTYPE GetObjectCount(UINT*) = 0;
+    virtual HRESULT STDMETHODCALLTYPE SetObjectCount(UINT, UINT) = 0;
+    virtual HRESULT STDMETHODCALLTYPE UpdateObject(PCUITEMID_CHILD, PCUITEMID_CHILD, UINT*) = 0;
+    virtual HRESULT STDMETHODCALLTYPE RefreshObject(PCUITEMID_CHILD, UINT*) = 0;
+    virtual HRESULT STDMETHODCALLTYPE SetRedraw(BOOL) = 0;
+};
+constexpr GUID kLvFolderRows{0x37A378C0, 0xF82D, 0x11CE, {0xAE, 0x65, 0x08, 0x00, 0x2B, 0x2E, 0x12, 0x62}};  // IShellFolderView
+
+struct LvFilter {
+    struct Row {
+        OwnedPidl id;
+        bool shown = false;
+    };
+    std::wstring text, folder;
+    ComPtr<IFolderView2> view;
+    ComPtr<LvFolderRows> rows;
+    ComPtr<IShellFolder> shell;
+    std::unordered_map<std::wstring, Row> all;  // Every item of the folder, by file name.
+    bool busy = false;
+    int matches = 0, selected = -1;
+    ULONGLONG typed = 0;
+    std::unique_ptr<LvSheet> card;
+};
+thread_local std::unordered_map<HWND, std::unique_ptr<LvFilter>> t_lvFilters;  // By the pane's window.
+
+LvFilter* LvFilterOf(HWND overlay) {
+    const auto found = t_lvFilters.find(overlay);
+    return found == t_lvFilters.end() ? nullptr : found->second.get();
+}
+
+void LvFilterDraw(LvFilter& f) {
+    if (!f.card) return;
+    LvSheet& s = *f.card;
+    const float k = s.scale, w = float(s.width), h = float(s.height), m = 4.f * k;
+    s.ctx->SetTarget(s.backbuffer.Get());
+    s.ctx->BeginDraw();
+    s.ctx->Clear(D2D1::ColorF(0.f, 0.f, 0.f, 0.f));
+    const auto color = [&](float v, float a) { s.brush->SetColor(D2D1::ColorF(v, v, v, a)); return s.brush.Get(); };
+    const D2D1_RECT_F card{m, m, w - m, h - m};
+    for (int i = 0; i < 4; ++i) {  // A soft edge of shadow.
+        const float g = float(i) * k;
+        s.ctx->DrawRoundedRectangle(D2D1::RoundedRect({card.left - g, card.top - g, card.right + g, card.bottom + g},
+            8.f * k + g, 8.f * k + g), color(0.f, .16f - .035f * float(i)), k * 1.5f);
+    }
+    s.ctx->FillRoundedRectangle(D2D1::RoundedRect(card, 8.f * k, 8.f * k), color(.118f, .98f));
+    s.ctx->DrawRoundedRectangle(D2D1::RoundedRect({card.left + .5f, card.top + .5f, card.right - .5f, card.bottom - .5f},
+        8.f * k, 8.f * k), color(1.f, s.hot >= 0 ? .22f : .11f), 1.f);
+    std::wstring count = f.matches ? std::to_wstring(f.matches) + L" de " + std::to_wstring(f.all.size()) : L"Nada com esse texto";
+    const float right = card.right - 12.f * k, middle = right - 128.f * k;
+    s.buttonFormat->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
+    s.bodyFormat->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_TRAILING);
+    const std::wstring typed = f.text + L"\u2009|";
+    // The end of a long text stays in sight.
+    ComPtr<IDWriteTextLayout> layout;
+    if (SUCCEEDED(g_writeFactory->CreateTextLayout(typed.c_str(), UINT32(typed.size()), s.buttonFormat.Get(), 4096.f, card.bottom - card.top, &layout))) {
+        DWRITE_TEXT_METRICS size{};
+        layout->GetMetrics(&size);
+        const float left = card.left + 12.f * k, room = middle - 8.f * k - left;
+        s.ctx->PushAxisAlignedClip({left, card.top, left + room, card.bottom}, D2D1_ANTIALIAS_MODE_ALIASED);
+        s.ctx->DrawTextLayout({left - std::max(0.f, size.widthIncludingTrailingWhitespace - room), card.top}, layout.Get(), color(1.f, .95f));
+        s.ctx->PopAxisAlignedClip();
+    }
+    s.ctx->DrawText(count.c_str(), UINT32(count.size()), s.bodyFormat.Get(), {middle, card.top, right, card.bottom},
+        color(1.f, .65f));
+    if (SUCCEEDED(s.ctx->EndDraw())) s.chain->Present(0, 0);
+}
+
+// Over the pane, at the bottom, in the middle; hidden with it (another tab in front).
+void LvFilterPlace(HWND overlay, LvFilter& f) {
+    if (!f.card) return;
+    RECT r{};
+    GetWindowRect(overlay, &r);
+    MapWindowPoints(nullptr, f.card->frame, reinterpret_cast<POINT*>(&r), 2);
+    const int w = int(f.card->width), h = int(f.card->height), gap = int(12.f * f.card->scale);
+    const bool shown = IsWindowVisible(overlay) != FALSE;
+    SetWindowPos(f.card->hwnd, HWND_TOP, r.left + (r.right - r.left - w) / 2, r.bottom - h - gap, 0, 0,
+        SWP_NOSIZE | SWP_NOACTIVATE | (shown ? SWP_SHOWWINDOW : SWP_HIDEWINDOW));
+}
+
+LRESULT CALLBACK LvFilterProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    if (msg == WM_NCCREATE)
+        SetWindowLongPtrW(hwnd, GWLP_USERDATA, LONG_PTR(reinterpret_cast<CREATESTRUCTW*>(lp)->lpCreateParams));
+    const HWND overlay = reinterpret_cast<HWND>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+    LvFilter* f = LvFilterOf(overlay);
+    switch (msg) {
+    case WM_MOUSEACTIVATE: return MA_NOACTIVATE;
+    case WM_SETCURSOR: SetCursor(LoadCursorW(nullptr, IDC_ARROW)); return TRUE;
+    case WM_MOUSEMOVE:
+        if (f && f->card && f->card->hot < 0) {
+            f->card->hot = 0;
+            LvFilterDraw(*f);
+            TRACKMOUSEEVENT track{sizeof(track), TME_LEAVE, hwnd, 0};
+            TrackMouseEvent(&track);
+        }
+        return 0;
+    case WM_MOUSELEAVE:
+        if (f && f->card) { f->card->hot = -1; LvFilterDraw(*f); }
+        return 0;
+    case WM_LBUTTONUP:
+        try {
+            if (ViewState* state = State(overlay)) LvFilterClear(*state);
+        } catch (...) {
+            Wh_Log(L"[lv filter] clearing failed");
+        }
+        return 0;
+    }
+    return DefWindowProcW(hwnd, msg, wp, lp);
+}
+
+void LvFilterCard(ViewState& state, LvFilter& f) {
+    if (!f.card) {
+        if (!g_lvFilterClassRegistered) {
+            WNDCLASSEXW wc{sizeof(wc)};
+            wc.lpfnWndProc = LvFilterProc;
+            wc.hInstance = OverlayModuleInstance();
+            wc.lpszClassName = kLvFilterClass;
+            g_lvFilterClassRegistered = RegisterClassExW(&wc) != 0 || GetLastError() == ERROR_CLASS_ALREADY_EXISTS;
+        }
+        auto card = std::make_unique<LvSheet>();
+        card->frame = state.frameHwnd;
+        card->scale = std::max(1.f, float(GetDpiForWindow(state.frameHwnd)) / 96.f);
+        card->width = UINT(340.f * card->scale);
+        card->height = UINT(44.f * card->scale);
+        card->hwnd = CreateWindowExW(WS_EX_NOREDIRECTIONBITMAP, kLvFilterClass, L"", WS_CHILD | WS_CLIPSIBLINGS, 0, 0,
+            int(card->width), int(card->height), state.frameHwnd, nullptr, OverlayModuleInstance(), state.hwnd);
+        if (!card->hwnd) return;
+        if (!LvSheetCreateGraphics(*card)) { DestroyWindow(card->hwnd); return; }
+        card->bodyFormat->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+        card->bodyFormat->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+        card->buttonFormat->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+        card->dcomp->Commit();
+        f.card = std::move(card);
+    }
+    LvFilterDraw(f);
+    LvFilterPlace(state.hwnd, f);
+}
+
+// What Explorer's view has now, by name. Read again each time (1.2 ms for 3,000 items): files come and go, and F5
+// puts everything back in the view.
+bool LvFilterRead(LvFilter& f) {
+    ComPtr<IEnumIDList> ids;
+    // With no items at all this is an error, not an empty list.
+    int count = 0;
+    if (FAILED(f.view->Items(SVGIO_ALLVIEW, IID_PPV_ARGS(&ids))) && (FAILED(f.view->ItemCount(SVGIO_ALLVIEW, &count)) || count))
+        return false;
+    for (auto& row : f.all) row.second.shown = false;
+    PITEMID_CHILD batch[256];
+    bool named = true;
+    for (ULONG got = 0; ids && SUCCEEDED(ids->Next(ARRAYSIZE(batch), batch, &got)) && got;) {
+        for (ULONG i = 0; i < got; ++i) {
+            OwnedPidl id(batch[i]);
+            WIN32_FIND_DATAW data{};
+            // From the ID itself: no disk. An item that has just come may not have it: its name is asked for.
+            if (FAILED(SHGetDataFromIDListW(f.shell.Get(), batch[i], SHGDFIL_FINDDATA, &data, sizeof(data))) || !data.cFileName[0]) {
+                STRRET text{};
+                if (FAILED(f.shell->GetDisplayNameOf(batch[i], SHGDN_INFOLDER | SHGDN_FORPARSING, &text)) ||
+                    FAILED(StrRetToBufW(&text, batch[i], data.cFileName, ARRAYSIZE(data.cFileName)))) {
+                    named = false;
+                    continue;
+                }
+            }
+            auto& row = f.all[data.cFileName];
+            row.id = std::move(id);
+            row.shown = true;
+        }
+    }
+    return named;
+}
+
+// The items whose name has the text stay in Explorer's view, the others leave it. True: something changed.
+bool LvFilterRows(LvFilter& f) {
+    if (f.busy || !LvFilterRead(f)) return false;  // Explorer tells of each item: that comes back here.
+    f.busy = true;
+    struct Free { bool& busy; ~Free() { busy = false; } } release{f.busy};
+    f.matches = 0;
+    std::vector<LvFilter::Row*> in, out;
+    for (auto& [name, row] : f.all) {
+        const bool wanted = f.text.empty() || LvNameMatches(name.c_str(), f.text);
+        f.matches += wanted;
+        if (wanted != row.shown) (wanted ? in : out).push_back(&row);
+    }
+    if (!in.empty()) {
+        // Deleted while they were out: they stay out. One listing, not one question per file.
+        std::unordered_set<std::wstring> here;
+        WIN32_FIND_DATAW data;
+        const HANDLE find = FindFirstFileExW(LongPathForm(JoinPath(f.folder, L"*")).c_str(), FindExInfoBasic, &data,
+            FindExSearchNameMatch, nullptr, FIND_FIRST_EX_LARGE_FETCH);
+        if (find != INVALID_HANDLE_VALUE) {
+            do here.insert(data.cFileName); while (FindNextFileW(find, &data));
+            FindClose(find);
+        }
+        for (auto it = f.all.begin(); it != f.all.end();) {
+            const bool gone = !it->second.shown && !here.contains(it->first);
+            if (gone) {
+                f.matches -= f.text.empty() || LvNameMatches(it->first.c_str(), f.text);
+                std::erase(in, &it->second);
+                it = f.all.erase(it);
+            } else {
+                ++it;
+            }
+        }
+    }
+    if (in.empty() && out.empty()) return false;
+    UINT at = 0;
+    f.rows->SetRedraw(FALSE);
+    for (auto* row : out) f.rows->RemoveObject(row->id.get(), &at);
+    for (auto* row : in) f.rows->AddObject(row->id.get(), &at);
+    f.rows->SetRedraw(TRUE);
+    return true;
+}
+
+LRESULT CALLBACK LvFilterPaneProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR id, DWORD_PTR) {
+    if (msg == WM_DESTROY) {
+        // The mod is leaving (or the tab): what was out of Explorer's view goes back to it.
+        if (LvFilter* f = LvFilterOf(hwnd)) {
+            f->text.clear();
+            if (g_unloading.load(std::memory_order_relaxed)) LvFilterRows(*f);
+            if (f->card) DestroyWindow(f->card->hwnd);
+            t_lvFilters.erase(hwnd);
+        }
+        RemoveWindowSubclass(hwnd, LvFilterPaneProc, id);
+        return DefSubclassProc(hwnd, msg, wp, lp);
+    }
+    if (msg == WM_TIMER && (wp == kLvFilterTimer || wp == kLvFilterTimer + 1)) {
+        KillTimer(hwnd, wp);
+        try {
+            if (ViewState* state = State(hwnd)) LvFilterAgain(*state);
+        } catch (...) {
+            Wh_Log(L"[lv filter] checking the view failed");
+        }
+        return 0;
+    }
+    const LRESULT result = DefSubclassProc(hwnd, msg, wp, lp);
+    if (msg == WM_WINDOWPOSCHANGED || msg == WM_SHOWWINDOW)
+        if (LvFilter* f = LvFilterOf(hwnd)) LvFilterPlace(hwnd, *f);
+    return result;
+}
+
+void LvFilterEnd(HWND overlay) {
+    LvFilter* f = LvFilterOf(overlay);
+    if (!f) return;
+    if (f->card) DestroyWindow(f->card->hwnd);
+    t_lvFilters.erase(overlay);
+    RemoveWindowSubclass(overlay, LvFilterPaneProc, 1);
+}
+
+void LvFilterShutdown() {
+    if (g_lvFilterClassRegistered) UnregisterClassW(kLvFilterClass, OverlayModuleInstance());
+}
+
+namespace {
+bool LvFiltering(const ViewState& state) { return state.visibility.lvFilter != nullptr; }
+bool LvFilterFresh(const ViewState& state) {
+    const LvFilter* f = LvFilterOf(state.hwnd);
+    return f && GetTickCount64() - f->typed < 1500 && f->selected == state.selected;
+}
+
+void LvFilterApply(ViewState& state, LvFilter& f) {
+    LARGE_INTEGER start, now, frequency;
+    QueryPerformanceCounter(&start);
+    f.typed = GetTickCount64();
+    f.selected = state.selected;
+    state.visibility.lvFilter = f.text.empty() ? nullptr : std::make_shared<const std::wstring>(f.text);
+    state.visibilitySelectionSyncPending = true;
+    // First: with this listing under way, Explorer's view changing is no news to the rest of the mod.
+    QueueDirectoryRefresh(state, true, false);
+    LvFilterRows(f);
+    QueryPerformanceCounter(&now);
+    QueryPerformanceFrequency(&frequency);
+    Wh_Log(L"[lv filter] %d letters, %d of %d items, %.1f ms", int(f.text.size()), f.matches, int(f.all.size()),
+        double(now.QuadPart - start.QuadPart) * 1000. / double(frequency.QuadPart));
+}
+
+// A letter, or Backspace. False: not a folder this works in (the jump of before answers).
+bool LvFilterType(ViewState& state, wchar_t ch) {
+    LvFilter* f = LvFiltering(state) ? LvFilterOf(state.hwnd) : nullptr;
+    if (!f) {
+        if (!g_lvTypeFilter.load(std::memory_order_relaxed) || ch <= L' ' || ch == 0x7F || g_unloading.load() ||
+            state.presentationOnly || state.thisPcGpu || state.optimisticStartedAt || !state.loaded || !state.folderView ||
+            state.boundPane || state.rename.editor || state.rootTotal < 1 || UsesNamespaceFolderIdentity(state.folderPath))
+            return false;
+        const DWORD attributes = GetFileAttributesW(LongPathForm(state.folderPath).c_str());
+        if (attributes == INVALID_FILE_ATTRIBUTES || !(attributes & FILE_ATTRIBUTE_DIRECTORY)) return false;
+        LvFilterEnd(state.hwnd);
+        auto made = std::make_unique<LvFilter>();
+        made->view = state.folderView;
+        made->folder = state.folderPath;
+        if (FAILED(state.folderView->QueryInterface(kLvFolderRows, reinterpret_cast<void**>(made->rows.GetAddressOf()))) ||
+            FAILED(state.folderView->GetFolder(IID_PPV_ARGS(&made->shell))) || !LvFilterRead(*made))
+            return false;
+        if (made->all.empty() || !SetWindowSubclass(state.hwnd, LvFilterPaneProc, 1, 0)) return false;
+        ClearTypeSearch(state);
+        f = (t_lvFilters[state.hwnd] = std::move(made)).get();
+    }
+    if (ch == L'\b') {
+        const size_t n = f->text.size();
+        f->text.resize(n - (n >= 2 && IS_LOW_SURROGATE(f->text[n - 1]) && IS_HIGH_SURROGATE(f->text[n - 2]) ? 2 : 1));
+        if (f->text.empty()) return LvFilterClear(state);
+    } else if (ch >= L' ' && ch != 0x7F && f->text.size() < 200) {
+        f->text.push_back(ch);
+        if (IS_HIGH_SURROGATE(ch)) return true;
+    } else {
+        return true;
+    }
+    SuppressPointerHoverForKeyboard(state);
+    LvFilterApply(state, *f);
+    LvFilterCard(state, *f);
+    return true;
+}
+
+bool LvFilterClear(ViewState& state) {
+    if (!LvFiltering(state)) return false;
+    if (LvFilter* f = LvFilterOf(state.hwnd)) {
+        f->text.clear();
+        LvFilterApply(state, *f);
+    } else {
+        state.visibility.lvFilter.reset();
+        QueueDirectoryRefresh(state, true, false);
+    }
+    LvFilterEnd(state.hwnd);
+    return true;
+}
+
+void LvFilterAgain(ViewState& state) {
+    LvFilter* f = LvFiltering(state) ? LvFilterOf(state.hwnd) : nullptr;
+    if (f && LvFilterRows(*f)) LvFilterCard(state, *f);
+}
+
+void LvFilterGone(ViewState& state) {
+    // The same view stays (only the tab changed): what was out goes back.
+    if (LvFilter* f = LvFilterOf(state.hwnd); f && f->view.Get() == state.folderView.Get()) {
+        f->text.clear();
+        LvFilterRows(*f);
+    }
+    state.visibility.lvFilter.reset();
+    LvFilterEnd(state.hwnd);
+}
+}  // namespace
+// ==== end lv filter ==========================================================
+
 // ==== lv reopen ==============================================================
 // lv: Ctrl+Shift+T in an Explorer window opens the last closed tab (or window) again, as a new tab
 // (idea 39, owner 19/12). Each tab's folder is read on its own UI thread: when the frame's title changes
 // (navigation, tab switch) and again when the tab is destroyed. The key is caught by a WH_GETMESSAGE hook on
 // each Explorer UI thread, before the focused window (list, address bar) sees it.
 constexpr size_t kLvReopenMax = 25;
+std::atomic<int> g_lvPastes{0};  // Images being pasted now.
 std::mutex g_lvReopenLock;
 std::vector<OwnedPidl> g_lvClosedTabs;               // Newest last.
 std::unordered_map<HWND, OwnedPidl> g_lvTabFolders;  // Last folder seen in each open tab.
@@ -60351,6 +60816,184 @@ void LvReopenArrived(HWND frame) {
     Wh_Log(L"[lv reopen] tab=%p hr=0x%08X", tab, static_cast<unsigned>(hr));
 }
 
+// ==== lv paste ===============================================================
+// lv: Ctrl+V with an image on the clipboard (and no files) creates the PNG in the folder (idea 70, owner 22/12).
+// The clipboard is copied on the window's thread; encoding and the file go to a thread of its own. The PNG is born
+// in a temporary folder and is moved by IFileOperation, so Explorer's Ctrl+Z takes it out again.
+UINT LvPasteSelectMessage() {
+    static const UINT message = RegisterWindowMessageW(L"LvPasteSelect");
+    return message;
+}
+
+struct LvPasteJob {
+    HWND frame = nullptr;  // Null: the desktop.
+    std::wstring folder;
+    std::vector<BYTE> image;
+    bool png = false;
+};
+
+bool LvWritePng(const LvPasteJob& job, const std::wstring& path) {
+    if (job.png) {
+        std::unique_ptr<void, decltype(&CloseHandle)> file(CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW,
+            FILE_ATTRIBUTE_NORMAL, nullptr), CloseHandle);
+        DWORD written = 0;
+        return file.get() != INVALID_HANDLE_VALUE &&
+            WriteFile(file.get(), job.image.data(), DWORD(job.image.size()), &written, nullptr) && written == job.image.size();
+    }
+    // CF_DIB is a .bmp without its file header.
+    const auto& info = *reinterpret_cast<const BITMAPINFOHEADER*>(job.image.data());
+    DWORD colors = info.biClrUsed ? info.biClrUsed : info.biBitCount <= 8 ? 1u << info.biBitCount : 0;
+    if (colors > 256) return false;
+    const DWORD masks = info.biSize == sizeof(BITMAPINFOHEADER) && info.biCompression == BI_BITFIELDS ? 12 : 0;
+    BITMAPFILEHEADER head{};
+    head.bfType = 0x4D42;
+    head.bfOffBits = DWORD(sizeof(head) + info.biSize + masks + colors * sizeof(RGBQUAD));
+    head.bfSize = DWORD(sizeof(head) + job.image.size());
+    if (head.bfOffBits >= head.bfSize) return false;
+    std::vector<BYTE> bmp(head.bfSize);
+    memcpy(bmp.data(), &head, sizeof(head));
+    memcpy(bmp.data() + sizeof(head), job.image.data(), job.image.size());
+    ComPtr<IWICImagingFactory> wic;
+    ComPtr<IWICStream> in;
+    ComPtr<IWICBitmapDecoder> decoder;
+    ComPtr<IWICBitmapFrameDecode> source;
+    ComPtr<IStream> out;
+    ComPtr<IWICBitmapEncoder> encoder;
+    ComPtr<IWICBitmapFrameEncode> target;
+    return SUCCEEDED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&wic))) &&
+        SUCCEEDED(wic->CreateStream(&in)) && SUCCEEDED(in->InitializeFromMemory(bmp.data(), DWORD(bmp.size()))) &&
+        SUCCEEDED(wic->CreateDecoderFromStream(in.Get(), nullptr, WICDecodeMetadataCacheOnDemand, &decoder)) &&
+        SUCCEEDED(decoder->GetFrame(0, &source)) &&
+        SUCCEEDED(SHCreateStreamOnFileEx(path.c_str(), STGM_WRITE | STGM_CREATE, FILE_ATTRIBUTE_NORMAL, TRUE, nullptr, &out)) &&
+        SUCCEEDED(wic->CreateEncoder(GUID_ContainerFormatPng, nullptr, &encoder)) &&
+        SUCCEEDED(encoder->Initialize(out.Get(), WICBitmapEncoderNoCache)) &&
+        SUCCEEDED(encoder->CreateNewFrame(&target, nullptr)) && SUCCEEDED(target->Initialize(nullptr)) &&
+        SUCCEEDED(target->WriteSource(source.Get(), nullptr)) && SUCCEEDED(target->Commit()) && SUCCEEDED(encoder->Commit());
+}
+
+void LvPasteRun(LvPasteJob& job) {
+    wchar_t temp[MAX_PATH];
+    if (!GetTempPathW(MAX_PATH, temp)) return;
+    const std::wstring base = std::wstring(temp) + L"lv-colar";
+    CreateDirectoryW(base.c_str(), nullptr);
+    SYSTEMTIME t;
+    GetLocalTime(&t);
+    wchar_t stem[64];
+    swprintf_s(stem, L"Imagem %04u-%02u-%02u %02u-%02u-%02u", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
+    std::wstring name = std::wstring(stem) + L".png";
+    for (int n = 2; n < 100 && (GetFileAttributesW((job.folder + L"\\" + name).c_str()) != INVALID_FILE_ATTRIBUTES ||
+                                GetFileAttributesW((base + L"\\" + name).c_str()) != INVALID_FILE_ATTRIBUTES); ++n)
+        name = std::wstring(stem) + L" (" + std::to_wstring(n) + L").png";
+    const std::wstring made = base + L"\\" + name, path = job.folder + L"\\" + name;
+    if (!LvWritePng(job, made)) {
+        Wh_Log(L"[lv paste] could not encode the image");
+        DeleteFileW(made.c_str());  // Half a file of our own, in the temporary folder.
+        return;
+    }
+    ComPtr<IFileOperation> operation;
+    ComPtr<IShellItem> item, folder;
+    BOOL aborted = FALSE;
+    HRESULT hr = CoCreateInstance(CLSID_FileOperation, nullptr, CLSCTX_ALL, IID_PPV_ARGS(&operation));
+    if (SUCCEEDED(hr)) hr = SHCreateItemFromParsingName(made.c_str(), nullptr, IID_PPV_ARGS(&item));
+    if (SUCCEEDED(hr)) hr = SHCreateItemFromParsingName(job.folder.c_str(), nullptr, IID_PPV_ARGS(&folder));
+    if (SUCCEEDED(hr)) operation->SetOperationFlags(FOF_ALLOWUNDO | FOF_NOCONFIRMMKDIR | FOFX_ADDUNDORECORD | FOF_RENAMEONCOLLISION);
+    if (SUCCEEDED(hr) && job.frame) operation->SetOwnerWindow(job.frame);
+    if (SUCCEEDED(hr)) hr = operation->MoveItem(item.Get(), folder.Get(), nullptr, nullptr);
+    if (SUCCEEDED(hr)) hr = operation->PerformOperations();
+    if (SUCCEEDED(hr)) operation->GetAnyOperationsAborted(&aborted);
+    Wh_Log(L"[lv paste] %s hr=0x%08X aborted=%d", path.c_str(), unsigned(hr), aborted);
+    if (FAILED(hr) || aborted || !job.frame) return;
+    // Selected as soon as the list has it, as a pasted file is.
+    PIDLIST_ABSOLUTE pidl = nullptr;
+    if (FAILED(SHParseDisplayName(path.c_str(), nullptr, &pidl, 0, nullptr))) return;
+    OwnedPidl keep(pidl);
+    for (int i = 0; i < 12 && !g_unloading.load(std::memory_order_relaxed); ++i) {
+        Sleep(80);
+        DWORD_PTR done = 0;
+        if (!SendMessageTimeoutW(job.frame, LvPasteSelectMessage(), 0, reinterpret_cast<LPARAM>(keep.get()),
+                                 SMTO_NORMAL | SMTO_NOTIMEOUTIFNOTHUNG, 5000, &done) || done) break;
+    }
+}
+
+// On the frame's thread: 1 selected (or the folder is not open any more), 0 not there yet.
+LRESULT LvPasteSelect(HWND frame, PCIDLIST_ABSOLUTE file) {
+    const HWND tab = ActiveExplorerTab(frame);
+    OwnedPidl here = LvTabFolder(tab), parent(ILClone(file));
+    if (!here || !parent || !ILRemoveLastID(parent.get()) || !ILIsEqual(here.get(), parent.get())) return 1;
+    ComPtr<IShellView> view;
+    ComPtr<IFolderView> items;
+    int before = 0, after = 0, focused = -1;
+    if (FAILED(LvTabBrowser(tab)->QueryActiveShellView(&view)) || !view || FAILED(view.As(&items))) return 1;
+    const PCUITEMID_CHILD child = ILFindLastID(file);
+    if (FAILED(view->SelectItem(child, SVSI_SELECT | SVSI_DESELECTOTHERS | SVSI_ENSUREVISIBLE | SVSI_FOCUSED))) return 0;
+    items->ItemCount(SVGIO_SELECTION, &after);
+    if (after != 1 || FAILED(items->GetFocusedItem(&focused)) || focused < 0) return before;
+    PITEMID_CHILD got = nullptr;
+    if (FAILED(items->Item(focused, &got))) return 0;
+    OwnedPidl hold(got);
+    ComPtr<IShellFolder> folder;
+    return SUCCEEDED(items->GetFolder(IID_PPV_ARGS(&folder))) && HRESULT_CODE(folder->CompareIDs(0, got, child)) == 0;
+}
+
+bool LvPasteImage(HWND focus) {
+    // The list only: not the address bar, the search box, a rename or the navigation pane.
+    wchar_t cls[64];
+    if (!GetClassNameW(focus, cls, ARRAYSIZE(cls)) ||
+        (_wcsicmp(cls, L"DirectUIHWND") && _wcsicmp(cls, L"SHELLDLL_DefView") && _wcsicmp(cls, L"SysListView32") &&
+         _wcsicmp(cls, L"CabinetWClass") && wcscmp(cls, kOverlayClass)))
+        return false;
+    static const UINT png = RegisterClipboardFormatW(L"PNG"), ids = RegisterClipboardFormatW(CFSTR_SHELLIDLIST),
+        contents = RegisterClipboardFormatW(CFSTR_FILEDESCRIPTORW);
+    const bool havePng = IsClipboardFormatAvailable(png);
+    if ((!havePng && !IsClipboardFormatAvailable(CF_DIB)) || IsClipboardFormatAvailable(CF_HDROP) ||
+        IsClipboardFormatAvailable(ids) || IsClipboardFormatAvailable(contents) || IsClipboardFormatAvailable(CF_UNICODETEXT))
+        return false;
+    const HWND root = GetAncestor(focus, GA_ROOT);
+    LvPasteJob job;
+    wchar_t path[MAX_PATH] = L"";
+    if (GetClassNameW(root, cls, ARRAYSIZE(cls)) && !_wcsicmp(cls, L"CabinetWClass")) {
+        job.frame = root;
+        const OwnedPidl folder = LvTabFolder(ActiveExplorerTab(root));
+        if (!folder || !SHGetPathFromIDListW(folder.get(), path) || !path[0]) return false;
+    } else if (!_wcsicmp(cls, L"Progman") || !_wcsicmp(cls, L"WorkerW")) {
+        PWSTR desktop = nullptr;
+        if (FAILED(SHGetKnownFolderPath(FOLDERID_Desktop, 0, nullptr, &desktop))) return false;
+        wcscpy_s(path, desktop);
+        CoTaskMemFree(desktop);
+    } else {
+        return false;
+    }
+    job.folder = path;
+    while (job.folder.size() > 3 && job.folder.back() == L'\\') job.folder.pop_back();
+    if (!OpenClipboard(root)) return false;
+    static constexpr BYTE kPngHead[8] = {0x89, 'P', 'N', 'G', 13, 10, 26, 10};
+    for (const UINT format : {havePng ? png : 0u, UINT(CF_DIB)}) {
+        const HANDLE data = format ? GetClipboardData(format) : nullptr;
+        const BYTE* bytes = data ? static_cast<const BYTE*>(GlobalLock(data)) : nullptr;
+        const SIZE_T size = bytes ? GlobalSize(data) : 0;
+        if (format == png ? size > 8 && !memcmp(bytes, kPngHead, 8) : size > sizeof(BITMAPINFOHEADER)) {
+            job.image.assign(bytes, bytes + size);
+            job.png = format == png;
+        }
+        if (bytes) GlobalUnlock(data);
+        if (!job.image.empty()) break;
+    }
+    CloseClipboard();
+    if (job.image.empty()) return false;
+    // g_lvPastes: the mod waits for them before it unloads.
+    g_lvPastes.fetch_add(1);
+    HANDLE thread = LvThread(L"Colar imagem", [job = std::move(job)]() mutable {
+        struct Done { ~Done() { g_lvPastes.fetch_sub(1); } } done;
+        const HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+        LvPasteRun(job);
+        if (SUCCEEDED(com)) CoUninitialize();
+    });
+    if (thread) CloseHandle(thread);
+    else g_lvPastes.fetch_sub(1);
+    return thread != nullptr;
+}
+// ==== end lv paste ===========================================================
+
 LRESULT CALLBACK LvReopenKeyHook(int code, WPARAM wp, LPARAM lp) {
     if (code == HC_ACTION && wp == PM_REMOVE && !g_unloading.load(std::memory_order_relaxed)) {
         WindowCallbackGuard callback;
@@ -60367,6 +61010,15 @@ LRESULT CALLBACK LvReopenKeyHook(int code, WPARAM wp, LPARAM lp) {
                     msg->message = WM_NULL;  // Handled: nothing else sees the key (nor its WM_CHAR).
             } catch (...) {
                 Wh_Log(L"[lv reopen] failed");
+            }
+        } else if (msg->message == WM_KEYDOWN && msg->wParam == 'V' && !(msg->lParam & (1LL << 30)) &&
+                   g_lvPasteImage.load(std::memory_order_relaxed) && (GetKeyState(VK_CONTROL) & 0x8000) &&
+                   !(GetKeyState(VK_SHIFT) & 0x8000) && !(GetKeyState(VK_MENU) & 0x8000) &&
+                   !(GetKeyState(VK_LWIN) & 0x8000) && !(GetKeyState(VK_RWIN) & 0x8000)) {
+            try {
+                if (LvPasteImage(msg->hwnd)) msg->message = WM_NULL;
+            } catch (...) {
+                Wh_Log(L"[lv paste] failed");
             }
         }
     }
@@ -60427,6 +61079,14 @@ void LvReopenShutdown() {
 // ==== end lv reopen ==========================================================
 
 LRESULT CALLBACK LvConfirmCloseSubclass(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp, DWORD_PTR) {
+    if (msg == LvPasteSelectMessage() && lp) {
+        try {
+            return LvPasteSelect(hwnd, reinterpret_cast<PCIDLIST_ABSOLUTE>(lp));
+        } catch (...) {
+            Wh_Log(L"[lv paste] selecting failed");
+            return 1;
+        }
+    }
     if (msg == WM_SETTEXT) {  // lv reopen: the title follows navigation and tab switches.
         const LRESULT result = DefSubclassProc(hwnd, msg, wp, lp);
         try {
@@ -60519,6 +61179,8 @@ HWND WINAPI LvCreateWindowExWHook(DWORD exStyle, LPCWSTR className, LPCWSTR wind
             LvApplyFrameColor(hwnd, true);
             LvReopenHookThread(GetCurrentThreadId());  // lv reopen
         }
+        else if (_wcsicmp(className, L"Progman") == 0)  // lv paste: Ctrl+V on the desktop.
+            LvReopenHookThread(GetCurrentThreadId());
         else if (_wcsicmp(className, L"ShellTabWindowClass") == 0)  // lv reopen
             WindhawkUtils::SetWindowSubclassFromAnyThread(hwnd, LvTabSubclass, 0);
         else if (_wcsicmp(className, L"SysTreeView32") == 0 && LvIsExplorerNavTree(hwnd))
@@ -60695,6 +61357,8 @@ BOOL Wh_ModInit() {
 }
 void Wh_ModAfterInit() {
     EnumWindows(LvConfirmEnumFrames, 1);
+    if (const HWND desktop = GetShellWindow(); desktop && BelongsToThisProcess(desktop))  // lv paste
+        LvReopenHookThread(GetWindowThreadProcessId(desktop, nullptr));
     // Folder types and their default views, read once off Explorer's UI threads.
     SortForecast::Types();
     StartColdAttachObserver();
@@ -60725,6 +61389,8 @@ void Wh_ModUninit() {
     if (g_lvVideoClassRegistered) UnregisterClassW(kLvVideoClass, OverlayModuleInstance());
     EnumWindows(LvConfirmEnumFrames, 0);
     LvReopenShutdown();  // lv
+    for (int i = 0; i < 100 && g_lvPastes.load(); ++i) Sleep(50);  // lv
+    LvFilterShutdown();  // lv
     LvSpareDeviceShutdown();  // lv
     if (g_lvSheetClassRegistered && UnregisterClassW(kLvSheetClass, g_lvSheetModule))
         g_lvSheetClassRegistered = false;

@@ -558,3 +558,11 @@ tudo sozinho. Garanta excelência."
   deixaram algumas centenas de MB de memória de vídeo no Explorer até ele reiniciar.
 Ficou (PLANO): três decisões do dono (Windows Animations, arquivo de paginação, push) e o que só ele vê (TESTES).
 Commits: f5de73a. Push: não.
+## 22/12: o lote das ideias
+Pedido do dono: escolheu 66, 67, 69, 70, 71 e 72 da lista, com dois defeitos (dois popups na cópia; a ilha fechando com a
+barra) e dois mods para a noite (tela apagada enquanto o Claude trabalha; volume máximo para filmes). "Documente tudo para não
+se perder", "faça o que achar melhor".
+- **Cartão de cópia 1.4 e Barra de downloads 1.4:** uma cópia, um aviso só. (P-034)
+- **Media Island 1.0.15-lv.24 e Autohide 2.2-vsync.6:** a barra espera o painel fechar. (P-035)
+- **Som da partida 1.1:** cartão Voltar para a partida e som ao terminar; peça nova `lv-cartao`.
+- **Explorer GPU 1.2.3-lv.18:** digitar filtra a pasta; Ctrl+V cria o PNG da imagem copiada → `filtro.ps1` com todas as contas certas.

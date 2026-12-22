@@ -2,69 +2,69 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **Arquivo:** `mods/explorer-gpu/explorer-gpu-lv.wh.cpp` (60762 linhas) · versão 1.2.3-lv.17 · roda em `explorer.exe` · x86-64
+- **Arquivo:** `mods/explorer-gpu/explorer-gpu-lv.wh.cpp` (61428 linhas) · versão 1.2.3-lv.18 · roda em `explorer.exe` · x86-64
 - **O que faz:** Explorador de Arquivos desenhado pela GPU: listas fluidas, transições de pasta e aba, cores sólidas em camadas
 - **Configurações** (11): `Appearance`, `Selection`, `Hover`, `Navigation`, `Gestures`, `Columns`, `Motion`, `Colors`, `ConfirmClose`, `theme`, `logVerbosity`
 - **Ganchos e escutas** (76):
-  - 36286: `IShellView::SelectItem(NULL)`
-  - 36297: `IFolderView2::SelectAndPositionItems(0)`
-  - 44511: `mouseHook_=SetWindowsHookExW(WH_MOUSE,TrackMouse,nullptr,GetCurrentThreadId());`
-  - 44521: `nativeVisualHook_=SetWinEventHook(EVENT_OBJECT_DESTROY,EVENT_OBJECT_HIDE,nullptr,NativePreviewVisibi`
-  - 46652: `subscription->hook = SetWindowsHookExW(WH_GETMESSAGE,`
-  - 46659: `subscription->paint=SetWindowsHookExW(WH_CALLWNDPROC,ColdAttachPaintHook,nullptr,thread);`
-  - 46737: `HWINEVENTHOOK hook = SetWinEventHook(EVENT_OBJECT_CREATE,`
-  - 47519: `state.clipboardListenerInstalled = AddClipboardFormatListener(hwnd) != FALSE;`
-  - 55461: `candidatePresentationHook=SetWinEventHook(EVENT_OBJECT_CREATE,EVENT_OBJECT_PARENTCHANGE,`
-  - 55468: `candidatePresentationMessages=SetWindowsHookExW(WH_CALLWNDPROC,NativeSurfaceMessages,nullptr,`
-  - 55475: `candidateHook = SetWinEventHook(EVENT_OBJECT_CREATE,`
-  - 55481: `candidateSelectionHook = SetWinEventHook(EVENT_OBJECT_FOCUS,`
-  - 55484: `candidateForegroundHook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND,`
-  - 56844: `if (ShellImplementation(slots[0])) WindhawkUtils::SetFunctionHook(reinterpret_cast<ViewGetItemObject`
-  - 56846: `if (ShellImplementation(slots[1])) WindhawkUtils::SetFunctionHook(reinterpret_cast<ViewItemCount_t>(`
-  - 56848: `if (ShellImplementation(slots[2])) WindhawkUtils::SetFunctionHook(reinterpret_cast<ViewItems_t>(slot`
-  - 56850: `if (ShellImplementation(slots[3])) WindhawkUtils::SetFunctionHook(reinterpret_cast<ViewGetSelection_`
-  - 56852: `if (ShellImplementation(slots[4])) WindhawkUtils::SetFunctionHook(reinterpret_cast<ViewSelectItem_t>`
-  - 56854: `if (ShellImplementation(slots[5])) WindhawkUtils::SetFunctionHook(reinterpret_cast<FolderSelectItem_`
-  - 56856: `if (ShellImplementation(slots[6])) WindhawkUtils::SetFunctionHook(reinterpret_cast<ViewDoRename_t>(s`
-  - 56858: `if (ShellImplementation(slots[7])) WindhawkUtils::SetFunctionHook(reinterpret_cast<ViewGetFolder_t>(`
-  - 56908: `if (const HHOOK hook = SetWindowsHookExW(WH_CBT, MissingSymbolsDialogHook, nullptr, GetCurrentThread`
-  - 58104: `public: virtual long __cdecl CDefView::OnBackgroundContextMenu(struct tagPOINT const *)`
-  - 58106: `public: virtual long __cdecl CDefView::OnSelectionContextMenu(struct tagPOINT const *)`
-  - 58108: `private: long __cdecl CDefView::_GetItems(unsigned int,int,struct _GUID const &,void * *)`
-  - 58110: `public: virtual long __cdecl CDefView::SelectAndEditItem(struct _ITEMIDLIST_ABSOLUTE const *,int)`
-  - 58112: `private: long __cdecl CDefView::_DoContextMenuPopup(struct IUnknown *,unsigned int,struct tagPOINT,e`
-  - 58114: `private: void __cdecl CDefView::CleanupAfterContextMenu(void)`
-  - 58116: `public: virtual long __cdecl CNewItemSubCommand::Invoke(struct IShellItemArray *,struct IBindCtx *)`
-  - 58120: `public: static long __cdecl CEnumNewItemSubCommands::s_CreateInstance(struct _ITEMIDLIST_ABSOLUTE co`
+  - 36387: `IShellView::SelectItem(NULL)`
+  - 36398: `IFolderView2::SelectAndPositionItems(0)`
+  - 44614: `mouseHook_=SetWindowsHookExW(WH_MOUSE,TrackMouse,nullptr,GetCurrentThreadId());`
+  - 44624: `nativeVisualHook_=SetWinEventHook(EVENT_OBJECT_DESTROY,EVENT_OBJECT_HIDE,nullptr,NativePreviewVisibi`
+  - 46755: `subscription->hook = SetWindowsHookExW(WH_GETMESSAGE,`
+  - 46762: `subscription->paint=SetWindowsHookExW(WH_CALLWNDPROC,ColdAttachPaintHook,nullptr,thread);`
+  - 46840: `HWINEVENTHOOK hook = SetWinEventHook(EVENT_OBJECT_CREATE,`
+  - 47622: `state.clipboardListenerInstalled = AddClipboardFormatListener(hwnd) != FALSE;`
+  - 55567: `candidatePresentationHook=SetWinEventHook(EVENT_OBJECT_CREATE,EVENT_OBJECT_PARENTCHANGE,`
+  - 55574: `candidatePresentationMessages=SetWindowsHookExW(WH_CALLWNDPROC,NativeSurfaceMessages,nullptr,`
+  - 55581: `candidateHook = SetWinEventHook(EVENT_OBJECT_CREATE,`
+  - 55587: `candidateSelectionHook = SetWinEventHook(EVENT_OBJECT_FOCUS,`
+  - 55590: `candidateForegroundHook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND,`
+  - 56951: `if (ShellImplementation(slots[0])) WindhawkUtils::SetFunctionHook(reinterpret_cast<ViewGetItemObject`
+  - 56953: `if (ShellImplementation(slots[1])) WindhawkUtils::SetFunctionHook(reinterpret_cast<ViewItemCount_t>(`
+  - 56955: `if (ShellImplementation(slots[2])) WindhawkUtils::SetFunctionHook(reinterpret_cast<ViewItems_t>(slot`
+  - 56957: `if (ShellImplementation(slots[3])) WindhawkUtils::SetFunctionHook(reinterpret_cast<ViewGetSelection_`
+  - 56959: `if (ShellImplementation(slots[4])) WindhawkUtils::SetFunctionHook(reinterpret_cast<ViewSelectItem_t>`
+  - 56961: `if (ShellImplementation(slots[5])) WindhawkUtils::SetFunctionHook(reinterpret_cast<FolderSelectItem_`
+  - 56963: `if (ShellImplementation(slots[6])) WindhawkUtils::SetFunctionHook(reinterpret_cast<ViewDoRename_t>(s`
+  - 56965: `if (ShellImplementation(slots[7])) WindhawkUtils::SetFunctionHook(reinterpret_cast<ViewGetFolder_t>(`
+  - 57015: `if (const HHOOK hook = SetWindowsHookExW(WH_CBT, MissingSymbolsDialogHook, nullptr, GetCurrentThread`
+  - 58211: `public: virtual long __cdecl CDefView::OnBackgroundContextMenu(struct tagPOINT const *)`
+  - 58213: `public: virtual long __cdecl CDefView::OnSelectionContextMenu(struct tagPOINT const *)`
+  - 58215: `private: long __cdecl CDefView::_GetItems(unsigned int,int,struct _GUID const &,void * *)`
+  - 58217: `public: virtual long __cdecl CDefView::SelectAndEditItem(struct _ITEMIDLIST_ABSOLUTE const *,int)`
+  - 58219: `private: long __cdecl CDefView::_DoContextMenuPopup(struct IUnknown *,unsigned int,struct tagPOINT,e`
+  - 58221: `private: void __cdecl CDefView::CleanupAfterContextMenu(void)`
+  - 58223: `public: virtual long __cdecl CNewItemSubCommand::Invoke(struct IShellItemArray *,struct IBindCtx *)`
+  - 58227: `public: static long __cdecl CEnumNewItemSubCommands::s_CreateInstance(struct _ITEMIDLIST_ABSOLUTE co`
   - … e mais 46 (`grep -n "Wh_SetFunctionHook\|::" mods/explorer-gpu/explorer-gpu-lv.wh.cpp`)
-- **Mapa** (1887 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/explorer-gpu/explorer-gpu-lv.wh.cpp`): 1938 RegisterFrameHookReleaseMessage · 2103 LvParseHex · 2115 LvRefreshDarkApps · 4201 GetDcHook · 4206 ReleaseDcHook · 9511 NativeShowWindowHook · 9519 NativeShowWindowAsyncHook · 9528 NativeSetWindowPosHook · 9536 NativeDeferWindowPosHook · 9695 RaiseStructureEventHook · 10452 LvThemeValue · 26987 LvSpareDeviceProc · 27027 LvRefillSpareDevice · 27038 LvTakeSpareDevice · 27046 LvSpareDeviceShutdown · 33241 LvEaseAnimation · 33257 LvClearRootEffect · 33266 LvPrimeRootHidden · 33276 LvAnimateRoot · 33294 LvBeginFramePolicies · 33314 LvEntranceAmount · 33328 LvEnsureListBackground · 33374 LvOnPresented · 33390 LvDriveSpaceText · 44911 LvIsVideoPath · 44923 LvVideoFade · 44933 LvVideoRun · 45164 LvVideoStop · 45185 LvVideoPlaying · 45193 LvVideoStopFor · 45197 LvVideoHover · 46587 ColdAttachPaintHook · 46601 ColdAttachGetMessageHook · 46863 FrameHookCleanupSubclass · 46878 ReleaseFrameHookResources · 46992 ReleaseFrameShellViewHook · 47012 ReleaseAllFrameShellViewHooks · 47023 ClearFrameShellViewHooks · 56508 SelectionMenuInvokeHook · 56682 ViewGetItemObjectHook · 56703 ViewGetFolderHook · 56711 ViewItemCountHook · 56730 ViewItemsHook · 56739 ViewGetSelectionHook · 56796 ViewDoRenameHook · 56801 ViewSelectItemHook · 56806 FolderSelectItemHook · 56885 MissingSymbolsDialogHook · 56982 DefViewGetItemsHook · 57006 DefViewBackgroundMenuHook · 57017 DefViewSelectionMenuHook · 57053 NewMenuInitializeHook · 57064 NewItemInvokeHook · 57256 DefViewPopupHook · 57360 DefViewSelectAndEditHook · 57726 TargetReadOnlyHook · 57733 NewItemSubCommandsCreateHook · 57743 CommandBarNavigatedHook · 57793 BarVoidHook · 57799 BarShellViewChangedHook · 57802 BarCommandStateInvalidatedHook · 57805 BarUpdateCommandsHook · 57808 BarInvalidateCommandsHook · 57814 BarNavigationStateHook · 57820 NavBarNavigationStateHook · 57826 BarConnectToViewHook · 57840 BarItemSetEnabledHook · 57878 AnyFolderMenuHook · 57892 FolderMenuCreateHook · 57927 ViewSettingsGetSortHook · 57943 ViewSettingsGetGroupByHook · 57961 DefViewApplyArrangeByHook · 57979 DefViewSetGroupByHook · 57993 InvokeMenuPresenterHook · 58002 DefViewInvokeMenuHook · 58067 StatusViewItemsHook · 58097 InstallSymbolHooks · 58677 TranslateAcceleratorHook · 58746 DispatchHook · 59810 LvAccentColor · 59823 LvSheetElapsedMs · 59827 LvSheetAnimating · 59830 LvSheetAmount · 59836 LvSheetHit · 59844 LvSheetChoose · 59860 LvSheetRender · 59927 LvSheetProc · 59990 LvRegisterSheetClass · 60006 LvSheetCaptureBackdrop · 60054 LvSheetBuildShadow · 60081 LvSheetCreateGraphics · 60130 LvRunCloseSheet · 60199 LvCountExplorerTabs · 60210 LvConfirmCloseFallback · 60230 LvApplyFrameColor · 60259 LvIsTabHost · 60265 LvTabBrowser · 60269 LvTabFolder · 60282 LvReopenRemember · 60290 LvReopenTabClosed · 60314 LvReopenLast · 60335 LvReopenArrived · 60354 LvReopenKeyHook · 60376 LvReopenHookThread · 60394 LvTabSubclass · 60408 LvReopenEnumTabs · 60416 LvReopenShutdown · 60429 LvConfirmCloseSubclass · 60466 LvNavTreeSubclass · 60486 LvIsExplorerNavTree · 60492 LvAttachNavTree · 60500 LvDetachNavTree · 60506 LvNavEnumChildren · 60511 LvCreateWindowExWHook · 60530 LvConfirmEnumFrames · 60550 LvNewestFirstApplies · 60569 LvSortNewestFirst · 60587 LvCreateViewWindow3Hook · 60603 LvCreateViewWindow3Address · 60621 ReleaseHookedModules · … e mais 5
-- **Mudanças em relação ao original** (`upstream/gpu-accelerated-explorer-view, file-explorer-content-animation-pro, confirm-closing-multiple-explorer-tabs`): 1952 linhas novas ou trocadas, em 58 trechos. Os maiores:
-  - 59768–60619 (852): struct LvSheet
-  - 44886–45284 (399): struct LvVideoJob
-  - 33228–33410 (183): LvClearRootEffect()
-  - 314–408 (95): struct LvFrameMeter
-  - 26977–27057 (81): LvSpareDeviceProc()
-  - 168–215 (48): - newestFirst: true
+- **Mapa** (1913 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/explorer-gpu/explorer-gpu-lv.wh.cpp`): 328 LvHandlerFailed · 361 LvThreadStart · 377 LvThread · 2009 RegisterFrameHookReleaseMessage · 2174 LvParseHex · 2186 LvRefreshDarkApps · 3121 LvNameMatches · 4282 GetDcHook · 4287 ReleaseDcHook · 9592 NativeShowWindowHook · 9600 NativeShowWindowAsyncHook · 9609 NativeSetWindowPosHook · 9617 NativeDeferWindowPosHook · 9776 RaiseStructureEventHook · 10533 LvThemeValue · 27087 LvSpareDeviceProc · 27127 LvRefillSpareDevice · 27138 LvTakeSpareDevice · 27146 LvSpareDeviceShutdown · 33341 LvEaseAnimation · 33357 LvClearRootEffect · 33366 LvPrimeRootHidden · 33376 LvAnimateRoot · 33394 LvBeginFramePolicies · 33414 LvEntranceAmount · 33428 LvEnsureListBackground · 33474 LvOnPresented · 33490 LvDriveSpaceText · 45014 LvIsVideoPath · 45026 LvVideoFade · 45036 LvVideoRun · 45267 LvVideoStop · 45288 LvVideoPlaying · 45296 LvVideoStopFor · 45300 LvVideoHover · 46690 ColdAttachPaintHook · 46704 ColdAttachGetMessageHook · 46966 FrameHookCleanupSubclass · 46981 ReleaseFrameHookResources · 47095 ReleaseFrameShellViewHook · 47115 ReleaseAllFrameShellViewHooks · 47126 ClearFrameShellViewHooks · 56615 SelectionMenuInvokeHook · 56789 ViewGetItemObjectHook · 56810 ViewGetFolderHook · 56818 ViewItemCountHook · 56837 ViewItemsHook · 56846 ViewGetSelectionHook · 56903 ViewDoRenameHook · 56908 ViewSelectItemHook · 56913 FolderSelectItemHook · 56992 MissingSymbolsDialogHook · 57089 DefViewGetItemsHook · 57113 DefViewBackgroundMenuHook · 57124 DefViewSelectionMenuHook · 57160 NewMenuInitializeHook · 57171 NewItemInvokeHook · 57363 DefViewPopupHook · 57467 DefViewSelectAndEditHook · 57833 TargetReadOnlyHook · 57840 NewItemSubCommandsCreateHook · 57850 CommandBarNavigatedHook · 57900 BarVoidHook · 57906 BarShellViewChangedHook · 57909 BarCommandStateInvalidatedHook · 57912 BarUpdateCommandsHook · 57915 BarInvalidateCommandsHook · 57921 BarNavigationStateHook · 57927 NavBarNavigationStateHook · 57933 BarConnectToViewHook · 57947 BarItemSetEnabledHook · 57985 AnyFolderMenuHook · 57999 FolderMenuCreateHook · 58034 ViewSettingsGetSortHook · 58050 ViewSettingsGetGroupByHook · 58068 DefViewApplyArrangeByHook · 58086 DefViewSetGroupByHook · 58100 InvokeMenuPresenterHook · 58109 DefViewInvokeMenuHook · 58174 StatusViewItemsHook · 58204 InstallSymbolHooks · 58784 TranslateAcceleratorHook · 58853 DispatchHook · 59917 LvAccentColor · 59930 LvSheetElapsedMs · 59934 LvSheetAnimating · 59937 LvSheetAmount · 59943 LvSheetHit · 59951 LvSheetChoose · 59967 LvSheetRender · 60034 LvSheetProc · 60097 LvRegisterSheetClass · 60113 LvSheetCaptureBackdrop · 60161 LvSheetBuildShadow · 60188 LvSheetCreateGraphics · 60237 LvRunCloseSheet · 60306 LvCountExplorerTabs · 60317 LvConfirmCloseFallback · 60337 LvApplyFrameColor · 60393 LvFilterOf · 60398 LvFilterDraw · 60436 LvFilterPlace · 60447 LvFilterProc · 60477 LvFilterCard · 60507 LvFilterRead · 60538 LvFilterRows · 60579 LvFilterPaneProc · 60606 LvFilterEnd · 60614 LvFilterShutdown · 60619 LvFiltering · 60620 LvFilterFresh · 60625 LvFilterApply · 60642 LvFilterType · 60678 LvFilterClear · 60691 LvFilterAgain · 60696 LvFilterGone · 60724 LvIsTabHost · 60730 LvTabBrowser · 60734 LvTabFolder · 60747 LvReopenRemember · … e mais 31
+- **Mudanças em relação ao original** (`upstream/gpu-accelerated-explorer-view, file-explorer-content-animation-pro, confirm-closing-multiple-explorer-tabs`): 2622 linhas novas ou trocadas, em 73 trechos. Os maiores:
+  - 59875–61281 (1407): struct LvSheet
+  - 44989–45387 (399): struct LvVideoJob
+  - 33328–33510 (183): LvClearRootEffect()
+  - 324–479 (156): LvHandlerFailed()
+  - 27077–27157 (81): LvSpareDeviceProc()
+  - 178–225 (48): - newestFirst: true
   - 2–45 (44): @id              explorer-gpu-lv
-  - 50385–50418 (34): struct Query
-  - 32866–32890 (25): SwipeCurve()
-  - 2096–2119 (24): LvParseHex()
-  - 48675–48696 (22): if()
-  - 8270–8287 (18): EaseScrollSmoothing()
-  - 24032–24046 (15): struct SelectionAxisMotion
+  - 50488–50521 (34): struct Query
+  - 32966–32990 (25): SwipeCurve()
+  - 2167–2190 (24): LvParseHex()
+  - 48778–48799 (22): if()
+  - 8351–8368 (18): EaseScrollSmoothing()
+  - 146–160 (15): - reopenClosedTab: true
+  - 24132–24146 (15): struct SelectionAxisMotion
   - 76–87 (12): - zebraStripes: false
-  - 11072–11083 (12): g_animateHover.store(false); // lv: hover snaps on the frame
-  - 10501–10511 (11): if()
-  - 6815–6824 (10): lv: folder entrance and tab fade. Only lvTabFadeSerial cross
-  - 10450–10459 (10): LvThemeValue()
-  - 60697–60705 (9): Wh_ModSettingsChanged()
-  - 2411–2418 (8): lv: the owner's curve everywhere (slow-fast-slow cubic, no o
-  - 34200–34207 (8): if (state.lvEntranceActive && !compositionFrame.Rows()) {
-  - 34473–34480 (8): lv: free space, size and percentage under each drive's bar.
-  - 34914–34921 (8): LvOnPresented(state);
-  - 53701–53707 (7): if (!PresentationVisible(state)) {
-  - 60724–60730 (7): LvVideoStop();  // lv
-- **Citado em:** `docs/CONEXOES.md`: 41 (Posição exata de um item — Explorer GPU), 91 (Vidro próprio — Translucent Windows) · `docs/TESTES.md`: 56 (Explorer GPU (lv) 1.2.3-lv.11: original ), 68 (Explorer GPU (lv) lv.10: vídeo na miniat), 88 (Explorer GPU (lv) lv.9: reabrir aba fech), 113 (Explorer GPU (lv) lv.8: pastas do mais n) · `docs/TESTES-antigos.md`: 41 (explorer-gpu-lv 1.1.1-lv.1 (curvas sem m), 57 (explorer-gpu-lv 1.1.1-lv.4 (tudo de uma ), 206 (context-menu-lv 1.0-lv.13 + explorer-gpu), 224 (Conexões (2026-12-12): Tema, Espiar com )
+  - 11155–11166 (12): g_animateHover.store(false); // lv: hover snaps on the frame
+  - 10582–10592 (11): if()
+  - 61359–61369 (11): Wh_ModSettingsChanged()
+  - 6896–6905 (10): lv: folder entrance and tab fade. Only lvTabFadeSerial cross
+  - 10531–10540 (10): LvThemeValue()
+  - 17750–17758 (9): ForceRefresh()
+  - 61388–61396 (9): LvVideoStop();  // lv
+  - 2484–2491 (8): lv: the owner's curve everywhere (slow-fast-slow cubic, no o
+  - 3120–3127 (8): LvNameMatches()
+  - 34300–34307 (8): if (state.lvEntranceActive && !compositionFrame.Rows()) {
+- **Citado em:** `docs/CONEXOES.md`: 41 (Posição exata de um item — Explorer GPU), 91 (Vidro próprio — Translucent Windows) · `docs/TESTES.md`: 66 (Explorer GPU (lv) 1.2.3-lv.11: original ), 78 (Explorer GPU (lv) lv.10: vídeo na miniat), 98 (Explorer GPU (lv) lv.9: reabrir aba fech), 123 (Explorer GPU (lv) lv.8: pastas do mais n) · `docs/TESTES-antigos.md`: 41 (explorer-gpu-lv 1.1.1-lv.1 (curvas sem m), 57 (explorer-gpu-lv 1.1.1-lv.4 (tudo de uma ), 206 (context-menu-lv 1.0-lv.13 + explorer-gpu), 224 (Conexões (2026-12-12): Tema, Espiar com )
 
 <!-- /auto -->
 
@@ -191,3 +191,19 @@
 - **Memória de vídeo por janela (21/12, P-033):** cada janela de pasta fechada deixa ~4,4 MB no Explorer, mas **não é daqui**: na
   pasta Rede, que este mod não desenha, sobra o mesmo. Os dispositivos D3D daqui são soltos ao fechar (as linhas do driver da
   NVIDIA não crescem: 195 antes e depois de 60 janelas). Conferir: `tools/test/janelas-fundo.ps1`.
+- **lv.18 (22/12): digitar filtra a pasta (ideia 69) e Ctrl+V cria o arquivo da imagem (ideia 70).** O dono perguntou "já não
+  tenho isso?": o que havia era pular para o primeiro nome que começa com o texto; isso volta desligando `Gestures.typeToFilter`.
+  - **Filtro:** o texto vale em qualquer parte do nome, sem ligar para maiúscula nem acento (`LvNameMatches`). Backspace apaga uma
+    letra, Esc (ou clicar no cartãozinho) mostra tudo, Enter sem seleção abre o primeiro. Espaço é letra até 1,5 s depois da
+    última; depois disso é o Espiar. Fica com F5 e ao voltar para a janela; some ao sair da pasta. Só pastas do disco.
+  - **Como:** duas listas têm de concordar. A do mod: `ShellVisibilityPolicy::lvFilter`, mais uma regra de "item visível" (e a cópia
+    guardada da pasta já compara a política, então uma lista filtrada nunca é reusada). A do Explorer (que manda na seleção):
+    `IShellFolderView::RemoveObject`/`AddObject` (3.000 itens: 9 ms). `LvFilterRows` lê a vista de verdade a cada vez
+    (`IEnumIDList`, 1,2 ms; `GetObject`/`Item` um a um levam 420 ms) e acerta só a diferença. **Nenhum arquivo é tocado.**
+  - **Armadilhas:** `Items()` de uma vista vazia devolve erro, não lista vazia; um item recém-chegado não traz o
+    `SHGDFIL_FINDDATA`; o Explorer põe um arquivo novo na vista até ~1,5 s depois (por isso duas conferências, 0,3 e 2 s); a
+    releitura entra na fila **antes** de mexer na vista, senão o mod vê "lista vazia, vista cheia" e recomeça a pasta.
+  - **Colar imagem:** só com imagem e sem arquivos nem texto copiados, e com o teclado na lista (não numa caixa de texto). Na
+    pasta ou na área de trabalho. O PNG nasce em `%TEMP%\lv-colar` e é **movido** por `IFileOperation`: por isso o Ctrl+Z
+    desfaz. `Gestures.pasteImage`.
+  - **Medido:** `powershell -File tools/test/filtro.ps1` (321 → 21 → 11 → 0 → de volta) e `-Colar` (cria, seleciona, Ctrl+Z tira).

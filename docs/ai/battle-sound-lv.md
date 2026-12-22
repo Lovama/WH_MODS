@@ -2,13 +2,13 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **Arquivo:** `mods/battle-sound/battle-sound-lv.wh.cpp` (699 linhas) · versão 1.0 · roda em `windhawk.exe`
-- **O que faz:** Toca um som curto quando a partida do World of Tanks vai começar e você está fora do jogo
-- **Configurações** (22): `sound`, `drop`, `glass`, `pulse`, `rise`, `marimba`, `sonar`, `chord`, `call`, `file`, `drop`, `glass`, `pulse`, `rise`, `marimba`, `sonar`, `chord`, `call`, `file`, `volume`, `file`, `games`
+- **Arquivo:** `mods/battle-sound/battle-sound-lv.wh.cpp` (2028 linhas) · versão 1.1 · roda em `windhawk.exe`
+- **O que faz:** Um som curto e um cartão para voltar quando a partida do World of Tanks vai começar e você está fora do jogo; e um som ao terminar uma conversão, cópia ou download longo
+- **Configurações** (47): `sound`, `drop`, `glass`, `pulse`, `rise`, `marimba`, `sonar`, `chord`, `call`, `file`, `drop`, `glass`, `pulse`, `rise`, `marimba`, `sonar`, `chord`, `call`, `file`, `volume`, `file`, `games`, `card`, `autoReturn`, `doneSound`, `none`, `drop`, `glass`, `pulse`, `rise`, `marimba`, `sonar`, `chord`, `call`, `none`, `drop`, `glass`, `pulse`, `rise`, `marimba`, `sonar`, `chord`, `call`, `doneSeconds`, `doneConvert`, `doneCopy`, `doneDownload`
 - **Ganchos e escutas** (1):
-  - 661: `Wh_SetFunctionHook(reinterpret_cast<BYTE*>(dos) + nt->OptionalHeader.AddressOfEntryPoint,`
-- **Mapa** (27 funções): 87 LvHandlerFailed · 114 LvThreadJob · 120 LvThreadStart · 136 LvThread · 160 Role · 170 Sound · 181 Partial · 185 Smooth · 192 Strike · 215 Harmonics · 223 Room · 265 Loudness · 295 Level · 321 Make · 395 Wav · 426 ReadFileSound · 477 Lower · 482 LoadSettings · 514 Play · 526 Blink · 533 IsGameWaiting · 556 OnBlink · 567 WindowProc · 580 Work · 617 KeepAlive · 622 EntryPoint_Hook · 626 IsWindhawkProcess · 636 Wh_ModInit · 666 Wh_ModAfterInit · 690 Wh_ModSettingsChanged · 694 Wh_ModUninit
-- **Citado em:** `docs/TESTES.md`: 18 (21/12: revisão geral (o que só dá para v) · `docs/HISTORICO.md`: 547 (21/12 noite, fim: World of Tanks, deslig)
+  - 1990: `Wh_SetFunctionHook(reinterpret_cast<BYTE*>(dos) + nt->OptionalHeader.AddressOfEntryPoint,`
+- **Mapa** (75 funções): 140 LvHandlerFailed · 167 LvThreadJob · 173 LvThreadStart · 189 LvThread · 241 capture · 242 directx · 243 direct3d11 · 268 IGraphicsCaptureItemInterop · 272 IDirect3DDxgiInterfaceAccess · 278 Gfx · 296 LvGfxNew · 301 FamilyExists · 312 EnsureGfx · 365 Rgba · 370 LvThemeValue · 378 ThemeGlass · 383 RefreshTheme · 397 LvGlassArea · 402 Capture · 430 LvGlassUse · 455 RequestBorderless · 485 LvGlassScreen · 498 LvGlassWatchScreen · 528 LvGlassJoinAccess · 542 LvLook · 544 LvGlassLook · 578 LvGlassProbe · 612 LvGlassDiffers · 635 OnFrame · 682 StopCapture · 709 StartCapture · 795 LvGlassFrame · 814 NowMs · 825 SinceMs · 836 EaseInOut · 843 Ease · 854 TargetBitmap · 863 Present · 886 LvCard · 1358 LvFullScreen · 1370 Role · 1380 Sound · 1391 Partial · 1395 Smooth · 1402 Strike · 1425 Harmonics · 1433 Room · 1475 Loudness · 1505 Level · 1531 Make · 1605 Wav · 1636 ReadFileSound · 1690 Lower · 1696 LoadSettings · 1743 Play · 1767 HideCard · 1774 GoToGame · 1786 DrawCard · 1795 ShowCard · 1830 Blink · 1837 IsGameWaiting · 1863 OnBlink · 1878 OnDone · 1884 WindowProc · 1904 Work · 1946 KeepAlive · 1951 EntryPoint_Hook · 1955 IsWindhawkProcess · 1965 Wh_ModInit · 1995 Wh_ModAfterInit · 2019 Wh_ModSettingsChanged · 2023 Wh_ModUninit
+- **Citado em:** `docs/TESTES.md`: 28 (21/12: revisão geral (o que só dá para v) · `docs/HISTORICO.md`: 547 (21/12 noite, fim: World of Tanks, deslig)
 
 <!-- /auto -->
 
@@ -36,3 +36,13 @@
   (jogo de mentira que pisca; escuta o medidor de áudio do mod, 1 min 20 s, em segundo plano, com som).
 - **Medido (21/12):** 340 e 78 ms entre a piscada e o som; outro programa piscando e jogo recém-aberto: silêncio; parado,
   0,0 ms de CPU em 10 s e 5 MB. Numa partida de verdade: em TESTES.
+- **1.1 (22/12): Voltar para a partida e Som ao terminar (ideias 66 e 67, escolhidas pelo dono).**
+  - Cartão de vidro (268×60, embaixo no meio, sem tomar a frente) com 5, 4, 3, 2, 1 e uma faixa que anda pelo compositor. Clicar volta
+    para o jogo (`GoToGame`: a tecla sem função 0xE8 dá o direito à frente, depois `SwitchToThisWindow`), botão direito dispensa; some
+    sozinho quando o jogo vem para a frente ou ~12 s depois. `card` (ligado) e `autoReturn` (desligado: volta sozinho).
+  - Som ao terminar: `doneSound` (Marimba), só no que durou `doneSeconds` (20) ou mais; conversões, cópias e downloads
+    separados. Calado com um jogo em tela cheia. Quem avisa é a Barra de downloads.
+  - O cartão é a peça nova `lv-cartao`. Na primeira abertura de um processo o vidro vinha vazio (a permissão de captura chega
+    depois): `kAskTimer` recomeça a captura quando ela chega.
+  - **Medido:** `som.py` 4 de 4 (63 a 144 ms depois da piscada); cartão a 180 quadros/s ao abrir e fechar. Falta ver o clique com
+    o jogo de verdade.

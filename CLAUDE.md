@@ -161,7 +161,7 @@ shared/                  peças compartilhadas (lv-base: LvHandlerFailed, LvThre
                          ao vivo dos cartões; lv-quadros: medidor de quadros → lv-quadros.log;
                          lv-relogio: LvFrameClock, o relógio de 180 Hz para laços de animação;
                          lv-um-so: um Explorer só; lv-na-linha: rodar na linha da barra;
-                         lv-tela-cheia: há um jogo na frente?; lv-jogo: esta janela é de um jogo?)
+                         lv-cartao: um cartão de vidro pronto; lv-tela-cheia: há um jogo na frente?; lv-jogo: esta janela é de um jogo?)
 tools/test/              ferramentas de teste (README lá: o que rodar para cada mudança)
 .claude/skills/          receitas: testar-cartao, mod-novo, queda-explorer, publicar-release
 docs/ai/                 uma ficha por mod (ler antes do código)

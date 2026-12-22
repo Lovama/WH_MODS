@@ -1,6 +1,6 @@
 # Painel do projeto
 
-Atualizado em 21/12/2026, noite. **Primeiro arquivo de toda sessão.** Mostra só o que está vivo; cabe numa
+Atualizado em 22/12/2026. **Primeiro arquivo de toda sessão.** Mostra só o que está vivo; cabe numa
 tela. Quem mantém é a IA, ao terminar cada coisa (regras no `CLAUDE.md`, "Gerente do projeto").
 
 | Arquivo | Para quê |
@@ -21,6 +21,21 @@ Antes de sugerir ou investigar qualquer coisa: `python tools/jafeito.py <palavra
 conhecido nosso. A revisão geral de 21/12 mudou 18 mods e o conversor (HISTORICO; P-019 a P-033) e criou o `battle-sound-lv`. Se
 um estranhar: `python tools/versoes.py voltar <id>`.
 
+## Em andamento: lote de 22/12 (o dono escolheu; "faça o que achar melhor")
+
+Marcar aqui a cada item pronto. Palavras dele em `DECISOES.md` ("Lote de 22/12").
+- [x] A. **Dois popups na cópia:** a pílula da Barra de downloads em cima do Cartão de cópia. "O menor é inútil": tirar das cópias.
+- [x] B. **Ilha fechando com a barra:** a barra encolhe antes de o painel fechar e ele fica sem lugar para ir (defeito visual).
+- [x] C. **66 Voltar para a partida** (cartão de vidro com a contagem) e **67 Som ao terminar**: no Som da partida.
+- [x] D. **70 Colar imagem como arquivo** (Ctrl+V numa pasta).
+- [x] E1. **69 Filtrar digitando** (antes só pulava para o nome).
+- [ ] E2. **71 Cor das pastas.**
+- [ ] F. **72 Captura recriada:** desenho, formas (círculo, quadrado), cores, tintas, texto; "deixe cheia de funcionalidades".
+- [ ] G. **Noite, tela apagada:** o Claude trabalha enquanto ele dorme; apagar a tela (ou só o brilho) sem atrapalhar o Claude.
+  Ele tem o desligar automático em 5 min: "altere se precisar".
+- [ ] H. **Noite, filme:** volume máximo que nada passa, com um botão que toca nesse volume para ele ouvir e ajustar.
+- [ ] I. **Testes na tela:** só com o ok dele (ele está no PC).
+
 ## Espera o dono
 
 - **Desligar o Windows Animations (oficial):** o nosso Window Motion já faz o mesmo. Com os dois ligados, um "fantasma" fica
@@ -29,7 +44,6 @@ um estranhar: `python tools/versoes.py voltar <id>`.
 - **Desligar o PC em segundos (P-029):** o Windows zera 24 GB de arquivo de paginação a cada desligamento
   (`ClearPageFileAtShutdown`). Voltar ao padrão expõe os restos de memória nesse arquivo a quem levar o SSD.
 - **Push** da revisão e do fim da noite (repositório público): só com o sim dele.
-- **Ideias 66 a 74** (IDEIAS): mostradas num widget em 21/12; esperar ele escolher.
 
 ## Espera algo de fora
 

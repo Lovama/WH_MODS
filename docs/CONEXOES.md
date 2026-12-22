@@ -297,6 +297,18 @@ O `EVENT_SYSTEM_FOREGROUND` às vezes falta quando um jogo toma a tela. O certo 
 numa janela de topo escondida + a mensagem registrada `SHELLHOOK`): 4 = ativada, 0x8004 = ativada em tela cheia, 0x8006 =
 botão piscando. Usam: Flip 3D (a ordem do Alt+Tab), Som da partida (a piscada).
 
+## Quem mostra a cópia — Cartão de cópia e Barra de downloads (22/12)
+A janela `CopyCardLv` tem a propriedade `LvCopyCard` (o cartão cuida das cópias do Explorer: a pílula não as mostra) e, com o
+cartão à vista, `LvCopyCardTop` (o topo dele em pixels: a pílula fica acima). Teste: `tools/test/pilula.py`.
+
+## Segurar a barra — `LvKeepBar` (22/12)
+Quem anima até a barra põe a propriedade `LvKeepBar` em `Shell_TrayWnd` e a tira ao acabar (e ao descarregar); o Autohide não
+esconde enquanto ela estiver lá. Usa: Media Island (painel aberto ou fechando).
+
+## Som ao terminar — Barra de downloads avisa, Som da partida toca (22/12)
+`PostMessage` de `WM_APP+0x701` para a janela da classe `LvBattleSound`: `wParam` 0 conversão, 1 cópia, 2 download; `lParam`
+quantos segundos durou. Quem decide se toca (tempo mínimo, jogo na frente) é o Som da partida.
+
 ## Mods oficiais ligados ao lado dos nossos (21/12)
 `tools/conflicts.py` olha os 13. **Só um briga:** Windows Animations × Window Motion (os dois animam minimizar e restaurar;
 P-026, espera o dono). Convivem: Taskbar Auto-Hide When Maximized (decide quando esconder; o Autohide anima), Taskbar Clock

@@ -4,6 +4,16 @@ O que ainda falta olhar, **o mais novo em cima**. `[ ]` falta ver, `[x]` visto o
 `tools/test/` e não entra aqui. O dono não quer rodada guiada (DECISOES): ele marca quando quiser. As listas de cada versão até
 16/12 estão em `docs/TESTES-antigos.md` (só consulta).
 
+## 22/12: o lote das ideias
+
+- [ ] Copiar algo grande: só o cartão de cópia aparece. Com um download junto, a pílula fica acima dele.
+- [ ] Media Island: abrir o painel com a barra que se esconde, clicar fora: o painel fecha inteiro e só depois a barra desce.
+- [ ] **Voltar para a partida:** na fila, ir para a área de trabalho; quando o jogo pisca, o cartão com a contagem aparece embaixo.
+  Clicar nele volta para o jogo?
+- [ ] Som ao terminar: uma conversão ou um download de mais de 20 s toca a marimba no fim.
+- [ ] **Filtrar digitando:** numa pasta, digitar parte de um nome (sem acento vale); Esc volta.
+- [ ] **Colar imagem:** PrintScreen (ou copiar uma imagem no navegador), Ctrl+V numa pasta e na área de trabalho; Ctrl+Z desfaz.
+
 ## 21/12: revisão geral (o que só dá para ver na tela)
 
 - [ ] Media Island lv.23: abrir e fechar o painel com música, com a barra à mostra: liso, e o brilho da barra de progresso igual a antes.

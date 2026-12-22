@@ -2,7 +2,7 @@
 // @id              taskbar-progress-lv
 // @name            Barra de downloads (lv)
 // @description     Downloads do navegador, cópias do Explorer e conversões numa pílula de vidro flutuando acima da barra de tarefas: porcentagem, velocidade e tempo que falta
-// @version         1.3
+// @version         1.4
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
@@ -28,12 +28,14 @@ no canto direito, enquanto um download, uma cópia ou uma conversão anda:
 
 - **Navegadores** (Chrome, Edge, Firefox, Brave, Opera, Vivaldi): o nome do
   arquivo e a velocidade vêm do arquivo parcial que cresce na pasta Downloads.
-- **Explorer**: cópias, movimentações e exclusões grandes.
+- **Explorer**: cópias, movimentações e exclusões grandes, só sem o mod Cartão
+  de cópia (lv): com ele ligado, quem mostra as cópias é o cartão.
 - **Conversor (lv-convert)**: as conversões.
 
 Aparece e some com fade e um deslize curto (devagar-rápido-devagar). Ao
 terminar, ✓ "Pronto" por 4 s; um erro mostra "Falhou" por 6 s. Com dois ou
-mais ao mesmo tempo, mostra o mais recente e "+1". Não aparece por cima de um
+mais ao mesmo tempo, mostra o mais recente e "+1". Com o Cartão de cópia na
+tela, a pílula fica logo acima dele. Não aparece por cima de um
 jogo ou apresentação em tela cheia. Não tem janela expandida.
 
 - **Clique esquerdo**: abre a pasta Downloads com o arquivo selecionado; depois
@@ -48,10 +50,10 @@ A Media Island não mostra mais downloads (só música).
 /*
 - copies: true
   $name: Cópias do Explorer
-  $description: Copiar, mover ou excluir arquivos aparece na ilha
+  $description: Copiar, mover ou excluir arquivos aparece na pílula, se o mod Cartão de cópia (lv) estiver desligado
 - downloads: true
   $name: Downloads do navegador
-  $description: Downloads do Chrome, Edge, Firefox, Brave, Opera e Vivaldi aparecem na ilha
+  $description: Downloads do Chrome, Edge, Firefox, Brave, Opera e Vivaldi aparecem na pílula
 */
 // ==/WindhawkModSettings==
 
@@ -1256,6 +1258,7 @@ struct Bar {
     HMONITOR monitor = nullptr;
     Phase phase = Phase::Hidden;
     bool backShown = false, hover = false, dismissed = false;
+    int above = 0;  // Onde começa o cartão de cópia por baixo dela (0: nenhum).
     double opFrom = 0, opTo = 0, opMs = 1;
     LARGE_INTEGER opStart{};
     BarJob job;
@@ -1277,6 +1280,7 @@ struct Bar {
 HANDLE g_barMap = nullptr;
 ProgressTable* g_barTable = nullptr;
 bool g_barActive = false;  // Havia tarefa na última leitura.
+int g_barRows = 0;         // Linhas ocupadas na tabela, mostradas ou não.
 
 void SetBarStage(int stage, double ms) {
     g_bar.timerStage = stage;
@@ -1294,6 +1298,47 @@ void SetBarPoll(double ms) {
     SetWaitableTimerEx(g_bar.poll, &due, LONG(ms), nullptr, nullptr, nullptr, ms == kIdleMs ? 1000 : 0);
 }
 
+// O Cartão de cópia (lv) mostra as cópias? E onde ele começa na tela (0: não está à mostra). docs/CONEXOES.md.
+bool CopyCard(int& top) {
+    bool on = false;
+    top = 0;
+    for (HWND h = nullptr; (h = FindWindowExW(nullptr, h, L"CopyCardLv", nullptr));) {
+        if (GetPropW(h, L"LvCopyCard")) on = true;
+        if (const INT_PTR at = reinterpret_cast<INT_PTR>(GetPropW(h, L"LvCopyCardTop"))) top = int(at - 0x10000);
+    }
+    return on;
+}
+
+// Avisa o Som da partida (lv) que uma tarefa acabou: o que era (0 conversão, 1 cópia, 2 download) e quantos segundos
+// levou. Ele decide se toca.
+void TellFinished(int kind, ULONGLONG ms) {
+    if (HWND h = FindWindowW(L"LvBattleSound", nullptr)) PostMessageW(h, WM_APP + 0x701, kind, LPARAM(ms / 1000));
+}
+
+// Acompanha cada linha da tabela, para saber quando a tarefa dela termina bem.
+struct Track {
+    ULONGLONG since = 0;  // 0: nada andando.
+    double progress = 0;
+    int status = 0, kind = 0;
+};
+Track g_tracks[8];
+
+void Follow(int i, const BarJob* j) {
+    Track& t = g_tracks[i];
+    const ULONGLONG now = GetTickCount64();
+    const bool over = !j || j->status == 4;
+    if (over) {
+        // Pronto; ou a linha sumiu perto do fim (o conversor só devolve a linha). Pausado e com falha não contam.
+        if (t.since && (j || (t.progress >= 0.9 && t.status == 0))) TellFinished(t.kind, now - t.since);
+        t = Track{};
+        return;
+    }
+    if (!t.since) t.since = now;
+    t.progress = j->progress;
+    t.status = j->status;
+    t.kind = !j->fields ? 0 : j->app == L"Explorer" ? 1 : 2;
+}
+
 // A tarefa mais recente da tabela (a linha que mudou por último) e quantas outras há.
 BarJob ReadBarJob() {
     static LONG lastSeq[8] = {}, lastPid[8] = {};
@@ -1307,12 +1352,17 @@ BarJob ReadBarJob() {
         if (!g_barTable) return best;
     }
     const ULONGLONG now = GetTickCount64();
+    g_barRows = 0;
     ULONGLONG bestChanged = 0;
-    int count = 0;
+    int count = 0, cardTop = 0;
+    const bool copyCard = CopyCard(cardTop);
     for (int i = 0; i < 8; i++) {
         auto& slot = g_barTable->slots[i];
         const LONG pid = slot.pid;
-        if (!pid || !PidAlive(DWORD(pid))) continue;
+        if (!pid || !PidAlive(DWORD(pid))) {
+            Follow(i, nullptr);
+            continue;
+        }
         BarJob read;
         bool ok = false;
         for (int attempt = 0; attempt < 4 && !ok; attempt++) {
@@ -1353,6 +1403,9 @@ BarJob ReadBarJob() {
             }
         }
         if (!ok) continue;
+        Follow(i, &read);
+        g_barRows++;
+        if (copyCard && read.fields && read.app == L"Explorer") continue;  // O cartão de cópia já mostra.
         count++;
         if (!best.any || changed[i] > bestChanged) {
             best = std::move(read);
@@ -1745,7 +1798,11 @@ void PlaceWindow(HMONITOR monitor) {
         if (GetWindowRect(tray, &tr) && tr.right - tr.left > tr.bottom - tr.top) taskbar = float(tr.bottom - tr.top);
     }
     const int x = static_cast<int>(mi.rcMonitor.right - kGap * g_bar.s - g_bar.card.right);
-    const int y = static_cast<int>(mi.rcMonitor.bottom - taskbar - kGap * g_bar.s - g_bar.card.bottom);
+    int y = static_cast<int>(mi.rcMonitor.bottom - taskbar - kGap * g_bar.s - g_bar.card.bottom);
+    int cardTop = 0;
+    CopyCard(cardTop);
+    if (cardTop) y = std::min(y, static_cast<int>(cardTop - kGap * g_bar.s - g_bar.card.bottom));
+    g_bar.above = cardTop;
     SetWindowPos(g_bar.hwnd, HWND_TOPMOST, x, y, g_bar.w, g_bar.h,
                  SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_NOOWNERZORDER);
 }
@@ -1801,8 +1858,8 @@ void Close() {
 
 void Poll() {
     BarJob job = ReadBarJob();
-    g_barActive = job.any;
-    SetBarPoll(job.any ? kPollMs : kIdleMs);
+    g_barActive = g_barRows > 0;
+    SetBarPoll(g_barActive ? kPollMs : kIdleMs);
     if (!job.any) {
         g_bar.dismissed = false;
         Close();
@@ -1810,6 +1867,13 @@ void Poll() {
     }
     g_bar.job = std::move(job);
     if (g_bar.dismissed || LvFullScreen()) {
+        Close();
+        return;
+    }
+    // O cartão de cópia apareceu, saiu ou mudou de altura: a pílula some e volta no lugar novo.
+    int cardTop = 0;
+    CopyCard(cardTop);
+    if (g_bar.phase != Phase::Hidden && cardTop != g_bar.above) {
         Close();
         return;
     }

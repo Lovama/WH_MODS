@@ -227,3 +227,7 @@ mods/modern-run-dialog-ui/modern-run-dialog-ui-lv.wh.cpp|jogo|ShowWindow(state->
 mods/modern-run-dialog-ui/modern-run-dialog-ui-lv.wh.cpp|jogo|ShowWindow(hWnd, IsZoomed(hWnd) ? SW_RESTORE : SW_MAXIMIZE);
 tools/test/src/moldura.cpp|timer|ShowWindow(h, SW_SHOWMAXIMIZED); SetTimer(h, 1, (UINT)_wtoi(c) * 1000, nullptr);
 tools/test/src/pisca.cpp|timer|Sleep(10);
+# espera curta pela permissão da captura (só na primeira abertura do processo), não é animação (22/12).
+mods/battle-sound/battle-sound-lv.wh.cpp|timer|if (g_borderless < 2) SetTimer(hwnd, kAskTimer, 30, nullptr);
+tools/test/src/pasta.cpp|timer|else if (what == L"digita") for (wchar_t c : arg) { PostMessageW(pane, WM_CHAR, c, 1); Sleep(40); }
+tools/test/src/pasta.cpp|timer|else if (what == L"tecla") { DWORD_PTR r; SendMessageTimeoutW(pane, WM_KEYDOWN, _wtoi(arg.c_str()), 1, SMTO_ABORTIFHUNG, 3000, &r); Sleep(40); }

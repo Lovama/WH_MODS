@@ -46,6 +46,9 @@ toma o PC começa por ela.
 | `clique-barra.ps1 -ReiniciarExplorer` | A queda "ao ligar o PC": **reinicia o Explorer** e clica na barra | sim, e com o ok para reiniciar |
 | `janelas.py [N]` | Memória e alças por janela, com Win+E | sim |
 | `janelas-fundo.ps1 [-N] [-Folder]` | O mesmo fora da tela, com a memória de vídeo; para sozinho se alguém voltar | não (PC parado) |
+| `filtro.ps1 [-Colar]` | Digitar filtra a pasta; Ctrl+V cria o PNG (guarda e devolve a área de transferência): janela fora da tela | não (PC parado) |
+| `pilula.py` | A pílula da Barra de downloads ao lado do Cartão de cópia | não |
+| `cartao_mod.py <battle ou night>` | Fotografa o cartão de um mod de ferramenta sem instalar | não |
 | `som.py`, `sons.py [--pagina]` | Som da partida: um jogo de mentira pisca e o mod toca; mede cada som | não (faz som) |
 
 ## Medir e investigar

@@ -2,12 +2,12 @@
 // @id              taskbar-autohide-instant-show-vsync
 // @name            Taskbar Instant Reveal (lv)
 // @description     Barra de tarefas oculta que aparece na hora, com animação travada no vsync
-// @version         2.2-vsync.5
+// @version         2.2-vsync.6
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
 // @architecture    x86-64
-// @compilerOptions -lversion -ldwmapi
+// @compilerOptions -lversion -ldwmapi -lcomctl32
 // ==/WindhawkMod==
 
 // ==WindhawkModReadme==
@@ -694,6 +694,8 @@ void WINAPI TrayUI_SlideWindow_Hook(void* pThis,
     }
 }
 
+void WatchKeepBar(HWND hWnd);  // lv
+
 using SetTimer_t = decltype(&SetTimer);
 SetTimer_t SetTimer_Original;
 UINT_PTR WINAPI SetTimer_Hook(HWND hWnd,
@@ -705,12 +707,40 @@ UINT_PTR WINAPI SetTimer_Hook(HWND hWnd,
         if (GetClassName(hWnd, className, ARRAYSIZE(className)) > 0) {
             if (wcscmp(className, L"Shell_TrayWnd") == 0 ||
                 wcscmp(className, L"Shell_SecondaryTrayWnd") == 0) {
+                if (nIDEvent == 2 && className[6] == L'T') WatchKeepBar(hWnd);  // lv: the taskbar was made after the mod.
                 uElapse = (nIDEvent == 3) ? g_settings.unhideDelay
                                           : g_settings.hideDelay;
             }
         }
     }
     return SetTimer_Original(hWnd, nIDEvent, uElapse, lpTimerFunc);
+}
+
+// lv: a window that comes out of the taskbar (the Media Island's card, docs/CONEXOES.md) asks it to wait with the
+// property "LvKeepBar". The timer that hides the taskbar is put off until then.
+constexpr UINT kKeepBarRetryMs = 50;
+
+LRESULT CALLBACK KeepBarProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam, DWORD_PTR) {
+    if (msg == WM_TIMER && wParam == 2 && GetProp(hWnd, L"LvKeepBar")) {
+        SetTimer_Original(hWnd, 2, kKeepBarRetryMs, reinterpret_cast<TIMERPROC>(lParam));
+        return 0;
+    }
+    return DefSubclassProc(hWnd, msg, wParam, lParam);
+}
+
+HWND FindOwnTaskbar() {
+    for (HWND h = nullptr; (h = FindWindowEx(nullptr, h, L"Shell_TrayWnd", nullptr));) {
+        DWORD pid = 0;
+        GetWindowThreadProcessId(h, &pid);
+        if (pid == GetCurrentProcessId()) return h;
+    }
+    return nullptr;
+}
+
+std::atomic<HWND> g_keepBarWnd{nullptr};
+void WatchKeepBar(HWND hWnd) {
+    if (!hWnd || g_keepBarWnd.load() == hWnd) return;
+    if (WindhawkUtils::SetWindowSubclassFromAnyThread(hWnd, KeepBarProc, 0)) g_keepBarWnd = hWnd;
 }
 
 // --- Edge detection for empty monitors ---
@@ -1129,10 +1159,14 @@ void Wh_ModAfterInit() {
     if (!g_explorerPatcherInitialized) {
         HandleLoadedExplorerPatcher();
     }
+    WatchKeepBar(FindOwnTaskbar());  // lv
 }
 
 void Wh_ModUninit() {
     Wh_Log(L">");
+    if (HWND hWnd = g_keepBarWnd.exchange(nullptr)) {  // lv
+        WindhawkUtils::RemoveWindowSubclassFromAnyThread(hWnd, KeepBarProc);
+    }
     StopEdgeCheckThread();
 }
 

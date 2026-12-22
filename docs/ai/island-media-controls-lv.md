@@ -2,45 +2,45 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **Arquivo:** `mods/island-media-controls/island-media-controls-lv.wh.cpp` (26647 linhas) · versão 1.0.15-lv.23 · roda em `explorer.exe` · x86-64
+- **Arquivo:** `mods/island-media-controls/island-media-controls-lv.wh.cpp` (26670 linhas) · versão 1.0.15-lv.24 · roda em `explorer.exe` · x86-64
 - **O que faz:** Ilha de mídia na barra de tarefas: capa, título e controles, com cartão de vidro ao vivo
 - **Configurações** (38): `Main`, `DisplayMode`, `Position`, `AlbumWashBottomShade`, `AcrylicBlurStrength`, `Material`, `ArtworkAbstractMode`, `SideShowTrackInfo`, `PopupButtonStyle`, `PopupBackdropCoverEffect`, `CompactAlbumBackground`, `CompactIslandTint`, `MicaUpperBackgroundOpacity`, `Behavior`, `HideWhenNoMedia`, `ShowMicrophone`, `PopupExpansionAlignment`, `SideReverseExpansion`, `FeedbackLighting`, `FeedbackAnimation`, `ClassicMorphScaleAnimation`, `PopupElasticity`, `AnimationSpeed`, `HoverLerpSpeed`, `Advanced`, `AutoSizeToTaskbar`, `CompactWidth`, `SideIslandWidth`, `Height`, `MarginLeft`, `MarginRight`, `ExpandedWidth`, `ExpandedHeight`, `ExpandedCornerRadius`, `PopupSpacing`, `PopupCardGap`, `PopupShadowDepth`, `PopupShadowOpacity`
 - **Ganchos e escutas** (8):
   - 338: `HHOOK hook = call.done && waits[1] ? SetWindowsHookExW(WH_GETMESSAGE, LvThreadCallHook, nullptr, tid`
-  - 25222: `g_fullscreenLocationHook = SetWinEventHook(EVENT_OBJECT_LOCATIONCHANGE,`
-  - 25512: `g_taskbarForegroundHook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND,`
-  - 26482: `public: virtual class std::shared_ptr<class TaskbarHost> __cdecl CTaskBand::GetTaskbarHost(void)cons`
-  - 26484: `public: int __cdecl TaskbarHost::FrameHeight(void)const`
-  - 26486: `public: void __cdecl std::_Ref_count_base::_Decref(void)`
-  - 26488: `public: virtual void __cdecl TrayUI::StartTaskbar(void)`
-  - 26493: `return WindhawkUtils::HookSymbols(taskbarDll, taskbarDllHooks,`
-- **Mapa** (711 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/island-media-controls/island-media-controls-lv.wh.cpp`): 280 LvThreadCallMessage · 285 LvThreadCallHook · 304 LvOnWindowThread · 369 LvHandlerFailed · 402 LvThreadStart · 418 LvThread · 913 LvEaseInOut · 919 LvFollow · 1178 LvLogFrameBurst · 1202 LvCardBegin · 1207 LvCardMark · 1217 LvCardEnd · 1222 LvCardReport · 1242 LvFrameNow · 1539 LvFreeOverlayBitmap · 4347 RunMediaCommand · 6947 LvGlowEdge · 6952 LvGlowLobeColumns · 6971 LvPutGlowPixel · 6978 LvClearGlowPixels · 6992 LvForgetGlowTextures · 10434 LvEnsurePointerLightTextures · 10495 LvPlacePointerLight · 10516 LvUpdateIslandLightBrushes · 10531 LvPlaceIslandLight · 11022 LvLower · 11028 LvExeStem · 11037 LvExeMatchesAumid · 11045 LvProcessPath · 11056 LvFindProcessPathForAumid · 11071 LvAppIconFor · 11141 LvWindowBelongsToAumid · 11166 LvActivateApp · 11194 LvActiveMediaAumid · 11199 LvOnSelectorClick · 11222 LvCreateSessionSelector · 11244 LvBuildSelectorItems · 11320 LvUpdateSessionSelector · 11382 LvArtZoomOpen · 11386 LvCloseArtZoom · 11392 LvZoomEase · 11398 LvDecodeCover · 11432 LvArtZoomProc · 11448 LvRunArtZoom · 11641 LvArtZoomThread · 11654 LvOpenArtZoom · 11686 LvStopArtZoom · 11699 LvCreateOpenAppTarget · 11736 LvCreateOpenAppTargets · 11742 LvUpdateOpenAppTargets · 12879 LvProgressHighlightKey · 12903 LvPopupProgressVisuals · 14086 LvFullReservationExtent · 14094 LvApplyReservationScale · 14118 LvStopReservationRenderLoop · 14132 LvReservationClosed · 14136 LvRemoveClosedReservation · 14146 LvFinishReservationOpen · 14154 LvTaskbarOffScreen · 14206 LvSetReservationTarget · 14236 LvReserveIslandAnchorSpaceFull · 15514 LvSetText · 15951 LvPopupKeepsMoving · 17371 LvWgcShouldDraw · 18023 LvStopPopupOverlayWgcBackdrop · 18117 LvFreezePopupOverlayWgcCapture · 18742 LvCapturePopupBackdrop · 18775 LvPlanPopupBackdropCapture · 23410 LvMicExeName · 23442 LvMicPackageName · 23463 LvMicProcessName · 23646 LvMicThreadProc · 23698 LvMicStartThread · 23706 LvMicStopThread · 23760 LvMicPillWidth · 23762 LvMicOnlyReservationScale · 23769 LvMicEase · 23774 LvMicReadDword · 23781 LvMicAccent · 23791 LvMakeMicVisual · 23818 LvMicPaintVisual · 23833 LvMicApplyLevel · 23842 LvMicApplyReveal · 23854 LvMicStopRendering · 23865 LvMicMeter · 23887 LvMicLevelLive · 23947 LvMicEnsureRendering · 23957 LvMicBeginPillFade · 23965 LvMicSetRevealTarget · 23979 LvMicHideTip · 23984 LvMicFillTip · 23998 LvMicShowTip · 24061 LvMicToggle · 24072 LvMicAttachHandlers · 24112 LvMicBuild · 24200 LvMicApplyMode · 24224 LvFinishMicOnlyOpen · 24234 LvMicRefreshUi · 24259 LvMicTeardownUi · 26455 TrayUI_StartTaskbar_Hook · 26473 HookTaskbarSymbols · 26499 Wh_ModInit · 26514 Wh_ModAfterInit · 26530 Wh_ModUninit · 26619 Wh_ModSettingsChanged
-- **Mudanças em relação ao original** (`upstream/island-media-controls`): 3955 linhas novas ou trocadas, em 150 trechos. Os maiores:
-  - 23311–24282 (972): struct LvAudioMeter
-  - 11010–11790 (781): LvLower()
+  - 25242: `g_fullscreenLocationHook = SetWinEventHook(EVENT_OBJECT_LOCATIONCHANGE,`
+  - 25532: `g_taskbarForegroundHook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND,`
+  - 26504: `public: virtual class std::shared_ptr<class TaskbarHost> __cdecl CTaskBand::GetTaskbarHost(void)cons`
+  - 26506: `public: int __cdecl TaskbarHost::FrameHeight(void)const`
+  - 26508: `public: void __cdecl std::_Ref_count_base::_Decref(void)`
+  - 26510: `public: virtual void __cdecl TrayUI::StartTaskbar(void)`
+  - 26515: `return WindhawkUtils::HookSymbols(taskbarDll, taskbarDllHooks,`
+- **Mapa** (712 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/island-media-controls/island-media-controls-lv.wh.cpp`): 280 LvThreadCallMessage · 285 LvThreadCallHook · 304 LvOnWindowThread · 369 LvHandlerFailed · 402 LvThreadStart · 418 LvThread · 913 LvEaseInOut · 919 LvFollow · 1016 LvKeepBar · 1187 LvLogFrameBurst · 1211 LvCardBegin · 1216 LvCardMark · 1226 LvCardEnd · 1231 LvCardReport · 1251 LvFrameNow · 1548 LvFreeOverlayBitmap · 4356 RunMediaCommand · 6956 LvGlowEdge · 6961 LvGlowLobeColumns · 6980 LvPutGlowPixel · 6987 LvClearGlowPixels · 7001 LvForgetGlowTextures · 10443 LvEnsurePointerLightTextures · 10504 LvPlacePointerLight · 10525 LvUpdateIslandLightBrushes · 10540 LvPlaceIslandLight · 11031 LvLower · 11037 LvExeStem · 11046 LvExeMatchesAumid · 11054 LvProcessPath · 11065 LvFindProcessPathForAumid · 11080 LvAppIconFor · 11150 LvWindowBelongsToAumid · 11175 LvActivateApp · 11203 LvActiveMediaAumid · 11208 LvOnSelectorClick · 11231 LvCreateSessionSelector · 11253 LvBuildSelectorItems · 11329 LvUpdateSessionSelector · 11391 LvArtZoomOpen · 11395 LvCloseArtZoom · 11401 LvZoomEase · 11407 LvDecodeCover · 11441 LvArtZoomProc · 11457 LvRunArtZoom · 11650 LvArtZoomThread · 11663 LvOpenArtZoom · 11695 LvStopArtZoom · 11708 LvCreateOpenAppTarget · 11745 LvCreateOpenAppTargets · 11751 LvUpdateOpenAppTargets · 12888 LvProgressHighlightKey · 12912 LvPopupProgressVisuals · 14095 LvFullReservationExtent · 14103 LvApplyReservationScale · 14127 LvStopReservationRenderLoop · 14141 LvReservationClosed · 14145 LvRemoveClosedReservation · 14155 LvFinishReservationOpen · 14163 LvTaskbarOffScreen · 14215 LvSetReservationTarget · 14245 LvReserveIslandAnchorSpaceFull · 15523 LvSetText · 15967 LvPopupKeepsMoving · 17387 LvWgcShouldDraw · 18039 LvStopPopupOverlayWgcBackdrop · 18133 LvFreezePopupOverlayWgcCapture · 18758 LvCapturePopupBackdrop · 18791 LvPlanPopupBackdropCapture · 23430 LvMicExeName · 23462 LvMicPackageName · 23483 LvMicProcessName · 23666 LvMicThreadProc · 23718 LvMicStartThread · 23726 LvMicStopThread · 23780 LvMicPillWidth · 23782 LvMicOnlyReservationScale · 23789 LvMicEase · 23794 LvMicReadDword · 23801 LvMicAccent · 23811 LvMakeMicVisual · 23838 LvMicPaintVisual · 23853 LvMicApplyLevel · 23862 LvMicApplyReveal · 23874 LvMicStopRendering · 23885 LvMicMeter · 23907 LvMicLevelLive · 23967 LvMicEnsureRendering · 23977 LvMicBeginPillFade · 23985 LvMicSetRevealTarget · 23999 LvMicHideTip · 24004 LvMicFillTip · 24018 LvMicShowTip · 24081 LvMicToggle · 24092 LvMicAttachHandlers · 24132 LvMicBuild · 24220 LvMicApplyMode · 24244 LvFinishMicOnlyOpen · 24254 LvMicRefreshUi · 24279 LvMicTeardownUi · 26477 TrayUI_StartTaskbar_Hook · 26495 HookTaskbarSymbols · 26521 Wh_ModInit · 26536 Wh_ModAfterInit · 26552 Wh_ModUninit · 26642 Wh_ModSettingsChanged
+- **Mudanças em relação ao original** (`upstream/island-media-controls`): 3978 linhas novas ou trocadas, em 154 trechos. Os maiores:
+  - 23331–24302 (972): struct LvAudioMeter
+  - 11019–11799 (781): LvLower()
   - 259–536 (278): struct LvThreadCall
-  - 18729–18959 (231): LvCapturePopupBackdrop()
-  - 12863–13055 (193): struct LvPopupProgressFrame
-  - 14055–14238 (184): ReserveIslandAnchorSpace()
-  - 7011–7171 (161): std::abs()
-  - 1145–1283 (139): struct LvFrameClock
-  - 10419–10536 (118): struct LvPointerLightGpu
-  - 17370–17448 (79): lv: true if this frame has to be drawn (see LvWgcSeen). Unde
-  - 6933–6996 (64): struct LvGlowColumns
-  - 4136–4189 (54): Apps that stopped playing leave the "already playing" list, 
-  - 18112–18153 (42): LvFreezePopupOverlayWgcCapture()
-  - 10590–10627 (38): lv: GPU light (see LvPointerLightGpu); only click ripples st
-  - 16028–16065 (38): lv: with the card open and still, a frame touches only what 
+  - 18745–18975 (231): LvCapturePopupBackdrop()
+  - 12872–13064 (193): struct LvPopupProgressFrame
+  - 14064–14247 (184): ReserveIslandAnchorSpace()
+  - 7020–7180 (161): std::abs()
+  - 1154–1292 (139): struct LvFrameClock
+  - 10428–10545 (118): struct LvPointerLightGpu
+  - 17386–17464 (79): lv: true if this frame has to be drawn (see LvWgcSeen). Unde
+  - 6942–7005 (64): struct LvGlowColumns
+  - 4145–4198 (54): Apps that stopped playing leave the "already playing" list, 
+  - 18128–18169 (42): LvFreezePopupOverlayWgcCapture()
+  - 19644–19683 (40): lv: time spent on the click, logged per stage.
+  - 10599–10636 (38): lv: GPU light (see LvPointerLightGpu); only click ripples st
+  - 16044–16081 (38): lv: with the card open and still, a frame touches only what 
   - 2–36 (35): @id              island-media-controls-lv
   - 906–938 (33): struct LvTween
-  - 22623–22655 (33): } catch (...) { LvHandlerFailed(L"PointerReleased", __LINE__
-  - 1610–1641 (32): struct LvWgcLook
-  - 1718–1749 (32): struct LvAppIcon
-  - 3515–3546 (32): lv: the island no longer grows under the pointer; it glows i
-  - 1529–1559 (31): LvFreeOverlayBitmap()
-  - 1086–1111 (26): struct IslandPointerHandlers
-  - 13782–13806 (25): Every shell path is in the animated host's local coordinates
-  - 14430–14453 (24): lv: a position read from the tray's reserved slot is kept as
+  - 22643–22675 (33): } catch (...) { LvHandlerFailed(L"PointerReleased", __LINE__
+  - 1619–1650 (32): struct LvWgcLook
+  - 1727–1758 (32): struct LvAppIcon
+  - 3524–3555 (32): lv: the island no longer grows under the pointer; it glows i
+  - 1538–1568 (31): LvFreeOverlayBitmap()
+  - 1095–1120 (26): struct IslandPointerHandlers
+  - 13791–13815 (25): Every shell path is in the animated host's local coordinates
 - **Citado em:** `docs/TESTES-antigos.md`: 8 (island-media-controls-lv (1.0.15-lv.10, ), 224 (Conexões (2026-12-12): Tema, Espiar com )
 
 <!-- /auto -->
@@ -115,3 +115,6 @@
   - **Medido (`tools/test/ilha.py --log`, música tocando):** abrir e fechar 119–132 → 169–176 fps; painel aberto 42–54% →
     ~21% de um núcleo.
   - **A primeira abertura depois de o Explorer ligar** ainda leva ~56 ms (cria janela e captura); as seguintes, ~20 ms.
+- **1.0.15-lv.24 (22/12): a barra espera o painel fechar (P-035).** Enquanto o painel está aberto ou fechando, a ilha põe a
+  propriedade `LvKeepBar` na barra (`LvKeepBar(bool)`, junto de cada mudança de `g_expanded`, e tirada ao descarregar); o Autohide
+  adia o esconder. Se a barra já saiu da tela por outro caminho, o painel fecha de uma vez, sem animar para um lugar que não existe.

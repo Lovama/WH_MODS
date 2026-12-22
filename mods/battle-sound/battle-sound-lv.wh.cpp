@@ -1,12 +1,12 @@
 // ==WindhawkMod==
 // @id              battle-sound-lv
 // @name            Som da partida (lv)
-// @description     Toca um som curto quando a partida do World of Tanks vai começar e você está fora do jogo
-// @version         1.0
+// @description     Um som curto e um cartão para voltar quando a partida do World of Tanks vai começar e você está fora do jogo; e um som ao terminar uma conversão, cópia ou download longo
+// @version         1.1
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         windhawk.exe
-// @compilerOptions -luser32 -lwinmm -lole32 -lmfplat -lmfreadwrite -lmfuuid
+// @compilerOptions -luser32 -lwinmm -lole32 -lmfplat -lmfreadwrite -lmfuuid -ladvapi32 -luuid -lshell32 -ld2d1 -ldwrite -ldcomp -ld3d11 -ldxgi -ldwmapi -lgdi32 -loleaut32 -lruntimeobject
 // @license         MIT
 // ==/WindhawkMod==
 
@@ -21,6 +21,12 @@ O jogo pisca o botão quando faltam **5 segundos** para os tanques poderem
 andar. Ele também pisca num convite de pelotão e no aviso de inatividade: o
 som toca nos três. Com o jogo na frente o botão não pisca, e não há som.
 
+- **Voltar para a partida:** junto com o som, um cartão de vidro embaixo, no
+  meio da tela, com a contagem. Clicar nele volta para o jogo; o botão direito o
+  dispensa. Há uma opção para voltar sozinho.
+- **Som ao terminar:** outro som quando acaba uma conversão, uma cópia do
+  Explorer ou um download que demorou (20 segundos ou mais). Precisa do mod
+  Barra de downloads (lv). Com um jogo em tela cheia na frente, fica calado.
 - **Oito sons**, feitos pelo próprio mod: Gota, Vidro, Pulso, Subida, Marimba,
   Sonar, Acorde e Clarim. Todos com o mesmo volume. Ao salvar as
   configurações, o escolhido toca uma vez.
@@ -76,6 +82,53 @@ som toca nos três. Com o jogo na frente o botão não pisca, e não há som.
   $name:pt-BR: Jogos
   $description: Programs whose taskbar button blinks when the battle begins
   $description:pt-BR: Programas que piscam o botão da barra quando a partida começa
+- card: true
+  $name: Card to go back to the battle
+  $name:pt-BR: Cartão para voltar à partida
+  $description: A glass card with the countdown; a click goes back to the game
+  $description:pt-BR: Um cartão de vidro com a contagem; clicar volta para o jogo
+- autoReturn: false
+  $name: Go back by itself
+  $name:pt-BR: Voltar sozinho
+  $description: Brings the game to the front as soon as its button blinks, whatever you are doing
+  $description:pt-BR: Traz o jogo para a frente assim que o botão pisca, mesmo que você esteja digitando
+- doneSound: marimba
+  $name: Sound when something finishes
+  $name:pt-BR: Som ao terminar
+  $description: "Conversions, copies and downloads that took long (needs the mod Barra de downloads)"
+  $description:pt-BR: "Conversões, cópias e downloads demorados (precisa do mod Barra de downloads)"
+  $options:
+  - none: None
+  - drop: Drop
+  - glass: Glass
+  - pulse: Pulse
+  - rise: Rise
+  - marimba: Marimba
+  - sonar: Sonar
+  - chord: Chord
+  - call: Horn call
+  $options:pt-BR:
+  - none: Nenhum
+  - drop: Gota
+  - glass: Vidro
+  - pulse: Pulso
+  - rise: Subida
+  - marimba: Marimba
+  - sonar: Sonar
+  - chord: Acorde
+  - call: Clarim
+- doneSeconds: 20
+  $name: Only if it took (seconds)
+  $name:pt-BR: Só se demorou (segundos)
+- doneConvert: true
+  $name: For conversions
+  $name:pt-BR: Em conversões
+- doneCopy: true
+  $name: For copies in Explorer
+  $name:pt-BR: Em cópias do Explorer
+- doneDownload: true
+  $name: For downloads
+  $name:pt-BR: Em downloads
 */
 // ==/WindhawkModSettings==
 
@@ -140,20 +193,1177 @@ static HANDLE LvThread(const wchar_t* name, Fn fn, DWORD* threadId = nullptr) {
     return thread;
 }
 // ==/lv-shared lv-base==
+#include <d2d1_1.h>
+#include <d2d1effects.h>
+#include <d3d11.h>
+#include <dcomp.h>
+#include <dwmapi.h>
+#include <dwrite.h>
+#include <dxgi1_2.h>
+#include <inspectable.h>
 #include <mfapi.h>
 #include <mfidl.h>
 #include <mfreadwrite.h>
 #include <mmsystem.h>
+#include <windowsx.h>
 #include <wrl/client.h>
 
 #include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <functional>
 #include <initializer_list>
 #include <map>
+#include <mutex>
 #include <string>
 #include <string_view>
 #include <vector>
+
+#ifdef GetCurrentTime
+#undef GetCurrentTime
+#endif
+#include <winrt/base.h>
+#include <winrt/Windows.Foundation.h>
+#include <winrt/Windows.Foundation.Collections.h>
+#include <winrt/Windows.Graphics.h>
+#include <winrt/Windows.Graphics.Capture.h>
+#include <winrt/Windows.Graphics.DirectX.h>
+#include <winrt/Windows.Graphics.DirectX.Direct3D11.h>
+#include <winrt/Windows.Security.Authorization.AppCapabilityAccess.h>
+
+#ifndef WDA_EXCLUDEFROMCAPTURE
+#define WDA_EXCLUDEFROMCAPTURE 0x00000011
+#endif
+
+using Microsoft::WRL::ComPtr;
+namespace capture = winrt::Windows::Graphics::Capture;
+namespace directx = winrt::Windows::Graphics::DirectX;
+namespace direct3d11 = winrt::Windows::Graphics::DirectX::Direct3D11;
+
+std::atomic<HWND> g_osdWnd{nullptr};
+constexpr UINT WM_LV_FRAME = WM_APP + 0x710;
+constexpr const wchar_t* kLvGlassThread = L"Som da partida: permissão do vidro";
+constexpr const wchar_t* kLvGlassLog = L"cartão da partida: a captura do vidro falhou";
+constexpr bool kLvCaptureWithFrame = false;
+
+// ==lv-shared lv-vidro== (tools/shared.py copia shared/lv-vidro.h; editar lá, não aqui)
+// Vidro ao vivo: D3D11 + D2D + DirectComposition e a captura WGC do monitor, desfocada pelo D2D.
+// O mod define antes: g_osdWnd (std::atomic<HWND>, a janela que recebe WM_LV_FRAME a cada quadro),
+// WM_LV_FRAME, kLvGlassThread e kLvGlassLog (nomes), kLvCaptureWithFrame (capturar sem a permissão
+// "sem borda"). Precisa de <vector>, <dxgi1_2.h> e <winrt/Windows.Foundation.Collections.h>.
+// No mod: o desenho do vidro chama LvGlassUse(janela, crop) ao lado do SetValue do recorte, e o WM_LV_FRAME
+// começa com `if (!LvGlassFrame(wParam, visivel)) return 0;`. Teste: tools/test/build.sh vidro e bin/vidro.exe.
+// Travas: sempre g_cap.mutex antes do ID2D1Multithread, nunca o contrário.
+
+
+static constexpr GUID kIID_IGraphicsCaptureItemInterop{
+    0x3628E81B, 0x3CAC, 0x4C60, {0xB7, 0xF4, 0x23, 0xCE, 0x0E, 0x0C, 0x33, 0x56}};
+static constexpr GUID kIID_IGraphicsCaptureItem{
+    0x79C3F95B, 0x31F7, 0x4EC2, {0xA4, 0x64, 0x63, 0x2E, 0xF5, 0xD3, 0x07, 0x60}};
+static constexpr GUID kIID_IDirect3DDxgiInterfaceAccess{
+    0xA9B3D012, 0x3DF2, 0x4EE3, {0xB8, 0xD1, 0x86, 0x95, 0xF4, 0x57, 0xD3, 0xC1}};
+
+struct IGraphicsCaptureItemInterop : ::IUnknown {
+    virtual HRESULT __stdcall CreateForWindow(HWND window, REFIID riid, void** result) = 0;
+    virtual HRESULT __stdcall CreateForMonitor(HMONITOR monitor, REFIID riid, void** result) = 0;
+};
+struct IDirect3DDxgiInterfaceAccess : ::IUnknown {
+    virtual HRESULT __stdcall GetInterface(REFIID iid, void** p) = 0;
+};
+extern "C" HRESULT __stdcall CreateDirect3D11DeviceFromDXGIDevice(IDXGIDevice* dxgiDevice,
+                                                                  ::IInspectable** graphicsDevice);
+
+struct Gfx {
+    ComPtr<ID3D11Device> d3d;
+    ComPtr<ID2D1Factory1> d2dFactory;
+    ComPtr<ID2D1Device> d2d;
+    ComPtr<ID2D1DeviceContext> res;
+    ComPtr<IDCompositionDesktopDevice> dcomp;
+    ComPtr<IDWriteFactory> dwrite;
+    ComPtr<ID2D1Effect> crop, blur, saturate, shadowWide, shadowNear;
+    std::wstring textFamily = L"Segoe UI";
+    std::wstring iconFamily = L"Segoe Fluent Icons";
+    bool ok = false;
+};
+[[clang::no_destroy]] Gfx g_gfx;
+// Sobe a cada dispositivo novo (o primeiro, ou depois de um driver trocado ou reiniciado): o que o mod guardou
+// do anterior (visuais, superfícies, bitmaps) morreu com ele e tem de ser refeito.
+int g_lvGfxMade = 0;
+
+// Verdadeiro uma vez por dispositivo novo: o mod refaz o que guardou (um só lugar por mod, depois do EnsureGfx).
+bool LvGfxNew() {
+    static int seen = 0;
+    return std::exchange(seen, g_lvGfxMade) != g_lvGfxMade;
+}
+
+bool FamilyExists(const wchar_t* name) {
+    ComPtr<IDWriteFontCollection> fonts;
+    if (FAILED(g_gfx.dwrite->GetSystemFontCollection(&fonts, FALSE))) return false;
+    UINT32 index;
+    BOOL exists = FALSE;
+    fonts->FindFamilyName(name, &index, &exists);
+    return exists;
+}
+
+void StopCapture();
+
+bool EnsureGfx() {
+    if (g_gfx.ok) {
+        if (g_gfx.d3d && g_gfx.d3d->GetDeviceRemovedReason() == S_OK) return true;
+        StopCapture();
+        g_gfx = Gfx{};
+    }
+    const D3D_FEATURE_LEVEL levels[] = {D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0,
+                                        D3D_FEATURE_LEVEL_10_1, D3D_FEATURE_LEVEL_10_0};
+    if (FAILED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT,
+                                 levels, 4, D3D11_SDK_VERSION, &g_gfx.d3d, nullptr, nullptr))) {
+        return false;
+    }
+    ComPtr<IDXGIDevice> dxgi;
+    if (FAILED(g_gfx.d3d.As(&dxgi))) return false;
+    D2D1_FACTORY_OPTIONS options{};
+    if (FAILED(D2D1CreateFactory(D2D1_FACTORY_TYPE_MULTI_THREADED, __uuidof(ID2D1Factory1), &options,
+                                 reinterpret_cast<void**>(g_gfx.d2dFactory.GetAddressOf()))) ||
+        FAILED(g_gfx.d2dFactory->CreateDevice(dxgi.Get(), &g_gfx.d2d)) ||
+        FAILED(g_gfx.d2d->CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE, &g_gfx.res)) ||
+        FAILED(DCompositionCreateDevice2(g_gfx.d2d.Get(), __uuidof(IDCompositionDesktopDevice),
+                                         reinterpret_cast<void**>(g_gfx.dcomp.GetAddressOf()))) ||
+        FAILED(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory),
+                                   reinterpret_cast<IUnknown**>(g_gfx.dwrite.GetAddressOf())))) {
+        g_gfx = Gfx{};
+        return false;
+    }
+    g_gfx.textFamily = FamilyExists(L"Segoe UI Variable Text") ? L"Segoe UI Variable Text" : L"Segoe UI";
+    g_gfx.iconFamily = FamilyExists(L"Segoe Fluent Icons") ? L"Segoe Fluent Icons" : L"Segoe MDL2 Assets";
+    auto& r = g_gfx.res;
+    if (SUCCEEDED(r->CreateEffect(CLSID_D2D1Crop, &g_gfx.crop)) &&
+        SUCCEEDED(r->CreateEffect(CLSID_D2D1GaussianBlur, &g_gfx.blur)) &&
+        SUCCEEDED(r->CreateEffect(CLSID_D2D1Saturation, &g_gfx.saturate))) {
+        g_gfx.crop->SetValue(D2D1_CROP_PROP_BORDER_MODE, D2D1_BORDER_MODE_HARD);
+        g_gfx.blur->SetInputEffect(0, g_gfx.crop.Get());
+        g_gfx.blur->SetValue(D2D1_GAUSSIANBLUR_PROP_BORDER_MODE, D2D1_BORDER_MODE_HARD);
+        g_gfx.blur->SetValue(D2D1_GAUSSIANBLUR_PROP_OPTIMIZATION, static_cast<UINT32>(2));  // Quality.
+        g_gfx.saturate->SetInputEffect(0, g_gfx.blur.Get());
+        g_gfx.saturate->SetValue(0u, 1.15f);
+    } else {
+        g_gfx.crop.Reset();
+        g_gfx.blur.Reset();
+        g_gfx.saturate.Reset();
+    }
+    for (ComPtr<ID2D1Effect>* fx : {std::addressof(g_gfx.shadowWide), std::addressof(g_gfx.shadowNear)}) {
+        if (SUCCEEDED(r->CreateEffect(CLSID_D2D1Shadow, fx->GetAddressOf()))) {
+            (*fx)->SetValue(D2D1_SHADOW_PROP_OPTIMIZATION, static_cast<UINT32>(2));
+        }
+    }
+    g_gfx.ok = true;
+    g_lvGfxMade++;
+    return true;
+}
+
+D2D1_COLOR_F Rgba(UINT32 rgb, float a = 1.0f) {
+    return {((rgb >> 16) & 0xFF) / 255.0f, ((rgb >> 8) & 0xFF) / 255.0f, (rgb & 0xFF) / 255.0f, a};
+}
+
+// Tema (lv): HKCU\Software\Lovama\Tema (docs/CONEXOES.md).
+DWORD LvThemeValue(const wchar_t* name, DWORD fallback) {
+    DWORD value = 0, size = sizeof(value);
+    return RegGetValueW(HKEY_CURRENT_USER, L"Software\\Lovama\\Tema", name, RRF_RT_REG_DWORD, nullptr, &value,
+                        &size) == ERROR_SUCCESS
+               ? value
+               : fallback;
+}
+
+struct ThemeGlass {
+    UINT32 tint = 0x161616, accent = 0x680081;
+    float veil = 0.74f, blur = 40.0f;
+} g_glass;
+
+void RefreshTheme() {
+    if (const DWORD theme = LvThemeValue(L"Accent", 0xFFFFFFFF); theme != 0xFFFFFFFF) {
+        g_glass.accent = theme & 0xFFFFFF;
+    } else {
+        DWORD color = 0;
+        BOOL opaque = FALSE;
+        g_glass.accent = SUCCEEDED(DwmGetColorizationColor(&color, &opaque)) ? color & 0xFFFFFF : 0x680081;
+    }
+    g_glass.tint = LvThemeValue(L"GlassTint", 0x161616) & 0xFFFFFF;
+    g_glass.veil = std::min<DWORD>(LvThemeValue(L"GlassVeil", 74), 100) / 100.0f;
+    g_glass.blur = float(std::min<DWORD>(LvThemeValue(L"GlassBlur", 40), 120));
+}
+
+// O que o vidro lê da tela (o cartão mais o alcance do blur) e a janela dele, em coordenadas do monitor.
+struct LvGlassArea {
+    RECT source, window;
+    int part;  // Uma janela pode ter mais de um vidro (a barra e a lupa da Barra de captura).
+};
+
+struct Capture {
+    std::mutex mutex;
+    capture::GraphicsCaptureItem item{nullptr};
+    capture::Direct3D11CaptureFramePool pool{nullptr};
+    capture::GraphicsCaptureSession session{nullptr};
+    winrt::event_token token{};
+    HMONITOR monitor = nullptr;
+    RECT monRect{};
+    ComPtr<ID3D11Texture2D> last;
+    ComPtr<ID2D1Bitmap1> lastBitmap;
+    bool running = false;
+    std::atomic<bool> valid{false};
+    std::atomic<bool> pending{false};
+    std::atomic<int> inFlight{0};
+    // Onde há vidro agora (LvGlassUse). `areasOld`: outro desenho começou, o próximo LvGlassUse refaz a lista.
+    // `idle`: cartão escondido com a captura ainda quente: ninguém é avisado.
+    std::mutex areaMutex;
+    std::vector<LvGlassArea> areas;
+    bool areasOld = false, idle = false;
+    // A conferência dos pixels (só na captura, com `mutex`).
+    ComPtr<ID3D11Texture2D> probe;
+    HANDLE probeReady = nullptr;
+    bool still = false;
+    int unchecked = 0;
+    HMONITOR resume = nullptr;  // A tela apagou com a captura ligada: volta aqui.
+};
+[[clang::no_destroy]] Capture g_cap;
+
+void LvGlassUse(HWND window, const D2D1_RECT_F& source, int part = 0) {
+    LvGlassArea a{{LONG(std::floor(source.left)), LONG(std::floor(source.top)), LONG(std::ceil(source.right)),
+                   LONG(std::ceil(source.bottom))},
+                  {},
+                  part};
+    GetWindowRect(window, &a.window);
+    OffsetRect(&a.window, -g_cap.monRect.left, -g_cap.monRect.top);
+    std::lock_guard lock(g_cap.areaMutex);
+    if (g_cap.areasOld) g_cap.areas.clear();
+    g_cap.areasOld = g_cap.idle = false;
+    for (auto& b : g_cap.areas) {
+        if (b.part == part && EqualRect(&b.window, &a.window)) {
+            b = a;
+            return;
+        }
+    }
+    g_cap.areas.push_back(a);
+}
+
+// 0 not asked, 1 asking, 2 allowed, 3 denied (without it Windows draws a
+// yellow frame around the captured monitor, so then there is no glass).
+std::atomic<int> g_borderless{0};
+std::atomic<bool> g_lvGlassDone{false};  // LvGlassJoinAccess ran: the mod is unloading.
+HANDLE g_lvAccessThread = nullptr;  // The access request's thread (Wh_ModUninit waits: LvGlassJoinAccess).
+
+void RequestBorderless() {
+    int expected = 0;
+    if (g_lvGlassDone || !g_borderless.compare_exchange_strong(expected, 1)) return;
+    HANDLE thread = LvThread(kLvGlassThread, [] {
+        winrt::init_apartment(winrt::apartment_type::multi_threaded);
+        bool allowed = false;
+        try {
+            auto op = capture::GraphicsCaptureAccess::RequestAccessAsync(capture::GraphicsCaptureAccessKind::Borderless);
+            if (op.wait_for(std::chrono::seconds(5)) == winrt::Windows::Foundation::AsyncStatus::Completed) {
+                allowed = op.GetResults() ==
+                          winrt::Windows::Security::Authorization::AppCapabilityAccess::AppCapabilityAccessStatus::Allowed;
+            } else {
+                op.Cancel();
+            }
+        } catch (...) {
+        }
+        g_borderless = allowed ? 2 : 3;
+        winrt::uninit_apartment();
+    });
+    if (thread) g_lvAccessThread = thread;
+    else g_borderless = 3;
+}
+
+// Tela apagada: não há vblank, e com uma captura aberta e algo se mexendo (o progresso de uma cópia longa) o
+// compositor gira sem ritmo (medido em 21/12: 6.865 quadros/s, um núcleo inteiro). O aviso de energia chega
+// numa linha do sistema; o WM_LV_FRAME com wParam 1 leva para a linha do cartão, que para e religa a captura.
+std::atomic<bool> g_lvScreenOff{false};
+HANDLE g_lvScreenNotify = nullptr;
+std::atomic<int> g_lvScreenCalls{0};
+
+ULONG CALLBACK LvGlassScreen(PVOID, ULONG type, PVOID data) {
+    g_lvScreenCalls++;
+    const auto* setting = static_cast<const POWERBROADCAST_SETTING*>(data);
+    if (type == PBT_POWERSETTINGCHANGE && setting && setting->DataLength >= sizeof(DWORD)) {
+        const bool off = *reinterpret_cast<const DWORD*>(setting->Data) == 0;
+        if (g_lvScreenOff.exchange(off) != off) {
+            if (HWND h = g_osdWnd) PostMessageW(h, WM_LV_FRAME, 1, 0);
+        }
+    }
+    g_lvScreenCalls--;
+    return 0;
+}
+
+void LvGlassWatchScreen(bool on) {
+    using RegisterFn = DWORD(WINAPI*)(LPCGUID, DWORD, HANDLE, HANDLE*);
+    using UnregisterFn = DWORD(WINAPI*)(HANDLE);
+    if (on == (g_lvScreenNotify != nullptr) || (on && g_lvGlassDone)) return;
+    HMODULE power = LoadLibraryExW(L"powrprof.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    if (!power) return;
+    if (on) {
+        static constexpr GUID kDisplayState{
+            0x6FE69556, 0x704A, 0x47A0, {0x8F, 0x24, 0xC2, 0x8D, 0x93, 0x6F, 0xDA, 0x47}};
+        struct {
+            ULONG(CALLBACK* call)(PVOID, ULONG, PVOID);
+            PVOID context;
+        } params{LvGlassScreen, nullptr};
+        auto subscribe = reinterpret_cast<RegisterFn>(GetProcAddress(power, "PowerSettingRegisterNotification"));
+        HANDLE handle = nullptr;
+        if (subscribe && subscribe(&kDisplayState, 2 /*DEVICE_NOTIFY_CALLBACK*/, &params, &handle) == ERROR_SUCCESS)
+            g_lvScreenNotify = handle;  // Fica com a powrprof.dll carregada.
+        else FreeLibrary(power);
+        return;
+    }
+    if (auto stop = reinterpret_cast<UnregisterFn>(GetProcAddress(power, "PowerSettingUnregisterNotification")))
+        stop(g_lvScreenNotify);
+    g_lvScreenNotify = nullptr;
+    while (g_lvScreenCalls > 0) Sleep(1);
+    FreeLibrary(power);
+}
+
+// Wh_ModUninit, after the card's thread ended: the access request can still be
+// waiting (up to 5 s); unloading the mod under it would leave the thread running
+// code that is gone. The same for the screen notice.
+void LvGlassJoinAccess() {
+    g_lvGlassDone = true;
+    LvGlassWatchScreen(false);
+    if (!g_lvAccessThread) return;
+    WaitForSingleObject(g_lvAccessThread, 6000);
+    CloseHandle(g_lvAccessThread);
+    g_lvAccessThread = nullptr;
+}
+
+// O que fazer com um quadro novo da tela. O compositor entrega um quadro também quando só a janela do cartão
+// muda, e ela nem aparece na captura: desenhar nesse caso provocaria o próximo quadro, para sempre (medido em
+// 21/12: 180 desenhos/s com a tela parada). Fora do que o vidro lê, nada; dentro, desenhar; e conferir os
+// pixels quando a mudança pode ser só nossa (cabe na janela de um cartão) ou a cada 8 quadros sem conferir
+// (dois cartões lado a lado, de mods diferentes, se provocariam).
+enum class LvLook { Nothing, Check, Draw };
+
+LvLook LvGlassLook(capture::Direct3D11CaptureFrame const& frame, std::vector<RECT>& parts) {
+    if (!g_cap.valid) return LvLook::Draw;  // O primeiro quadro: o cartão estava esperando o vidro.
+    std::vector<LvGlassArea> areas;
+    {
+        std::lock_guard lock(g_cap.areaMutex);
+        if (g_cap.idle) return LvLook::Nothing;
+        areas = g_cap.areas;
+    }
+    if (areas.empty()) return LvLook::Draw;
+    std::vector<RECT> dirty;  // Vazio (Windows sem a lista): conferir tudo o que o vidro lê.
+    try {
+        for (auto const& r : frame.DirtyRegions()) dirty.push_back({r.X, r.Y, r.X + r.Width, r.Y + r.Height});
+    } catch (...) {
+    }
+    bool ours = true;
+    for (const auto& a : areas) {
+        RECT part = dirty.empty() ? a.source : RECT{};
+        for (const RECT& d : dirty) {
+            RECT hit;
+            if (!IntersectRect(&hit, &d, &a.source)) continue;
+            UnionRect(&part, &part, &hit);
+            bool inside = false;
+            for (const auto& b : areas) {
+                if (RECT in; IntersectRect(&in, &d, &b.window) && EqualRect(&in, &d)) inside = true;
+            }
+            if (!inside) ours = false;
+        }
+        if (!IsRectEmpty(&part)) parts.push_back(part);
+    }
+    if (parts.empty()) return LvLook::Nothing;
+    return ours || g_cap.still || ++g_cap.unchecked >= 8 ? LvLook::Check : LvLook::Draw;
+}
+
+// Os pedaços do quadro anterior (g_cap.last) e os do novo, um embaixo do outro, para a memória.
+bool LvGlassProbe(ID3D11DeviceContext* ctx, ID3D11Texture2D* fresh, const std::vector<RECT>& parts) {
+    UINT w = 0, h = 0;
+    for (const RECT& r : parts) {
+        w = std::max(w, UINT(r.right - r.left));
+        h += 2 * UINT(r.bottom - r.top);
+    }
+    D3D11_TEXTURE2D_DESC have{};
+    if (g_cap.probe) g_cap.probe->GetDesc(&have);
+    if (have.Width < w || have.Height < h) {
+        g_cap.probe.Reset();
+        D3D11_TEXTURE2D_DESC desc{};
+        desc.Width = (std::max(w, have.Width) + 63) & ~63u;
+        desc.Height = (std::max(h, have.Height) + 63) & ~63u;
+        desc.MipLevels = desc.ArraySize = 1;
+        desc.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+        desc.SampleDesc.Count = 1;
+        desc.Usage = D3D11_USAGE_STAGING;
+        desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+        if (FAILED(g_gfx.d3d->CreateTexture2D(&desc, nullptr, &g_cap.probe))) return false;
+    }
+    if (!g_cap.probeReady) g_cap.probeReady = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    ComPtr<IDXGIDevice2> dxgi;
+    if (!g_cap.probeReady || FAILED(g_gfx.d3d.As(&dxgi))) return false;
+    UINT y = 0;
+    for (const RECT& r : parts) {
+        const D3D11_BOX box{UINT(r.left), UINT(r.top), 0, UINT(r.right), UINT(r.bottom), 1};
+        const UINT height = UINT(r.bottom - r.top);
+        ctx->CopySubresourceRegion(g_cap.probe.Get(), 0, 0, y, 0, g_cap.last.Get(), 0, &box);
+        ctx->CopySubresourceRegion(g_cap.probe.Get(), 0, 0, y + height, 0, fresh, 0, &box);
+        y += 2 * height;
+    }
+    return SUCCEEDED(dxgi->EnqueueSetEvent(g_cap.probeReady));  // Avisa quando a GPU acabar, sem prender ninguém.
+}
+
+bool LvGlassDiffers(ID3D11DeviceContext* ctx, ID2D1Multithread* mt, const std::vector<RECT>& parts) {
+    // Uma GPU ocupada demais (um jogo): na dúvida, mudou.
+    if (WaitForSingleObject(g_cap.probeReady, 20) != WAIT_OBJECT_0) return true;
+    D3D11_MAPPED_SUBRESOURCE m{};
+    if (mt) mt->Enter();
+    const HRESULT hr = ctx->Map(g_cap.probe.Get(), 0, D3D11_MAP_READ, 0, &m);
+    if (mt) mt->Leave();
+    if (FAILED(hr)) return true;
+    bool differs = false;
+    const BYTE* row = static_cast<const BYTE*>(m.pData);
+    for (const RECT& r : parts) {
+        const size_t bytes = size_t(r.right - r.left) * 4, height = size_t(r.bottom - r.top);
+        for (size_t i = 0; i < height && !differs; i++)
+            differs = memcmp(row + i * m.RowPitch, row + (height + i) * m.RowPitch, bytes) != 0;
+        if (differs) break;
+        row += 2 * height * m.RowPitch;
+    }
+    if (mt) mt->Enter();
+    ctx->Unmap(g_cap.probe.Get(), 0);
+    if (mt) mt->Leave();
+    return differs;
+}
+
+void OnFrame(capture::Direct3D11CaptureFramePool const& sender, winrt::Windows::Foundation::IInspectable const&) {
+    g_cap.inFlight++;
+    try {
+        auto frame = sender.TryGetNextFrame();
+        if (frame) {
+            auto surface = frame.Surface();
+            winrt::com_ptr<IDirect3DDxgiInterfaceAccess> access;
+            reinterpret_cast<::IUnknown*>(winrt::get_abi(surface))
+                ->QueryInterface(kIID_IDirect3DDxgiInterfaceAccess, access.put_void());
+            ComPtr<ID3D11Texture2D> tex;
+            if (access && SUCCEEDED(access->GetInterface(__uuidof(ID3D11Texture2D),
+                                                         reinterpret_cast<void**>(tex.GetAddressOf())))) {
+                std::lock_guard lock(g_cap.mutex);
+                if (g_cap.running && g_cap.last && g_gfx.d3d) {
+                    D3D11_TEXTURE2D_DESC a{}, b{};
+                    tex->GetDesc(&a);
+                    g_cap.last->GetDesc(&b);
+                    if (a.Width == b.Width && a.Height == b.Height && a.Format == b.Format) {
+                        ComPtr<ID2D1Multithread> mt;
+                        g_gfx.d2dFactory.As(&mt);
+                        ComPtr<ID3D11DeviceContext> ctx;
+                        g_gfx.d3d->GetImmediateContext(&ctx);
+                        std::vector<RECT> parts;
+                        const LvLook look = LvGlassLook(frame, parts);
+                        if (mt) mt->Enter();
+                        const bool probed = look == LvLook::Check && LvGlassProbe(ctx.Get(), tex.Get(), parts);
+                        ctx->CopyResource(g_cap.last.Get(), tex.Get());
+                        if (mt) mt->Leave();
+                        g_cap.valid = true;
+                        bool draw = look == LvLook::Draw;
+                        if (look == LvLook::Check) {
+                            draw = !probed || LvGlassDiffers(ctx.Get(), mt.Get(), parts);
+                            g_cap.still = !draw;
+                            g_cap.unchecked = 0;
+                        }
+                        HWND h = g_osdWnd;
+                        if (draw && h && !g_cap.pending.exchange(true)) PostMessageW(h, WM_LV_FRAME, 0, 0);
+                    }
+                }
+            }
+            frame.Close();
+        }
+    } catch (...) {
+    }
+    g_cap.inFlight--;
+}
+
+void StopCapture() {
+    capture::GraphicsCaptureSession session{nullptr};
+    capture::Direct3D11CaptureFramePool pool{nullptr};
+    winrt::event_token token{};
+    {
+        std::lock_guard lock(g_cap.mutex);
+        g_cap.running = false;
+        g_cap.valid = false;
+        session = std::move(g_cap.session);
+        pool = std::move(g_cap.pool);
+        token = g_cap.token;
+        g_cap.session = nullptr;
+        g_cap.pool = nullptr;
+        g_cap.token = {};
+        g_cap.resume = nullptr;
+    }
+    try { if (pool) pool.FrameArrived(token); } catch (...) {}
+    try { if (session) session.Close(); } catch (...) {}
+    try { if (pool) pool.Close(); } catch (...) {}
+    while (g_cap.inFlight > 0) Sleep(1);
+    g_cap.last.Reset();
+    g_cap.lastBitmap.Reset();
+    g_cap.probe.Reset();
+    g_cap.item = nullptr;
+    g_cap.monitor = nullptr;
+}
+
+bool StartCapture(HMONITOR monitor) {
+    // Sem a permissão "sem borda" o Windows desenha uma moldura amarela: sem vidro, a não ser
+    // num mod que precisa da captura mesmo assim (kLvCaptureWithFrame).
+    if ((kLvCaptureWithFrame ? g_borderless < 2 : g_borderless != 2) || !monitor || !g_gfx.ok) return false;
+    if (g_cap.running && g_cap.monitor == monitor) return true;
+    StopCapture();
+    LvGlassWatchScreen(true);
+    if (g_lvScreenOff) {  // Ninguém vendo: a captura começa quando a tela acender (LvGlassFrame).
+        g_cap.resume = monitor;
+        return true;
+    }
+    MONITORINFO mi{sizeof(mi)};
+    if (!GetMonitorInfoW(monitor, &mi)) return false;
+    try {
+        auto factory = winrt::get_activation_factory<capture::GraphicsCaptureItem>();
+        winrt::com_ptr<IGraphicsCaptureItemInterop> interop;
+        winrt::check_hresult(reinterpret_cast<::IUnknown*>(winrt::get_abi(factory))
+                                 ->QueryInterface(kIID_IGraphicsCaptureItemInterop, interop.put_void()));
+        void* raw = nullptr;
+        winrt::check_hresult(interop->CreateForMonitor(monitor, kIID_IGraphicsCaptureItem, &raw));
+        capture::GraphicsCaptureItem item{raw, winrt::take_ownership_from_abi};
+        auto size = item.Size();
+        if (size.Width <= 0 || size.Height <= 0) return false;
+        ComPtr<IDXGIDevice> dxgi;
+        winrt::check_hresult(g_gfx.d3d.As(&dxgi));
+        winrt::com_ptr<::IInspectable> inspectable;
+        winrt::check_hresult(CreateDirect3D11DeviceFromDXGIDevice(dxgi.Get(), inspectable.put()));
+        auto device = inspectable.as<direct3d11::IDirect3DDevice>();
+        D3D11_TEXTURE2D_DESC desc{};
+        desc.Width = static_cast<UINT>(size.Width);
+        desc.Height = static_cast<UINT>(size.Height);
+        desc.MipLevels = 1;
+        desc.ArraySize = 1;
+        desc.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+        desc.SampleDesc.Count = 1;
+        desc.Usage = D3D11_USAGE_DEFAULT;
+        desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+        ComPtr<ID3D11Texture2D> last;
+        winrt::check_hresult(g_gfx.d3d->CreateTexture2D(&desc, nullptr, &last));
+        ComPtr<IDXGISurface> lastSurface;
+        winrt::check_hresult(last.As(&lastSurface));
+        ComPtr<ID2D1Bitmap1> lastBitmap;
+        D2D1_BITMAP_PROPERTIES1 props = D2D1::BitmapProperties1(
+            D2D1_BITMAP_OPTIONS_NONE, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED));
+        winrt::check_hresult(g_gfx.res->CreateBitmapFromDxgiSurface(lastSurface.Get(), &props, &lastBitmap));
+        auto pool = capture::Direct3D11CaptureFramePool::CreateFreeThreaded(
+            device, directx::DirectXPixelFormat::B8G8R8A8UIntNormalized, 2, size);
+        auto session = pool.CreateCaptureSession(item);
+        try { session.IsBorderRequired(false); } catch (...) {}
+        try { session.IsCursorCaptureEnabled(false); } catch (...) {}
+        // Sem isto a captura entrega no máximo 60 quadros/s (o intervalo padrão é de 16 ms). E a lista do que
+        // mudou em cada quadro (LvGlassLook).
+        try { session.MinUpdateInterval(std::chrono::milliseconds(1)); } catch (...) {}
+        try { session.DirtyRegionMode(capture::GraphicsCaptureDirtyRegionMode::ReportOnly); } catch (...) {}
+        {
+            std::lock_guard lock(g_cap.areaMutex);
+            g_cap.areas.clear();
+            g_cap.areasOld = g_cap.idle = false;
+        }
+        {
+            std::lock_guard lock(g_cap.mutex);
+            g_cap.still = false;
+            g_cap.unchecked = 0;
+            g_cap.pending = false;
+            g_cap.item = item;
+            g_cap.pool = pool;
+            g_cap.session = session;
+            g_cap.monitor = monitor;
+            g_cap.monRect = mi.rcMonitor;
+            g_cap.last = last;
+            g_cap.lastBitmap = lastBitmap;
+            g_cap.valid = false;
+            g_cap.running = true;
+            g_cap.token = pool.FrameArrived(OnFrame);
+        }
+        session.StartCapture();
+        return true;
+    } catch (...) {
+        Wh_Log(L"%s", kLvGlassLog);
+    }
+    StopCapture();
+    return false;
+}
+
+// O começo do WM_LV_FRAME, na linha do cartão. Falso: não há o que desenhar. wParam 1: a tela apagou (a captura
+// para) ou acendeu (volta).
+bool LvGlassFrame(WPARAM screen, bool visible) {
+    if (screen) {
+        if (g_lvScreenOff) {
+            if (HMONITOR monitor = g_cap.running ? g_cap.monitor : nullptr) {
+                StopCapture();
+                g_cap.resume = monitor;
+            }
+        } else if (HMONITOR monitor = std::exchange(g_cap.resume, nullptr)) {
+            StartCapture(monitor);
+        }
+        return false;
+    }
+    g_cap.pending = false;
+    std::lock_guard lock(g_cap.areaMutex);
+    g_cap.areasOld = true;
+    g_cap.idle = !visible;
+    return visible;
+}
+
+double NowMs() {
+    static LARGE_INTEGER freq = [] {
+        LARGE_INTEGER f;
+        QueryPerformanceFrequency(&f);
+        return f;
+    }();
+    LARGE_INTEGER t;
+    QueryPerformanceCounter(&t);
+    return t.QuadPart * 1000.0 / freq.QuadPart;
+}
+
+double SinceMs(LARGE_INTEGER start) {
+    static LARGE_INTEGER freq = [] {
+        LARGE_INTEGER f;
+        QueryPerformanceFrequency(&f);
+        return f;
+    }();
+    LARGE_INTEGER t;
+    QueryPerformanceCounter(&t);
+    return (t.QuadPart - start.QuadPart) * 1000.0 / freq.QuadPart;
+}
+
+double EaseInOut(double t) {
+    t = std::clamp(t, 0.0, 1.0);
+    return t < 0.5 ? 4 * t * t * t : 1 - std::pow(-2 * t + 2, 3) / 2;
+}
+
+// Cubic ease in-out (slow-fast-slow, no overshoot) as a compositor animation:
+// it runs on the DWM's clock, at the monitor's rate.
+ComPtr<IDCompositionAnimation> Ease(double from, double to, double ms) {
+    ComPtr<IDCompositionAnimation> a;
+    if (FAILED(g_gfx.dcomp->CreateAnimation(&a))) return nullptr;
+    const double d = std::max(ms, 1.0) / 1000.0, h = d / 2, delta = to - from;
+    a->AddCubic(0.0, float(from), 0.0f, 0.0f, float(4 * delta / (d * d * d)));
+    a->AddCubic(h, float(from + delta * 0.5), float(delta * 3 / d), float(-delta * 6 / (d * d)),
+                float(delta * 4 / (d * d * d)));
+    a->End(d, float(to));
+    return a;
+}
+
+ComPtr<ID2D1Bitmap1> TargetBitmap(int w, int h) {
+    ComPtr<ID2D1Bitmap1> b;
+    D2D1_BITMAP_PROPERTIES1 props = D2D1::BitmapProperties1(
+        D2D1_BITMAP_OPTIONS_TARGET, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED));
+    g_gfx.res->CreateBitmap({static_cast<UINT32>(std::max(w, 1)), static_cast<UINT32>(std::max(h, 1))}, nullptr, 0,
+                            props, &b);
+    return b;
+}
+
+void Present(IDCompositionSurface* surface, ID2D1Bitmap1* bitmap) {
+    if (!surface || !bitmap) return;
+    ComPtr<ID2D1DeviceContext> dc;
+    POINT off{};
+    if (FAILED(surface->BeginDraw(nullptr, __uuidof(ID2D1DeviceContext), reinterpret_cast<void**>(dc.GetAddressOf()),
+                                  &off))) {
+        return;
+    }
+    dc->SetDpi(96, 96);
+    dc->SetTransform(D2D1::Matrix3x2F::Translation(float(off.x), float(off.y)));
+    dc->Clear(D2D1::ColorF(0, 0, 0, 0));
+    dc->DrawBitmap(bitmap, nullptr, 1.0f, D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR);
+    surface->EndDraw();
+}
+// ==/lv-shared lv-vidro==
+// ==lv-shared lv-cartao== (tools/shared.py copia shared/lv-cartao.h; editar lá, não aqui)
+// Um cartão de vidro pronto, para um mod que só quer mostrar um: janela sem foco, sombra, borda, vidro ao vivo
+// (peça lv-vidro, que vem antes), entrar e sair (devagar-rápido-devagar e 8 px), uma faixa animada pelo relógio do DWM,
+// textos. O mod preenche os campos, chama Create na linha dele, e o laço de mensagens dela cuida do resto:
+//   g_card.width = 320; g_card.height = 64; g_card.place = ...; g_card.draw = ...; g_card.mouse = ...;
+//   if (g_card.Create(L"LvMeuCartao")) { g_card.Open(); ... g_card.Redraw(); ... g_card.Close(); ... g_card.Destroy(); }
+// Fechado há 5 s ele solta a captura e a GPU. Medidas em dip; `s` é a escala do monitor. Precisa de <functional>,
+// <map>, <windowsx.h>, <dwmapi.h> e <dwrite.h>.
+struct LvCard {
+    float width = 320, height = 64, radius = 8;
+    std::function<POINT(const MONITORINFO& monitor, SIZE card, float s)> place;  // O canto do cartão, na tela.
+    std::function<void(LvCard& card)> draw;                                      // O conteúdo (dentro de BeginDraw).
+    std::function<void(UINT msg, WPARAM wParam, D2D1_POINT_2F at)> mouse;         // `at` em dip, a partir do cartão.
+    std::function<LRESULT(UINT msg, WPARAM wParam, LPARAM lParam)> other;         // As mensagens do mod (WM_APP em diante, WM_TIMER).
+
+    HWND hwnd = nullptr;
+    float s = 1;
+    bool open = false;
+    ComPtr<ID2D1DeviceContext> dc;
+    ComPtr<ID2D1SolidColorBrush> brush;
+
+    static constexpr float kMargin = 28;
+    static constexpr double kInMs = 200, kOutMs = 240;
+    static constexpr UINT_PTR kEndTimer = 0x4C01, kFreeTimer = 0x4C02, kAskTimer = 0x4C03;
+
+    bool Create(const wchar_t* className) {
+        cls = className;
+        WNDCLASSEXW wc{sizeof(wc)};
+        wc.lpfnWndProc = Proc;
+        wc.hInstance = GetModuleHandleW(nullptr);
+        wc.lpszClassName = cls;
+        wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+        RegisterClassExW(&wc);
+        hwnd = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED |
+                                   WS_EX_NOREDIRECTIONBITMAP,
+                               cls, L"", WS_POPUP, 0, 0, 1, 1, nullptr, nullptr, wc.hInstance, this);
+        if (!hwnd) return false;
+        SetLayeredWindowAttributes(hwnd, 0, 255, LWA_ALPHA);
+        SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE);
+        SetPropW(hwnd, L"LvOwnGlass", reinterpret_cast<HANDLE>(1));
+        SetPropW(hwnd, L"LvMotionSkip", reinterpret_cast<HANDLE>(1));
+        BOOL off = TRUE;
+        DwmSetWindowAttribute(hwnd, DWMWA_TRANSITIONS_FORCEDISABLED, &off, sizeof(off));
+        g_osdWnd = hwnd;
+        return true;
+    }
+
+    void Destroy() {
+        if (!hwnd) return;
+        g_osdWnd = nullptr;
+        StopCapture();
+        Free();
+        g_gfx = Gfx{};
+        DestroyWindow(hwnd);
+        hwnd = nullptr;
+        UnregisterClassW(cls, GetModuleHandleW(nullptr));
+    }
+
+    bool Open(HMONITOR monitor) {
+        if (!hwnd || !EnsureGfx()) return false;
+        if (LvGfxNew()) Free();
+        RequestBorderless();
+        KillTimer(hwnd, kEndTimer);
+        KillTimer(hwnd, kFreeTimer);
+        RefreshTheme();
+        MONITORINFO mi{sizeof(mi)};
+        if (!GetMonitorInfoW(monitor, &mi) || !Build(monitor)) return false;
+        const SIZE size{LONG(card.right - card.left), LONG(card.bottom - card.top)};
+        const POINT at = place ? place(mi, size, s) : POINT{mi.rcWork.left, mi.rcWork.top};
+        const bool visible = opTo > 0 || IsWindowVisible(hwnd);
+        if (!visible) {
+            backShown = false;
+            backFx->SetOpacity(0.0f);
+            blurTarget.Reset();
+        }
+        open = true;
+        Chrome();
+        SetWindowPos(hwnd, HWND_TOPMOST, at.x - int(card.left), at.y - int(card.top), w, h,
+                     SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_NOOWNERZORDER);
+        StartCapture(monitor);
+        Back();
+        Fade(1, kInMs);
+        g_gfx.dcomp->Commit();
+        // A permissão da captura (só a primeira vez no processo) ainda não chegou: o vidro entra quando chegar.
+        if (g_borderless < 2) SetTimer(hwnd, kAskTimer, 30, nullptr);
+        return true;
+    }
+
+    void Close() {
+        if (!open) return;
+        open = false;
+        if (GetCapture() == hwnd) ReleaseCapture();
+        Fade(0, kOutMs);
+        g_gfx.dcomp->Commit();
+        SetTimer(hwnd, kEndTimer, UINT(opMs) + 20, nullptr);
+    }
+
+    void Redraw() {
+        if (!open || !root) return;
+        Chrome();
+        g_gfx.dcomp->Commit();
+    }
+
+    // A faixa: um retângulo (dip, no cartão) de uma cor só, preenchido de `from` a `to` (0 a 1) em `ms`, sem acordar
+    // ninguém. ms 0: agora.
+    void Strip(D2D1_RECT_F r, UINT32 rgb, double from, double to, double ms) {
+        if (!root) return;
+        const int sw = std::max(1, int(std::round((r.right - r.left) * s))), sh = std::max(1, int(std::round((r.bottom - r.top) * s)));
+        if (sw != stripW || sh != stripH || rgb != stripRgb) {
+            strip.Reset();
+            if (FAILED(g_gfx.dcomp->CreateSurface(sw, sh, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_ALPHA_MODE_PREMULTIPLIED, &strip))) return;
+            stripW = sw;
+            stripH = sh;
+            stripRgb = rgb;
+            auto bmp = TargetBitmap(sw, sh);
+            if (!bmp) return;
+            auto& c = g_gfx.res;
+            c->SetTarget(bmp.Get());
+            c->BeginDraw();
+            c->SetTransform(D2D1::Matrix3x2F::Identity());
+            c->Clear(Rgba(rgb));
+            c->EndDraw();
+            c->SetTarget(nullptr);
+            Present(strip.Get(), bmp.Get());
+            stripVisual->SetContent(strip.Get());
+            stripVisual->SetClip(stripClip.Get());
+            stripClip->SetLeft(0.0f);
+            stripClip->SetTop(0.0f);
+            stripClip->SetBottom(float(sh));
+            Round(stripClip.Get(), sh / 2.0f);
+        }
+        stripVisual->SetOffsetX(std::round(card.left + r.left * s));
+        stripVisual->SetOffsetY(std::round(card.top + r.top * s));
+        ComPtr<IDCompositionAnimation> a;
+        if (ms > 0 && SUCCEEDED(g_gfx.dcomp->CreateAnimation(&a))) {
+            a->AddCubic(0, float(from * sw), float((to - from) * sw * 1000 / ms), 0, 0);
+            a->End(ms / 1000, float(to * sw));
+            stripClip->SetRight(a.Get());
+        } else {
+            stripClip->SetRight(float(to * sw));
+        }
+        g_gfx.dcomp->Commit();
+    }
+    void NoStrip() {
+        if (!root || !strip) return;
+        stripClip->SetRight(0.0f);
+        g_gfx.dcomp->Commit();
+    }
+
+    // Só dentro de `draw`. Medidas em dip, a partir do canto do cartão.
+    D2D1_RECT_F At(D2D1_RECT_F r) const {
+        return {card.left + r.left * s, card.top + r.top * s, card.left + r.right * s, card.top + r.bottom * s};
+    }
+    enum { Left, Center, Right };
+    void Text(const std::wstring& text, D2D1_RECT_F r, float size, D2D1_COLOR_F color, bool bold = false, int align = Left,
+              bool icon = false) {
+        auto& f = formats[int(size * 10) * 16 + int(bold) + align * 2 + int(icon) * 8];
+        if (!f) {
+            if (FAILED(g_gfx.dwrite->CreateTextFormat((icon ? g_gfx.iconFamily : g_gfx.textFamily).c_str(), nullptr,
+                                                      bold ? DWRITE_FONT_WEIGHT_SEMI_BOLD : DWRITE_FONT_WEIGHT_NORMAL,
+                                                      DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, size * s, L"", &f)))
+                return;
+            f->SetTextAlignment(align == Center ? DWRITE_TEXT_ALIGNMENT_CENTER
+                                : align == Right ? DWRITE_TEXT_ALIGNMENT_TRAILING : DWRITE_TEXT_ALIGNMENT_LEADING);
+            f->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+            f->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+        }
+        r = At(r);
+        ComPtr<IDWriteTextLayout> layout;
+        if (text.empty() || FAILED(g_gfx.dwrite->CreateTextLayout(text.c_str(), UINT32(text.size()), f.Get(), r.right - r.left,
+                                                                  r.bottom - r.top, &layout)))
+            return;
+        if (!icon) {
+            ComPtr<IDWriteTypography> digits;  // Algarismos da mesma largura: a contagem não treme.
+            if (SUCCEEDED(g_gfx.dwrite->CreateTypography(&digits))) {
+                digits->AddFontFeature({DWRITE_FONT_FEATURE_TAG_TABULAR_FIGURES, 1});
+                layout->SetTypography(digits.Get(), {0, UINT32(text.size())});
+            }
+            DWRITE_TRIMMING trim{DWRITE_TRIMMING_GRANULARITY_CHARACTER, 0, 0};
+            ComPtr<IDWriteInlineObject> dots;
+            g_gfx.dwrite->CreateEllipsisTrimmingSign(f.Get(), &dots);
+            layout->SetTrimming(&trim, dots.Get());
+        }
+        brush->SetColor(color);
+        dc->DrawTextLayout({r.left, r.top}, layout.Get(), brush.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
+    }
+    void Box(D2D1_RECT_F r, float round, D2D1_COLOR_F color) {
+        brush->SetColor(color);
+        dc->FillRoundedRectangle({At(r), round * s, round * s}, brush.Get());
+    }
+
+private:
+    const wchar_t* cls = nullptr;
+    int w = 0, h = 0, stripW = 0, stripH = 0;
+    UINT32 stripRgb = 0;
+    float builtW = 0, builtH = 0, builtR = 0;
+    D2D1_RECT_F card{};
+    HMONITOR monitor = nullptr;
+    bool backShown = false;
+    double opFrom = 0, opTo = 0, opMs = 1;
+    LARGE_INTEGER opStart{};
+    ComPtr<IDCompositionTarget> target;
+    ComPtr<IDCompositionVisual2> root, back, chrome, stripVisual;
+    ComPtr<IDCompositionEffectGroup> rootFx, backFx;
+    ComPtr<IDCompositionTranslateTransform> slide;
+    ComPtr<IDCompositionRectangleClip> backClip, stripClip;
+    ComPtr<IDCompositionSurface> backSurface, chromeSurface, strip;
+    ComPtr<ID2D1Bitmap1> blurTarget, frame;
+    std::map<int, ComPtr<IDWriteTextFormat>> formats;
+
+    static void Round(IDCompositionRectangleClip* c, float r) {
+        c->SetTopLeftRadiusX(r); c->SetTopLeftRadiusY(r); c->SetTopRightRadiusX(r); c->SetTopRightRadiusY(r);
+        c->SetBottomLeftRadiusX(r); c->SetBottomLeftRadiusY(r); c->SetBottomRightRadiusX(r); c->SetBottomRightRadiusY(r);
+    }
+
+    static bool Glass() { return g_borderless == 2 && g_gfx.blur; }
+
+    void Free() {
+        dc.Reset(); brush.Reset();
+        target.Reset(); root.Reset(); back.Reset(); chrome.Reset(); stripVisual.Reset();
+        rootFx.Reset(); backFx.Reset(); slide.Reset(); backClip.Reset(); stripClip.Reset();
+        backSurface.Reset(); chromeSurface.Reset(); strip.Reset(); blurTarget.Reset(); frame.Reset();
+        formats.clear();
+        stripW = stripH = 0;
+        monitor = nullptr;
+        opFrom = opTo = 0;
+        opMs = 1;
+    }
+
+    bool Build(HMONITOR wanted) {
+        UINT dx = 96, dy = 96;
+        using GetDpiForMonitor_t = HRESULT(WINAPI*)(HMONITOR, int, UINT*, UINT*);
+        static auto getDpi = reinterpret_cast<GetDpiForMonitor_t>(
+            GetProcAddress(LoadLibraryExW(L"shcore.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32), "GetDpiForMonitor"));
+        if (getDpi) getDpi(wanted, 0, &dx, &dy);
+        const float scale = dx / 96.0f;
+        if (root && monitor == wanted && scale == s && builtW == width && builtH == height && builtR == radius) return true;
+        Free();
+        s = scale;
+        monitor = wanted;
+        builtW = width;
+        builtH = height;
+        builtR = radius;
+        const float m = std::round(kMargin * s), cw = std::round(width * s), ch = std::round(height * s);
+        w = int(cw + 2 * m);
+        h = int(ch + 2 * m);
+        card = {m, m, m + cw, m + ch};
+        auto& d = g_gfx.dcomp;
+        const auto surface = [&](int sw, int sh, ComPtr<IDCompositionSurface>& out) {
+            return SUCCEEDED(d->CreateSurface(sw, sh, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_ALPHA_MODE_PREMULTIPLIED, &out));
+        };
+        if (FAILED(d->CreateTargetForHwnd(hwnd, TRUE, &target)) || FAILED(d->CreateVisual(&root)) ||
+            FAILED(d->CreateVisual(&back)) || FAILED(d->CreateVisual(&chrome)) || FAILED(d->CreateVisual(&stripVisual)) ||
+            FAILED(d->CreateEffectGroup(&rootFx)) || FAILED(d->CreateEffectGroup(&backFx)) ||
+            FAILED(d->CreateTranslateTransform(&slide)) || FAILED(d->CreateRectangleClip(&backClip)) ||
+            FAILED(d->CreateRectangleClip(&stripClip)) || !surface(w, h, chromeSurface) || !surface(int(cw), int(ch), backSurface)) {
+            Free();
+            return false;
+        }
+        const float r = radius * s;
+        auto* c = backClip.Get();
+        c->SetLeft(0.0f); c->SetTop(0.0f); c->SetRight(cw); c->SetBottom(ch);
+        Round(c, r);
+        back->SetOffsetX(card.left);
+        back->SetOffsetY(card.top);
+        back->SetContent(backSurface.Get());
+        back->SetClip(c);
+        backFx->SetOpacity(0.0f);
+        back->SetEffect(backFx.Get());
+        backShown = false;
+        chrome->SetContent(chromeSurface.Get());
+        rootFx->SetOpacity(0.0f);
+        root->SetEffect(rootFx.Get());
+        root->SetTransform(slide.Get());
+        root->AddVisual(back.Get(), FALSE, nullptr);
+        root->AddVisual(chrome.Get(), TRUE, back.Get());
+        root->AddVisual(stripVisual.Get(), TRUE, chrome.Get());
+        target->SetRoot(root.Get());
+        return true;
+    }
+
+    // Sombra, véu e bordas uma vez por tamanho; o conteúdo por cima, a cada mudança.
+    void Chrome() {
+        auto& c = g_gfx.res;
+        const D2D1_ROUNDED_RECT shape{card, radius * s, radius * s};
+        if (!frame) {
+            auto shapeBmp = TargetBitmap(w, h);
+            frame = TargetBitmap(w, h);
+            if (!shapeBmp || !frame) return;
+            ComPtr<ID2D1SolidColorBrush> b;
+            c->CreateSolidColorBrush(Rgba(0), &b);
+            c->SetTarget(shapeBmp.Get());
+            c->BeginDraw();
+            c->SetTransform(D2D1::Matrix3x2F::Identity());
+            c->Clear(D2D1::ColorF(0, 0, 0, 0));
+            c->FillRoundedRectangle(shape, b.Get());
+            c->EndDraw();
+            ComPtr<ID2D1RectangleGeometry> whole;
+            ComPtr<ID2D1RoundedRectangleGeometry> inner;
+            ComPtr<ID2D1PathGeometry> outside;
+            ComPtr<ID2D1GeometrySink> sink;
+            g_gfx.d2dFactory->CreateRectangleGeometry({0, 0, float(w), float(h)}, &whole);
+            g_gfx.d2dFactory->CreateRoundedRectangleGeometry(shape, &inner);
+            g_gfx.d2dFactory->CreatePathGeometry(&outside);
+            if (whole && inner && outside && SUCCEEDED(outside->Open(&sink))) {
+                whole->CombineWithGeometry(inner.Get(), D2D1_COMBINE_MODE_EXCLUDE, nullptr, sink.Get());
+                sink->Close();
+            }
+            c->SetTarget(frame.Get());
+            c->BeginDraw();
+            c->Clear(D2D1::ColorF(0, 0, 0, 0));
+            if (outside && g_gfx.shadowWide && g_gfx.shadowNear) {
+                c->PushLayer(D2D1::LayerParameters1(D2D1::InfiniteRect(), outside.Get()), nullptr);
+                const auto shadow = [&](ID2D1Effect* fx, float sigma, float dark, float down) {
+                    fx->SetInput(0, shapeBmp.Get());
+                    fx->SetValue(D2D1_SHADOW_PROP_BLUR_STANDARD_DEVIATION, sigma * s);
+                    fx->SetValue(D2D1_SHADOW_PROP_COLOR, D2D1::Vector4F(0, 0, 0, dark));
+                    c->DrawImage(fx, D2D1::Point2F(0, down * s));
+                    fx->SetInput(0, nullptr);
+                };
+                shadow(g_gfx.shadowWide.Get(), 9.0f, 0.46f, 6);
+                shadow(g_gfx.shadowNear.Get(), 1.5f, 0.30f, 1);
+                c->PopLayer();
+            }
+            c->EndDraw();
+            c->SetTarget(nullptr);
+        }
+        auto bmp = TargetBitmap(w, h);
+        if (!bmp) return;
+        c->SetTarget(bmp.Get());
+        c->BeginDraw();
+        c->SetTransform(D2D1::Matrix3x2F::Identity());
+        c->Clear(D2D1::ColorF(0, 0, 0, 0));
+        c->DrawBitmap(frame.Get());
+        brush.Reset();
+        c->CreateSolidColorBrush(Glass() ? Rgba(g_glass.tint, g_glass.veil) : Rgba(0x1C1C1C, 0.97f), &brush);
+        c->FillRoundedRectangle(shape, brush.Get());
+        const auto line = [&](float in, ID2D1Brush* b) {
+            c->DrawRoundedRectangle({{card.left + in, card.top + in, card.right - in, card.bottom - in}, radius * s - in + 0.5f,
+                                     radius * s - in + 0.5f}, b, 1.0f);
+        };
+        brush->SetColor(Rgba(0, 0.55f));
+        line(0.5f, brush.Get());
+        const D2D1_GRADIENT_STOP stops[] = {{0.0f, Rgba(0xFFFFFF, 0.15f)}, {0.35f, Rgba(0xFFFFFF, 0.07f)}, {1.0f, Rgba(0xFFFFFF, 0.045f)}};
+        ComPtr<ID2D1GradientStopCollection> all;
+        ComPtr<ID2D1LinearGradientBrush> edge;
+        c->CreateGradientStopCollection(stops, 3, &all);
+        if (all) c->CreateLinearGradientBrush({{0, card.top}, {0, card.bottom}}, all.Get(), &edge);
+        if (edge) line(1.5f, edge.Get());
+        dc = c;
+        if (draw) draw(*this);
+        c->EndDraw();
+        c->SetTarget(nullptr);
+        Present(chromeSurface.Get(), bmp.Get());
+    }
+
+    void Back() {
+        if (!Glass() || !backSurface || !g_cap.valid || !g_cap.lastBitmap) return;
+        const int cw = int(card.right - card.left), ch = int(card.bottom - card.top);
+        if (!blurTarget) blurTarget = TargetBitmap(cw, ch);
+        if (!blurTarget) return;
+        RECT wr{};
+        GetWindowRect(hwnd, &wr);
+        const RECT& mon = g_cap.monRect;
+        const float sigma = g_glass.blur * s, pad = 3 * sigma;
+        const float left = wr.left + card.left - mon.left, top = wr.top + card.top - mon.top;
+        const D2D1_RECT_F crop{std::max(0.0f, left - pad), std::max(0.0f, top - pad),
+                               std::min(float(mon.right - mon.left), left + cw + pad), std::min(float(mon.bottom - mon.top), top + ch + pad)};
+        auto& c = g_gfx.res;
+        g_gfx.crop->SetInput(0, g_cap.lastBitmap.Get());
+        g_gfx.crop->SetValue(D2D1_CROP_PROP_RECT, crop);
+        LvGlassUse(hwnd, crop);
+        g_gfx.blur->SetValue(D2D1_GAUSSIANBLUR_PROP_STANDARD_DEVIATION, sigma);
+        c->SetTarget(blurTarget.Get());
+        c->BeginDraw();
+        c->SetTransform(D2D1::Matrix3x2F::Identity());
+        c->Clear(D2D1::ColorF(0x121212));
+        c->DrawImage(g_gfx.saturate.Get(), D2D1::Point2F(-left, -top));
+        c->EndDraw();
+        c->SetTarget(nullptr);
+        g_gfx.crop->SetInput(0, nullptr);
+        Present(backSurface.Get(), blurTarget.Get());
+        if (!backShown) {
+            backShown = true;
+            if (auto a = Ease(0, 1, 160)) backFx->SetOpacity(a.Get());
+        }
+    }
+
+    void Fade(double to, double ms) {
+        const double from = opFrom + (opTo - opFrom) * EaseInOut(SinceMs(opStart) / opMs), rise = 8.0 * s;
+        opFrom = from;
+        opTo = to;
+        opMs = ms * std::max(0.25, std::abs(to - from));
+        QueryPerformanceCounter(&opStart);
+        if (auto a = Ease(from, to, opMs)) rootFx->SetOpacity(a.Get());
+        if (auto a = Ease(rise * (1 - from), rise * (1 - to), opMs)) slide->SetOffsetY(a.Get());
+    }
+
+    LRESULT On(UINT msg, WPARAM wParam, LPARAM lParam) {
+        POINT pt{GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
+        switch (msg) {
+            case WM_LV_FRAME:
+                if (!LvGlassFrame(wParam, IsWindowVisible(hwnd)) || !root) return 0;
+                Back();
+                g_gfx.dcomp->Commit();
+                return 0;
+            case WM_NCHITTEST:
+                ScreenToClient(hwnd, &pt);
+                return open && pt.x >= card.left && pt.x < card.right && pt.y >= card.top && pt.y < card.bottom ? HTCLIENT
+                                                                                                              : HTTRANSPARENT;
+            case WM_MOUSEACTIVATE: return MA_NOACTIVATE;
+            case WM_MOUSEWHEEL: ScreenToClient(hwnd, &pt); [[fallthrough]];
+            case WM_MOUSEMOVE: case WM_LBUTTONDOWN: case WM_LBUTTONUP: case WM_RBUTTONUP: case WM_MBUTTONUP: {
+                if (msg == WM_MOUSEMOVE) {
+                    TRACKMOUSEEVENT leave{sizeof(leave), TME_LEAVE, hwnd, 0};
+                    TrackMouseEvent(&leave);
+                }
+                if (open && mouse) mouse(msg, wParam, {(pt.x - card.left) / s, (pt.y - card.top) / s});
+                return 0;
+            }
+            case WM_MOUSELEAVE:
+                if (open && mouse) mouse(msg, wParam, {-1, -1});
+                return 0;
+            case WM_TIMER:
+                if (wParam == kEndTimer) {
+                    KillTimer(hwnd, kEndTimer);
+                    if (open) return 0;
+                    ShowWindow(hwnd, SW_HIDE);
+                    SetTimer(hwnd, kFreeTimer, 5000, nullptr);
+                    return 0;
+                }
+                if (wParam == kAskTimer) {
+                    if (g_borderless < 2 && open) return 0;
+                    KillTimer(hwnd, kAskTimer);
+                    if (open && StartCapture(monitor)) Redraw();
+                    return 0;
+                }
+                if (wParam == kFreeTimer) {
+                    KillTimer(hwnd, kFreeTimer);
+                    if (open) return 0;
+                    StopCapture();
+                    Free();
+                    g_gfx = Gfx{};
+                    SetProcessWorkingSetSize(GetCurrentProcess(), SIZE_T(-1), SIZE_T(-1));
+                    return 0;
+                }
+                break;
+            case WM_DISPLAYCHANGE: case WM_DPICHANGED:
+                if (!root) return 0;
+                StopCapture();
+                open = false;
+                ShowWindow(hwnd, SW_HIDE);
+                Free();
+                return 0;
+        }
+        return other ? other(msg, wParam, lParam) : DefWindowProcW(hwnd, msg, wParam, lParam);
+    }
+
+    static LRESULT CALLBACK Proc(HWND h, UINT msg, WPARAM wParam, LPARAM lParam) {
+        if (msg == WM_NCCREATE) {
+            SetWindowLongPtrW(h, GWLP_USERDATA, LONG_PTR(reinterpret_cast<CREATESTRUCTW*>(lParam)->lpCreateParams));
+            return DefWindowProcW(h, msg, wParam, lParam);
+        }
+        auto* me = reinterpret_cast<LvCard*>(GetWindowLongPtrW(h, GWLP_USERDATA));
+        if (!me || me->hwnd != h) return DefWindowProcW(h, msg, wParam, lParam);
+        try {
+            return me->On(msg, wParam, lParam);
+        } catch (...) {
+            LvHandlerFailed(L"cartão", __LINE__, static_cast<unsigned>(winrt::to_hresult().value));
+        }
+        return DefWindowProcW(h, msg, wParam, lParam);
+    }
+};
+// ==/lv-shared lv-cartao==
+// ==lv-shared lv-tela-cheia== (tools/shared.py copia shared/lv-tela-cheia.h; editar lá, não aqui)
+// lv: há um jogo, um vídeo ou uma apresentação em tela cheia na frente? Avisos e cartões esperam. O estado é o do
+// Windows, menos um engano dele: com a barra de tarefas que se esconde, uma janela só maximizada cobre o monitor
+// inteiro e pode contar como "ocupado" (aconteceu em 19/12; em 21/12 não). Uma chamada custa ~0,1 ms.
+#include <windows.h>
+#include <shellapi.h>
+bool LvFullScreen() {
+    QUERY_USER_NOTIFICATION_STATE state{};
+    if (FAILED(SHQueryUserNotificationState(&state))) return false;
+    if (state == QUNS_RUNNING_D3D_FULL_SCREEN || state == QUNS_PRESENTATION_MODE) return true;
+    if (state != QUNS_BUSY) return false;
+    const HWND front = GetForegroundWindow();
+    return !front || !IsZoomed(front) || (GetWindowLongW(front, GWL_STYLE) & WS_CAPTION) != WS_CAPTION;
+}
+// ==/lv-shared lv-tela-cheia==
 
 namespace {
 
@@ -471,7 +1681,10 @@ bool ReadFileSound(const std::wstring& path, Sound& s) {
 ////////////////////////////////////////////////////////////////////////////////
 // Playing it.
 
-std::vector<uint8_t> g_wav;            // PlaySound reads it while it plays.
+std::vector<uint8_t> g_wav, g_doneWav;  // PlaySound reads them while they play.
+std::wstring g_soundName, g_doneName;
+bool g_card = true, g_autoReturn = false, g_doneKinds[3] = {true, true, true};
+int g_doneSeconds = 20;
 std::vector<std::wstring> g_games;     // Lower case.
 
 std::wstring Lower(std::wstring text) {
@@ -479,7 +1692,8 @@ std::wstring Lower(std::wstring text) {
     return text;
 }
 
-void LoadSettings() {
+// True when only the "finished" sound changed: that is the one to try out.
+bool LoadSettings() {
     PCWSTR name = Wh_GetStringSetting(L"sound");
     PCWSTR file = Wh_GetStringSetting(L"file");
     Sound sound;
@@ -497,7 +1711,21 @@ void LoadSettings() {
     }
     if (!ready) sound = Make(name);
     PlaySoundW(nullptr, nullptr, 0);  // Lets go of the old one before it is replaced.
-    g_wav = Wav(sound, Wh_GetIntSetting(L"volume"));
+    const int volume = Wh_GetIntSetting(L"volume");
+    g_wav = Wav(sound, volume);
+    PCWSTR done = Wh_GetStringSetting(L"doneSound");
+    const bool onlyDone = g_soundName == name && g_doneName != done && wcscmp(done, L"none");
+    g_soundName = name;
+    g_doneName = done;
+    g_doneWav.clear();
+    if (*done && wcscmp(done, L"none")) g_doneWav = Wav(Make(done), volume);
+    Wh_FreeStringSetting(done);
+    g_card = Wh_GetIntSetting(L"card") != 0;
+    g_autoReturn = Wh_GetIntSetting(L"autoReturn") != 0;
+    g_doneSeconds = std::max(0, Wh_GetIntSetting(L"doneSeconds"));
+    g_doneKinds[0] = Wh_GetIntSetting(L"doneConvert") != 0;
+    g_doneKinds[1] = Wh_GetIntSetting(L"doneCopy") != 0;
+    g_doneKinds[2] = Wh_GetIntSetting(L"doneDownload") != 0;
     Wh_FreeStringSetting(name);
     Wh_FreeStringSetting(file);
     g_games.clear();
@@ -509,10 +1737,11 @@ void LoadSettings() {
         if (!any) break;
     }
     if (g_games.empty()) g_games.push_back(L"worldoftanks.exe");
+    return onlyDone;
 }
 
-void Play() {
-    if (!PlaySoundW(reinterpret_cast<PCWSTR>(g_wav.data()), nullptr, SND_MEMORY | SND_ASYNC | SND_NODEFAULT))
+void Play(const std::vector<uint8_t>& wav) {
+    if (!wav.empty() && !PlaySoundW(reinterpret_cast<PCWSTR>(wav.data()), nullptr, SND_MEMORY | SND_ASYNC | SND_NODEFAULT))
         Wh_Log(L"PlaySound failed (%u)", GetLastError());
 }
 
@@ -522,6 +1751,81 @@ void Play() {
 constexpr WPARAM kFlash = HSHELL_REDRAW | 0x8000;  // HSHELL_FLASH
 constexpr ULONGLONG kSeriesMs = 4000;              // The next blink comes sooner: still the same call.
 constexpr double kStartSeconds = 45;               // A game that is opening blinks too, when Windows keeps it back.
+
+////////////////////////////////////////////////////////////////////////////////
+// The card: the countdown, and a click goes back to the game.
+
+[[clang::no_destroy]] LvCard g_cardView;
+HWND g_game = nullptr;
+int g_left = 0;          // Seconds until the battle; negative: it began.
+bool g_counts = false;   // World of Tanks blinks at 5 s; what other games mean by it nobody knows.
+bool g_over = false;
+std::wstring g_gameName;
+constexpr UINT_PTR kTick = 1;
+constexpr int kLeadSeconds = 5, kStaySeconds = 12;
+
+void HideCard() {
+    if (g_cardView.hwnd) KillTimer(g_cardView.hwnd, kTick);
+    g_cardView.Close();
+    g_game = nullptr;
+}
+
+// As the taskbar does it: a game in exclusive full screen must not be restored from outside (P-028).
+void GoToGame(HWND game) {
+    HideCard();
+    if (!IsWindow(game)) return;
+    // Without a click on the card this process may not take the front: an empty key makes it the last one used.
+    INPUT in[2]{};
+    in[0].type = in[1].type = INPUT_KEYBOARD;
+    in[0].ki.wVk = in[1].ki.wVk = 0xE8;
+    in[1].ki.dwFlags = KEYEVENTF_KEYUP;
+    SendInput(2, in, sizeof(INPUT));
+    SwitchToThisWindow(game, TRUE);
+}
+
+void DrawCard(LvCard& c) {
+    c.Box({12, 12, 48, 48}, 6, Rgba(0xFFFFFF, g_over ? 0.12f : 0.07f));
+    if (g_counts && g_left > 0) c.Text(std::to_wstring(g_left), {12, 12, 48, 48}, 14, Rgba(0xFFFFFF, 0.95f), true, LvCard::Center);
+    else c.Text(L"\xE7FC", {12, 12, 48, 48}, 16, Rgba(0xFFFFFF, 0.95f), false, LvCard::Center, true);  // Game controller
+    const std::wstring line = !g_counts ? g_gameName + L" está chamando" : g_left > 0 ? L"A partida vai começar" : L"A partida começou";
+    c.Text(line, {60, 11, c.width - 14, 31}, 14, Rgba(0xFFFFFF, 0.95f), true);
+    c.Text(L"Clique para voltar", {60, 30, c.width - 14, 48}, 12, Rgba(0xFFFFFF, g_over ? 0.95f : 0.70f));
+}
+
+void ShowCard(HWND game) {
+    g_game = game;
+    g_left = kLeadSeconds;
+    g_over = false;
+    auto& c = g_cardView;
+    if (!c.hwnd) {
+        c.width = 268;
+        c.height = 60;
+        // In the middle, above the taskbar's place even while it hides.
+        c.place = [](const MONITORINFO& m, SIZE card, float s) {
+            return POINT{(m.rcMonitor.left + m.rcMonitor.right - card.cx) / 2, m.rcMonitor.bottom - LONG(60 * s) - card.cy};
+        };
+        c.draw = DrawCard;
+        c.mouse = [](UINT msg, WPARAM, D2D1_POINT_2F) {
+            if (msg == WM_LBUTTONUP) GoToGame(g_game);
+            else if (msg == WM_RBUTTONUP || msg == WM_MBUTTONUP) HideCard();
+            else if (const bool over = msg != WM_MOUSELEAVE; over != g_over) {
+                g_over = over;
+                g_cardView.Redraw();
+            }
+        };
+        c.other = [](UINT msg, WPARAM wParam, LPARAM lParam) -> LRESULT {
+            if (msg != WM_TIMER || wParam != kTick) return DefWindowProcW(g_cardView.hwnd, msg, wParam, lParam);
+            if (--g_left <= kLeadSeconds - kStaySeconds || GetForegroundWindow() == g_game) HideCard();
+            else if (g_counts && g_left >= 0) g_cardView.Redraw();
+            return 0;
+        };
+        if (!c.Create(L"LvBattleCard")) return;
+    }
+    if (!c.Open(MonitorFromPoint({0, 0}, MONITOR_DEFAULTTOPRIMARY))) return;
+    if (g_counts) c.Strip({12, 55, c.width - 12, 57}, g_glass.accent, 1, 0, kLeadSeconds * 1000.0);
+    else c.NoStrip();
+    SetTimer(c.hwnd, kTick, 1000, nullptr);
+}
 
 struct Blink {
     ULONGLONG last = 0;
@@ -549,6 +1853,9 @@ bool IsGameWaiting(HWND hwnd) {
     }
     CloseHandle(process);
     if (std::find(g_games.begin(), g_games.end(), name) == g_games.end()) return false;
+    g_counts = name == L"worldoftanks.exe";
+    wchar_t title[64];
+    g_gameName = GetWindowTextW(hwnd, title, ARRAYSIZE(title)) ? title : name;
     if (seconds < kStartSeconds) Wh_Log(L"%s blinked %.0f s after opening: not a battle", name.c_str(), seconds);
     return seconds >= kStartSeconds;
 }
@@ -561,12 +1868,29 @@ void OnBlink(HWND hwnd) {
     blink.last = now;
     if (!first || !IsGameWaiting(hwnd)) return;
     Wh_Log(L"The battle is about to begin");
-    Play();
+    Play(g_wav);
+    if (g_autoReturn) GoToGame(hwnd);
+    else if (g_card) ShowCard(hwnd);
+}
+
+// Barra de downloads tells when something finishes (docs/CONEXOES.md). wParam: 0 conversion, 1 copy, 2 download.
+constexpr UINT kDoneMessage = WM_APP + 0x701;
+void OnDone(WPARAM kind, LPARAM seconds) {
+    if (kind > 2 || !g_doneKinds[kind] || seconds < g_doneSeconds || g_doneWav.empty() || LvFullScreen()) return;
+    Wh_Log(L"Finished after %d s (kind %d)", static_cast<int>(seconds), static_cast<int>(kind));
+    Play(g_doneWav);
 }
 
 LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam) {
     if (message == g_shellMessage && g_shellMessage) {
-        if (wParam == kFlash) OnBlink(reinterpret_cast<HWND>(lParam));
+        const HWND which = reinterpret_cast<HWND>(lParam);
+        if (wParam == kFlash) OnBlink(which);
+        else if ((wParam & 0x7FFF) == HSHELL_WINDOWACTIVATED && which == g_game) HideCard();  // Already back.
+        else if (wParam == HSHELL_WINDOWDESTROYED && which == g_game) HideCard();
+        return 0;
+    }
+    if (message == kDoneMessage) {
+        OnDone(wParam, lParam);
         return 0;
     }
     if (message == g_taskbarCreated && g_taskbarCreated) {  // Explorer started again.
@@ -579,6 +1903,8 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPara
 
 void Work() {
     const HRESULT com = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     LoadSettings();
     g_shellMessage = RegisterWindowMessageW(L"SHELLHOOK");
     g_taskbarCreated = RegisterWindowMessageW(L"TaskbarCreated");
@@ -591,18 +1917,21 @@ void Work() {
     HWND hwnd = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, wc.lpszClassName, L"", WS_POPUP, 0, 0, 0, 0, nullptr,
                                 nullptr, wc.hInstance, nullptr);
     if (!hwnd || !RegisterShellHookWindow(hwnd)) Wh_Log(L"No shell messages (%u)", GetLastError());
+    if (hwnd) ChangeWindowMessageFilterEx(hwnd, kDoneMessage, MSGFLT_ALLOW, nullptr);  // From Explorer, which isn't elevated.
     const HANDLE waits[] = {g_stop, g_change};
     for (;;) {
         const DWORD r = MsgWaitForMultipleObjectsEx(2, waits, INFINITE, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
         if (r == WAIT_OBJECT_0) break;
         if (r == WAIT_OBJECT_0 + 1) {
-            LoadSettings();
-            Play();  // So the owner hears the choice.
+            const bool done = LoadSettings();
+            Play(done ? g_doneWav : g_wav);  // So the owner hears the choice.
         }
         MSG msg;
         while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) DispatchMessageW(&msg);
     }
     PlaySoundW(nullptr, nullptr, 0);
+    g_cardView.Destroy();
+    LvGlassJoinAccess();
     if (hwnd) {
         DeregisterShellHookWindow(hwnd);
         DestroyWindow(hwnd);

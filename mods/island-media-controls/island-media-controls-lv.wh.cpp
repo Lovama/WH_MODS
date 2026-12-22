@@ -2,7 +2,7 @@
 // @id              island-media-controls-lv
 // @name            Media Island (lv)
 // @description     Ilha de mídia na barra de tarefas: capa, título e controles, com cartão de vidro ao vivo
-// @version         1.0.15-lv.23
+// @version         1.0.15-lv.24
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @license         MIT
@@ -1010,6 +1010,15 @@ auto GetAsyncResultWithTimeout(AsyncOperation const& operation,
 }
 
 std::atomic<HWND> g_taskbarWnd = nullptr;
+
+// lv: while the card is open or closing, the taskbar waits to hide (Taskbar Autohide, docs/CONEXOES.md). Hiding it
+// runs on this same thread: the closing card froze halfway and then had no island on the screen to land on.
+void LvKeepBar(bool keep) {
+    HWND bar = g_taskbarWnd;
+    if (!bar) return;
+    if (keep) SetPropW(bar, L"LvKeepBar", reinterpret_cast<HANDLE>(1));
+    else RemovePropW(bar, L"LvKeepBar");
+}
 [[clang::no_destroy]] Grid g_playerGrid = nullptr;
 // Worker notifications; the envelope itself is advanced only on the UI thread.
 std::atomic<bool> g_trackGlowRequest = false, g_trackGlowReady = true, g_trackGlowWaiting = false;
@@ -15759,6 +15768,11 @@ void FinishCloseExpandedPopup(HWND hwnd);
 void BeginCloseExpandedPopup() {
     LvCloseArtZoom(true);
     if (g_popupClosing) return; // Repeated outside clicks must not restart the curve.
+    // lv: the taskbar is gone all the same (without the Autohide mod): nowhere to land, so no morph.
+    if (LvTaskbarOffScreen()) {
+        FinishCloseExpandedPopup(g_expandedPopup);
+        return;
+    }
     if (g_popupOpeningFramesPending) {
         g_popupOpeningFramesPending=0;
         FinishCloseExpandedPopup(g_expandedPopup);
@@ -15784,6 +15798,7 @@ void BeginCloseExpandedPopup() {
             ParkExpandedPopupWindow(g_expandedPopup);
         }
         g_expanded = false;
+        LvKeepBar(false);
         SetCompactIslandSuppressed(false);
         return;
     }
@@ -15881,6 +15896,7 @@ void FinishCloseExpandedPopup(HWND hwnd) {
     g_popupCometPlaybackInitialized = false;
     g_popupCometPlaybackFrameTime = {};
     g_expanded = false;
+    LvKeepBar(false);
     g_popupArtworkPreparationRequested.store(
         false, std::memory_order_release);
     try {
@@ -19645,10 +19661,12 @@ void ShowExpandedPopup() {
     bool lvCreated = !g_expandedPopup;
     if (!EnsureExpandedPopup()) {
         g_expanded = false;
+        LvKeepBar(false);
         return;
     }
 
     g_expanded = true;
+    LvKeepBar(true);
     g_popupSharedMorphActive=bool(g_popupXamlRoot);
     g_popupOpeningFramesPending=g_popupXamlRoot ? 2 : 0;
     g_popupClosing = false;
@@ -19885,6 +19903,7 @@ void DestroyExpandedPopup() {
     g_lastPopupVisualRect = {LONG_MIN, LONG_MIN, LONG_MIN, LONG_MIN};
     g_lastPopupWindowRect = {LONG_MIN, LONG_MIN, LONG_MIN, LONG_MIN};
     g_expanded = false;
+    LvKeepBar(false);
     g_popupXamlThemeValid = false;
     g_popupXamlThemeMaterial.clear();
     g_popupXamlThemeShadowDepth = -1;
@@ -21935,6 +21954,7 @@ void RepairExpandedPopupStateIfHidden() {
 
     StopPopupXamlRenderLoop();
     g_expanded = false;
+    LvKeepBar(false);
     g_popupClosing = false;
     g_popupClosePoseCaptured=false;
     g_popupAnimationProgress = 0.0;
@@ -26039,6 +26059,7 @@ void RemoveIslandOsResourcesNoexcept() noexcept {
         DestroyWindow(expandedPopup);
     }
     g_expanded = false;
+    LvKeepBar(false);
 
     try { UnregisterPopupWindowClass(); } catch (...) {}
 }
@@ -26184,6 +26205,7 @@ void RemoveIslandGridImpl() {
     g_injectionParent = nullptr;
     g_playerColumn = -1;
     g_expanded = false;
+    LvKeepBar(false);
     g_islandScale = nullptr;
     g_islandPressScale = nullptr;
     g_islandHoverTranslate = nullptr;
@@ -26528,6 +26550,7 @@ void Wh_ModAfterInit() {
 }
 
 void Wh_ModUninit() {
+    LvKeepBar(false);
     if (g_unloading.exchange(true)) {
         return;
     }
