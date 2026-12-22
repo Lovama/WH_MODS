@@ -8,9 +8,12 @@
   3. um jogo recém-aberto pisca: silêncio; outro programa pisca: silêncio;
   4. um jogo sem diário, aberto há 45 s, pisca: som e cartão na hora;
   5. o som saiu em todas as saídas ativas (saidas.exe).
-O que o mod fez vem do %LOCALAPPDATA%\\lv-partida.log dele. Com o jogo de verdade aberto também dá: o mod volta a ele.
+O que o mod fez vem do %LOCALAPPDATA%\\lv-partida.log dele. Com o jogo de verdade aberto ele se recusa (P-044).
 """
 import datetime, os, re, shutil, subprocess, sys, tempfile, time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import tela
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LOG = os.path.expandvars(r'%LOCALAPPDATA%\lv-partida.log')
@@ -22,6 +25,8 @@ def clock(text):
 
 
 def main():
+    if tela.jogo_aberto():
+        sys.exit('o World of Tanks está aberto: não testar agora (P-044)')
     folder = tempfile.mkdtemp(prefix='lv-partida-')
     exe = lambda *p: os.path.join(HERE, 'bin', *p)  # noqa: E731
     start = os.path.getsize(LOG) if os.path.exists(LOG) else 0

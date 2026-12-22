@@ -604,4 +604,7 @@ começou a piscar".
 - **Testes:** `partida.py` (no lugar do `som.py`), `piscadas.py`, `saidas.exe`; `voltar.py` caiu de 55 para 5 s.
 - **Erros meus:** a 1.1 nunca foi vista numa partida de verdade e não deixava registro; um teste de piscar tomou o foco por ~20 s com o dono no
   PC; e chamei de "defeito do som" um engano do medidor (a saída padrão trocou no meio), corrigido na mesma sessão.
-Ficou: reiniciar uma vez; uma partida de verdade. Push: não.
+- **Pior erro meu:** repeti o `partida.py` sem ver que o dono tinha voltado e estava numa partida: os cartões tiraram o jogo da frente pelo menos duas
+  vezes. Os testes agora se recusam com o jogo aberto. (P-044)
+- **Som da partida 1.2.1:** a volta ao jogo é sempre percebida; sem cartão por cima de uma tela cheia. A 1.2 avisou de uma partida de verdade em 34 ms.
+Ficou: reiniciar uma vez; `partida.py` e `voltar.py` na 1.2.1, com o jogo fechado. Push: não.

@@ -10,6 +10,7 @@ Problema novo: o próximo número, no topo da tabela e no topo da lista. Status:
 
 | ID | Data | Mod | Problema | Status |
 |---|---|---|---|---|
+| P-044 | 22/12 | testes, Som da partida | Um teste meu abriu cartões por cima da partida do dono e tirou o jogo da frente | monitorando |
 | P-043 | 22/12 | Som da partida, Noite | Cada abertura do cartão deixava uma placa de vídeo inteira viva no processo | resolvido |
 | P-042 | 22/12 | Som da partida | A partida do World of Tanks começou e o mod não avisou | monitorando |
 | P-041 | 22/12 | Windows (não é mod) | Gerenciador de Tarefas preso até ~5 s depois de aberto: não fecha antes disso | resolvido |
@@ -56,6 +57,18 @@ Problema novo: o próximo número, no topo da tabela e no topo da lista. Status:
 
 ---
 
+### P-044 · Um teste tirou o jogo do dono da frente, no meio da partida · monitorando
+- **Sintoma:** 22/12, 16:34:58 e 16:35:34: 0,3 s depois de cada cartão do `partida.py`, o World of Tanks calou o som (perdeu a frente). O dono
+  tinha voltado ao PC e entrado numa partida enquanto eu repetia o teste.
+- **Causa:** uma janela "sempre visível" nova por cima de um jogo em tela cheia exclusiva tira o jogo da tela. E o teste em "segundo plano" não
+  olhava se o jogo de verdade estava aberto; o de mentira ainda tomou o lugar dele no mod.
+- **Junto, um defeito da 1.2:** ao voltar, o jogo é anunciado como ativo quando ainda conta como minimizado, e o mod seguia achando que ele estava
+  fora (às 16:35:18 avisou de novo, no meio da partida).
+- **Solução:** `tela.jogo_aberto()`: `partida.py` e `voltar.py` se recusam. Som da partida 1.2.1: vale o que o Windows anunciou, e o mod confere de novo a
+  cada segundo; nunca abre o cartão com uma tela cheia na frente (só o som).
+- **Falta:** repetir `partida.py` e `voltar.py` com o jogo fechado; a 1.2.1 foi instalada sem eles.
+- **Lição:** "em segundo plano" não basta para um teste que mostra uma janela: conferir se o dono voltou e se há um jogo aberto.
+
 ### P-043 · O cartão de vidro não devolvia a placa de vídeo · resolvido
 - **Sintoma:** o processo do Som da partida com 218 linhas e o do Noite com 258, parados. Cada abertura do cartão somava 20 a 42 linhas do
   driver da NVIDIA, que nunca saíam.
@@ -77,7 +90,8 @@ Problema novo: o próximo número, no topo da tabela e no topo da lista. Status:
   "redesenhou" (6), que a 1.1 jogava fora. O mesmo com `FLASHW_ALL`.
 - **Solução (1.2):** três gatilhos em vez de um: o diário do jogo (a partida começa a carregar, ~30 s antes), "piscou", e "redesenhou" com
   a partida já carregada. Som em todas as saídas ativas; insiste até ele voltar; e o `lv-partida.log` conta o que o mod viu e fez.
-- **Resultado:** `partida.py` 7 de 7: carregar → aviso em 0,5 s; botão já aceso → 0 ms; 4 saídas tocando. Falta uma partida de verdade.
+- **Resultado:** `partida.py` 7 de 7: carregar → aviso em 0,5 s; botão já aceso → 0 ms; 4 saídas tocando. **Numa partida de verdade (22/12,
+  16:34:36):** aviso 34 ms depois de ela começar a carregar, e o dono no jogo 1,2 s depois.
 - **Lição:** um aviso que não pode falhar precisa de mais de um gatilho e de um registro. Um teste de som tem de olhar todas as saídas: o
   antigo ficou "RUIM" só porque a padrão trocou no meio.
 

@@ -2,7 +2,7 @@
 // @id              battle-sound-lv
 // @name            Som da partida (lv)
 // @description     Um som curto e um cartão para voltar quando a partida do World of Tanks vai começar e você está fora do jogo; e um som ao terminar uma conversão, cópia ou download longo
-// @version         1.2
+// @version         1.2.1
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         windhawk.exe
@@ -2010,7 +2010,8 @@ void StartCall(Call call, HWND game) {
     g_call = call;
     g_age = 0;
     Ring();
-    if (g_card) Note(L"cartão: %ls", ShowCard(game) ? L"apareceu" : L"NÃO ABRIU");
+    // Over something in exclusive full screen the card would throw it off the screen (P-044).
+    if (g_card) Note(L"cartão: %ls", LvFullScreen() ? L"não, há uma tela cheia na frente" : ShowCard(game) ? L"apareceu" : L"NÃO ABRIU");
     g_game = game;
     SetTimer(g_main, kAlertTimer, 1000, nullptr);
     if (g_autoReturn) GoToGame(game);
@@ -2143,8 +2144,9 @@ void Watch(HWND hwnd, const Program& p) {
 }
 
 HWND g_front = nullptr;  // The game's window, last seen in front.
-void FrontChanged() {
-    const HWND front = Front();
+void FrontChanged(HWND activated = nullptr) {
+    // A game taking the screen is told as active while it still counts as minimized: what Windows told wins.
+    const HWND front = activated && (activated == g_front || activated == g_watched) ? activated : Front();
     if (front && (front == g_front || front == g_watched || ProgramOf(front).game)) {
         g_front = front;
         if (g_watched == front) Note(L"jogo na frente");
@@ -2169,6 +2171,7 @@ void FindGame() { EnumWindows(FindGameIn, 0); }
 
 void WatchSecond() {
     if (!IsWindow(g_watched)) return StopWatching();
+    if (Front() == g_watched) return FrontChanged();  // It came back without a word.
     if (!g_log.More()) return;
     Note(L"o diário diz: a partida está carregando");
     if (g_early && g_call == Call::None && Front() != g_watched) StartCall(Call::Loading, g_watched);
@@ -2220,7 +2223,8 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPara
         const WPARAM what = wParam & 0x7FFF;
         if (wParam == kFlash) OnBlink(which, true);
         else if (what == HSHELL_REDRAW) OnBlink(which, false);
-        else if (what == HSHELL_WINDOWACTIVATED || what == HSHELL_GETMINRECT) FrontChanged();
+        else if (what == HSHELL_WINDOWACTIVATED) FrontChanged(which);
+        else if (what == HSHELL_GETMINRECT) FrontChanged();
         else if (what == HSHELL_WINDOWDESTROYED && (which == g_watched || which == g_front)) {
             g_front = nullptr;
             if (g_call != Call::None && which == g_game) EndCall(L"o jogo fechou");

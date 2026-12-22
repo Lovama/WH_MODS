@@ -5,7 +5,7 @@ Uma por mod. **Leia a ficha antes de abrir o código**: diz o arquivo, os gancho
 | Ficha | Id e versão | O que faz |
 |---|---|---|
 | [Flip 3D Alt+Tab (lv)](alt-tab-flip-3d-vsync.md) | `alt-tab-flip-3d-vsync` 1.8.0-vsync.12 | Alt+Tab com janelas ao vivo em 3D, travado no vsync do monitor, sem flashes ao trocar de janela |
-| [Som da partida (lv)](battle-sound-lv.md) | `battle-sound-lv` 1.2 | Um som curto e um cartão para voltar quando a partida do World of Tanks vai começar e você está fora do jogo; e um som ao terminar uma conversão, cópia ou download longo |
+| [Som da partida (lv)](battle-sound-lv.md) | `battle-sound-lv` 1.2.1 | Um som curto e um cartão para voltar quando a partida do World of Tanks vai começar e você está fora do jogo; e um som ao terminar uma conversão, cópia ou download longo |
 | [Barra de captura (lv)](capture-bar-lv.md) | `capture-bar-lv` 2.0.1 | Win+Shift+S abre uma barra de vidro: recorte, janela, tela inteira e um editor na própria tela (setas, formas, caneta, texto, números, desfoque, cores, fixar), atraso de 3 s, conta-gotas, régua, gravar vídeo (H.264 pela GPU, com o som do PC) e GIF; salva em Capturas e copia |
 | [Centralizar Novas Janelas (lv)](center-new-windows-lv.md) | `center-new-windows-lv` 1.0.1.1-lv.2 | Janelas novas abrem maximizadas quando podem ser maximizadas; as outras abrem centralizadas |
 | [Área de transferência (lv)](clipboard-lv.md) | `clipboard-lv` 1.2 | Histórico da área de transferência em vidro: Win+V abre perto do cursor de texto, com busca, imagens, arquivos e itens fixados |

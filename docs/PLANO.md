@@ -41,7 +41,8 @@ Marcar aqui a cada item pronto. Palavras dele em `DECISOES.md` ("Lote de 22/12")
 
 - **Reiniciar o PC uma vez (P-029):** a paginação de 4 GB só vale depois disso. Conferir a linha "Último desligamento" do `saude.py` a partir do
   segundo.
-- **Uma partida de verdade com o Som da partida 1.2 (P-042):** se falhar, ler o `%LOCALAPPDATA%\lv-partida.log`.
+- **Fechar o World of Tanks** para eu repetir `partida.py` e `voltar.py` na 1.2.1 (P-044; com ele aberto os testes se recusam). A 1.2 já avisou de uma
+  partida de verdade; se falhar, ler o `%LOCALAPPDATA%\lv-partida.log`.
 
 ## Espera algo de fora
 
@@ -70,7 +71,7 @@ Feito, recusado ou decidido; detalhes em `PROBLEMAS.md` e `DECISOES.md`.
 
 ## Últimas sessões (detalhes no HISTORICO)
 
-- **22/12 fim da tarde:** Som da partida 1.2 (P-042), Windows Animations desligado, paginação menor, Gerenciador de Tarefas.
+- **22/12 fim da tarde:** Som da partida 1.2.1 (P-042, P-044), Windows Animations desligado, paginação menor, Gerenciador de Tarefas.
 - **21/12 noite, fim:** World of Tanks (P-028), desligar lento (P-029), barra presa (P-031), conversão × tela cheia (P-032), mod
   novo Som da partida.
 - **21/12 noite: revisão geral** (P-019 a P-027): vidro a 180, painel da ilha, barra escondida, laços eternos, processos

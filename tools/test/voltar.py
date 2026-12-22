@@ -27,6 +27,8 @@ def pid_of(h):
 def main():
     tela.acordar()
     tela.livre()
+    if tela.jogo_aberto():
+        sys.exit('o World of Tanks está aberto: não testar agora (P-044)')
     folder = tempfile.mkdtemp(prefix='lv-voltar-')
     game = os.path.join(folder, 'win64', 'WorldOfTanks.exe')
     os.mkdir(os.path.dirname(game))

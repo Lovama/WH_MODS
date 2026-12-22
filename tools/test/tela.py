@@ -152,6 +152,15 @@ def livre(watch=True):
         atexit.register(fim, Dono(), mouse)
 
 
+def jogo_aberto():
+    """O World of Tanks de verdade está rodando? Um teste com o jogo de mentira tomaria o lugar dele no mod, e um cartão por
+    cima da tela cheia tira o dono da partida (P-044)."""
+    import subprocess
+    out = subprocess.run(['powershell', '-NoProfile', '-Command', '(Get-Process WorldOfTanks -EA SilentlyContinue).Path'],
+                         capture_output=True, text=True).stdout
+    return any(line.strip() and 'lv-' not in line for line in out.splitlines())
+
+
 if __name__ == '__main__':
     sys.stdout.reconfigure(encoding='utf-8')
     what = next((a for a in sys.argv[1:] if not a.startswith('-')), '')
