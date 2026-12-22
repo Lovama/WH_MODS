@@ -263,6 +263,13 @@ int main() {
     g_values[L"brightness0"] = 55; g_vcp[0x10] = 0;
     MonitorBack();
     Check(g_vcp[0x10] == 55 && g_vcp[0xD6] == 1 && g_values[L"brightness0"] == -1, "queda no escuro: o brilho volta ao abrir");
+    // A monitor that has just come back ignores the first commands.
+    g_values[L"brightness0"] = 45; g_vcp[0x10] = 0; g_deaf = 5;
+    if (HANDLE t = Monitor(false)) CloseHandle(t);
+    run(600);
+    Check(g_vcp[0x10] == 0 && g_values[L"brightness0"] == 45, "monitor surdo: o valor continua guardado");
+    run(1500);
+    Check(g_vcp[0x10] == 45 && g_values[L"brightness0"] == -1, "e o brilho volta quando ele responde");
     printf("%d ruins\n", g_bad);
     fflush(stdout);
     TerminateProcess(GetCurrentProcess(), g_bad);
@@ -270,7 +277,8 @@ int main() {
 '''
 FAKE = r'''
 std::map<int, DWORD> g_vcp{{0x10, 70}, {0xD6, 1}};
-BOOL TestVcp(HANDLE, BYTE code, DWORD value) { g_vcp[code] = value; return TRUE; }
+std::atomic<int> g_deaf{0};
+BOOL TestVcp(HANDLE, BYTE code, DWORD value) { if (g_deaf > 0) { g_deaf--; return FALSE; } g_vcp[code] = value; return TRUE; }
 BOOL TestVcpRead(HANDLE, BYTE code, MC_VCP_CODE_TYPE*, DWORD* now, DWORD* most) { *now = g_vcp[code]; *most = 100; return TRUE; }
 BOOL TestCount(HMONITOR, DWORD* n) { *n = 1; return TRUE; }
 BOOL TestGet(HMONITOR, DWORD, PHYSICAL_MONITOR* p) { p->hPhysicalMonitor = nullptr; return TRUE; }

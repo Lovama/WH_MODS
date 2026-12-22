@@ -53,7 +53,8 @@ Problema novo: o próximo número, no topo da tabela e no topo da lista. Status:
 - **Sintoma:** no teste com o ok do dono (22/12, 13h), VCP D6 = 4 apagou o monitor e ele ficou preto depois de D6 = 1.
 - **Causa:** desligado assim, o monitor dele (LG UltraGear) sai do cabo: o Windows segue com uma tela fantasma de 1920×1080 a 180 Hz e não
   há mais aparelho para receber o comando. Cortar e devolver o sinal (`SC_MONITORPOWER`) e refazer a detecção também não o acordam.
-- **Solução:** a opção `monitorOff` saiu do Noite (1.0.1); só preto + brilho 0. O monitor volta pelo botão dele.
+- **Solução:** a opção `monitorOff` saiu do Noite (1.0.1); só preto + brilho 0. Ele voltou minutos depois, sem comando nosso;
+  o brilho só obedeceu ~20 s depois, e a 1.0.2 insiste.
 - **Lição:** o monitor dizer que aceita um comando não garante a volta. Antes de um teste sem volta por programa, avisar o que o dono pode ter
   de fazer com a mão, e saber como avisá-lo com a tela preta (o aviso no celular dele está desligado).
 

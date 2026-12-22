@@ -578,3 +578,4 @@ se perder", "faça o que achar melhor".
   `voltar.py`, `ilha.py --fecha`. Captura 2.0.1 (Esc).
 - **Erro meu:** desliguei o monitor pelo cabo e ele não voltou por programa: o dono teve de apertar o botão dele. O vigia que eu deixei para
   religar não servia, porque mandava o comando pelo mesmo cabo. Noite 1.0.1 sem essa opção. (P-036)
+- **Noite 1.0.2:** insiste ao devolver o brilho a um monitor que acabou de religar.

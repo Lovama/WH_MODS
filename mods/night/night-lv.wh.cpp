@@ -2,7 +2,7 @@
 // @id              night-lv
 // @name            Noite (lv)
 // @description     Win+Alt+N: apaga a tela com o PC ligado e trabalhando, e um volume máximo que nenhum filme passa, com um botão para ouvi-lo
-// @version         1.0.1
+// @version         1.0.2
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         windhawk.exe
@@ -1793,19 +1793,31 @@ void MonitorDark() {
         }
     });
 }
-void MonitorBack() {
+bool MonitorBack() {
+    bool all = true;
     EachMonitor([&](HANDLE m, int index) {
         const std::wstring kept = KeptName(index);
         const int before = Wh_GetIntValue(kept.c_str(), -1);
-        if (before >= 0 && SendVcp(m, 0x10, before)) Wh_SetIntValue(kept.c_str(), -1);
+        if (before < 0) return;
+        if (SendVcp(m, 0x10, before)) Wh_SetIntValue(kept.c_str(), -1);
+        else all = false;
     });
+    return all;
 }
 // Only the last order counts: a light touch gives "back" and "dark" in a row.
 HANDLE Monitor(bool dark) {
     const int turn = ++g_monitorTurn;
     return LvThread(L"Noite: monitor", [dark, turn] {
-        std::lock_guard lock(g_monitorLock);
-        if (turn == g_monitorTurn) dark ? MonitorDark() : MonitorBack();
+        // A monitor that has just come back ignores commands for some seconds (22/12: ~20 s).
+        for (int i = 0; i < 20; i++) {
+            {
+                std::lock_guard lock(g_monitorLock);
+                if (turn != g_monitorTurn) return;
+                if (dark) return MonitorDark();
+                if (MonitorBack()) return;
+            }
+            if (WaitForSingleObject(g_stop, 1000) == WAIT_OBJECT_0) return;
+        }
     });
 }
 

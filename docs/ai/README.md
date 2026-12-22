@@ -22,7 +22,7 @@ Uma por mod. **Leia a ficha antes de abrir o código**: diz o arquivo, os gancho
 | [Tema (lv)](lv-theme.md) | `lv-theme` 1.1.1 | Uma cor de destaque e um vidro para todos os mods (lv), ajustados num lugar só |
 | [Magic Pointer (lv)](magic-pointer-lv.md) | `magic-pointer-lv` 1.0.6-lv.11 | Chacoalhe o mouse, selecione qualquer coisa na tela e mande para o app do Claude ou do Gemini |
 | [Run Dialog (lv)](modern-run-dialog-ui-lv.md) | `modern-run-dialog-ui-lv` 7.0.1.0-lv.7 | Executar (Win+R) moderno e opaco, desenhado pela GPU, com histórico, sugestões e comandos próprios |
-| [Noite (lv)](night-lv.md) | `night-lv` 1.0.1 | Win+Alt+N: apaga a tela com o PC ligado e trabalhando, e um volume máximo que nenhum filme passa, com um botão para ouvi-lo |
+| [Noite (lv)](night-lv.md) | `night-lv` 1.0.2 | Win+Alt+N: apaga a tela com o PC ligado e trabalhando, e um volume máximo que nenhum filme passa, com um botão para ouvi-lo |
 | [Luzes RGB (lv)](rgb-lights-lv.md) | `rgb-lights-lv` 1.0.1 | Apaga as luzes das memórias e da placa de vídeo ao ligar o PC; os modos ficam aqui, sem abrir o OpenRGB |
 | [Bolinha suave (lv)](smooth-cursor-lv.md) | `smooth-cursor-lv` 1.2 | A bolinha de carregar dos seus ponteiros gira no ritmo do monitor (180 Hz) em vez de 10 quadros por segundo, com o mesmo desenho |
 | [Rolagem suave (lv)](smooth-scroll-lv.md) | `smooth-scroll-lv` 1.1.1 | A roda do mouse nas listas antigas (painel de navegação do Explorer, Regedit, Painel de Controle, MMC) rola devagar-rápido-devagar, linha a linha no ritmo do monitor, sem saltos de 3 linhas |
