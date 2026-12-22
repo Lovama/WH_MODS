@@ -2833,6 +2833,7 @@ struct Win {
     }
 };
 Win t;
+ComPtr<ID3D11Device> g_gpu;  // A última a sair: LetGpuGo.
 
 bool InCard(POINT p) {
     return p.x >= t.card.left && p.x < t.card.right && p.y >= t.card.top && p.y < t.card.bottom;
@@ -3212,6 +3213,7 @@ bool InitWin(HINSTANCE inst, float cardWdip, float maxHdip, float hdip, bool cen
     t.dc->SetDpi(96, 96);
     // Animação em primeiro plano mesmo sem o foco: prioridade de GPU alta.
     dxgi->SetGPUThreadPriority(7);
+    g_gpu = t.d3d;
     const double tm1 = NowMs();
 
     // Uma superfície do DirectComposition, sem swap chain: o ritmo vem do relógio do compositor.
@@ -3303,6 +3305,17 @@ bool InitWin(HINSTANCE inst, float cardWdip, float maxHdip, float hdip, bool cen
         Log(L"janela: d3d/d2d %.0f, swap/dcomp %.0f, fontes/efeitos %.0f, sombra %.0f ms", tm1 - tm0, tm2 - tm1,
             tm3 - tm2, NowMs() - tm3);
     return true;
+}
+
+// A placa nunca pode morrer dentro do FreeLibrary: o driver espera as linhas dele acabarem, elas esperam a trava do carregador, que é nossa, e o
+// Explorer inteiro para (P-048). Por isso a última referência sai daqui, no fim do LvStageRun; se algum global ainda segura a placa, ela fica viva
+// de propósito e o log avisa.
+void LetGpuGo() {
+    ID3D11Device* gpu = g_gpu.Detach();
+    if (!gpu) return;
+    gpu->AddRef();
+    if (const ULONG left = gpu->Release(); left > 1) Log(L"gpu: erro, %lu referência(s) esquecida(s); a placa fica viva", left - 1);
+    else gpu->Release();
 }
 
 void ReleaseWin() {
@@ -5266,6 +5279,7 @@ void RunStage(HINSTANCE inst, const std::vector<std::wstring>& files) {
         PullWire();
         return StageStep(dt);
     });
+    sg = {};  // As miniaturas são da placa: antes dela (P-048).
     ReleaseWin();
     UnregisterClassW(kStageClass, inst);
 }
@@ -5756,12 +5770,14 @@ extern "C" __declspec(dllexport) int LvStageRun(const wchar_t* cmdLine) {
     LPWSTR* raw = CommandLineToArgvW((std::wstring(L"lv-stage ") + cmdLine).c_str(), &n);
     std::vector<std::wstring> args(raw, raw + n);
     LocalFree(raw);
+    int r = 1;
     try {
-        return Main(self, std::move(args), true);
+        r = Main(self, std::move(args), true);
     } catch (...) {
         Log(L"palco: exceção");
-        return 1;
     }
+    LetGpuGo();
+    return r;
 }
 #else
 int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {

@@ -1,12 +1,13 @@
-"""Um cartão do conversor devolve a placa de vídeo ao fechar? Abre cada um 3 vezes no hospedeiro e conta as linhas do driver que ficam.
+"""Um cartão do conversor devolve a placa de vídeo ao fechar? Abre cada um 2 vezes no hospedeiro e conta as linhas do driver que ficam.
 
-  python tools/test/sobras.py [power clip peek ...]      ~8 s por cartão, PC livre (toma o primeiro plano). Antes: build.sh stagehost
+  python tools/test/sobras.py [power clip jpg ...]      ~5 s por cartão, PC livre (toma o primeiro plano). Antes: build.sh stagehost e amostras.py
 
   python tools/test/sobras.py explorer                   o Win+V de verdade 3 vezes, e as linhas do driver no Explorer
 
+"travou" = a DLL não descarregou (P-048): no Explorer seria o Explorer inteiro parado. NÃO usar essa versão: consertar já.
 Bom: 0 depois de cada vez (P-047; antes do conserto, ~20). O `power` roda sempre com LVCONVERT_POWER_DRY=1 (P-018).
 """
-import ctypes, ctypes.wintypes as w, os, subprocess, sys, tempfile, time
+import ctypes, ctypes.wintypes as w, os, shutil, subprocess, sys, tempfile, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import tela
@@ -14,9 +15,13 @@ import tela
 sys.stdout.reconfigure(encoding='utf-8')
 u = ctypes.WinDLL('user32')
 HERE = os.path.dirname(os.path.abspath(__file__))
-SHOW = os.path.join(os.path.dirname(os.path.dirname(HERE)), 'README.md')
+SAMPLES = os.path.expandvars(r'%LOCALAPPDATA%\\lv-amostras').replace('\\\\', '\\')
 PROC = ctypes.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
-CARDS = {'power': ('power', 'LvConvertTool'), 'clip': ('clip', 'LvConvertTool'), 'peek': ('--peek', 'LvPeek'), 'locks': ('locks', 'LvConvertTool')}
+# nome: (destino, classe da janela que espera o Esc, amostra). Sem classe: o palco de uma conversão, que acaba sozinho.
+CARDS = {'power': ('power', 'LvConvertTool', 'foto.png'), 'clip': ('clip', 'LvConvertTool', ''), 'locks': ('locks', 'LvConvertTool', 'foto.png'),
+         'peek-foto': ('--peek', 'LvPeek', 'foto.jpg'), 'peek-video': ('--peek', 'LvPeek', 'video.mp4'), 'opcoes': ('--options', 'LvConvertOptions', 'foto.png'),
+         'trim': ('trim', 'LvConvertTool', 'video.mp4'), 'gif': ('gif', 'LvConvertTool', 'video.mp4'), 'mark': ('mark', 'LvConvertTool', 'foto.jpg'),
+         'jpg': ('jpg', None, 'foto.png'), 'mp3': ('mp3', None, 'video.mp4')}
 
 
 def window(pid, cls):
@@ -66,25 +71,29 @@ def main():
     bad = 0
     env = dict(os.environ, LVCONVERT_POWER_DRY='1')
     for name in [a for a in sys.argv[1:] if not a.startswith('--')] or list(CARDS):
-        target, cls = CARDS.get(name, (name, 'LvConvertTool'))
+        target, cls, sample = CARDS[name]
+        folder = tempfile.mkdtemp(prefix='lv-sobras-')
+        what = os.path.expandvars(r'%LOCALAPPDATA%\lv-clipboard') if name == 'clip' else shutil.copy(os.path.join(SAMPLES, sample), folder)
         files = os.path.join(tempfile.gettempdir(), 'lv-sobras.txt')
         with open(files, 'w', encoding='utf-16') as f:
-            f.write((os.path.expandvars(r'%LOCALAPPDATA%\lv-clipboard') if name == 'clip' else SHOW) + '\n')
-        host = subprocess.Popen([os.path.join(HERE, 'bin', 'stagehost.exe'), f'{target} @{files}', 'fg', '3'], stdout=subprocess.PIPE, env=env)
-        end, seen = time.time() + 25, None
+            f.write(what + '\n')
+        host = subprocess.Popen([os.path.join(HERE, 'bin', 'stagehost.exe'), f'{target} @{files}', 'fg', '2'], stdout=subprocess.PIPE, env=env)
+        end, seen = time.time() + 28, None
         while host.poll() is None and time.time() < end:
-            h = window(host.pid, cls)
+            h = cls and window(host.pid, cls)
             if h and h != seen:
                 seen = h
                 time.sleep(.9)
                 u.PostMessageW(h, 0x100, 27, 0)
             time.sleep(.05)
-        if host.poll() is None:
+        stuck = host.poll() is None
+        if stuck:
             host.kill()
         left = [int(l.split()[-1]) for l in host.stdout.read().decode('utf-8', 'replace').splitlines() if l.startswith('sobraram')]
-        ok = left == [0, 0, 0]
+        ok = left == [0, 0]
         bad += not ok
-        print(f'{"ok  " if ok else "RUIM"} {name}: linhas do driver depois de cada vez: {left}')
+        print(f'{"ok  " if ok else "RUIM"} {name}: linhas do driver depois de cada vez: {left}{" · TRAVOU" if stuck else ""}')
+        shutil.rmtree(folder, ignore_errors=True)
     print('sobras →', 'OK' if not bad else f'RUIM ({bad})')
     return bad
 

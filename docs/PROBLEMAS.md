@@ -10,6 +10,7 @@ Problema novo: o próximo número, no topo da tabela e no topo da lista. Status:
 
 | ID | Data | Mod | Problema | Status |
 |---|---|---|---|---|
+| P-048 | 22/12 | lv-convert | O conserto do P-047 travava a DLL do palco ao descarregar (pego no teste, antes de o dono usar) | resolvido |
 | P-047 | 22/12 | lv-convert, mods de vidro | Cada cartão aberto deixava uma placa de vídeo viva no Explorer | resolvido |
 | P-046 | 22/12 | Taskbar Smooth Motion | O risco do app esticava até 37 px antes de encolher | resolvido |
 | P-045 | 22/12 | Barra de captura | Captura "meio esbranquiçada" com o monitor em HDR; cores fortes trocadas no vídeo | resolvido |
@@ -59,6 +60,17 @@ Problema novo: o próximo número, no topo da tabela e no topo da lista. Status:
 | P-001 | 10–14/12 | Island, Instant Thumbnail Previews | Travamento ao ligar o PC; quedas do XAML | resolvido |
 
 ---
+
+### P-048 · A placa de vídeo morrendo dentro do FreeLibrary trava tudo · resolvido
+- **Sintoma:** depois do conserto do P-047, uma conversão de teste no hospedeiro acabou a animação e o processo nunca fechou. A versão ficou instalada
+  ~15 minutos, com o dono longe; no Explorer, a primeira conversão o teria congelado.
+- **Causa:** as miniaturas do palco (`sg`, um global) viraram as últimas a segurar a placa. Globais são destruídos no `FreeLibrary`, com a trava do
+  carregador na mão; o driver espera as linhas dele acabarem, e elas esperam essa trava. Antes a placa nunca morria, e isso escondia o problema.
+- **Solução:** `sg = {}` antes do `ReleaseWin`; e a última referência sai no fim do `LvStageRun` (`LetGpuGo`): se algum global ainda segura a placa, ela
+  fica viva de propósito e o log diz "gpu: erro". A mesma guarda nos Avisos de vidro e na Barra de captura.
+- **Resultado:** `sobras.py`: 11 de 11 (9 cartões e 2 conversões), 0 linhas e nenhuma trava.
+- **Lição:** quem conserta um vazamento muda a hora em que as coisas morrem: testar o descarregamento de todos os caminhos, não só dos cartões. E um
+  processo de teste que não fecha é um defeito até prova em contrário.
 
 ### P-047 · Cada cartão aberto deixava uma placa de vídeo no Explorer · resolvido
 - **Sintoma:** o Explorer com 1,6 GB e 566 linhas do driver da NVIDIA (`nvwgf2umx.dll`), num dia de muito uso e teste.

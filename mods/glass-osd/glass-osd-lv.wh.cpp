@@ -2621,7 +2621,11 @@ void OsdThread() {
     g_waiting.Stop();
     g_waiting.apps.clear();
     if (g_gfx.dcomp) g_gfx.dcomp->Commit();  // Without it the removals wait, and the whole graphics device stays alive (P-047).
+    // If something still holds the device it stays, on purpose: dying inside FreeLibrary would hang Explorer (P-048).
+    ID3D11Device* gpu = g_gfx.d3d.Get();
+    if (gpu) gpu->AddRef();
     g_gfx = Gfx{};
+    if (gpu && (gpu->AddRef(), gpu->Release()) == 1) gpu->Release();
     DestroyWindow(hwnd);
     CloseHandle(g_card.timer);
     g_card.timer = nullptr;

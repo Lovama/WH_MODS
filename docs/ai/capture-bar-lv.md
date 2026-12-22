@@ -2,12 +2,12 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **Arquivo:** `mods/capture-bar/capture-bar-lv.wh.cpp` (5569 linhas) · versão 2.1 · roda em `explorer.exe` · x86-64
+- **Arquivo:** `mods/capture-bar/capture-bar-lv.wh.cpp` (5573 linhas) · versão 2.1 · roda em `explorer.exe` · x86-64
 - **O que faz:** Win+Shift+S abre uma barra de vidro: recorte, janela, tela inteira e um editor na própria tela (setas, formas, caneta, texto, números, desfoque, cores, fixar), atraso de 3 s, conta-gotas, régua, captura com rolagem, gravar vídeo (H.264 pela GPU, com o som do PC) e GIF; salva em Capturas e copia
 - **Configurações** (9): `hotkey`, `winShiftS`, `ctrlShiftS`, `editor`, `audio`, `videoFps`, `gifFps`, `gifMaxSeconds`, `gifMaxWidth`
 - **Ganchos e escutas** (1):
-  - 5523: `g_keyHook = SetWindowsHookExW(WH_KEYBOARD_LL, KeyProc, GetModuleHandleW(nullptr), 0);`
-- **Mapa** (178 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/capture-bar/capture-bar-lv.wh.cpp`): 169 LvHandlerFailed · 202 LvThreadStart · 218 LvThread · 434 LvGfxNew · 508 LvThemeValue · 568 LvGlassUse · 623 LvGlassScreen · 636 LvGlassWatchScreen · 666 LvGlassJoinAccess · 682 LvGlassLook · 716 LvGlassProbe · 750 LvGlassDiffers · 933 LvGlassFrame · 1028 LvHdrMonitor · 1199 LvHdrShot · 5533 Wh_ModInit · 5544 Wh_ModUninit · 5567 Wh_ModSettingsChanged
+  - 5527: `g_keyHook = SetWindowsHookExW(WH_KEYBOARD_LL, KeyProc, GetModuleHandleW(nullptr), 0);`
+- **Mapa** (178 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/capture-bar/capture-bar-lv.wh.cpp`): 169 LvHandlerFailed · 202 LvThreadStart · 218 LvThread · 434 LvGfxNew · 508 LvThemeValue · 568 LvGlassUse · 623 LvGlassScreen · 636 LvGlassWatchScreen · 666 LvGlassJoinAccess · 682 LvGlassLook · 716 LvGlassProbe · 750 LvGlassDiffers · 933 LvGlassFrame · 1028 LvHdrMonitor · 1199 LvHdrShot · 5537 Wh_ModInit · 5548 Wh_ModUninit · 5571 Wh_ModSettingsChanged
 
 <!-- /auto -->
 

@@ -625,3 +625,4 @@ PC, pode assumir o controle".
 - Peça nova `lv-som-app`. Testes novos: `som_barra.py`, `risco.py`, `desligar.py`, `sobras.py`, `avisos.py calar` e `pesado`.
 - **Erro meu:** no P-043, de manhã, consertei só os dois mods novos e deixei escrito que os outros perdiam a placa "só ao descarregar"; o conversor perdia a
   cada uso.
+- **Erro meu, pego no teste (P-048):** a primeira versão do conserto do P-047 travava ao fim de uma conversão. Instalada ~15 minutos, sem uso.

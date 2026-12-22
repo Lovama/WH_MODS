@@ -2,14 +2,14 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **Arquivo:** `mods/glass-osd/glass-osd-lv.wh.cpp` (2803 linhas) · versão 1.5 · roda em `explorer.exe` · x86-64
+- **Arquivo:** `mods/glass-osd/glass-osd-lv.wh.cpp` (2807 linhas) · versão 1.5 · roda em `explorer.exe` · x86-64
 - **O que faz:** Volume e brilho num cartão de vidro ao vivo embaixo da tela: teclas de volume, roda do mouse na barra (volume), Ctrl + roda sobre um app (volume só dele), Ctrl + clique do meio (cala só ele) e Shift + roda na barra (brilho, passo de 1%); bateria dos fones sem fio ao conectar e quando acaba; disco quase cheio, GPU quente e programa pesado esquecido
 - **Configurações** (12): `volumeStep`, `brightnessStep`, `volumeKeys`, `taskbarWheel`, `appWheel`, `appMute`, `heavyCpu`, `heavyMinutes`, `battery`, `diskLow`, `gpuHot`, `holdMs`
 - **Ganchos e escutas** (3):
-  - 2657: `g_keyHook = SetWindowsHookExW(WH_KEYBOARD_LL, KeyboardProc, self, 0);`
-  - 2732: `WindhawkUtils::SetFunctionHook(wndProc, InputSiteWindowProc_Hook, &InputSiteWindowProc_Original);`
-  - 2767: `WindhawkUtils::SetFunctionHook(p, CreateWindowInBand_Hook, &CreateWindowInBand_Original);`
-- **Mapa** (95 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/glass-osd/glass-osd-lv.wh.cpp`): 93 LvFullScreen · 181 LvHandlerFailed · 214 LvThreadStart · 230 LvThread · 445 LvGfxNew · 519 LvThemeValue · 579 LvGlassUse · 634 LvGlassScreen · 647 LvGlassWatchScreen · 677 LvGlassJoinAccess · 693 LvGlassLook · 727 LvGlassProbe · 761 LvGlassDiffers · 944 LvGlassFrame · 2677 InputSiteWindowProc_Hook · 2720 HookInputSite · 2737 HookExistingTaskbar · 2749 CreateWindowInBand_Hook · 2763 Wh_ModInit · 2781 Wh_ModAfterInit · 2785 Wh_ModUninit · 2801 Wh_ModSettingsChanged
+  - 2661: `g_keyHook = SetWindowsHookExW(WH_KEYBOARD_LL, KeyboardProc, self, 0);`
+  - 2736: `WindhawkUtils::SetFunctionHook(wndProc, InputSiteWindowProc_Hook, &InputSiteWindowProc_Original);`
+  - 2771: `WindhawkUtils::SetFunctionHook(p, CreateWindowInBand_Hook, &CreateWindowInBand_Original);`
+- **Mapa** (95 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/glass-osd/glass-osd-lv.wh.cpp`): 93 LvFullScreen · 181 LvHandlerFailed · 214 LvThreadStart · 230 LvThread · 445 LvGfxNew · 519 LvThemeValue · 579 LvGlassUse · 634 LvGlassScreen · 647 LvGlassWatchScreen · 677 LvGlassJoinAccess · 693 LvGlassLook · 727 LvGlassProbe · 761 LvGlassDiffers · 944 LvGlassFrame · 2681 InputSiteWindowProc_Hook · 2724 HookInputSite · 2741 HookExistingTaskbar · 2753 CreateWindowInBand_Hook · 2767 Wh_ModInit · 2785 Wh_ModAfterInit · 2789 Wh_ModUninit · 2805 Wh_ModSettingsChanged
 - **Citado em:** `docs/CONEXOES.md`: 266 (Quem é o único — vários `explorer.exe` ()
 
 <!-- /auto -->

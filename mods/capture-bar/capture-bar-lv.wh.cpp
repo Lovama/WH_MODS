@@ -5456,7 +5456,11 @@ void UiThread() {
         if (!pin || !DestroyWindow(pin)) g_pins.pop_back();
     }
     if (g_gfx.dcomp) g_gfx.dcomp->Commit();  // Without it the removals wait, and the whole graphics device stays alive (P-047).
+    // If something still holds the device it stays, on purpose: dying inside FreeLibrary would hang Explorer (P-048).
+    ID3D11Device* gpu = g_gfx.d3d.Get();
+    if (gpu) gpu->AddRef();
     g_gfx = Gfx{};
+    if (gpu && (gpu->AddRef(), gpu->Release()) == 1) gpu->Release();
     DestroyWindow(g_ui.hwnd);
     DestroyWindow(g_ui.pill.hwnd);
     for (HANDLE h : {g_ui.closeTimer, g_ui.pill.tick, g_ui.pill.hide}) CloseHandle(h);

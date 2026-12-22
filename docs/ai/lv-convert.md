@@ -2,7 +2,7 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **`converter/lv-convert.cpp`** (5774 linhas, 191 funções): 127 LvThemeValue · 2228 RunTar · 3543 RunLoop · 4140 RunOptions · 5202 RunStage
+- **`converter/lv-convert.cpp`** (5790 linhas, 192 funções): 127 LvThemeValue · 2228 RunTar · 3556 RunLoop · 4153 RunOptions · 5215 RunStage
 - **`converter/tools/clip.inc`** (721 linhas, 41 funções): 15 ClipItem · 22 ClipUtf8 · 30 ClipWide · 38 ClipRead · 54 ClipWrite · 68 ClipLock · 81 ClipSplit · 90 ClipLoad · 120 ClipSave · 128 ClipExt · 130 ClipStamp · 137 ClipThumbJob · 145 ClipThumbThread · 181 ClipUi · 685 ClipPasteInto · 705 RunClip
 - **`converter/tools/dupes.inc`** (830 linhas, 30 funções): 11 DupFile · 18 DupScan · 31 HashFile · 53 IsSimilarImage · 62 ListDupFiles · 123 DupWorker · 222 WicSourceTransform · 234 PhotoHash · 296 SimilarWorker · 392 DupLine · 399 DupView · 413 DupesUi · 815 RunDupes
 - **`converter/tools/locks.inc`** (967 linhas, 39 funções): 11 LockFound · 21 LockShared · 35 CollectFiles · 70 ProcessPath · 81 IsDriveRoot · 86 DriveText · 95 DosPath · 109 VetoFromLog · 149 SysHandle · 159 SysHandles · 165 PathAsker · 192 HandleCache · 202 ScanHandles · 291 Narrow · 296 Widen · 304 HandleHelper · 326 HandleFeed · 399 FileDescription · 412 DiskPoller · 537 CloseFolderWindowsOn · 570 LockPoller · 655 LockRow · 667 CloseWindowsOf · 687 LocksUi · 958 RunLocks
@@ -122,3 +122,5 @@ pelo Win+V do mod `clipboard-lv`, com `--near` (abaixo do cursor de texto) e
   `SW_RESTORE`: P-028). Um programa que só decide segurar na hora do desligamento não tem como aparecer antes. Teste: `desligar.py`, 179 fps.
 - **22/12: cada cartão deixava uma placa de vídeo viva no Explorer (P-047).** `ReleaseWin` agora dá um `Commit` no DirectComposition depois de soltar os
   visuais. Linhas do driver que sobravam por cartão no hospedeiro: ~20 → 0. Teste: `sobras.py`, e `sobras.py explorer` para o Win+V de verdade.
+- **22/12: `LetGpuGo` (P-048).** Nenhum global pode ser o último a segurar a placa: ela morreria dentro do `FreeLibrary` e o Explorer pararia. Global novo com
+  bitmap da GPU: limpar antes do `ReleaseWin`, como o `sg`, e rodar `sobras.py`.

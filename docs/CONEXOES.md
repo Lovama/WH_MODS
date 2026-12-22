@@ -333,3 +333,4 @@ e o Som da partida (24 px a mais, para não cobrir o volume) a leem para pôr o 
   Avisos de vidro (Ctrl + roda, Ctrl + clique do meio) e pela Taskbar Smooth Motion (o sinal de som): corrigir em `shared/`.
 - Calar pelos Avisos de vidro muda o mudo da sessão no Windows; o sinal da barra percebe pelo aviso do próprio Windows, sem os mods se falarem.
 - Quem solta uma placa com DirectComposition dá um `Commit` depois de soltar os visuais e antes de soltar o dispositivo (P-043, P-047).
+- E solta o que é da GPU antes de a DLL descarregar: nunca num destrutor de global (P-048).
