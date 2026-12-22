@@ -2,12 +2,12 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **Arquivo:** `mods/capture-bar/capture-bar-lv.wh.cpp` (3171 linhas) · versão 1.3 · roda em `explorer.exe` · x86-64
-- **O que faz:** Win+Shift+S abre uma barra de vidro: recorte, janela, tela inteira, atraso de 3 s, conta-gotas, régua, gravar vídeo (H.264 pela GPU, com o som do PC) e GIF; salva em Capturas e copia
-- **Configurações** (8): `hotkey`, `winShiftS`, `ctrlShiftS`, `audio`, `videoFps`, `gifFps`, `gifMaxSeconds`, `gifMaxWidth`
+- **Arquivo:** `mods/capture-bar/capture-bar-lv.wh.cpp` (4830 linhas) · versão 2.0 · roda em `explorer.exe` · x86-64
+- **O que faz:** Win+Shift+S abre uma barra de vidro: recorte, janela, tela inteira e um editor na própria tela (setas, formas, caneta, texto, números, desfoque, cores, fixar), atraso de 3 s, conta-gotas, régua, gravar vídeo (H.264 pela GPU, com o som do PC) e GIF; salva em Capturas e copia
+- **Configurações** (9): `hotkey`, `winShiftS`, `ctrlShiftS`, `editor`, `audio`, `videoFps`, `gifFps`, `gifMaxSeconds`, `gifMaxWidth`
 - **Ganchos e escutas** (1):
-  - 3133: `g_keyHook = SetWindowsHookExW(WH_KEYBOARD_LL, KeyProc, GetModuleHandleW(nullptr), 0);`
-- **Mapa** (91 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/capture-bar/capture-bar-lv.wh.cpp`): 150 LvHandlerFailed · 183 LvThreadStart · 199 LvThread · 410 LvGfxNew · 484 LvThemeValue · 544 LvGlassUse · 599 LvGlassScreen · 612 LvGlassWatchScreen · 642 LvGlassJoinAccess · 658 LvGlassLook · 692 LvGlassProbe · 726 LvGlassDiffers · 909 LvGlassFrame · 3143 Wh_ModInit · 3154 Wh_ModUninit · 3169 Wh_ModSettingsChanged
+  - 4784: `g_keyHook = SetWindowsHookExW(WH_KEYBOARD_LL, KeyProc, GetModuleHandleW(nullptr), 0);`
+- **Mapa** (156 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/capture-bar/capture-bar-lv.wh.cpp`): 164 LvHandlerFailed · 197 LvThreadStart · 213 LvThread · 428 LvGfxNew · 502 LvThemeValue · 562 LvGlassUse · 617 LvGlassScreen · 630 LvGlassWatchScreen · 660 LvGlassJoinAccess · 676 LvGlassLook · 710 LvGlassProbe · 744 LvGlassDiffers · 927 LvGlassFrame · 4794 Wh_ModInit · 4805 Wh_ModUninit · 4828 Wh_ModSettingsChanged
 
 <!-- /auto -->
 
@@ -84,3 +84,21 @@
   - **Corrida ao parar a gravação:** `g_recCalls` conta a chamada antes de olhar o gravador (o `inFlight` ficava dentro
     dele e podia ser lido depois de apagado).
   - **PrintScreen e Win+Shift+S** passam para o Windows quando não há janela da barra (antes a tecla sumia).
+- **2.0 (22/12): o editor na própria tela (ideia 72).** Pedido do dono: "deixar a captura top, com desenhos, círculos, quadrados
+  (Formas), mudar cores, tintas, bloco de texto, recrie ela, deixe cheia de funcionalidades".
+  - **Fluxo:** a foto (recorte, janela, tela inteira ou a nova **Última área**, `kLast`) abre o editor no mesmo lugar
+    (`Act` → `OpenEditor`), em vez de salvar na hora. `editor` desligado, ou Ctrl segurado ao soltar o mouse: como na 1.3.
+  - **Ferramentas** (`Tool`): selecionar, seta, linha, retângulo, elipse, caneta, marca-texto, texto, número, desfocar, pixelar,
+    destacar área. 10 cores (`kInks`), cor própria (painel com matiz, conta-gotas na foto), 4 espessuras ou a roda, contorno /
+    translúcido / cheio. A ferramenta, a cor e a espessura ficam lembradas (`Wh_SetIntValue`, `EdRemember`).
+  - **Tudo continua editável até o fim:** cada marca é um `Mark` com os pontos em pixels do monitor; nada toca nos pixels até
+    `EdExport`. Desfazer guarda as marcas e a área (`EdState`); roda e setas em seguida contam como um só (`EdPushOnce`).
+    A foto guardada é a do monitor inteiro: por isso a borda ainda estica depois.
+  - **Saídas** (`Finish`): Enter copia e salva; Ctrl+C só copia; Ctrl+S Salvar como (PNG ou JPG a 95%); Ctrl+F fixa na tela
+    (`PinPhoto`, janela `CaptureBarLv.Pin`: arrastar, roda muda o tamanho, botão direito fecha). Esc volta um passo; com algo
+    desenhado, só o segundo Esc descarta.
+  - **Ordem do desenho:** desfoque e pixelado, depois o escuro do Destacar, depois as marcas.
+  - **Descarregar:** a janela "Salvar como" vive numa linha do mod (`g_askThread`): o `Wh_ModUninit` a fecha e espera.
+  - **Alt+F4** com a barra aberta destruía a janela dela; agora fecha a barra (`WM_CLOSE`).
+  - **Teste:** `python tools/test/editor.py` (37 contas, em segundo plano, com fotos). Medido: 0,9 ms por quadro em 1920×1080.
+    Falta ver na tela o caminho inteiro (abrir pelo atalho, vidro ao vivo atrás da barra de ferramentas).

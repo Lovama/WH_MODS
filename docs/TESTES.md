@@ -15,13 +15,16 @@ O que ainda falta olhar, **o mais novo em cima**. `[ ]` falta ver, `[x]` visto o
 - [ ] **Cor da pasta:** botão direito numa pasta → Cor da pasta; Padrão devolve.
 - [ ] **Colar imagem:** PrintScreen (ou copiar uma imagem no navegador), Ctrl+V numa pasta e na área de trabalho; Ctrl+Z desfaz.
 
+- [ ] **Captura 2.0:** Win+Shift+S, recortar: o editor abre no lugar, com a barra de ferramentas embaixo. Desenhar é liso? Enter copia
+  e salva; Ctrl+F fixa na tela (roda muda o tamanho, botão direito fecha); Ctrl+S salva como.
+
 ## 21/12: revisão geral (o que só dá para ver na tela)
 
 - [ ] Media Island lv.23: abrir e fechar o painel com música, com a barra à mostra: liso, e o brilho da barra de progresso igual a antes.
 - [ ] Com uma janela maximizada (barra escondida), começar e parar uma música e chamar a barra: aparece na hora, sem travar.
 - [ ] Vidros (menu do botão direito, volume, Win segurado, cartão de cópia) com um vídeo tocando atrás: o fundo do vidro anda tão liso quanto o vídeo.
 - [ ] Cartões do conversor: arrastar pelo título com um vídeo atrás: o vidro acompanha, sem congelar.
-- [ ] Barra de captura 1.3: PrintScreen, passar o mouse e o conta-gotas: liso; gravar em 120 ou 180 fps, se usar.
+- [ ] Barra de captura: PrintScreen, passar o mouse e o conta-gotas: liso; gravar em 120 ou 180 fps, se usar.
 - [ ] Cartão de cópia 1.3: apagar dois arquivos, um logo depois do outro: o aviso Desfazer some 4 s depois do último.
 - [ ] Depois de Win+L e entrar de novo: segurar o Win abre o cartão de atalhos; digitar "v" não abre nada.
 - [ ] Rolagem suave 1.1.1: girar a roda bem devagar (ou touchpad) no painel de pastas rola.

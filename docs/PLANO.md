@@ -30,7 +30,7 @@ Marcar aqui a cada item pronto. Palavras dele em `DECISOES.md` ("Lote de 22/12")
 - [x] D. **70 Colar imagem como arquivo** (Ctrl+V numa pasta).
 - [x] E1. **69 Filtrar digitando** (antes só pulava para o nome).
 - [x] E2. **71 Cor das pastas.**
-- [ ] F. **72 Captura recriada:** desenho, formas (círculo, quadrado), cores, tintas, texto; "deixe cheia de funcionalidades".
+- [x] F. **72 Captura recriada:** desenho, formas (círculo, quadrado), cores, tintas, texto; "deixe cheia de funcionalidades".
 - [ ] G. **Noite, tela apagada:** o Claude trabalha enquanto ele dorme; apagar a tela (ou só o brilho) sem atrapalhar o Claude.
   Ele tem o desligar automático em 5 min: "altere se precisar".
 - [ ] H. **Noite, filme:** volume máximo que nada passa, com um botão que toca nesse volume para ele ouvir e ajustar.

@@ -567,3 +567,5 @@ se perder", "faça o que achar melhor".
 - **Som da partida 1.1:** cartão Voltar para a partida e som ao terminar; peça nova `lv-cartao`.
 - **Explorer GPU 1.2.3-lv.18:** digitar filtra a pasta; Ctrl+V cria o PNG da imagem copiada → `filtro.ps1` com todas as contas certas.
 - **Context Menu 1.0-lv.24:** Cor da pasta, 8 cores e Padrão → a lista aberta troca na hora, datas intactas.
+- **Barra de captura 2.0:** a foto abre um editor na própria tela (12 ferramentas, cores, desfazer, Salvar como, fixar) → `editor.py`
+  com as 37 contas certas, 0,9 ms por quadro. Teste novo: `tools/test/editor.py`.
