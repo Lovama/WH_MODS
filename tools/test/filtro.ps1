@@ -2,16 +2,19 @@
 # principal, fora do monitor (-4200, 200), com arquivos de teste. Mesma regra do janelas-fundo.ps1: a janela pega a frente por
 # ~0,3 s ao abrir (devolvida logo), então só começa com o PC parado há 1 min.
 #   powershell -NoProfile -File tools/test/filtro.ps1 [-Colar]     fotos em %TEMP%\lv-filtro-*.bmp
-param([switch]$Colar)
+#   ... -Pasta <caminho> [-Durante <script>]   só abre essa pasta fora da tela e fotografa (antes e depois do script)
+param([switch]$Colar, [string]$Pasta, [string]$Durante)
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 Add-Type -TypeDefinition (((Get-Content "$PSScriptRoot\janelas-fundo.ps1" -Raw -Encoding UTF8) -split 'Add-Type @"\r?\n')[1] -split '\r?\n"@')[0]
 if ([JF]::Idle() -lt 60 -and -not $env:LV_TESTE_JA) { 'filtro: o PC está em uso; tente com ele parado há 1 min'; exit 1 }
 python "$PSScriptRoot\tela.py" acordar
 $tool = "$PSScriptRoot\bin\pasta.exe"; $dir = "$env:TEMP\lv-filtro"
+if ($Pasta) { $dir = $Pasta } else {
 Remove-Item $dir -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory $dir | Out-Null
 foreach ($i in 1..300) { [IO.File]::WriteAllText("$dir\foto $i.txt", 'x') }
 foreach ($i in 1..20) { [IO.File]::WriteAllText("$dir\Relatório $i.txt", 'x') }
 New-Item -ItemType Directory "$dir\Relatos antigos" | Out-Null
+}
 $sh = New-Object -ComObject Shell.Application; $app = $sh.Windows().Item([uint32]8).Document.Application
 $front = [JF]::GetForegroundWindow(); $before = @($sh.Windows() | ForEach-Object { $_.HWND })
 $app.ShellExecute($dir, '', '', 'explore', 7); $new = $null
@@ -20,7 +23,10 @@ if (-not $new) { 'a janela não abriu'; exit 1 }
 $h = $new.HWND; Start-Sleep -Milliseconds 300
 [JF]::Away([IntPtr]$h, 1200, 700); [JF]::SwitchToThisWindow($front, $true); Start-Sleep -Milliseconds 1500
 try {
-  if (-not $Colar) {
+  if ($Pasta) {
+    & $tool $h conta "foto:$env:TEMP\lv-pasta-0.bmp"
+    if ($Durante) { & $Durante; & $tool $h espera:1500 "foto:$env:TEMP\lv-pasta-1.bmp" }
+  } elseif (-not $Colar) {
     'aberta (321):'; & $tool $h conta "foto:$env:TEMP\lv-filtro-0.bmp"
     'relat (21):'; & $tool $h digita:relat espera:600 conta "foto:$env:TEMP\lv-filtro-1.bmp"
     'relatorio 1 (11):'; & $tool $h 'digita:orio 1' espera:600 conta "foto:$env:TEMP\lv-filtro-2.bmp"

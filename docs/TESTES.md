@@ -12,6 +12,7 @@ O que ainda falta olhar, **o mais novo em cima**. `[ ]` falta ver, `[x]` visto o
   Clicar nele volta para o jogo?
 - [ ] Som ao terminar: uma conversão ou um download de mais de 20 s toca a marimba no fim.
 - [ ] **Filtrar digitando:** numa pasta, digitar parte de um nome (sem acento vale); Esc volta.
+- [ ] **Cor da pasta:** botão direito numa pasta → Cor da pasta; Padrão devolve.
 - [ ] **Colar imagem:** PrintScreen (ou copiar uma imagem no navegador), Ctrl+V numa pasta e na área de trabalho; Ctrl+Z desfaz.
 
 ## 21/12: revisão geral (o que só dá para ver na tela)

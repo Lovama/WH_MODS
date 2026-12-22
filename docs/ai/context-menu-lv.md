@@ -2,15 +2,15 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **Arquivo:** `mods/context-menu/context-menu-lv.wh.cpp` (5149 linhas) · versão 1.0-lv.23 · roda em `explorer.exe` · x86-64
+- **Arquivo:** `mods/context-menu/context-menu-lv.wh.cpp` (5359 linhas) · versão 1.0-lv.24 · roda em `explorer.exe` · x86-64
 - **O que faz:** Menu do botão direito em vidro desfocado ao vivo, desenhado pela GPU no Explorer, na área de trabalho e na barra de tarefas: animações suaves, itens organizados
-- **Configurações** (10): `iconRow`, `groupPrograms`, `animate`, `glass`, `askAssistants`, `terminalHere`, `quickNew`, `convert`, `tools`, `powerCard`
+- **Configurações** (11): `iconRow`, `groupPrograms`, `animate`, `glass`, `askAssistants`, `terminalHere`, `quickNew`, `convert`, `tools`, `folderColor`, `powerCard`
 - **Ganchos e escutas** (3):
-  - 5104: `Wh_SetFunctionHook(reinterpret_cast<void*>(TrackPopupMenuEx), reinterpret_cast<void*>(TrackPopupMenu`
-  - 5106: `Wh_SetFunctionHook(reinterpret_cast<void*>(TrackPopupMenu), reinterpret_cast<void*>(TrackPopupMenu_H`
-  - 5110: `Wh_SetFunctionHook(exitDialog, reinterpret_cast<void*>(ExitWindowsDialog_Hook),`
-- **Mapa** (189 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/context-menu/context-menu-lv.wh.cpp`): 107 LvHandlerFailed · 140 LvThreadStart · 156 LvThread · 285 LvGfxNew · 359 LvThemeValue · 419 LvGlassUse · 474 LvGlassScreen · 487 LvGlassWatchScreen · 517 LvGlassJoinAccess · 533 LvGlassLook · 567 LvGlassProbe · 601 LvGlassDiffers · 784 LvGlassFrame · 3901 ExitWindowsDialog_Hook · 4025 RuntimeKey · 4674 RunLoop · 4872 RunMenu · 5060 TrackPopupMenuEx_Hook · 5067 TrackPopupMenu_Hook · 5089 Wh_ModInit · 5117 Wh_ModUninit · 5145 Wh_ModSettingsChanged
-- **Citado em:** `docs/CONEXOES.md`: 247 (Alt+F4 → cartão Desligar (20/12)) · `docs/TESTES.md`: 118 (Context Menu (lv) lv.19: Lixeira (2026-1) · `docs/TESTES-antigos.md`: 160 (context-menu-lv 1.0-lv.1 (substitui o Ni), 175 (context-menu-lv 1.0-lv.12 + lv-convert 1), 206 (context-menu-lv 1.0-lv.13 + explorer-gpu), 223 (Conexões (2026-12-12): Tema, Espiar com ), 248 (Ferramentas (2026-12-13): context-menu-l), 309 (Conversor: caber em um tamanho, juntar v), 550 (Context Menu (lv) 1.0-lv.18 e Bolinha su) · `docs/HISTORICO.md`: 80 (Grupo B: Conversor (lv-convert.cpp, cont)
+  - 5310: `Wh_SetFunctionHook(reinterpret_cast<void*>(TrackPopupMenuEx), reinterpret_cast<void*>(TrackPopupMenu`
+  - 5312: `Wh_SetFunctionHook(reinterpret_cast<void*>(TrackPopupMenu), reinterpret_cast<void*>(TrackPopupMenu_H`
+  - 5316: `Wh_SetFunctionHook(exitDialog, reinterpret_cast<void*>(ExitWindowsDialog_Hook),`
+- **Mapa** (196 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/context-menu/context-menu-lv.wh.cpp`): 112 LvHandlerFailed · 145 LvThreadStart · 161 LvThread · 292 LvGfxNew · 366 LvThemeValue · 426 LvGlassUse · 481 LvGlassScreen · 494 LvGlassWatchScreen · 524 LvGlassJoinAccess · 540 LvGlassLook · 574 LvGlassProbe · 608 LvGlassDiffers · 791 LvGlassFrame · 4096 ExitWindowsDialog_Hook · 4220 RuntimeKey · 4870 RunLoop · 5068 RunMenu · 5265 TrackPopupMenuEx_Hook · 5272 TrackPopupMenu_Hook · 5295 Wh_ModInit · 5323 Wh_ModUninit · 5355 Wh_ModSettingsChanged
+- **Citado em:** `docs/CONEXOES.md`: 247 (Alt+F4 → cartão Desligar (20/12)) · `docs/TESTES.md`: 119 (Context Menu (lv) lv.19: Lixeira (2026-1) · `docs/TESTES-antigos.md`: 160 (context-menu-lv 1.0-lv.1 (substitui o Ni), 175 (context-menu-lv 1.0-lv.12 + lv-convert 1), 206 (context-menu-lv 1.0-lv.13 + explorer-gpu), 223 (Conexões (2026-12-12): Tema, Espiar com ), 248 (Ferramentas (2026-12-13): context-menu-l), 309 (Conversor: caber em um tamanho, juntar v), 550 (Context Menu (lv) 1.0-lv.18 e Bolinha su) · `docs/HISTORICO.md`: 80 (Grupo B: Conversor (lv-convert.cpp, cont)
 
 <!-- /auto -->
 
@@ -55,3 +55,10 @@
 - **lv.23 (21/12): o vidro novo** (peça `lv-vidro`, até 180 quadros/s, só quando algo muda atrás do menu). O menu tem a
   própria captura (`g_capLife`): o `LvGlassFrame(0, false)` depois do `RunLoop` avisa que não há menu na tela, e o primeiro
   quadro depois de abrir é sempre desenhado. Falta ver o vidro na tela (TESTES).
+- **lv.24 (22/12): Cor da pasta (ideia 71).** Com só pastas selecionadas, o submenu **Cor da pasta** (8 cores e Padrão, cada
+  linha com a pasta naquela cor). O ícone é o de pasta do próprio Windows (`imageres.dll,-3`) tingido pela luz de cada ponto
+  (`TintedFolder`), num .ico com 10 tamanhos em `%LOCALAPPDATA%\lv-pastas`, feito no primeiro uso. A pasta aponta para ele pelo
+  `desktop.ini` (`SHGetSetFolderCustomSettings`, o mesmo que Propriedades → Personalizar): a cor fica mesmo sem o mod.
+  O ícone que ela tinha (Downloads tem o dele) fica guardado no mesmo `desktop.ini`, em `[LvCor] Antes`, e Padrão o devolve; as datas
+  da pasta não mudam (a ordem "mais novo primeiro" fica). Configuração `folderColor`. **Medido:** 16 a 35 ms por pasta; a lista
+  do Explorer GPU aberta troca na hora. Falta ver o submenu na tela.

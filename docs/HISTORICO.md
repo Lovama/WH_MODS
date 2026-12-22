@@ -566,3 +566,4 @@ se perder", "faça o que achar melhor".
 - **Media Island 1.0.15-lv.24 e Autohide 2.2-vsync.6:** a barra espera o painel fechar. (P-035)
 - **Som da partida 1.1:** cartão Voltar para a partida e som ao terminar; peça nova `lv-cartao`.
 - **Explorer GPU 1.2.3-lv.18:** digitar filtra a pasta; Ctrl+V cria o PNG da imagem copiada → `filtro.ps1` com todas as contas certas.
+- **Context Menu 1.0-lv.24:** Cor da pasta, 8 cores e Padrão → a lista aberta troca na hora, datas intactas.

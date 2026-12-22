@@ -2,7 +2,7 @@
 // @id              context-menu-lv
 // @name            Context Menu (lv)
 // @description     Menu do botão direito em vidro desfocado ao vivo, desenhado pela GPU no Explorer, na área de trabalho e na barra de tarefas: animações suaves, itens organizados
-// @version         1.0-lv.23
+// @version         1.0-lv.24
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
@@ -30,6 +30,8 @@ desenhado pela GPU, no ritmo do monitor.
   o lugar e o item já fica pronto para renomear.
 - **Perguntar ao Claude / ao Gemini**: abre o app com os arquivos anexados.
 - **Copiar caminho** em vários formatos, cada um com prévia.
+- **Cor da pasta**: a pasta aparece na cor escolhida; Padrão devolve o ícone
+  de antes.
 - **Converter para**: só os formatos que fazem sentido.
   - Imagens: PNG, JPG, HEIC, BMP, TIFF, ICO, PDF (várias: juntar em um PDF),
     reduzir para 1920 ou 1280 px.
@@ -93,6 +95,9 @@ Requer o lv-convert em `%LOCALAPPDATA%\Programs\lv-convert`
 - tools: true
   $name: Ferramentas
   $description: Submenu com Quem está usando?, Renomear em lote, Limpar dados da foto, Marca d'água, Cortar vídeo, Organizar pasta e Achar duplicados (com o lv-convert)
+- folderColor: true
+  $name: Cor da pasta
+  $description: Pinta o ícone das pastas selecionadas; Padrão devolve o ícone de antes
 - powerCard: true
   $name: Desligar de vidro (Alt+F4)
   $description: Alt+F4 na área de trabalho abre um cartão de vidro com Desligar, Reiniciar, Suspender e Bloquear no lugar da caixa antiga (com o lv-convert). Com uma atualização esperando o reinício, o cartão oferece instalá-la
@@ -177,6 +182,7 @@ static HANDLE LvThread(const wchar_t* name, Fn fn, DWORD* threadId = nullptr) {
 #include <shlwapi.h>
 #include <appmodel.h>
 #include <uiautomation.h>
+#include <wincodec.h>
 #include <exdisp.h>
 #include <servprov.h>
 #include <wrl/client.h>
@@ -226,6 +232,7 @@ struct {
     bool convert = true;
     bool tools = true;
     bool powerCard = true;
+    bool folderColor = true;
     bool askAssistants = true;
     bool terminalHere = true;
 } g_settings;
@@ -3410,6 +3417,194 @@ Entry MakeCopyGroup(const Selection& sel) {
     return group;
 }
 
+// "Cor da pasta" (lv.24, idea 71): the folder's icon in another color. The icons are Windows' own folder tinted, one
+// .ico per color in %LOCALAPPDATA%\\lv-pastas, and the folder's desktop.ini points to it, as Properties > Personalizar
+// does. What the folder had before (Downloads has its own icon) is kept in the same desktop.ini, for Padrão.
+constexpr UINT kColorBase = 0x7F002800;
+void* volatile g_colorThread = nullptr;
+struct FolderColor { const wchar_t* pt; const wchar_t* en; const wchar_t* file; UINT32 rgb; };
+constexpr FolderColor kFolderColors[] = {
+    {L"Roxo", L"Purple", L"roxo", 0x9152D6},      {L"Azul", L"Blue", L"azul", 0x3E86F0},
+    {L"Turquesa", L"Teal", L"turquesa", 0x27A9A5}, {L"Verde", L"Green", L"verde", 0x43A85C},
+    {L"Laranja", L"Orange", L"laranja", 0xF07C2C}, {L"Vermelho", L"Red", L"vermelho", 0xDB4650},
+    {L"Rosa", L"Pink", L"rosa", 0xE25A9E},         {L"Cinza", L"Gray", L"cinza", 0x8B9099},
+};
+
+// Windows' folder at this size, in the color (0: as it is). Premultiplied.
+std::shared_ptr<Icon> TintedFolder(int px, UINT32 rgb) {
+    HICON hicon = nullptr;
+    if (SHDefExtractIconW(Expand(L"%WINDIR%\\System32\\imageres.dll").c_str(), -3, 0, &hicon, nullptr, MAKELONG(px, px)) != S_OK)
+        return nullptr;
+    auto icon = IconFromHicon(hicon, px);
+    if (!icon || !rgb) return icon;
+    const float to[3] = {float(rgb >> 16 & 0xFF) / 255.f, float(rgb >> 8 & 0xFF) / 255.f, float(rgb & 0xFF) / 255.f};
+    for (UINT32& p : icon->pixels) {
+        const float a = float(p >> 24);
+        if (a < 1.f) continue;
+        // The light of the yellow front is the color itself; lighter goes to white, darker to black.
+        const float light = (.299f * float(p >> 16 & 0xFF) + .587f * float(p >> 8 & 0xFF) + .114f * float(p & 0xFF)) / a / .80f;
+        UINT32 out = p & 0xFF000000;
+        for (int c = 0; c < 3; c++) {
+            const float v = light <= 1.f ? to[c] * light : to[c] + (1.f - to[c]) * std::min(1.f, (light - 1.f) * 2.f);
+            out |= static_cast<UINT32>(std::lround(std::clamp(v, 0.f, 1.f) * a)) << (16 - 8 * c);
+        }
+        p = out;
+    }
+    return icon;
+}
+
+std::shared_ptr<Icon> CachedFolderIcon(int px, UINT32 rgb) {
+    const std::wstring key = L"lv-cor|" + std::to_wstring(rgb) + L"|" + std::to_wstring(px);
+    for (auto& [k, icon] : g_iconCache) {
+        if (k == key) return icon;
+    }
+    auto icon = TintedFolder(px, rgb);
+    g_iconCache.push_back({key, icon});
+    return icon;
+}
+
+Entry MakeColorGroup(const Selection& sel, int px) {
+    Entry group;
+    if (!g_settings.folderColor || !sel.onlyFolders || sel.paths.empty() || !sel.files.empty()) return group;
+    for (const auto& path : sel.paths) {
+        if (PathIsRootW(path.c_str())) return group;
+    }
+    const bool pt = IsPortuguese();
+    group.kind = Entry::Group;
+    group.text = sel.paths.size() > 1 ? (pt ? L"Cor das pastas" : L"Folder color") : (pt ? L"Cor da pasta" : L"Folder color");
+    group.key = Normalize(group.text);
+    group.glyph = 0xE790;
+    for (UINT i = 0; i <= ARRAYSIZE(kFolderColors); i++) {
+        const bool plain = i == ARRAYSIZE(kFolderColors);
+        if (plain) group.children.push_back(SeparatorEntry());
+        Entry e;
+        e.kind = Entry::Command;
+        e.id = kColorBase + i;
+        e.text = plain ? (pt ? L"Padrão" : L"Default") : (pt ? kFolderColors[i].pt : kFolderColors[i].en);
+        e.key = Normalize(e.text);
+        e.icon = CachedFolderIcon(px, plain ? 0 : kFolderColors[i].rgb);
+        group.children.push_back(std::move(e));
+    }
+    return group;
+}
+
+bool WritePngTo(IWICImagingFactory* wic, Icon& icon, std::vector<BYTE>& out) {
+    ComPtr<IStream> stream;
+    ComPtr<IWICBitmap> bitmap;
+    ComPtr<IWICFormatConverter> straight;
+    ComPtr<IWICBitmapEncoder> encoder;
+    ComPtr<IWICBitmapFrameEncode> frame;
+    WICPixelFormatGUID format = GUID_WICPixelFormat32bppBGRA;
+    const UINT stride = UINT(icon.w) * 4;
+    if (FAILED(CreateStreamOnHGlobal(nullptr, TRUE, &stream)) ||
+        FAILED(wic->CreateBitmapFromMemory(icon.w, icon.h, GUID_WICPixelFormat32bppPBGRA, stride, stride * icon.h,
+                                           reinterpret_cast<BYTE*>(icon.pixels.data()), &bitmap)) ||
+        FAILED(wic->CreateFormatConverter(&straight)) ||
+        FAILED(straight->Initialize(bitmap.Get(), format, WICBitmapDitherTypeNone, nullptr, 0, WICBitmapPaletteTypeCustom)) ||
+        FAILED(wic->CreateEncoder(GUID_ContainerFormatPng, nullptr, &encoder)) ||
+        FAILED(encoder->Initialize(stream.Get(), WICBitmapEncoderNoCache)) || FAILED(encoder->CreateNewFrame(&frame, nullptr)) ||
+        FAILED(frame->Initialize(nullptr)) || FAILED(frame->SetSize(icon.w, icon.h)) || FAILED(frame->SetPixelFormat(&format)) ||
+        FAILED(frame->WriteSource(straight.Get(), nullptr)) || FAILED(frame->Commit()) || FAILED(encoder->Commit()))
+        return false;
+    HGLOBAL memory = nullptr;
+    STATSTG stat{};
+    if (FAILED(GetHGlobalFromStream(stream.Get(), &memory)) || FAILED(stream->Stat(&stat, STATFLAG_NONAME))) return false;
+    const BYTE* bytes = static_cast<const BYTE*>(GlobalLock(memory));
+    if (!bytes) return false;
+    out.assign(bytes, bytes + stat.cbSize.QuadPart);
+    GlobalUnlock(memory);
+    return true;
+}
+
+// The .ico of a color, made the first time it is used.
+std::wstring FolderColorFile(const FolderColor& color) {
+    const std::wstring dir = Expand(L"%LOCALAPPDATA%\\lv-pastas"), path = dir + L"\\" + color.file + L".ico";
+    if (FileExists(path)) return path;
+    CreateDirectoryW(dir.c_str(), nullptr);
+    ComPtr<IWICImagingFactory> wic;
+    if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&wic)))) return L"";
+    constexpr int kSizes[] = {16, 20, 24, 32, 40, 48, 64, 96, 128, 256};
+    constexpr WORD n = ARRAYSIZE(kSizes);
+    std::vector<BYTE> file(6 + 16 * n), png;
+    reinterpret_cast<WORD*>(file.data())[1] = 1;
+    reinterpret_cast<WORD*>(file.data())[2] = n;
+    for (WORD i = 0; i < n; i++) {
+        auto icon = TintedFolder(kSizes[i], color.rgb);
+        if (!icon || !WritePngTo(wic.Get(), *icon, png)) return L"";
+        const BYTE size = static_cast<BYTE>(kSizes[i]);  // 256 is written as 0.
+        const DWORD bytes = static_cast<DWORD>(png.size()), at = static_cast<DWORD>(file.size());
+        BYTE* e = file.data() + 6 + 16 * i;
+        e[0] = e[1] = size;
+        e[4] = 1;
+        e[6] = 32;
+        memcpy(e + 8, &bytes, 4);
+        memcpy(e + 12, &at, 4);
+        file.insert(file.end(), png.begin(), png.end());
+    }
+    const std::wstring made = path + L".novo";
+    HANDLE h = CreateFileW(made.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return L"";
+    DWORD written = 0;
+    const bool ok = WriteFile(h, file.data(), static_cast<DWORD>(file.size()), &written, nullptr) && written == file.size();
+    CloseHandle(h);
+    return ok && MoveFileExW(made.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING) ? path : L"";
+}
+
+// index: kFolderColors, or one past it for the icon of before.
+void ColorFolders(const std::vector<std::wstring>& folders, UINT index) {
+    const bool plain = index >= ARRAYSIZE(kFolderColors);
+    const std::wstring ours = Expand(L"%LOCALAPPDATA%\\lv-pastas\\"), file = plain ? L"" : FolderColorFile(kFolderColors[index]);
+    if (!plain && file.empty()) {
+        Wh_Log(L"color: could not make the icon");
+        return;
+    }
+    for (const auto& folder : folders) {
+        const std::wstring ini = folder + L"\\desktop.ini";
+        wchar_t now[MAX_PATH + 16] = L"", before[MAX_PATH + 16] = L"";
+        GetPrivateProfileStringW(L".ShellClassInfo", L"IconResource", L"", now, ARRAYSIZE(now), ini.c_str());
+        GetPrivateProfileStringW(L"LvCor", L"Antes", L"", before, ARRAYSIZE(before), ini.c_str());
+        const bool colored = _wcsnicmp(now, ours.c_str(), ours.size()) == 0;
+        if (plain && !colored) continue;  // Not ours: nothing to take out.
+        // The dates stay: folders are sorted by them.
+        HANDLE h = CreateFileW(folder.c_str(), FILE_READ_ATTRIBUTES | FILE_WRITE_ATTRIBUTES,
+                               FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
+                               FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+        FILETIME made{}, read{}, written{};
+        const bool dated = h != INVALID_HANDLE_VALUE && GetFileTime(h, &made, &read, &written);
+        std::wstring icon = plain ? before : file;
+        int number = 0;
+        if (plain && !icon.empty()) number = PathParseIconLocationW(icon.data());
+        SHFOLDERCUSTOMSETTINGS settings{sizeof(settings)};
+        settings.dwMask = FCSM_ICONFILE;
+        settings.pszIconFile = plain && icon.empty() ? nullptr : icon.data();
+        settings.iIconIndex = number;
+        const HRESULT hr = SHGetSetFolderCustomSettings(&settings, folder.c_str(), FCS_FORCEWRITE);
+        if (SUCCEEDED(hr)) {
+            if (plain) WritePrivateProfileStringW(L"LvCor", nullptr, nullptr, ini.c_str());
+            else if (!colored && now[0]) WritePrivateProfileStringW(L"LvCor", L"Antes", now, ini.c_str());
+        }
+        if (dated) SetFileTime(h, nullptr, nullptr, &written);
+        if (h != INVALID_HANDLE_VALUE) CloseHandle(h);
+        SHChangeNotify(SHCNE_UPDATEITEM, SHCNF_PATHW | SHCNF_FLUSHNOWAIT, folder.c_str(), nullptr);
+        Wh_Log(L"color: %s = %u, hr=0x%08X", folder.c_str(), index, static_cast<unsigned>(hr));
+    }
+}
+
+void StartColor(std::vector<std::wstring> folders, UINT index) {
+    HANDLE thread = LvThread(L"Cor da pasta", [folders = std::move(folders), index] {
+        const HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+        ColorFolders(folders, index);
+        if (SUCCEEDED(com)) CoUninitialize();
+    });
+    if (thread) {
+        // The mod can't go while it runs (a few ms): the next one, or the unload, waits for it.
+        if (HANDLE old = static_cast<HANDLE>(InterlockedExchangePointer(&g_colorThread, thread))) {
+            WaitForSingleObject(old, 5000);
+            CloseHandle(old);
+        }
+    }
+}
+
 // "Converter para" (lv.9+). The work runs in lv-convert.exe (its own process,
 // so a long video or a stuck Word never holds up explorer); the animation runs
 // in explorer through lv-stage.dll (StartStage). Only the formats that make
@@ -4281,6 +4476,7 @@ struct Session {
     std::vector<std::wstring> askFiles;  // For "Perguntar ao Claude / ao Gemini".
     RECT picked{};  // The chosen row's icon on screen (the Novo flight starts there).
     std::vector<std::wstring> copyPaths;  // For "Copiar caminho".
+    std::vector<std::wstring> colorPaths;  // For "Cor da pasta".
     std::vector<std::wstring> convertFiles, convertTargets;  // For "Converter para".
     std::vector<std::wstring> zipPaths;                      // "Compactar em .zip" takes folders too.
     std::vector<std::wstring> toolPaths;                     // "Ferramentas": the items, or the folder.
@@ -4943,6 +5139,11 @@ BOOL RunMenu(HMENU menu, UINT flags, int x, int y, HWND owner, const TPMPARAMS* 
             }
             for (auto& e : MakeArchiveEntries(sel, ss.convertTargets)) asks.push_back(std::move(e));
             ss.zipPaths = sel.paths;
+            Entry color = MakeColorGroup(sel, static_cast<int>(std::lround(16 * root->s)));
+            if (color.kind == Entry::Group) {
+                asks.push_back(std::move(color));
+                ss.colorPaths = sel.paths;
+            }
             Entry tools = MakeToolsGroup(sel, ss.convertTargets);
             if (tools.kind == Entry::Group) {
                 asks.push_back(std::move(tools));
@@ -5035,6 +5236,10 @@ BOOL RunMenu(HMENU menu, UINT flags, int x, int y, HWND owner, const TPMPARAMS* 
         SetClipboardText(owner, CopyText(static_cast<int>(result - kCopyBase), ss.copyPaths));
         result = 0;
     }
+    if (result >= kColorBase && result <= kColorBase + ARRAYSIZE(kFolderColors)) {
+        StartColor(ss.colorPaths, result - kColorBase);
+        result = 0;
+    }
     if (result >= kConvertBase && result < kConvertBase + ss.convertTargets.size()) {
         const std::wstring& target = ss.convertTargets[result - kConvertBase];
         StartConvert(ss.warm, target,
@@ -5084,6 +5289,7 @@ void LoadSettings() {
     g_settings.convert = Wh_GetIntSetting(L"convert") != 0;
     g_settings.tools = Wh_GetIntSetting(L"tools") != 0;
     g_settings.powerCard = Wh_GetIntSetting(L"powerCard") != 0;
+    g_settings.folderColor = Wh_GetIntSetting(L"folderColor") != 0;
 }
 
 BOOL Wh_ModInit() {
@@ -5124,6 +5330,10 @@ void Wh_ModUninit() {
     g_stopThread.reset();
     CmStopCapture();
     LvGlassJoinAccess();
+    if (HANDLE color = static_cast<HANDLE>(InterlockedExchangePointer(&g_colorThread, nullptr))) {
+        WaitForSingleObject(color, 5000);
+        CloseHandle(color);
+    }
     StopAsk();
     if (g_rename.timer) KillTimer(nullptr, g_rename.timer);
     g_rename = {};

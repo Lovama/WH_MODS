@@ -29,7 +29,7 @@ Marcar aqui a cada item pronto. Palavras dele em `DECISOES.md` ("Lote de 22/12")
 - [x] C. **66 Voltar para a partida** (cartão de vidro com a contagem) e **67 Som ao terminar**: no Som da partida.
 - [x] D. **70 Colar imagem como arquivo** (Ctrl+V numa pasta).
 - [x] E1. **69 Filtrar digitando** (antes só pulava para o nome).
-- [ ] E2. **71 Cor das pastas.**
+- [x] E2. **71 Cor das pastas.**
 - [ ] F. **72 Captura recriada:** desenho, formas (círculo, quadrado), cores, tintas, texto; "deixe cheia de funcionalidades".
 - [ ] G. **Noite, tela apagada:** o Claude trabalha enquanto ele dorme; apagar a tela (ou só o brilho) sem atrapalhar o Claude.
   Ele tem o desligar automático em 5 min: "altere se precisar".

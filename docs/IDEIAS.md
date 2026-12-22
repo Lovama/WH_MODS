@@ -139,7 +139,7 @@ Sugeridas, esperando ele escolher (cada uma diz onde entraria):
     primeiro que começa com a letra. (Explorer GPU)
 70. **[FEITO 22/12] Colar imagem como arquivo:** com uma imagem copiada, Ctrl+V numa pasta cria o PNG ali; Ctrl+Z desfaz. (Área de
     transferência)
-71. **Cor das pastas:** botão direito → Cor; a pasta aparece naquela cor. (Explorer GPU)
+71. **[FEITO 22/12] Cor das pastas:** botão direito → Cor; a pasta aparece naquela cor. (Explorer GPU)
 72. **Desenhar na captura:** seta, texto, marcador e borrão antes de copiar. (Barra de captura)
 73. **[RECUSADO 22/12: "já tenho iCAT nvidia para isso"] Comparar duas imagens:** duas fotos selecionadas + Espaço: uma sobre a outra, com uma divisória que se arrasta. Bom para
     ver o que uma conversão perdeu. (Espiar)
