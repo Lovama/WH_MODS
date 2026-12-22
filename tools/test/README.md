@@ -1,34 +1,80 @@
 # Ferramentas de teste
 
-Compilar uma vez: `tools/test/build.sh` (gera `bin/`, fora do git).
+Compilar uma vez: `tools/test/build.sh` (gera `bin/`, fora do git). Cada ferramenta explica o uso no começo do próprio arquivo.
 
-| Ferramenta | Para quê |
+**PC livre** = toma o mouse, o teclado, a tela ou a janela da frente. Só com o ok do dono (DECISOES): a trava (`livre.ps1`, `tela.py`)
+não deixa começar se alguém mexeu no PC há menos de 1 minuto. Com o ok dele, ou se ele disse que saiu: `LV_TESTE_JA=1`. Teste novo que
+toma o PC começa por ela.
+
+## Por onde começar
+
+| Mexi em… | Rodar |
 |---|---|
-| `card.ps1 -Tool <destino> -Files <arq>` | **Comece por este.** Abre o cartão pelo hospedeiro, faz as ações (padrão: espera e Esc) e responde numa linha: fps, lentos, pior quadro, saída, erros do log, OK/RUIM |
-| `cartoes.ps1 [-Only peek,trim]` | Todos os cartões (Espiar, opções, ferramentas) numa rodada, com as amostras; uma linha por cartão e um resumo. Abre janelas em primeiro plano: PC livre |
-| `amostras.py [--novo]` | Gera as amostras (foto, vídeo, áudio, pdf, zip, pastas) em `%LOCALAPPDATA%\lv-amostras`, nada do dono |
-| `bin/stagehost.exe "<flags> <destino> @lista" fg` | Roda o `lv-stage.dll` como o Explorer faz, em primeiro plano (180 fps). Testar um cartão antes de instalar: um erro aqui não derruba o Explorer |
-| `tooltest.ps1` | Abre um cartão (pelo stagehost com `-Dll`), manda teclas/cliques por mensagem e mostra o log (fps em "quadros:") |
-| `keys.ps1 "win+v" "down" "enter" "fg"` | Teclas de verdade (SendInput); `fg` mostra a classe da janela da frente |
-| `pasteform.ps1 -Out <arquivo>` | Janela com caixa de texto que grava o que foi colado (elevada se aberta pelo shell elevado) |
-| `winmsg.ps1 -Class <classe>` | Retângulo de uma janela, ou tecla/clique por mensagem |
-| `bin/hoverat.exe x y ms ...` | Move o mouse de verdade (o hover do XAML só reage a isso) |
-| `bin/latencia.exe [n] [ms]` | Atraso do mouse do SendInput até a entrada bruta (passa por todos os ganchos de baixo nível): mediana, p99, pior. 19/12: 0,13 / 0,3 / < 0,7 ms com os 7 ganchos |
-| `animacao.py <x0,y0,x1,y1> [--ms N] -- <comando>` | **Fiscal de animação.** Grava cada quadro que o DWM compõe na região (`bin/quadros.exe`, Duplicação da Área de Trabalho, 180 Hz), roda o comando que dispara a animação e julga numa linha: fps, quadros perdidos, mola (passou do ponto/voltou), devagar-rápido-devagar (terços), duração → OK/RUIM. Cartões com `WDA_EXCLUDEFROMCAPTURE` não aparecem: build de teste sem isso |
-| `conversoes.py [destino...] [--office]` | **Teste das conversões.** Cada destino com as amostras pelo `lv-convert.exe --nogui --out` (sem palco), conferindo a saída (existe, abre, formato, tamanho); uma linha por caso. Saídas em `%TEMP%\lv-conversoes`, para a Lixeira no fim. `--office` inclui PDF→Word/texto (abre o Word escondido) |
-| `burst.ps1` + `score.py` | Fotos da barra a cada ~16 ms durante um movimento, e a luminância de cada uma (ver fade, deslize) |
-| `ilha-contador.py [s]` | Simula um download na tabela da ilha (baixando, pausado, pronto, falhou) para ver o contador; sem música tocando |
-| `bin/readprog.exe <ms>` | Mostra a tabela de progresso `Local\lv-convert-progress` (ilha) quando muda |
-| `dbwin.py <s> [filtro]` | Lê o `Wh_Log` dos mods (OutputDebugString) sem o DebugView |
-| `dumpstack.py <dmp>` | Lê um dump do Explorer: exceção, pilha e mods carregados |
-| `simbolos.py <dll> <desloc>...` | Dá nome a quadros de um DLL do Windows (Taskbar.View...) com os PDBs que o Windhawk guardou |
-| `clique-barra.ps1 [-Tries N]` | Reinicia o Explorer e aperta um botão da barra assim que ele aparece; conta as quedas novas. Reproduz a queda "ao ligar o PC" sem reiniciar (15/12: Smooth Motion). Mata o Explorer |
-| `alcas.py [--vigiar s n] [--linhas]` | Alças, memória, GDI e USER do Explorer por tipo; `--vigiar` mostra o que cresce; `--linhas` agrupa as linhas de execução pelo módulo onde começam (vazamentos) |
-| `mods-novos.py [<teste>] [--copia]` | Os 5 mods de 14/12 sem teclado (mensagens às janelas deles): aviso, cartão de atalhos, barra de captura (primeiro plano, conta-gotas, foto), rolagem suave (Editor do Registro), cartão de cópia (`--copia`: 1 GB dentro de `E:\lv-teste-copia`, para a Lixeira no fim). Confere que o Explorer não caiu e o `lv-erros.log`. Usa a tela |
-| `fundo.py [--segundos N]` | **Fundo animado.** Liga o marcador na cópia do mod (ou, sem o mod, roda uma cópia própria com ele) (número do quadro em 8 quadrados pretos/brancos), mostra a área de trabalho (minimiza tudo e devolve depois), grava pela tela e julga numa linha: fps na tela, batidas sem quadro novo, CPU, foto → OK/RUIM. PC livre |
+| um cartão do conversor | `card.ps1 -Tool <destino> -Files <arq>`; a base deles (`ui.inc`) ou antes de uma release: `cartoes.ps1` |
+| uma conversão | `conversoes.py [destino...]` |
+| uma animação | o `lv-quadros.log` (o `saude.py` resume); a curva na tela: `animacao.py` |
+| janelas, Explorer, atalhos | `rede.ps1`; a barra que se esconde: `barra_topo.py`; jogo em tela cheia: `foco.py --teste` |
+| vidro ao vivo | `bin/vidro.exe` e `cartao_parado.py` |
+| um laço, um timer, uma linha nova | `parado.py` (gasto com o PC parado) |
+| algo no Explorer que abre e fecha | `janelas-fundo.ps1` (o que cada janela deixa) e `alcas.py` |
 
-Armadilha: abrir uma janela de teste com `explorer.exe <arquivo>` cria um Explorer "de fábrica" a mais,
-com todos os mods carregados de novo. Prefira janelas abertas direto pelo shell.
+## Cartões e conversões
 
-| `rede.ps1 [-Only maisnovo,maximizar-e,reabrir,maximizar,animacao,centralizar]` | **Testes do dono feitos sozinhos** (20/12): mais novo primeiro e de novo depois de ordenar por nome (Explorer GPU), Ctrl+Shift+T reabre a pasta fechada, Win+E e Paint maximizados, abrir/fechar janela anima a ≥ 165 fps (Window Motion, pelo `lv-quadros.log`), Executar sem maximizar (Centralizar). Abre e fecha só as próprias janelas; teclas de verdade: PC livre, ~40 s |
-| `janelas.py [N=10]` | **Vazamento por janela do Explorer** (20/12): abre e fecha N janelas (Win+E) e mostra MB, alças, GDI e USER que cada uma deixou no Explorer principal. Normal: < 1 MB e ~63 alças. Para achar o culpado: `versoes.py desligar <id>`, esperar ~6 s, medir de novo. Teclas de verdade: PC livre |
+| Ferramenta | Para quê | PC livre |
+|---|---|---|
+| `card.ps1` | Abre um cartão pelo hospedeiro, faz as ações (padrão: espera e Esc) e responde numa linha: fps, lentos, saída, erros, OK/RUIM | sim |
+| `cartoes.ps1 [-Only peek,trim]` | Todos os cartões, uma linha cada | sim |
+| `cartao_parado.py [--acorda]` | Quanto gasta um cartão aberto e parado, e se acorda na hora | sim |
+| `conversoes.py [destino...] [--office]` | Cada destino com as amostras, conferindo a saída (formato, tamanho); saídas para a Lixeira | não |
+| `amostras.py [--novo]` | Gera foto, vídeo, áudio, pdf, zip em `%LOCALAPPDATA%\lv-amostras` | não |
+| `bin/stagehost.exe "<flags> <destino> @lista" fg` | Roda o `lv-stage.dll` como o Explorer faz; um erro não derruba o Explorer | sim |
+| `tooltest.ps1` | O mesmo com teclas e cliques por mensagem e o log na tela | sim |
+| `ilha-contador.py [s]`, `bin/readprog.exe <ms>` | Finge um download na tabela `Local\lv-convert-progress` (pílula da Barra de downloads); mostra a tabela | não |
+
+## Janelas, barra e jogos
+
+| Ferramenta | Para quê | PC livre |
+|---|---|---|
+| `rede.ps1 [-Only ...]` | Os testes do dono feitos sozinhos: mais novo primeiro, reabrir aba, maximizar, animação, centralizar; ~40 s | sim |
+| `mods-novos.py [<teste>] [--copia]` | Aviso, cartão de atalhos, barra de captura, rolagem suave, cartão de cópia, por mensagens | sim |
+| `flip3d.py [voltas] [passos]` | Abre o Alt+Tab 3D, passa as janelas, fecha sem trocar e mede | sim |
+| `foco.py` | Quem tira a tela de um jogo? Sem opção só observa (pode com o dono jogando); `--teste` usa o jogo de mentira (`jogo.exe`); `--volta N` usa o de verdade | `--teste`, `--volta` |
+| `barra_topo.py [--isolar]` | A barra escondida ainda sobe depois da área de trabalho? (P-031) `--isolar` testa cada combinação de mods sem desligar nenhum | sim |
+| `tela_cheia.py <s>` ou `-- <comando>` | Uma janela nossa faz o Windows achar que há um jogo? (P-032) | não |
+| `quem_anima.py [--max] [--jogo]` | Quem anima o minimizar e o restaurar de uma janela (Window Motion × oficial) | sim |
+| `ilha.py [--log] [--perfil] [--travadas] [--troca N]` | Painel da ilha: abre, fecha e mede; troca a DLL N vezes com a barra escondida (P-020) | sim |
+| `clique-barra.ps1 -ReiniciarExplorer` | A queda "ao ligar o PC": **reinicia o Explorer** e clica na barra | sim, e com o ok para reiniciar |
+| `janelas.py [N]` | Memória e alças por janela, com Win+E | sim |
+| `janelas-fundo.ps1 [-N] [-Folder]` | O mesmo fora da tela, com a memória de vídeo; para sozinho se alguém voltar | não (PC parado) |
+| `som.py`, `sons.py [--pagina]` | Som da partida: um jogo de mentira pisca e o mod toca; mede cada som | não (faz som) |
+
+## Medir e investigar
+
+| Ferramenta | Para quê | PC livre |
+|---|---|---|
+| `animacao.py <x0,y0,x1,y1> -- <comando>` | Grava cada quadro que o DWM compõe na região e julga: fps, perdidos, mola, devagar-rápido-devagar | depende do comando |
+| `fundo.py [--segundos N]` | Fundo animado: fps na tela, batidas repetidas, CPU | sim |
+| `bin/vidro.exe` | A peça `lv-vidro` fora dos mods: 0 redesenhos com a tela parada, 180 com algo mexendo atrás | sim |
+| `parado.py [s] [nome]` | Quem acorda e gasta CPU com o PC parado, linha por linha, com o módulo | tela ligada, ninguém mexendo |
+| `amostra.py <pid> <tid ou barra> <s>` | Perfil de uma linha de outro processo: onde o tempo vai, por função | não |
+| `alcas.py [--vigiar s n] [--linhas] [--alvos]` | Alças por tipo; linhas por módulo; para que processos e linhas elas apontam | não |
+| `dumpstack.py <dmp> [--varredura]`, `pilha.py`, `simbolos.py <dll> <desloc>` | Dump do Explorer: exceção, pilha de verdade e nomes | não |
+| `dbwin.py <s> [filtro]` | O `Wh_Log` dos mods sem o DebugView | não |
+| `bin/latencia.exe [n] [ms]` | Atraso do mouse passando por todos os ganchos (19/12: mediana 0,13 ms) | sim |
+| `tela.py [acordar] [livre]` | A tela está ligada? Há quanto tempo ninguém mexe? | não |
+| `keys.ps1 "win+v" "down" "fg"`, `bin/hoverat.exe x y ms`, `winmsg.ps1`, `pasteform.ps1`, `burst.ps1` + `score.py` | Peças soltas: teclas, mouse, mensagens, colar, fotos da barra | sim |
+
+## Armadilhas
+
+- **Tela apagada:** o compositor perde o ritmo e toda medida sai falsa (P-019). `tela.py` confere; as ferramentas acordam a tela.
+- **30 fps** = a janela não tem a frente (o DWM limita). Não é o código.
+- **Não abrir pastas com `explorer.exe`:** cria um Explorer a mais, com todos os mods. Usar Win+E (`keys.ps1`) ou o `janelas-fundo.ps1`.
+- **Programa de teste nunca com o nome `windhawk.exe`:** liga cópias dos mods de ferramenta. O nome do `.exe` também decide quais mods
+  entram nele: qualquer outro nome = Window Motion e Windows Animations; `NVIDIA Web Helper.exe` = só o nosso; `node.exe` = só o oficial;
+  `git.exe` = nenhum. É assim que o `--isolar` funciona.
+- **Mouse deixado na borda de baixo** segura a barra à mostra e estraga a medida seguinte. Terminar com ele no meio da tela.
+- **Flip 3D aberto engole todas as teclas:** o teste sempre fecha com Esc.
+- **PowerShell chamado pelo Bash:** uma lista (`-Only a,b`, `-Actions a,b`) com `-File` chega como uma palavra só; usar
+  `powershell -Command "& ..."` (o `-Only` já se corrige sozinho). E o `exit` de um script incluído com `.` **não para** quem o incluiu.
+- **O cartão `power` desliga o PC de verdade:** só com `LVCONVERT_POWER_DRY=1` (P-018).
+- **Uma ferramenta que roda zero testes tem de dizer RUIM**, não OK.

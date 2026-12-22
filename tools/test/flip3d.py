@@ -9,6 +9,8 @@ volta: rodar com o PC livre.
 """
 import ctypes, ctypes.wintypes as w, os, sys, time
 
+import tela
+
 sys.stdout.reconfigure(encoding='utf-8')
 u = ctypes.windll.user32
 u.FindWindowW.restype = w.HWND
@@ -50,4 +52,5 @@ def main(argv):
 
 
 if __name__ == '__main__':
+    tela.livre()
     sys.exit(main(sys.argv[1:]))

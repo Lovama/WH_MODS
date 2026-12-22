@@ -24,6 +24,8 @@ import time
 
 import numpy as np
 
+import tela
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 EXE = os.path.join(HERE, 'bin', 'quadros.exe')
 PERIOD = 1000.0 / 179.961  # o monitor do dono
@@ -113,4 +115,5 @@ def main(argv):
 
 
 if __name__ == '__main__':
+    tela.acordar()
     sys.exit(main(sys.argv[1:]))

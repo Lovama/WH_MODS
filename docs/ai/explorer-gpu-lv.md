@@ -40,7 +40,7 @@
 - **Mapa** (1887 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/explorer-gpu/explorer-gpu-lv.wh.cpp`): 1938 RegisterFrameHookReleaseMessage · 2103 LvParseHex · 2115 LvRefreshDarkApps · 4201 GetDcHook · 4206 ReleaseDcHook · 9511 NativeShowWindowHook · 9519 NativeShowWindowAsyncHook · 9528 NativeSetWindowPosHook · 9536 NativeDeferWindowPosHook · 9695 RaiseStructureEventHook · 10452 LvThemeValue · 26987 LvSpareDeviceProc · 27027 LvRefillSpareDevice · 27038 LvTakeSpareDevice · 27046 LvSpareDeviceShutdown · 33241 LvEaseAnimation · 33257 LvClearRootEffect · 33266 LvPrimeRootHidden · 33276 LvAnimateRoot · 33294 LvBeginFramePolicies · 33314 LvEntranceAmount · 33328 LvEnsureListBackground · 33374 LvOnPresented · 33390 LvDriveSpaceText · 44911 LvIsVideoPath · 44923 LvVideoFade · 44933 LvVideoRun · 45164 LvVideoStop · 45185 LvVideoPlaying · 45193 LvVideoStopFor · 45197 LvVideoHover · 46587 ColdAttachPaintHook · 46601 ColdAttachGetMessageHook · 46863 FrameHookCleanupSubclass · 46878 ReleaseFrameHookResources · 46992 ReleaseFrameShellViewHook · 47012 ReleaseAllFrameShellViewHooks · 47023 ClearFrameShellViewHooks · 56508 SelectionMenuInvokeHook · 56682 ViewGetItemObjectHook · 56703 ViewGetFolderHook · 56711 ViewItemCountHook · 56730 ViewItemsHook · 56739 ViewGetSelectionHook · 56796 ViewDoRenameHook · 56801 ViewSelectItemHook · 56806 FolderSelectItemHook · 56885 MissingSymbolsDialogHook · 56982 DefViewGetItemsHook · 57006 DefViewBackgroundMenuHook · 57017 DefViewSelectionMenuHook · 57053 NewMenuInitializeHook · 57064 NewItemInvokeHook · 57256 DefViewPopupHook · 57360 DefViewSelectAndEditHook · 57726 TargetReadOnlyHook · 57733 NewItemSubCommandsCreateHook · 57743 CommandBarNavigatedHook · 57793 BarVoidHook · 57799 BarShellViewChangedHook · 57802 BarCommandStateInvalidatedHook · 57805 BarUpdateCommandsHook · 57808 BarInvalidateCommandsHook · 57814 BarNavigationStateHook · 57820 NavBarNavigationStateHook · 57826 BarConnectToViewHook · 57840 BarItemSetEnabledHook · 57878 AnyFolderMenuHook · 57892 FolderMenuCreateHook · 57927 ViewSettingsGetSortHook · 57943 ViewSettingsGetGroupByHook · 57961 DefViewApplyArrangeByHook · 57979 DefViewSetGroupByHook · 57993 InvokeMenuPresenterHook · 58002 DefViewInvokeMenuHook · 58067 StatusViewItemsHook · 58097 InstallSymbolHooks · 58677 TranslateAcceleratorHook · 58746 DispatchHook · 59810 LvAccentColor · 59823 LvSheetElapsedMs · 59827 LvSheetAnimating · 59830 LvSheetAmount · 59836 LvSheetHit · 59844 LvSheetChoose · 59860 LvSheetRender · 59927 LvSheetProc · 59990 LvRegisterSheetClass · 60006 LvSheetCaptureBackdrop · 60054 LvSheetBuildShadow · 60081 LvSheetCreateGraphics · 60130 LvRunCloseSheet · 60199 LvCountExplorerTabs · 60210 LvConfirmCloseFallback · 60230 LvApplyFrameColor · 60259 LvIsTabHost · 60265 LvTabBrowser · 60269 LvTabFolder · 60282 LvReopenRemember · 60290 LvReopenTabClosed · 60314 LvReopenLast · 60335 LvReopenArrived · 60354 LvReopenKeyHook · 60376 LvReopenHookThread · 60394 LvTabSubclass · 60408 LvReopenEnumTabs · 60416 LvReopenShutdown · 60429 LvConfirmCloseSubclass · 60466 LvNavTreeSubclass · 60486 LvIsExplorerNavTree · 60492 LvAttachNavTree · 60500 LvDetachNavTree · 60506 LvNavEnumChildren · 60511 LvCreateWindowExWHook · 60530 LvConfirmEnumFrames · 60550 LvNewestFirstApplies · 60569 LvSortNewestFirst · 60587 LvCreateViewWindow3Hook · 60603 LvCreateViewWindow3Address · 60621 ReleaseHookedModules · … e mais 5
 - **Mudanças em relação ao original** (`upstream/gpu-accelerated-explorer-view, file-explorer-content-animation-pro, confirm-closing-multiple-explorer-tabs`): 1952 linhas novas ou trocadas, em 58 trechos. Os maiores:
   - 59768–60619 (852): struct LvSheet
-  - 44885–45283 (399): struct LvVideoJob
+  - 44886–45284 (399): struct LvVideoJob
   - 33228–33410 (183): LvClearRootEffect()
   - 314–408 (95): struct LvFrameMeter
   - 26977–27057 (81): LvSpareDeviceProc()
@@ -50,7 +50,7 @@
   - 32866–32890 (25): SwipeCurve()
   - 2096–2119 (24): LvParseHex()
   - 48675–48696 (22): if()
-  - 8270–8286 (17): EaseScrollSmoothing()
+  - 8270–8287 (18): EaseScrollSmoothing()
   - 24032–24046 (15): struct SelectionAxisMotion
   - 76–87 (12): - zebraStripes: false
   - 11072–11083 (12): g_animateHover.store(false); // lv: hover snaps on the frame
@@ -64,7 +64,7 @@
   - 34914–34921 (8): LvOnPresented(state);
   - 53701–53707 (7): if (!PresentationVisible(state)) {
   - 60724–60730 (7): LvVideoStop();  // lv
-- **Citado em:** `docs/CONEXOES.md`: 41 (Posição exata de um item — Explorer GPU), 91 (Vidro próprio — Translucent Windows) · `docs/TESTES.md`: 38 (explorer-gpu-lv 1.1.1-lv.1 (curvas sem m), 54 (explorer-gpu-lv 1.1.1-lv.4 (tudo de uma ), 203 (context-menu-lv 1.0-lv.13 + explorer-gpu), 221 (Conexões (2026-12-12): Tema, Espiar com ), 591 (Explorer GPU (lv) lv.8: pastas do mais n), 616 (Explorer GPU (lv) lv.9: reabrir aba fech), 635 (Explorer GPU (lv) lv.10: vídeo na miniat), 647 (Explorer GPU (lv) 1.2.3-lv.11: original )
+- **Citado em:** `docs/CONEXOES.md`: 41 (Posição exata de um item — Explorer GPU), 91 (Vidro próprio — Translucent Windows) · `docs/TESTES.md`: 56 (Explorer GPU (lv) 1.2.3-lv.11: original ), 68 (Explorer GPU (lv) lv.10: vídeo na miniat), 88 (Explorer GPU (lv) lv.9: reabrir aba fech), 113 (Explorer GPU (lv) lv.8: pastas do mais n) · `docs/TESTES-antigos.md`: 41 (explorer-gpu-lv 1.1.1-lv.1 (curvas sem m), 57 (explorer-gpu-lv 1.1.1-lv.4 (tudo de uma ), 206 (context-menu-lv 1.0-lv.13 + explorer-gpu), 224 (Conexões (2026-12-12): Tema, Espiar com )
 
 <!-- /auto -->
 
@@ -188,3 +188,6 @@
     Explorer (alguns MB). `LvSpareDeviceShutdown` no `Wh_ModUninit`.
   - **Armadilha de teste:** `Start-Process explorer.exe <pasta>` pelo shell elevado abre um Explorer **a mais**
     por janela (e fica aberto). Abrir janelas de teste com Win+E (`tools/test/keys.ps1 "win+e"`).
+- **Memória de vídeo por janela (21/12, P-033):** cada janela de pasta fechada deixa ~4,4 MB no Explorer, mas **não é daqui**: na
+  pasta Rede, que este mod não desenha, sobra o mesmo. Os dispositivos D3D daqui são soltos ao fechar (as linhas do driver da
+  NVIDIA não crescem: 195 antes e depois de 60 janelas). Conferir: `tools/test/janelas-fundo.ps1`.

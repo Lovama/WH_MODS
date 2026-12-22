@@ -1,8 +1,8 @@
-"""Simula uma tarefa na tabela de progresso da ilha (contador de downloads), sem baixar nada.
+"""Simula um download na tabela de progresso (a pílula da Barra de downloads), sem baixar nada.
 
 Uso: python tools/test/ilha-contador.py [segundos por estado, padrão 4]
-Mostra na ilha: baixando (55% -> 70%, com velocidade e tempo), pausado, pronto, falhou.
-A ilha só mostra o contador sem música tocando: pausar o player antes.
+Mostra na pílula: baixando (55% -> 70%, com velocidade e tempo), pausado, pronto, falhou. (O nome do arquivo é de quando o
+contador ficava na ilha; desde 19/12 a ilha é só música.)
 """
 import ctypes, os, sys, time
 from ctypes import wintypes

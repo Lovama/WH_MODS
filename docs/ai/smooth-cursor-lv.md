@@ -9,7 +9,7 @@
   - 629: `HWINEVENTHOOK hook = SetWinEventHook(EVENT_OBJECT_NAMECHANGE, EVENT_OBJECT_NAMECHANGE, nullptr, OnCu`
   - 727: `Wh_SetFunctionHook(reinterpret_cast<BYTE*>(dos) + nt->OptionalHeader.AddressOfEntryPoint,`
 - **Mapa** (35 funções): 58 LvFrameClock · 105 Role · 115 LvHandlerFailed · 142 LvThreadJob · 148 LvThreadStart · 164 LvThread · 185 LvFrameMeter · 269 Spinner · 292 Saturation · 298 CursorFile · 308 ReadFileBytes · 323 U32 · 324 U16 · 326 AniFrames · 334 ReadCur · 367 WalkRiff · 390 Tangents · 401 Measure · 528 Release · 535 Hermite · 542 Mix · 552 Show · 595 OnCursorEvent · 599 LoadSettings · 606 Showing · 616 Refresh · 627 Work · 682 KeepAlive · 687 EntryPoint_Hook · 691 IsWindhawkProcess · 701 Wh_ModInit · 732 Wh_ModAfterInit · 756 Wh_ModSettingsChanged · 760 Wh_ModUninit
-- **Citado em:** `docs/TESTES.md`: 547 (Context Menu (lv) 1.0-lv.18 e Bolinha su) · `docs/HISTORICO.md`: 327 (15–16/12: queda ao ligar, vazamento anti)
+- **Citado em:** `docs/TESTES-antigos.md`: 550 (Context Menu (lv) 1.0-lv.18 e Bolinha su) · `docs/HISTORICO.md`: 327 (15–16/12: queda ao ligar, vazamento anti)
 
 <!-- /auto -->
 

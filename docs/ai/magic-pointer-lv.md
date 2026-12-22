@@ -18,10 +18,10 @@
   - 6377–6703 (327): struct RippleGpuConstants
   - 12519–12698 (180): class SelectionFlight
   - 381–469 (89): struct LvFrameMeter
-  - 11941–12019 (79): enum class
+  - 11941–12020 (80): enum class
   - 2–75 (74): @id              magic-pointer-lv
   - 9683–9742 (60): AssistantText()
-  - 15286–15342 (57): const bool flashing = flashHit_ == id;
+  - 15286–15343 (58): const bool flashing = flashHit_ == id;
   - 6767–6820 (54): Tick()
   - 300–347 (48): struct LvFrameClock
   - 13274–13321 (48): FinishFlash()
@@ -29,18 +29,18 @@
   - 8952–8989 (38): StripScheme()
   - 14733–14769 (37): lv: no "add an API key" hint: the questions are asked in the
   - 13397–13431 (35): ResetChips()
+  - 4067–4099 (33): DrawAssistantMark()
   - 15898–15930 (33): struct LvVsync
   - 16496–16528 (33): CloseCardOnClickOutside()
-  - 4067–4097 (31): DrawAssistantMark()
   - 9828–9857 (30): BrowserKeysAllowed()
   - 15211–15239 (29): CascadeAlpha()
   - 9102–9127 (26): if (IsDraftPageUrl(target, CachedElementString(edit.Get(), U
   - 13820–13840 (21): lv: with no question box, the keys pick an option: arrows or
   - 14884–14902 (19): DrawAssistantButton()
+  - 16278–16296 (19): lv: the selection flies into its thumbnail.
   - 15793–15810 (18): lv: the option picked flashes, bold and glowing, then the ca
-  - 16278–16295 (18): lv: the selection flies into its thumbnail.
   - 12850–12866 (17): FlyInto()
-- **Citado em:** `docs/TESTES.md`: 114 (magic-pointer-lv 1.0.5-lv.2 (cartão limp), 125 (magic-pointer-lv 1.0.5-lv.3 (voo da sele), 136 (magic-pointer-lv 1.0.5-lv.4 (só pt-BR/in), 448 (Magic Pointer (lv) 1.0.6-lv.6 (2026-12-1)
+- **Citado em:** `docs/TESTES-antigos.md`: 117 (magic-pointer-lv 1.0.5-lv.2 (cartão limp), 128 (magic-pointer-lv 1.0.5-lv.3 (voo da sele), 139 (magic-pointer-lv 1.0.5-lv.4 (só pt-BR/in), 451 (Magic Pointer (lv) 1.0.6-lv.6 (2026-12-1)
 
 <!-- /auto -->
 
@@ -90,7 +90,7 @@
   anda no `TickAll`). Medido (Win+Shift+G + cursor girando): ripple 179 fps, 1 quadro perdido; o resto 177 fps,
   trabalho 1,8 ms, 21 de 477 atrasados (antes 135 fps, 113 de 388). O que falta para 180 cravado nas outras
   partes (pílula, moldura, cartão) é o desenho delas na CPU, do original.
-  - **Armadilha:** o `check.sh` compila só 64 bits; o `windhawk.exe` é 32 bits e só o `install.sh` compila a x86.
+  - **Armadilha:** o `windhawk.exe` é 32 bits: o `check.sh` compila as duas versões desde 21/12 (antes, só a de 64).
     Uma lambda como função de linha (`CreateThread`) passa no 64 e falha no 32 (precisa `WINAPI`): o install
     falha e a versão velha continua rodando. Conferir a linha "installed".
 - **lv.10 (20/12): ações conforme o app** (opção `appActions`, ligada). O dono pediu "ações diferentes em cada

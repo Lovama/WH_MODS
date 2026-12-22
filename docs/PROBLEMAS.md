@@ -10,6 +10,12 @@ Problema novo: o próximo número, no topo da tabela e no topo da lista. Status:
 
 | ID | Data | Mod | Problema | Status |
 |---|---|---|---|---|
+| P-033 | 21/12 | Explorer do Windows (não é mod nosso) | Cada janela de pasta deixa ~4,4 MB de memória de vídeo | aberto (baixo) |
+| P-032 | 21/12 | lv-convert | Uma conversão contava como jogo em tela cheia: barra fora do topo, pílula sumia | resolvido |
+| P-031 | 21/12 | Window Motion | Barra escondida não subia com o mouse depois de voltar da área de trabalho | resolvido |
+| P-030 | 21/12 | testes | Um teste meu reiniciou o Explorer com o dono no PC | resolvido |
+| P-029 | 21/12 | Windows (desligar) | Desligar leva 1 a 6 min: o Windows zera 24 GB de arquivo de paginação | espera o dono |
+| P-028 | 21/12 | Windows Animations (oficial), Window Motion, Flip 3D | World of Tanks em tela cheia não voltava da área de trabalho | resolvido |
 | P-027 | 21/12 | Window Motion | O Windhawk recusava a página de configurações (texto com ": " sem aspas) | resolvido |
 | P-026 | 21/12 | Windows Animations (oficial) × Window Motion | Dois mods animam minimizar e restaurar | espera o dono |
 | P-025 | 21/12 | vigia | Voltou a versão do mod errado num laço de quedas | resolvido |
@@ -40,6 +46,71 @@ Problema novo: o próximo número, no topo da tabela e no topo da lista. Status:
 
 ---
 
+### P-033 · Cada janela de pasta deixa memória de vídeo no Explorer · aberto (baixo)
+- **Sintoma:** medido em 21/12: cada janela de pasta aberta e fechada deixa ~4,4 MB de memória de vídeo, 0,7 MB de memória e
+  36 a 95 alças no Explorer (Início: 8,8 MB). Não volta sozinho; some quando o Explorer reinicia.
+- **Causa:** não é mod nosso. Na pasta **Rede**, onde o Explorer GPU não desenha nada, sobra o mesmo que na Lixeira, onde ele
+  desenha; no Painel de Controle, que não tem a barra de comandos nova, sobra zero. É a interface nova (WinUI) do Explorer:
+  do Windows ou do File Explorer Styler, que a pinta. Só desligando o Styler por um minuto para saber qual.
+- **Peso real:** 50 janelas num dia são ~220 MB de 12 GB. Não vale mexer.
+- **Como testar:** `powershell -File tools/test/janelas-fundo.ps1 [-Folder "shell:NetworkPlacesFolder"]` (fora da tela).
+- **Lição:** para saber se um mod é o culpado sem desligá-lo, repetir num lugar onde ele não age.
+
+### P-032 · Uma conversão contava como jogo em tela cheia · resolvido
+- **Sintoma:** durante uma conversão, a barra de tarefas saía do topo, os avisos calavam e a pílula da Barra de downloads
+  sumia aos 0,9 s, com a conversão ainda no meio.
+- **Causa:** a janela do palco cobre o monitor inteiro (transparente, invisível ao mouse, nunca ativa). Para o Windows, basta
+  isso para ser um programa em tela cheia; o nosso `LvFullScreen()` acreditava nele.
+- **Solução:** a propriedade `NonRudeHWND` na janela do palco. **Resultado:** estado normal e barra no topo o tempo todo; a
+  pílula fica até o fim da conversão.
+- **Como testar:** `python tools/test/tela_cheia.py 20` (e abrir o que se quer conferir) ou `tela_cheia.py -- <comando>`.
+- **Lição:** janela nossa do tamanho do monitor muda o comportamento do Windows inteiro (CONEXOES).
+
+### P-031 · A barra escondida não subia mais com o mouse · resolvido
+- **Sintoma:** voltar da área de trabalho (Win+D, Win+M) para uma janela, e a barra que se esconde não atendia o mouse na borda
+  de baixo até outra janela ser ativada.
+- **Causa:** com a área de trabalho na frente, o Explorer tira a barra do topo e a devolve quando avalia a próxima janela
+  ativada. O Window Motion esconde a janela (cloak) enquanto anima a volta; escondida, ela não conta, e ele não olha de novo.
+- **Solução:** Window Motion lv.14 repete o aviso de janela ativada quando a janela aparece (`BringTaskbarBack`).
+  **Resultado:** presa em 4 de 4 antes; nenhuma depois.
+- **Como testar:** `python tools/test/barra_topo.py` (toma a tela; `--isolar` testa cada combinação de mods).
+
+### P-030 · Um teste meu reiniciou o Explorer com o dono no PC · resolvido
+- **Sintoma:** 21/12 21:05: ao provar a trava nova dos testes de tela, ela disse "não pode" e os testes rodaram assim mesmo:
+  o Explorer foi reiniciado, pastas e o Paint abriram e fecharam, um Esc foi para o app do Claude. Nada se perdeu.
+- **Causa:** a trava era um script incluído com `.`, e o `exit` lá dentro **não para quem o incluiu**.
+- **Solução:** o `exit` fica em cada teste (`if (-not $livre) { exit 1 }`); o `clique-barra.ps1` só reinicia o Explorer com
+  `-ReiniciarExplorer`. Junto: `cartoes.ps1` e `rede.ps1` com `-Only a,b` pelo Bash rodavam **zero** testes e diziam OK.
+- **Lição:** provar uma trava com um teste que não faça mal se ela falhar. Teste que toma o PC: avisar e esperar o ok
+  (DECISOES).
+
+### P-029 · Desligar e reiniciar levam de 1 a 6 minutos · espera o dono
+- **Sintoma:** os últimos 11 desligamentos: 223, 64, 124, 344, 161, 62, 58, 71, 157, 65 e 60 s. O dono passou a desligar no
+  botão da torre.
+- **Causa:** `ClearPageFileAtShutdown = 1` (em `HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management`):
+  o Windows escreve zeros no arquivo de paginação inteiro, de 24 GB fixos, a cada desligamento. Fechar programas e serviços
+  leva só 4 a 14 s. O SSD quase cheio não é a causa, mas deixa a escrita mais lenta e irregular.
+- **Solução proposta:** voltar ao padrão do Windows (0). Expõe: o que ficou da memória nesse arquivo continua no disco, e quem
+  levar o SSD pode ler. Decisão do dono (é uma proteção).
+- **Como testar:** a linha "Último desligamento" do `saude.py` (acima de 30 s ela diz LENTO).
+- **Lição:** desligar no botão da torre no meio disso corta gravações: foi assim que o `main` zerou (P-003).
+
+### P-028 · World of Tanks em tela cheia não voltava da área de trabalho · resolvido
+- **Sintoma (o dono):** "quando está em tela cheia e eu vou para a área de trabalho e tento voltar para o jogo ele não
+  consegue, abre por meio segundo e volta". No `game.log`: "Unexpectedly lost exclusive fullscreen: minimising!", 31 vezes.
+- **Causa:** o jogo usa a tela exclusiva. Ao voltar, ele a toma; se nesse instante alguém esconde a janela dele (cloak) ou a
+  restaura de fora com `ShowWindowAsync`, ele perde a tela e se minimiza. Três faziam isso: o oficial **Windows Animations**
+  (todo programa), o nosso **Window Motion** (idem) e o **Flip 3D** (pelo Alt+Tab).
+- **Solução:** Window Motion lv.13 e Flip 3D vsync.11 e vsync.12 deixam jogos em paz (peça `lv-jogo`); no Windows Animations,
+  `WorldOfTanks.exe` na lista de exclusão (Windhawk → Windows Animations → Avançado; desfazer: tirar de lá). Nada foi mexido
+  no jogo.
+- **Resultado:** pela barra, 0 de 5 antes e 10 de 10 depois; por Alt+Tab, 0 de 3 e 10 de 10; versão final, 12 de 12 (barra,
+  Alt+Tab, ida e volta rápidas, Win+D → Alt+Tab).
+- **Como testar:** `python tools/test/foco.py --teste` (jogo de mentira com tela exclusiva); com o jogo de verdade aberto na
+  garagem, `foco.py --volta 3` (também `--flip`, `--rapido`, `--area`) e contar as linhas novas no `game.log`.
+- **Lição:** minha primeira teoria (uma janela por cima) estava errada; só tirar um mod de cada vez mostrou os três.
+  Outro jogo de tela exclusiva sofre o mesmo com o Windows Animations ligado: mais um motivo para o P-026.
+
 ### P-027 · Window Motion: página de configurações recusada pelo Windhawk · resolvido
 - **Sintoma:** nenhum visível; o `check.sh` acusou em 21/12, com a lv.11 já no GitHub.
 - **Causa:** descrição "Win+D: as janelas…" sem aspas: em YAML, ": " no meio de um texto começa outro campo.
@@ -49,6 +120,8 @@ Problema novo: o próximo número, no topo da tabela e no topo da lista. Status:
 ### P-026 · Dois mods animam minimizar e restaurar · espera o dono
 - **Sintoma:** medido em 21/12: com o oficial **Windows Animations** e o **Window Motion** ligados, a janela "fantasma" do
   oficial fica ~100 ms por cima da janela já aberta. Com o oficial desligado, só a nossa (230 e 244 ms).
+- **Mais um efeito (P-028):** o oficial derruba jogos em tela cheia exclusiva ao voltar para eles. O World of Tanks está na
+  lista de exclusão dele; qualquer outro jogo assim teria de entrar também.
 - **Solução proposta:** desligar o oficial (o Window Motion já faz tudo o que ele faz). Decisão do dono. Pode ser a causa do
   "Window Motion ainda pisca?" que ele não respondeu.
 - **Lição:** o `conflicts.py` só olhava os nossos mods; agora olha também os 13 oficiais ligados.

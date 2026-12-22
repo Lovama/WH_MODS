@@ -36,7 +36,8 @@ Ao terminar um item, marcar aqui: **(feito em dd/mm)**.
 14. **Renomear em lote:** Numerar, trocar texto, data da foto.
     - **Já existe** no conversor (`rename`, botão direito com 2+ arquivos: Numerar, Substituir, Data, Ajustar).
 15. **Coluna com o tamanho das pastas:** Calcula o tamanho de cada pasta em segundo plano, sem travar.
-    - O mod oficial `explorer-details-better-file-sizes` (instalado, desligado) já mostra tamanho de pasta; ver se basta ligar ou fazer um fork.
+    - O oficial `explorer-details-better-file-sizes` faz isso, mas não está instalado (conferido em 21/12). Instalar é com o ok
+      do dono; ou fazer no Explorer GPU, que já lê a pasta em segundo plano. Voltou à lista de sugestões em 21/12.
 16. **Rolagem suave a 180 Hz:** A roda do mouse no Explorer e em listas antigas desliza suave, sem saltos.
 17. **Miniaturas com fade:** As miniaturas de uma pasta surgem com um leve fade, em vez de aparecer de repente.
 18. **Hash do arquivo no menu:** Botão direito mostra o SHA-256/MD5 do arquivo, com botão de copiar. **(recusada em 20/12: "não vi utilidade")**
@@ -123,8 +124,27 @@ letra e fila, modo jogo, snap animado, aviso de Caps Lock, notificações com vi
 63. **Velocidade da internet no medidor da barra.** **Recusada (21/12: "não").**
 64. **Pontos das áreas de trabalho virtuais na barra (item 4).** **Recusada (21/12: "não uso").**
 
-## Infraestrutura (detalhes no `docs/PLANO.md`)
-- **C:** peças compartilhadas de vidro e relógio.
-- **G:** medidor de fps padrão.
-- **H:** fiscal de animação na tela.
-- **I:** teste das conversões.
+## Noite de 21/12 (depois da revisão geral)
+
+65. **Som quando a partida do World of Tanks vai começar** (pedido do dono). **Feito (21/12, `battle-sound-lv` 1.0).**
+
+Sugeridas, esperando ele escolher (cada uma diz onde entraria):
+66. **Voltar para a partida:** quando o jogo pisca, um cartão de vidro com a contagem até a partida; clicar volta para o jogo.
+    Opção de voltar sozinho. (Som da partida)
+67. **Som ao terminar:** um dos mesmos sons quando acaba uma conversão, uma cópia ou um download longo. (Som da partida, lendo
+    a tabela da Barra de downloads)
+68. **Desligar quando terminar:** no cartão Desligar, "quando o download, a cópia ou a conversão acabar" ou "em 30 min / 1 h",
+    com 60 s para cancelar. (lv-convert `power` + Barra de downloads)
+69. **Filtrar digitando:** numa pasta, digitar deixa só os arquivos com aquele texto; Esc volta. Hoje o Windows só pula para o
+    primeiro que começa com a letra. (Explorer GPU)
+70. **Colar imagem como arquivo:** com uma imagem copiada, Ctrl+V numa pasta cria o PNG ali; Ctrl+Z desfaz. (Área de
+    transferência)
+71. **Cor das pastas:** botão direito → Cor; a pasta aparece naquela cor. (Explorer GPU)
+72. **Desenhar na captura:** seta, texto, marcador e borrão antes de copiar. (Barra de captura)
+73. **Comparar duas imagens:** duas fotos selecionadas + Espaço: uma sobre a outra, com uma divisória que se arrasta. Bom para
+    ver o que uma conversão perdeu. (Espiar)
+74. **Cercas na área de trabalho:** painéis de vidro que agrupam os ícones. Mod novo e grande; só vale com muitos ícones.
+
+## Infraestrutura: feita (C, G, H, I)
+Peças compartilhadas (`shared/`), medidor de quadros (`lv-quadros`), fiscal de animação na tela (`animacao.py`) e teste das
+conversões (`conversoes.py`).

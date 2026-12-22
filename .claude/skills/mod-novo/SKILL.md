@@ -5,8 +5,9 @@ description: Criar um mod novo ou fazer fork de um mod do Windhawk no WH_MODS (o
 
 # Mod novo ou fork
 
-**Antes de escrever:** perguntar ao dono o que ele quer mudar (com opções) e aplicar as regras do
-`CLAUDE.md` (180 Hz pelo tempo do quadro, GPU, sem mola, hover instantâneo, tamanhos nativos, vidro ao vivo).
+**Antes de escrever:** `python tools/jafeito.py <assunto>`; perguntar ao dono o que ele quer mudar (com opções), menos quando
+ele já escolheu e disse para fazer; e aplicar as regras do `CLAUDE.md` (180 Hz pelo tempo do quadro, GPU, sem mola, hover
+instantâneo, tamanhos nativos, vidro ao vivo). **Coisa nova entra no mod que já cobre a área**; mod novo só a pedido dele.
 
 ## Fork
 
@@ -24,8 +25,14 @@ description: Criar um mod novo ou fazer fork de um mod do Windhawk no WH_MODS (o
 ## Mod novo
 
 - Arquivo `mods/<pasta>/<id>-lv.wh.cpp`, versão `1.0`, `@license MIT`.
-- Tool mod (`@include windhawk.exe`): **sem** `@architecture x86-64` (o windhawk.exe é 32 bits) e com uma
-  linha de execução própria que segura o processo.
+- Tool mod (`@include windhawk.exe`): **sem** `@architecture x86-64` (o windhawk.exe é 32 bits), com uma
+  linha de execução própria que segura o processo, e a trava `windhawk-tool-mod_<id>` **espera** o processo velho sair (P-016).
+  O mais novo e curto para copiar o esqueleto: `mods/battle-sound/`.
+- Mod do `explorer.exe`: ele carrega em **todo** Explorer (pastas em processo separado). O que deve existir uma vez só usa a peça
+  `lv-um-so`.
+- Mexe em janelas dos outros (esconder, animar, trazer de volta)? Peça `lv-jogo` antes, e ler "Jogo em tela cheia" e "Barra de
+  tarefas por cima" na `CONEXOES.md`. Cria uma janela do tamanho do monitor? Marca `NonRudeHWND`.
+- Animação: peças `lv-relogio` (o quadro) e `lv-quadros` (a medida). Sem laço nem timer eterno: dormir até um evento.
 - Nunca tratador de evento XAML (`SizeChanged` etc.) num mod que recarrega: ao descarregar, ele aponta
   para código que sumiu e o Explorer cai. Só ganchos e objetos de composição.
 - Logo depois de criar o arquivo: `python tools/shared.py inserir mods/<pasta>/<arquivo> lv-base` (traz
@@ -46,7 +53,8 @@ description: Criar um mod novo ou fazer fork de um mod do Windhawk no WH_MODS (o
 2. Exportar a chave do registro antes de mexer nela:
    `MSYS_NO_PATHCONV=1 reg export "HKLM\SOFTWARE\Windhawk\Engine\Mods\local@<id>" backups/<id>-<data>.reg`.
 3. `tools/install.sh mods/<pasta>/<arquivo>`: instala, confere com o `verify.sh` (carregou? caiu?), grava os padrões das configurações novas e
-   refaz a ficha `docs/ai/<id>.md`. Mudar o padrão no YAML não muda um mod já instalado (o Windhawk guarda
+   refaz a ficha `docs/ai/<id>.md`. Uma lista de textos com um item só também é gravada; lista vazia ou maior, não: o mod trata a
+   lista vazia. Mudar o padrão no YAML não muda um mod já instalado (o Windhawk guarda
    os valores): configurações novas o install grava; trocar o valor de uma existente é no registro, com backup.
 4. `python tools/conflicts.py` (ganchos iguais em dois mods).
 5. Log do mod: `python tools/test/dbwin.py 20 <filtro>`.
@@ -57,5 +65,6 @@ description: Criar um mod novo ou fazer fork de um mod do Windhawk no WH_MODS (o
   como testar. Mod novo: `python tools/ficha.py` cria a ficha e o índice.
 - `docs/TESTES.md` (o que o dono precisa ver), `docs/CONEXOES.md` (se ligar a outro mod), `README.md`
   (a tabela de mods), `docs/PLANO.md` (marcar o item).
-- Commit como Lovama, terminando com a linha `Co-Authored-By` do Claude; push. Nunca `backups/` nem o
-  e-mail real.
+- Os registros do "Gerente do projeto" (CLAUDE.md): ficha, HISTORICO, PROBLEMAS, DECISOES, PLANO, IDEIAS.
+- Commit como Lovama, terminando com a linha `Co-Authored-By` do Claude. **Push só com o sim do dono** (repositório público).
+  Nunca `backups/` nem o e-mail real.

@@ -22,6 +22,11 @@ mudou, sem apagar.
 - **Testes:** o que eu consigo testar, testo sozinho (`tools/test/`). O resto vai para `docs/TESTES.md`. A
   **rodada de testes guiada** ele recusou duas vezes (20/12: "deixe para depois", e "Não" no widget): não oferecer
   de novo; ele pede quando quiser.
+- **Teste que toma o PC (21/12):** "Quando precisar que eu pare de usar o computador, me avise e espere meu ok." Mouse,
+  teclado, tela ou janela da frente: avisar, esperar o ok, e dizer quando acabou. Se ele disser que saiu ("me afastei do PC, não
+  precisa mais pedir permissão"), vale até ele voltar ou eu devolver o PC. Os testes têm trava (`tools/test/livre.ps1`).
+- **Desligar um mod, até por um minuto para isolar um defeito, precisa do ok dele** (21/12: desliguei o Windows Animations por
+  9 min sem pedir). Antes disso, procurar outra prova: repetir num lugar onde o mod não age.
 - **Push:** pergunto antes (o repositório é público). 20/12: "Pode mandar".
 
 ## Recusado (não sugerir)
@@ -76,6 +81,10 @@ ela faz melhor, e os `.md` servindo de guia. **"Não quero te apressar, quero ga
 "teleportando para o mesmo ponto": era um teste meu da barra. **Teste que mexe no mouse, no teclado ou na janela da frente:
 só com ele longe do PC** (`python tools/test/tela.py` diz há quanto tempo ninguém mexe).
 
+No meio da revisão ele pediu mais três coisas (o resultado está no HISTORICO): World of Tanks que não voltava da área de
+trabalho, desligar lento, e o **Som da partida**: "o próprio jogo faz a thumbnail da taskbar piscar vermelho laranja quando
+começa, esse deve ser o trigger, quero ser capaz de escolher o som, mas crie simples modernos para mim (novo mod)".
+
 ## Escolhas por mod
 
 - **Desktop Marquee:** atraso 50, fade 150, velocidade 100, ajustados por ele (19/12). **Não mexer.**
@@ -89,8 +98,8 @@ só com ele longe do PC** (`python tools/test/tela.py` diz há quanto tempo ning
 - **Explorer GPU:** cor de destaque do DWM (não a da `UISettings`, rosada); seleção instantânea (19/12).
 - **File Explorer Styler:** roda a versão corrigida do autor como `local@` até sair o oficial novo (ele deu o
   "sim", 20/12).
-- **Coluna com o tamanho das pastas (15):** o oficial `explorer-details-better-file-sizes` está ligado; ele ainda
-  não disse se basta.
+- **Coluna com o tamanho das pastas (15):** ainda sem escolha dele. O oficial `explorer-details-better-file-sizes` **não está
+  instalado** (conferido em 21/12; os registros diziam "ligado" por engano).
 - **Release v1.6 do conversor:** já publicada em 13/12 (Lovama, tag v1.6, zip com SHA-256 2489d05d…). O registro
   dizia "espera o pronto" por engano até 21/12. A v1.7: o dono disse "Publicar a v1.7" (21/12); publicada no mesmo dia.
 - **Cartão Desligar (21/12):** "não quero que tenha o X para fechar e não quero que possa ser mexido na tela": sem X, fixo; Esc fecha.

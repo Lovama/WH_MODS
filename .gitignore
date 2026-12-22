@@ -3,6 +3,7 @@
 # Binários gerados
 *.exe
 *.dll
+tools/test/bin/
 backups/
 release/
 __pycache__/

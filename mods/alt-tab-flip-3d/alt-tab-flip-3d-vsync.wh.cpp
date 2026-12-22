@@ -2,7 +2,7 @@
 // @id              alt-tab-flip-3d-vsync
 // @name            Flip 3D Alt+Tab (lv)
 // @description     Alt+Tab com janelas ao vivo em 3D, travado no vsync do monitor, sem flashes ao trocar de janela
-// @version         1.8.0-vsync.10
+// @version         1.8.0-vsync.12
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         windhawk.exe
@@ -572,6 +572,31 @@ Baseado no Alt+Tab Flip 3D, de caliberda.
 // ==/WindhawkModSettings==
 
 #include <windows.h>
+// ==lv-shared lv-jogo== (tools/shared.py copia shared/lv-jogo.h; editar lá, não aqui)
+// lv: esta janela é de um jogo (ou de um vídeo) em tela cheia? Vale também minimizada e voltando. A janela dele não se
+// esconde (cloak) nem se restaura com ShowWindowAsync: ele toma a tela exclusiva, perde na hora e se minimiza de novo
+// (World of Tanks: "Unexpectedly lost exclusive fullscreen: minimising!", P-028). Fora da tela, o D3D apaga a marca e
+// devolve o título à janela: o que sobra é o lugar para onde ela volta, o monitor inteiro sem ser maximizada.
+// where: o lugar novo, quando a janela está mudando agora (em coordenadas da tela).
+bool LvIsGameWindow(HWND hwnd, const RECT* where = nullptr) {
+    if (GetPropW(hwnd, L"_D3DFullscreenWindowProp_")) return true;
+    WINDOWPLACEMENT place{sizeof(place)};
+    if (IsZoomed(hwnd) || !GetWindowPlacement(hwnd, &place) || place.showCmd == SW_SHOWMAXIMIZED ||
+        (place.flags & WPF_RESTORETOMAXIMIZED))
+        return false;
+    RECT rect = place.rcNormalPosition;
+    const bool away = !where && IsIconic(hwnd);
+    if (where) rect = *where;
+    else if (!away && !GetWindowRect(hwnd, &rect)) return false;
+    MONITORINFO info{sizeof(info)};
+    const HMONITOR monitor = MonitorFromRect(&rect, MONITOR_DEFAULTTONULL);
+    if (!monitor || !GetMonitorInfoW(monitor, &info)) return false;
+    // O lugar guardado é contado a partir da área de trabalho, não do monitor.
+    if (away) OffsetRect(&rect, info.rcWork.left - info.rcMonitor.left, info.rcWork.top - info.rcMonitor.top);
+    return rect.left <= info.rcMonitor.left && rect.top <= info.rcMonitor.top &&
+           rect.right >= info.rcMonitor.right && rect.bottom >= info.rcMonitor.bottom;
+}
+// ==/lv-shared lv-jogo==
 
 #include <d2d1_3.h>
 #include <d2d1effects_2.h>
@@ -838,6 +863,7 @@ constexpr float kPi = 3.14159265f;
 // CheckRestored).
 constexpr UINT_PTR kRestoreTimerId = 1;
 constexpr UINT kRestoreCheckMs = 60;
+constexpr UINT kGameCheckMs = 400;  // lv: a game takes longer (CheckRestored).
 constexpr int kMaxRestoreTries = 3;
 // Tries again to create the graphics device after it was lost and couldn't be
 // recreated (e.g. while a graphics driver is being installed).
@@ -2621,6 +2647,55 @@ bool IsFullScreenWindow(HWND hwnd, HMONITOR* monitor = nullptr) {
     return true;
 }
 
+// lv: a full-screen game that is minimized, as they are when out of front.
+bool IsAwayGame(HWND hwnd) {
+    return hwnd && IsIconic(hwnd) && LvIsGameWindow(hwnd);
+}
+
+// lv: the desktop or the taskbar is in front: no window of the list is.
+bool IsDesktopInFront(HWND foreground) {
+    WCHAR name[32];
+    if (!foreground || !GetClassNameW(foreground, name, ARRAYSIZE(name))) {
+        return true;
+    }
+    for (PCWSTR shell : {L"Progman", L"WorkerW", L"Shell_TrayWnd",
+                         L"Shell_SecondaryTrayWnd"}) {
+        if (wcscmp(name, shell) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// lv: the windows that were in front, the last one first (see FindWindows).
+// Only used on the switcher's thread. The shell's own notices tell it (the ones
+// the taskbar gets): EVENT_SYSTEM_FOREGROUND is missed now and then when a
+// full-screen game comes to the front.
+struct RecentFront {
+    HWND hwnd;
+    ULONGLONG since;
+};
+std::vector<RecentFront> g_recentFronts;
+ULONGLONG g_desktopSince;  // The desktop, after the first of them.
+UINT g_shellHookMessage;
+
+void OnWindowActivated(HWND hwnd) {
+    const ULONGLONG now = GetTickCount64();
+    if (IsDesktopInFront(hwnd)) {
+        if (g_recentFronts.empty() ||
+            g_desktopSince < g_recentFronts[0].since) {
+            g_desktopSince = now;
+        }
+        return;
+    }
+    std::erase_if(g_recentFronts,
+                  [hwnd](const RecentFront& front) { return front.hwnd == hwnd; });
+    g_recentFronts.insert(g_recentFronts.begin(), {hwnd, now});
+    if (g_recentFronts.size() > 16) {
+        g_recentFronts.pop_back();
+    }
+}
+
 // Sets a color matrix effect to scale * value + offset on the colors.
 void SetColorMatrix(ID2D1Effect* effect, float scale, float offset) {
     effect->SetValue(D2D1_COLORMATRIX_PROP_COLOR_MATRIX,
@@ -2972,6 +3047,7 @@ class Switcher {
     // CheckRestored).
     HWND m_restoreWnd = nullptr;
     int m_restoreTries = 0;
+    bool m_restoreGame = false;  // lv
 
     // Window icons, kept across sessions (see GetIconBitmap). The pixels are
     // null for windows without an icon. They're kept when the device changes;
@@ -3386,6 +3462,13 @@ bool Switcher::CreateOverlay() {
     // at a higher integrity level than explorer.
     ChangeWindowMessageFilterEx(m_hwnd, g_hotkeyMessage, MSGFLT_ALLOW,
                                 nullptr);
+
+    // lv: which window was in front before (see FindWindows).
+    g_shellHookMessage = RegisterWindowMessageW(L"SHELLHOOK");
+    if (!RegisterShellHookWindow(m_hwnd)) {
+        Wh_Log(L"RegisterShellHookWindow failed: %u", GetLastError());
+    }
+    OnWindowActivated(GetForegroundWindow());
 
     BOOL disableTransitions = TRUE;
     DwmSetWindowAttribute(m_hwnd, DWMWA_TRANSITIONS_FORCEDISABLED,
@@ -4043,6 +4126,7 @@ void Switcher::Shutdown() {
     m_wicFactory = nullptr;
     m_hdrFactory = nullptr;
     if (m_hwnd) {
+        DeregisterShellHookWindow(m_hwnd);
         DestroyWindow(m_hwnd);
         m_hwnd = nullptr;
     }
@@ -4131,6 +4215,13 @@ LRESULT Switcher::HandleMessage(HWND hwnd,
                                 LPARAM lParam) {
     if (msg == g_hotkeyMessage && g_hotkeyMessage) {
         OnHotkey(wParam);
+        return 0;
+    }
+    if (msg == g_shellHookMessage && g_shellHookMessage) {
+        if (wParam == HSHELL_WINDOWACTIVATED ||
+            wParam == HSHELL_RUDEAPPACTIVATED) {
+            OnWindowActivated((HWND)lParam);
+        }
         return 0;
     }
 
@@ -4396,12 +4487,15 @@ void Switcher::OnStart(WPARAM flags) {
     const int count = (int)m_items.size();
     // The window in front comes first, and Alt+Tab goes to the next one. When
     // it was left out for being on another monitor, the first one is next.
+    // lv: and also from the desktop, which isn't in the list.
     const bool frontLeftOut =
         m_settings.currentMonitorOnly && !m_allMonitors &&
         m_previousForeground && m_items[0]->hwnd != m_previousForeground &&
         MonitorFromWindow(m_previousForeground, MONITOR_DEFAULTTONEAREST) !=
             m_monitorHandle;
-    m_target = count > 1 ? (backwards ? count - 1 : (frontLeftOut ? 0 : 1)) : 0;
+    const bool toFirst =
+        frontLeftOut || IsDesktopInFront(m_previousForeground);
+    m_target = count > 1 ? (backwards ? count - 1 : (toFirst ? 0 : 1)) : 0;
     m_scroll = (double)m_target;
     m_velocity = 0;
     m_wheelRemainder = 0;
@@ -4950,6 +5044,51 @@ std::vector<std::pair<HWND, bool>> Switcher::FindWindows(
                            });
     if (it != context.windows.end()) {
         std::rotate(context.windows.begin(), it, it + 1);
+    }
+    // lv: the window that was in front before. From another window, the Z order
+    // has it next, except for a full-screen game: those minimize themselves
+    // when they're left, which puts them last. From the desktop (Win+D, which
+    // turns the Z order around), it goes first.
+    const bool desktop = IsDesktopInFront(m_previousForeground);
+    HWND front =
+        desktop ? nullptr : GetAncestor(m_previousForeground, GA_ROOTOWNER);
+    auto& windows = context.windows;
+    auto last = windows.end();
+    ULONGLONG until = desktop ? g_desktopSince : 0;
+    for (const RecentFront& recent : g_recentFronts) {
+        HWND root = GetAncestor(recent.hwnd, GA_ROOTOWNER);
+        if (!root || root == front) {
+            continue;
+        }
+        auto found = std::find_if(
+            windows.begin(), windows.end(), [root](const auto& window) {
+                return GetAncestor(window.first, GA_ROOTOWNER) == root;
+            });
+        if (found == windows.end()) {
+            continue;  // Not one of the list: the Start menu, a closed window.
+        }
+        if (IsAwayGame(found->first)) {
+            last = found;
+            break;
+        }
+        if (!desktop) {
+            break;
+        }
+        if (last == windows.end()) {
+            last = found;
+        }
+        // While Win+D minimizes a game, another window can be in front for a
+        // moment: it isn't the one that was left.
+        if (until > recent.since + 1500) {
+            break;
+        }
+        until = recent.since;
+    }
+    if (last != windows.end()) {
+        auto place = windows.begin() + (desktop ? 0 : 1);
+        if (last > place) {
+            std::rotate(place, last, last + 1);
+        }
     }
     return std::move(context.windows);
 }
@@ -5608,7 +5747,10 @@ void Switcher::BeginClose(bool commit) {
     // hidden ones, whose virtual desktop or workspace is switched to.
     m_activatedEarly = false;
     m_landWnd = nullptr;
+    // lv: a full-screen game only lands its card: it comes back at the end,
+    // with the overlay gone (see FinishClose).
     HWND target = CommitTarget();
+    const bool game = IsAwayGame(target);
     const int selected = SelectedIndex();
     const bool hidden = m_commit && selected >= 0 && m_items[selected]->hidden;
     const bool topmost =
@@ -5617,11 +5759,13 @@ void Switcher::BeginClose(bool commit) {
         // Its card lands where it comes back (see FlatPose), and it comes
         // back without Windows' animation. An always-on-top one comes back
         // only at the end, right where the card stopped (see FinishClose).
-        SuppressMinimizeAnimation();
-        MarkMotionSkip(target);
+        if (!game) {
+            SuppressMinimizeAnimation();
+            MarkMotionSkip(target);
+        }
         m_landWnd = target;
     }
-    if (target && !hidden && !topmost) {
+    if (target && !hidden && !topmost && !game) {
         ActivateWindow(target);
         m_activatedEarly = true;
     }
@@ -5640,6 +5784,14 @@ HWND Switcher::CommitTarget() const {
 void Switcher::FinishClose() {
     HWND target = m_activatedEarly ? nullptr : CommitTarget();
     m_activatedEarly = false;
+    if (IsAwayGame(target)) {
+        // lv: it takes the whole screen by itself, with nothing over it.
+        HideOverlay();
+        DwmFlush();
+        ActivateWindow(target);
+        EndSession();
+        return;
+    }
     if (target) {
         ActivateWindow(target);
         // Give DWM a frame to bring the window up before revealing it.
@@ -5730,6 +5882,19 @@ void Switcher::ActivateWindow(HWND hwnd) {
     // restore asked for before that can leave the window activated but still
     // minimized (console windows do).
     SendDummyKeyPress();
+    if (IsAwayGame(hwnd)) {
+        // lv: the way the taskbar does it (SC_RESTORE), once. Restored with
+        // ShowWindowAsync, a game loses the exclusive screen as soon as it
+        // takes it and minimizes itself: World of Tanks stayed 1 time in 5,
+        // against 5 in 5 like this (docs/PROBLEMAS.md P-028).
+        StopRestoreCheck();
+        SwitchToThisWindow(hwnd, TRUE);
+        m_restoreWnd = hwnd;
+        m_restoreGame = true;
+        m_restoreTries = 0;
+        SetTimer(m_hwnd, kRestoreTimerId, kGameCheckMs, nullptr);
+        return;
+    }
     const bool minimized = IsIconic(hwnd);
     if (minimized) {
         ShowWindowAsync(hwnd, SW_RESTORE);
@@ -5738,6 +5903,7 @@ void Switcher::ActivateWindow(HWND hwnd) {
     // (e.g. while a fullscreen game holds on to it): check, and try again.
     if (!SetForegroundWindow(ActivationTarget(hwnd)) || minimized) {
         m_restoreWnd = hwnd;
+        m_restoreGame = false;
         m_restoreTries = 0;
         SetTimer(m_hwnd, kRestoreTimerId, kRestoreCheckMs, nullptr);
     }
@@ -5757,6 +5923,21 @@ void Switcher::CheckRestored() {
     HWND hwnd = m_restoreWnd;
     if (!hwnd || !IsWindow(hwnd)) {
         StopRestoreCheck();
+        return;
+    }
+    if (m_restoreGame) {
+        // lv: the request is lost while another game lets go of the screen.
+        // Only asked again while this one is minimized and out of front: once
+        // it's coming back, another restore takes the screen from it.
+        if (!IsIconic(hwnd) || m_restoreTries >= kMaxRestoreTries) {
+            StopRestoreCheck();
+            return;
+        }
+        m_restoreTries++;
+        if (GetForegroundWindow() != hwnd) {
+            SendDummyKeyPress();
+            SwitchToThisWindow(hwnd, TRUE);
+        }
         return;
     }
     HWND popup = ActivationTarget(hwnd);

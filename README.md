@@ -37,6 +37,12 @@ instantâneo. Tamanhos de texto e linhas iguais aos do Windows.
 | [Luzes RGB](mods/rgb-lights/rgb-lights-lv.wh.cpp) | Apaga as luzes das memórias e da placa de vídeo ao ligar o PC; Cor fixa, Respirar, Arco-íris e Escurecido nas configurações, pelo motor do OpenRGB escondido | próprio |
 | [Centralizar Novas Janelas (lv)](mods/center-new-windows/center-new-windows-lv.wh.cpp) | Janelas novas que podem ser maximizadas abrem maximizadas (não F11); as outras abrem centralizadas | fork de center-new-windows (DanIsOnGit) |
 | [Clique no medidor](mods/clock-meter-click/clock-meter-click-lv.wh.cpp) | Os números de CPU, GPU e RAM ao lado do relógio (do Taskbar Clock Customization) abrem o Gerenciador de Tarefas na aba Desempenho; o cantinho da barra também (esquerdo Processos, meio Detalhes; direito abre a Luz noturna) | próprio |
+| [Barra de captura](mods/capture-bar/capture-bar-lv.wh.cpp) | Win+Shift+S abre uma barra de vidro: recorte, janela, tela inteira, atraso, conta-gotas, régua, gravar vídeo pela GPU e GIF | próprio |
+| [Cartão de cópia](mods/copy-card/copy-card-lv.wh.cpp) | As cópias do Explorador num cartão de vidro (velocidade, tempo, pausar, cancelar) e um aviso de Desfazer depois de apagar, mover ou renomear | próprio |
+| [Avisos de vidro](mods/glass-osd/glass-osd-lv.wh.cpp) | Volume, volume por app e brilho num cartão de vidro; bateria dos fones, disco quase cheio e GPU quente | próprio |
+| [Atalhos ao segurar Win](mods/win-hold-shortcuts/win-hold-shortcuts-lv.wh.cpp) | Segurar a tecla Windows mostra um cartão com os atalhos do Windows, do Explorador e dos mods, com busca | próprio |
+| [Rolagem suave](mods/smooth-scroll/smooth-scroll-lv.wh.cpp) | A roda do mouse desliza nas listas antigas (painel de navegação, Regedit, MMC), sem saltos | próprio |
+| [Som da partida](mods/battle-sound/battle-sound-lv.wh.cpp) | Um som curto quando a partida do World of Tanks vai começar e você está fora do jogo: 8 sons ou o seu arquivo | próprio |
 
 O [lv-convert](converter/lv-convert.cpp) é o conversor por trás do Context
 Menu. Imagens, PDF e áudio são convertidos no processador; vídeo é
@@ -49,8 +55,8 @@ recodificar quando dá), Organizar pasta e Achar duplicados. Nada é apagado
 sem volta: Ctrl+Z na pasta, Lixeira ou uma cópia nova ao lado.
 
 Os mods se conectam por contratos pequenos (tema, posição dos ícones,
-progresso na ilha, uma animação só), descritos em
-[docs/CONEXOES.md](docs/CONEXOES.md).
+progresso na Barra de downloads, uma animação só, jogos em tela cheia),
+descritos em [docs/CONEXOES.md](docs/CONEXOES.md).
 
 ## Estrutura
 
@@ -58,8 +64,9 @@ progresso na ilha, uma animação só), descritos em
 mods/        um mod por pasta (<mod>/<id>.wh.cpp)
 converter/   lv-convert.cpp (gera lv-convert.exe e lv-stage.dll) e tools/ (as ferramentas do menu)
 upstream/    os originais em que as versões próprias se basearam, para comparar
-tools/       check.sh, install.sh, build-converter.sh, conflicts.py, upstream-check.py
-docs/        TESTES.md (o checklist de cada versão), CONEXOES.md (os contratos entre mods)
+shared/      peças de código iguais em vários mods (vidro ao vivo, relógio de quadros...)
+tools/       check.sh, install.sh, build-converter.sh, conflicts.py, upstream-check.py; test/ (as ferramentas de teste)
+docs/        CONEXOES.md (os contratos entre mods), ai/ (uma ficha por mod), PROBLEMAS.md, HISTORICO.md
 INSTALAR.md  como instalar em outro PC
 ```
 

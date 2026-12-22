@@ -9,14 +9,14 @@ onde roda, configurações, ganchos, mapa do código com linhas, regiões mudada
 original em upstream/, onde os docs citam o mod) e notas escritas à mão fora dele, que o
 script nunca toca. Rodar depois de mudar um mod (o install.sh já roda).
 """
-import difflib, os, re, sys
+import os, re, subprocess, sys, tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import where  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, 'docs', 'ai')
-DOCS = ['docs/CONEXOES.md', 'docs/TESTES.md', 'docs/HISTORICO.md']
+DOCS = ['docs/CONEXOES.md', 'docs/TESTES.md', 'docs/TESTES-antigos.md', 'docs/HISTORICO.md']
 BEGIN, END = '<!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->', '<!-- /auto -->'
 
 # Originais (upstream/) de cada fork; o mesmo mapa do upstream-check.py, mas só os que têm cópia.
@@ -67,8 +67,17 @@ def lv_regions(ours, originals):
             base += read(p)
     if not base:
         return None, 0
-    sm = difflib.SequenceMatcher(None, [x.strip() for x in base], [x.strip() for x in ours], autojunk=False)
-    spans = [(j1, j2) for tag, i1, i2, j1, j2 in sm.get_opcodes() if tag in ('replace', 'insert') and j2 > j1]
+    # O git compara em milésimos; o difflib levava 10 s para as 8 fichas, em todo começo de sessão.
+    with tempfile.TemporaryDirectory() as tmp:
+        pair = [os.path.join(tmp, n) for n in ('original', 'nosso')]
+        for name, text in zip(pair, (base, ours)):
+            with open(name, 'w', encoding='utf-8', newline='\n') as fh:
+                fh.write('\n'.join(x.strip() for x in text) + '\n')
+        diff = subprocess.run(['git', 'diff', '--no-index', '--no-ext-diff', '-U0', '--histogram', *pair], capture_output=True).stdout
+    spans = []
+    for start, count in re.findall(rb'^@@ -\S+ \+(\d+)(?:,(\d+))? @@', diff, re.M):
+        if (n := int(count or 1)):
+            spans.append((int(start) - 1, int(start) - 1 + n))
     merged = []
     for a, b in spans:
         if merged and a - merged[-1][1] <= 12:

@@ -7,6 +7,7 @@
 # mola:  island: física amortecida; com "Elastic animation effect" desligado (configuração, 2026-12-14) não passa
 #        do ponto. explorer-gpu: indicador do gesto de voltar no touchpad (acompanha o dedo).
 #        taskbar-smooth-motion: "hoverSpring" é só o nome antigo da configuração (agora instantâneo).
+# jogo:  a janela do app de IA, do player e do navegador (nunca a de um jogo) e a do próprio Executar (21/12).
 # xaml:  styler: RefreshThemeResourceEntries já tem try no corpo.
 mods/alt-tab-flip-3d/alt-tab-flip-3d-vsync.wh.cpp|timer|double m_refreshInterval = 1.0 / 60;
 mods/clipboard/clipboard-lv.wh.cpp|timer|for (int i = 0; i < 10 && !(open = OpenClipboard(hwnd)); i++) Sleep(15);
@@ -216,3 +217,13 @@ mods/explorer-gpu/explorer-gpu-lv.wh.cpp|mola|SpringLoad(*s, HitItem(*s, point))
 mods/explorer-gpu/explorer-gpu-lv.wh.cpp|hover|!state.hoverAnimationActive) return false;
 mods/explorer-gpu/explorer-gpu-lv.wh.cpp|hover|int(pointerChanged),int(repaint),int(state.hoverAnimationActive),
 tools/test/src/vidro.cpp|timer|for (int i = 0; i < 100 && g_borderless < 2; i++) Sleep(20);
+mods/context-menu/context-menu-lv.wh.cpp|jogo|if (IsIconic(search.found)) ShowWindow(search.found, SW_RESTORE);
+mods/island-media-controls/island-media-controls-lv.wh.cpp|jogo|if (IsIconic(search.found)) ShowWindow(search.found, SW_RESTORE);
+mods/magic-pointer/magic-pointer-lv.wh.cpp|jogo|if (IsIconic(window)) ShowWindow(window, SW_RESTORE);
+mods/modern-run-dialog-ui/modern-run-dialog-ui-lv.wh.cpp|jogo|DwmSetWindowAttribute(hWnd, DWMWA_CLOAK, &val, sizeof(val));
+mods/modern-run-dialog-ui/modern-run-dialog-ui-lv.wh.cpp|jogo|DwmSetWindowAttribute(host, DWMWA_CLOAK, &value, sizeof(value));
+mods/modern-run-dialog-ui/modern-run-dialog-ui-lv.wh.cpp|jogo|ShowWindow_Orig(state->hDlg, SW_RESTORE);
+mods/modern-run-dialog-ui/modern-run-dialog-ui-lv.wh.cpp|jogo|ShowWindow(state->hDlg, SW_RESTORE);
+mods/modern-run-dialog-ui/modern-run-dialog-ui-lv.wh.cpp|jogo|ShowWindow(hWnd, IsZoomed(hWnd) ? SW_RESTORE : SW_MAXIMIZE);
+tools/test/src/moldura.cpp|timer|ShowWindow(h, SW_SHOWMAXIMIZED); SetTimer(h, 1, (UINT)_wtoi(c) * 1000, nullptr);
+tools/test/src/pisca.cpp|timer|Sleep(10);

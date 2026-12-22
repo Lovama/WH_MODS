@@ -60,15 +60,16 @@ arquivos; o que não estiver neles se perde.
   definido) e `python tools/where.py -f <arquivo> [filtro]` (sumário com linhas).
 - Compilar e instalar eu mesmo, depois de cada mudança, pelo Bash (elevado; o
   `bash` do PowerShell é o WSL e falha):
-  - mods: `tools/check.sh <mod>` e `tools/install.sh <mod>` (grava os padrões
-    das configurações novas e refaz o bloco automático da ficha).
+  - mods: `tools/check.sh <arquivo .wh.cpp>` (compila 32 e 64 bits) e `tools/install.sh <arquivo>` (grava os
+    padrões das configurações novas e refaz o bloco automático da ficha).
   - conversor: `tools/build-converter.sh` (gera `lv-convert.exe` e
     `lv-stage.dll` em `%LOCALAPPDATA%\Programs\lv-convert`).
 - Conferências automáticas (não pular):
   - `tools/check.sh` roda o **fiscal das regras** (`tools/regras.py`: mola,
     animação por timer, hover com fade, `BrushTransition`, tratador XAML sem
     `try`, linha de execução com WinRT sem `try`, mod de ferramenta com
-    `@architecture`, texto > 14 px). Caso novo
+    `@architecture` ou que não espera o processo velho, texto > 14 px, configuração que
+    o Windhawk recusaria, janela escondida ou restaurada sem saber se é de um jogo). Caso novo
     para o build; um caso conferido e aceito vai para `tools/regras-ok.txt`.
   - `tools/install.sh` termina com `tools/verify.sh`: a DLL nova carregou? o
     processo caiu? algum tratador falhou? Uma linha, OK ou RUIM.
@@ -82,9 +83,12 @@ arquivos; o que não estiver neles se perde.
   voltar <id>` reinstala a anterior). A tarefa `lv-vigia` (`tools/vigia.py`)
   volta sozinha o mod suspeito num laço de quedas do Explorer, mede o Explorer
   (vazamentos) e tira retratos das configurações (`tools/config.py mudou`).
+- **Teste que toma o mouse, o teclado, a tela ou a janela da frente: avisar o dono e esperar o ok**, e dizer quando
+  acabou. Se ele disse que saiu, vale até ele voltar. Os testes têm trava (`livre.ps1`, `tela.py`); com o ok, `LV_TESTE_JA=1`.
+- **Desligar um mod (até o oficial, até por um minuto) ou mudar o Windows: só com o ok dele.** Para isolar um defeito,
+  antes procurar outra prova (`barra_topo.py --isolar`; repetir onde o mod não age).
 - Depois de mexer na base dos cartões (`ui.inc`) ou antes de uma release:
-  `powershell -NoProfile -File tools/test/cartoes.ps1` (todos os cartões, com
-  o PC livre: abre janelas em primeiro plano).
+  `powershell -NoProfile -File tools/test/cartoes.ps1` (todos os cartões).
 - Todo tratador de evento XAML (e `TryEnqueue`) começa com `try {` e termina em
   `catch (...) { LvHandlerFailed(...) }`: uma exceção que escapa derruba o
   Explorer inteiro (0xc000027b). O `LvHandlerFailed` grava em `lv-erros.log`.
@@ -96,22 +100,21 @@ arquivos; o que não estiver neles se perde.
   mod. Mod novo: `python tools/shared.py inserir <mod> lv-base`.
 - Receitas (skills do projeto em `.claude/skills/`): `testar-cartao`,
   `mod-novo` (também fork e versão nova), `queda-explorer`, `publicar-release`.
-- Testes: as ferramentas ficam em `tools/test/` (README lá). Não recriar no
-  scratchpad. O que só se confirma vendo a tela vai para `docs/TESTES.md`
-  (o dono testa). Antes, tentar automatizar: `tools/test/rede.ps1` (comportamento:
-  janelas, Explorer, teclas), `cartoes.ps1` (cartões), `conversoes.py`, `janelas.py`
-  (vazamento por janela do Explorer), `animacao.py` (curva/fps na tela).
+- Testes: o `tools/test/README.md` diz qual ferramenta usar para cada mudança. Não recriar no scratchpad. O que só se
+  confirma vendo a tela vai para o topo do `docs/TESTES.md` (o dono testa).
 - Relógio: todo laço de animação numa linha própria espera o quadro com a peça `lv-relogio`
   (`LvFrameClock clock; ... if (!clock.Wait(stop)) break;`), nunca uma cópia da espera do compositor.
 - Medidor de quadros: todo laço de animação novo usa a peça `lv-quadros`
   (`Begin`/`End`/`Report`); o `saude.py` lê o `%LOCALAPPDATA%\lv-quadros.log`. Ritmo
-  abaixo de 5 ms = laço sem esperar (erro); nos mods de vidro o ritmo é o da captura
-  do fundo e o que vale é o trabalho (< 5,6 ms).
+  abaixo de 5 ms = laço sem esperar (erro). O que só desenha quando algo muda (vidro com o fundo parado, barra de
+  captura) é julgado pelo trabalho (< 5,6 ms): lista `ON_DEMAND` no `saude.py`.
+- **Só trabalhar quando algo muda:** nada de laço ou timer eterno perguntando; dormir até um evento. Conferir com
+  `python tools/test/parado.py`.
 - Antes de mexer no registro de um mod, exportar a chave para `backups/`
   (só local, no `.gitignore`). Git Bash converte `/y` e `HKLM\…` em caminhos:
   `MSYS_NO_PATHCONV=1 reg …`. A chave de um mod é
   `HKLM\SOFTWARE\Windhawk\Engine\Mods\local@<id>`.
-- `python tools/conflicts.py` depois de mudar ganchos (o `check.sh` já roda);
+- `python tools/conflicts.py` (o `check.sh` já roda) olha os ganchos dos nossos mods e dos oficiais ligados;
   versão nova de um original: `python tools/upstream-merge.py <id>`.
 - Ao terminar algo importante: atualizar as **Notas** da ficha, o
   `docs/PLANO.md` e o que mais o item tocar. O que não estiver num `.md` se
@@ -121,6 +124,8 @@ arquivos; o que não estiver neles se perde.
 - Armadilhas que valem para tudo:
   - `windhawk.exe` é 32 bits: mod de ferramenta sem `@architecture x86-64`,
     e com uma linha de execução própria, senão o processo fecha.
+  - Janela de um jogo em tela cheia não se esconde nem se restaura por fora (P-028), quem esconde uma janela que volta
+    avisa a barra (P-031), e janela nossa do tamanho do monitor leva a marca `NonRudeHWND` (P-032): ver CONEXOES.
   - Processo sem a janela em primeiro plano: o DWM aceita só 30 quadros/s.
     Por isso as animações do conversor rodam dentro do Explorer (`lv-stage.dll`).
   - Um Explorer aberto pelo shell elevado é outro processo, com todos os mods,
@@ -154,8 +159,10 @@ tools/                   check, install, build-converter, conflicts, upstream-ch
 tools/githooks/          trava de commit
 shared/                  peças compartilhadas (lv-base: LvHandlerFailed, LvThread; lv-vidro: o vidro
                          ao vivo dos cartões; lv-quadros: medidor de quadros → lv-quadros.log;
-                         lv-relogio: LvFrameClock, o relógio de 180 Hz para laços de animação)
-tools/test/              ferramentas de teste (hospedeiro da DLL, teclas, mouse, fotos, dumps)
+                         lv-relogio: LvFrameClock, o relógio de 180 Hz para laços de animação;
+                         lv-um-so: um Explorer só; lv-na-linha: rodar na linha da barra;
+                         lv-tela-cheia: há um jogo na frente?; lv-jogo: esta janela é de um jogo?)
+tools/test/              ferramentas de teste (README lá: o que rodar para cada mudança)
 .claude/skills/          receitas: testar-cartao, mod-novo, queda-explorer, publicar-release
 docs/ai/                 uma ficha por mod (ler antes do código)
 docs/PLANO.md            o painel: o que está vivo (primeiro arquivo da sessão)
@@ -164,7 +171,7 @@ docs/PROBLEMAS.md        cada problema: sintoma, causa, solução, resultado, li
 docs/IDEIAS.md           ideias de mods para pedir (numeradas)
 docs/HISTORICO.md        diário das sessões (pedido, o que foi feito, commits)
 docs/CONEXOES.md         os contratos entre os mods (ler antes de ligar dois mods)
-docs/TESTES.md           checklist de cada versão (o dono testa)
+docs/TESTES.md           o que só o dono vê, o mais novo em cima (TESTES-antigos.md: arquivo)
 ```
 
 ## Como as peças conversam

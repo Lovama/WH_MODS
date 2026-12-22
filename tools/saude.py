@@ -8,6 +8,7 @@ Mostra: o Windhawk está rodando? quedas do Explorer (e laços de quedas), trata
 do fiscal de regras, mudanças sem commit e itens abertos no PLANO. Só lê; não muda nada.
 """
 import datetime, json, os, re, subprocess, sys
+from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = r'C:\ProgramData\Windhawk\ModsSource'
@@ -80,10 +81,16 @@ def handler_errors(days):
     return rows
 
 
+# Só desenham quando algo muda (o mouse anda, o fundo do vidro se mexe): o ritmo é o de quem muda, e o que vale é o
+# trabalho de cada quadro, que tem de caber em um ciclo da tela (5,6 ms).
+ON_DEMAND = {('capture-bar-lv', 'barra'), ('glass-osd-lv', 'aviso'), ('modern-run-dialog-ui-lv', 'vidro'),
+             ('copy-card-lv', 'cartão'), ('win-hold-shortcuts-lv', 'cartão')}
+
+
 def frames(days):
     """Os laços de animação (peça lv-quadros) fora do normal, só da versão instalada de cada mod, um por linha.
     Solto: mais de 200 fps (laço sem esperar a tela: gasta à toa). Lento: a mediana abaixo de 165 fps ou, em metade
-    das vezes, mais de 1 em 10 quadros atrasados. O "trabalho" não conta: em alguns laços inclui a espera."""
+    das vezes, mais de 1 em 10 quadros atrasados. O "trabalho" só conta nos ON_DEMAND: em alguns laços inclui a espera."""
     p = os.path.join(os.environ.get('LOCALAPPDATA', ''), 'lv-quadros.log')
     if not os.path.exists(p):
         return []
@@ -98,18 +105,20 @@ def frames(days):
     loops, total = {}, 0
     for ln in open(p, encoding='utf-8', errors='replace'):
         m = re.match(r'(\S+ \S+) (\S+) (.+?): (\d+) quadros, ritmo [\d.]+ ms \((\d+) fps\), pior [\d.]+ ms, '
-                     r'(\d+) acima', ln)
+                     r'(\d+) acima de 1,5 quadro; trabalho ([\d.]+)', ln)
         if m and m[1] >= max(lim, since.get(m[2], '')) and int(m[4]) >= 30:
-            loops.setdefault((m[2].replace('local@', ''), m[3]), []).append((int(m[5]), int(m[6]) / int(m[4])))
+            loops.setdefault((m[2].replace('local@', ''), m[3]), []).append((int(m[5]), int(m[6]) / int(m[4]), float(m[7])))
             total += 1
     out = []
     for (mod, what), runs in sorted(loops.items()):
-        fast = sum(f > 200 for f, _ in runs)
-        fps = sorted(f for f, _ in runs)[len(runs) // 2]
-        late = sorted(s for _, s in runs)[len(runs) // 2]
+        fast = sum(r[0] > 200 for r in runs)
+        fps, late, work = (sorted(r[i] for r in runs)[len(runs) // 2] for i in range(3))
         if fast:
             out.append(f'{mod} "{what}": {fast} de {len(runs)} vezes acima de 200 fps (laço sem esperar a tela)')
-        if fps < 165 or late > .1:
+        if (mod, what) in ON_DEMAND:
+            if work > 5.6:
+                out.append(f'{mod} "{what}": {work:.1f} ms de trabalho por quadro (cabem 5,6)')
+        elif fps < 165 or late > .1:
             out.append(f'{mod} "{what}": {fps} fps na mediana de {len(runs)} vezes, {late:.0%} dos quadros atrasados')
     return [f'Quadros ({days} dias, {total} animações): ' + ('fora do ritmo:' if out else 'todas no ritmo da tela')] + \
         ['  ' + r for r in out] if total else []
@@ -182,9 +191,32 @@ def task_ok():
     return rc == 0
 
 
+def shutdown(slow=30):
+    """O último desligamento foi lento? Do pedido (Kernel-Power 109) ao fim (Kernel-General 13). P-029."""
+    at = []
+    for provider, code in (('Kernel-Power', 109), ('Kernel-General', 13)):
+        out, _ = run(['wevtutil', 'qe', 'System', '/c:1', '/rd:true', '/f:xml',
+                      f"/q:*[System[Provider[@Name='Microsoft-Windows-{provider}'] and EventID={code}]]"])
+        m = re.search(r"SystemTime=['\"]([\d-]+T[\d:]+)", out)
+        if not m:
+            return []
+        at.append(datetime.datetime.fromisoformat(m.group(1)).replace(tzinfo=datetime.timezone.utc).astimezone())
+    took = (at[1] - at[0]).total_seconds()
+    if took < 0:
+        return [f'Desligamento de {at[0]:%d/%m %H:%M}: não terminou (cortado na torre ou na tomada?)']
+    return [f'Último desligamento ({at[1]:%d/%m %H:%M}): {took:.0f} s' + (', LENTO (P-029)' if took > slow else '')]
+
+
 def main(argv):
     days = int(argv[argv.index('--dias') + 1]) if '--dias' in argv else 3
     lines = []
+    # As conferências do repositório são as demoradas (~3 s): rodam juntas, enquanto o resto é lido.
+    pool = ThreadPoolExecutor()
+    ficha, regras, conflicts, git = (pool.submit(run, cmd) for cmd in (
+        [sys.executable, os.path.join(ROOT, 'tools', 'ficha.py'), '--check'],
+        [sys.executable, os.path.join(ROOT, 'tools', 'regras.py')],
+        [sys.executable, os.path.join(ROOT, 'tools', 'conflicts.py')],
+        ['git', 'status', '--porcelain']))
     wh = windhawk()
     lines.append('Windhawk: rodando' if wh else 'Windhawk: PARADO (serviço windhawk) — nenhum mod está carregado')
     ev = crashes(days)
@@ -212,6 +244,7 @@ def main(argv):
     if not task_ok():
         lines.append('Vigia: a tarefa lv-vigia não existe (python tools/vigia.py --instalar)')
     lines += leaks()
+    lines += shutdown()
     up = os.path.join(os.environ.get('LOCALAPPDATA', ''), 'lv-originais.txt')
     if os.path.exists(up):
         news = [ln.split()[0] for ln in open(up, encoding='utf-8') if 'NOVA VERSÃO' in ln]
@@ -233,15 +266,15 @@ def main(argv):
     dr = drift()
     if dr:
         lines.append('Instalado ≠ repositório: ' + ', '.join(dr))
-    out, rc = run([sys.executable, os.path.join(ROOT, 'tools', 'ficha.py'), '--check'])
+    out, rc = ficha.result()
     if rc == 1:
         lines.append('Fichas: ' + out.strip() + ' (python tools/ficha.py)')
-    out, rc = run([sys.executable, os.path.join(ROOT, 'tools', 'regras.py')])
+    out, rc = regras.result()
     if rc == 1:
         lines.append('Regras: ' + out.strip().splitlines()[-1] + ' (python tools/regras.py)')
-    out, _ = run([sys.executable, os.path.join(ROOT, 'tools', 'conflicts.py')])
+    out, _ = conflicts.result()
     lines += ['Conflito entre mods (python tools/conflicts.py): ' + x[6:] for x in out.splitlines() if x[:5] in ('NOVO ', 'AVISO')]
-    out, _ = run(['git', 'status', '--porcelain'])
+    out, _ = git.result()
     n = len([x for x in out.splitlines() if x.strip()])
     if n:
         lines.append(f'Git: {n} arquivo(s) sem commit')

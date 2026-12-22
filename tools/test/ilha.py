@@ -13,6 +13,9 @@
                                          filhos da barra antes e depois
   python tools/test/ilha.py --troca 8    descarrega e carrega a ilha 8 vezes com a barra escondida, com a música
                                          começando e parando junto (era o que derrubava o Explorer, P-020); não compila
+  python tools/test/ilha.py --travadas   com a barra escondida, começa uma música e a para, e diz quanto a barra demorou a
+                                         responder (o normal é nunca passar de 30 ms, P-020); não compila
+  python tools/test/ilha.py --mostra -- <comando>   segura a barra à mostra, com o mouse na borda, enquanto o comando roda
 
 Compila uma cópia do mod com um gatilho (o evento Local\\lv-ilha-teste, visto pela linha de mídia), troca só a DLL no
 registro do Windhawk, abre o painel por ele e, no fim, devolve a DLL de antes: o código do repositório, a versão e as
@@ -238,12 +241,12 @@ def panel(pid):
 
 class Cover(threading.Thread):
     """Uma janela cinza na tela toda; com move=True, uma barra anda a cada quadro. Com front=True ela é maximizada e
-    vai para a frente: a barra de tarefas se esconde."""
+    vai para a frente: a barra de tarefas se esconde. Com strip=n, os n pixels da esquerda são brancos."""
 
-    def __init__(self, front=False):
+    def __init__(self, front=False, strip=0):
         super().__init__(daemon=True)
         self.move = self.end = False
-        self.front = front
+        self.front, self.strip = front, strip
         self.start()
         time.sleep(.6)
 
@@ -253,14 +256,17 @@ class Cover(threading.Thread):
         sw, sh = u.GetSystemMetrics(0), u.GetSystemMetrics(1)
         if self.front:
             h = u.CreateWindowExW(0, 'Static', 'fundo do teste', 0x11CF0000, 0, 0, sw, sh, None, None, None, None)
+            u.SetCursorPos(sw // 2, sh // 2)  # Com o mouse sobre a barra ela não se esconde.
             u.mouse_event(1, 0, 0, 0, 0)  # Sem uma entrada própria o Windows não deixa ir para a frente.
             u.SetForegroundWindow(h)
         else:
             h = u.CreateWindowExW(0x08000080, 'Static', 'fundo do teste', 0x90000000, 0, 0, sw, sh - 60, None, None, None, None)
         dc = ctypes.c_void_p(u.GetDC(h))
-        gray, bar = (ctypes.c_void_p(g.CreateSolidBrush(c)) for c in (0x303030, 0xC08040))
+        gray, bar, white = (ctypes.c_void_p(g.CreateSolidBrush(c)) for c in (0x303030, 0xC08040, 0xFFFFFF))
         full, m, n = w.RECT(0, 0, sw, sh - 60), w.MSG(), 0
+        u.UpdateWindow(h)  # Antes de pintar: a pintura da própria janela, que viria depois, a deixaria branca.
         u.FillRect(dc, ctypes.byref(full), gray)
+        u.FillRect(dc, ctypes.byref(w.RECT(0, 0, self.strip, sh - 60)), white)
         while not self.end:
             while u.PeekMessageW(ctypes.byref(m), None, 0, 0, 1):
                 u.DispatchMessageW(ctypes.byref(m))
@@ -332,9 +338,58 @@ def swaps(times):
     return 0 if ok else 1
 
 
+def stalls():
+    """A barra escondida muda de largura quando a música começa ou acaba: quanto ela fica sem responder?"""
+    pid, bar, slow = explorer(), u.FindWindowW('Shell_TrayWnd', None), []
+    open(os.path.join(os.environ['LOCALAPPDATA'], 'lv-teste-em-curso'), 'w').close()  # O vigia não age durante o teste.
+    cover, end = Cover(True), time.time() + 8
+    while not (hidden := bar_top() > u.GetSystemMetrics(1) - 20) and time.time() < end:
+        time.sleep(.2)
+    time.sleep(1)
+
+    def ask(seconds, what):
+        end = time.perf_counter() + seconds
+        while time.perf_counter() < end:
+            t, r = time.perf_counter(), ctypes.c_size_t()
+            u.SendMessageTimeoutW(w.HWND(bar), 0, 0, 0, 0, 5000, ctypes.byref(r))
+            if (ms := (time.perf_counter() - t) * 1000) > 30:
+                slow.append(f'{ms:.0f} ms ({what})')
+            time.sleep(.02)
+    music = play()
+    ask(7, 'começando')
+    music.kill()
+    ask(4, 'parando')
+    cover.end = True
+    time.sleep(1)
+    ok = hidden and not slow and explorer() == pid
+    print('barra', 'escondida' if hidden else 'à mostra (não vale)', '· acima de 30 ms:', ', '.join(slow) or 'nenhuma vez',
+          '· Explorer o mesmo:', explorer() == pid, '→ OK' if ok else '→ RUIM')
+    return 0 if ok else 1
+
+
+def keep_bar(command):
+    """Segura a barra à mostra com o mouse na borda de baixo enquanto o comando roda."""
+    old, limit = w.POINT(), u.GetSystemMetrics(1) - 40
+    u.GetCursorPos(ctypes.byref(old))
+    run = None
+    while run is None or run.poll() is None:
+        if bar_top() > limit:
+            u.SetCursorPos(300, u.GetSystemMetrics(1) - 1)
+            u.mouse_event(1, 1, 0, 0, 0)
+            u.mouse_event(1, ctypes.c_ulong(-1), 0, 0, 0)
+        elif run is None:
+            run = subprocess.Popen(command)
+        time.sleep(.3)
+    u.SetCursorPos(old.x, old.y)
+    return run.returncode
+
+
 def main(argv):
     u.SetProcessDPIAware()
-    tela.acordar()
+    if '--mostra' in argv:
+        return keep_bar(argv[argv.index('--') + 1:])
+    if '--travadas' in argv:
+        return stalls()
     if '--troca' in argv:
         return swaps(int(argv[argv.index('--troca') + 1]))
     log = os.path.join(os.environ['LOCALAPPDATA'], 'lv-quadros.log')
@@ -425,4 +480,5 @@ def finish(pid, before, dll, log, start, profile):
 
 
 if __name__ == '__main__':
+    tela.livre()
     sys.exit(main(sys.argv[1:]))

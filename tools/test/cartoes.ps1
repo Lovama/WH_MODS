@@ -26,11 +26,14 @@ $cases = @(
     @{ n = 'dupes';        t = 'dupes';     f = @("$a\duplicados") }
 )
 if (Test-Path $clip) { $cases += @{ n = 'clip'; t = '--near 700,400,380 clip'; f = @($clip) } }
-if ($Only) { $cases = $cases | Where-Object { $n = $_.n; $Only | Where-Object { $n -like "$_*" } } }
+$Only = $Only -split ','  # Pelo Bash (-File) a lista "peek,trim" chega como um texto só.
+if ($Only) { $cases = @($cases | Where-Object { $n = $_.n; $Only | Where-Object { $n -like "$_*" } }) }
+if (-not $cases.Count) { "cartões: nenhum se chama $($Only -join ', ') → RUIM"; exit 1 }
 $bad = @()
 foreach ($c in $cases) {
     $global:LASTEXITCODE = 0  # Um script que termina sem "exit" deixa o código do cartão anterior.
     $r = & "$PSScriptRoot\card.ps1" -Tool $c.t -Files $c.f -MinFps $MinFps 2>&1 | Out-String
+    if ($r -match 'LV_TESTE_JA') { $r.Trim(); "cartões: parei no $($c.n)"; exit 1 }  # O dono voltou ao PC (livre.ps1).
     $first = ($r -split "`r?`n")[0] -replace '^cartão [^·]+', "cartão $($c.n) "
     $first
     if ($LASTEXITCODE -ne 0 -or $r -notmatch '→ OK') {

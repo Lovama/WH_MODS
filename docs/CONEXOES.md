@@ -269,9 +269,33 @@ vez na peça `lv-um-so` (`LvOnlyOne::Wait(nome, sair)`): se o Explorer dono fech
 | `windhawk-tool-mod_<id>` | o processo de um mod de ferramenta; o novo **espera** o velho sair (P-016) |
 
 ## Jogo em tela cheia (21/12)
-Peça `lv-tela-cheia` (`LvFullScreen()`): D3D exclusivo, apresentação, ou uma janela sem título cobrindo o monitor. Não usar
-`SHQueryUserNotificationState` direto: com a barra que se esconde, toda janela maximizada conta como ocupada. Usam: avisos,
-Barra de downloads, prateleira, cantinho do relógio.
+- **Há um jogo na frente?** Peça `lv-tela-cheia` (`LvFullScreen()`): D3D exclusivo, apresentação, ou uma janela sem título
+  cobrindo o monitor. Não usar `SHQueryUserNotificationState` direto: depois de voltar da área de trabalho, o Windows contava
+  a janela maximizada como ocupada (P-031). Usam: avisos, Barra de downloads, prateleira, cantinho do relógio.
+- **Esta janela é de um jogo?** Peça `lv-jogo` (`LvIsGameWindow(hwnd)`), que vale também com ele minimizado ou voltando.
+  Quem anima, esconde ou traz janelas de volta pergunta antes (P-028):
+  - **nunca esconder (cloak) a janela de um jogo:** ele perde a tela exclusiva e se minimiza;
+  - **trazer de volta como a barra faz:** `SwitchToThisWindow(hwnd, TRUE)` ou `SC_RESTORE`, sem nada por cima; nunca
+    `ShowWindowAsync(SW_RESTORE)`. Usam: Window Motion, Flip 3D.
+- **O oficial Windows Animations** esconde a janela de todo programa: o `WorldOfTanks.exe` está na lista de exclusão dele
+  (Avançado). Outro jogo de tela cheia exclusiva que caia ao voltar: pôr na mesma lista.
+
+## Barra de tarefas por cima depois da área de trabalho (21/12)
+Com a área de trabalho na frente, o Explorer tira a barra do topo e a devolve ao avaliar a próxima janela **ativada**. Uma
+janela escondida (cloak) nesse instante não conta, ele não olha de novo, e a barra que se esconde não atende mais o mouse
+(P-031). **Quem esconde uma janela que está voltando repete o aviso quando ela aparece:** `SHELLHOOK` com
+`HSHELL_WINDOWACTIVATED` para a `MSTaskSwWClass` (o `BringTaskbarBack` do Window Motion). Conferir: `barra_topo.py`.
+
+## Janela nossa do tamanho do monitor (21/12)
+Para o Windows, qualquer janela que cubra o monitor (mesmo transparente e sem nunca ser a ativa) é um programa em tela
+cheia: a barra sai do topo e os avisos calam, os nossos também (P-032). Logo depois de criá-la:
+`SetPropW(hwnd, L"NonRudeHWND", (HANDLE)TRUE)`. Têm a marca: palco do lv-convert. Ficam sem, de propósito (calar avisos ali
+ajuda): Flip 3D e Barra de captura. Conferir: `python tools/test/tela_cheia.py`.
+
+## Quem estava na frente (21/12)
+O `EVENT_SYSTEM_FOREGROUND` às vezes falta quando um jogo toma a tela. O certo é o *shell hook* (`RegisterShellHookWindow`
+numa janela de topo escondida + a mensagem registrada `SHELLHOOK`): 4 = ativada, 0x8004 = ativada em tela cheia, 0x8006 =
+botão piscando. Usam: Flip 3D (a ordem do Alt+Tab), Som da partida (a piscada).
 
 ## Mods oficiais ligados ao lado dos nossos (21/12)
 `tools/conflicts.py` olha os 13. **Só um briga:** Windows Animations × Window Motion (os dois animam minimizar e restaurar;

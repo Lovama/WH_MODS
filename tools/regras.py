@@ -18,6 +18,8 @@ Regras (as do CLAUDE.md e as armadilhas que já derrubaram o Explorer):
   config    texto de configuração com ": " sem aspas: o Windhawk recusa a página de configurações inteira
   processo  mod de ferramenta que desiste se o processo velho ainda não fechou (sem WaitForSingleObject na trava
             windhawk-tool-mod_): depois de reinstalar não sobra processo nenhum (P-016)
+  jogo      esconde (cloak) ou restaura (SW_RESTORE) janelas sem perguntar à peça lv-jogo (LvIsGameWindow): derruba jogos
+            em tela cheia ao voltar (P-028). Aceito quando a janela é nossa ou nunca é a de um jogo
 
 Um caso conferido e aceito vai para tools/regras-ok.txt como "<arquivo>|<regra>|<trecho do código>"
 (o trecho é comparado sem espaços nas pontas; o número da linha não importa). Sai com 1 se houver caso novo.
@@ -43,6 +45,7 @@ RULES = [
 ]
 
 
+GAME = re.compile(r'\bDwmSetWindowAttribute\s*\([^;]*\bDWMWA_CLOAK\b|\bShowWindow\w*\s*\([^;]*\bSW_RESTORE\b')
 CONFIG = re.compile(r'\s+\$[^:]+(?::[\w-]+)?: (?!["\']).*: ')
 
 
@@ -61,32 +64,32 @@ def files(argv):
         yield os.path.join(conv, 'tools', n)
 
 
+SPECIAL = re.compile(r'"|//|/\*')
+
+
 def code_part(line, state):
     """Tira comentários (// e /* */) e strings de uma linha; state = dentro de /* */."""
-    out, i, n = [], 0, len(line)
-    while i < n:
+    out, i = [], 0
+    while True:
         if state[0]:
             j = line.find('*/', i)
             if j < 0:
                 return ''.join(out)
             state[0], i = False, j + 2
+        m = SPECIAL.search(line, i)
+        if not m:
+            return ''.join(out) + line[i:]
+        out.append(line[i:m.start()])
+        i = m.end()
+        if m.group() == '//':
+            return ''.join(out)
+        if m.group() == '/*':
+            state[0] = True
             continue
-        c = line[i]
-        if line.startswith('//', i):
-            break
-        if line.startswith('/*', i):
-            state[0], i = True, i + 2
-            continue
-        if c == '"':
-            j = i + 1
-            while j < n and line[j] != '"':
-                j += 2 if line[j] == '\\' else 1
-            out.append('""')
-            i = j + 1
-            continue
-        out.append(c)
+        while i < len(line) and line[i] != '"':
+            i += 2 if line[i] == '\\' else 1
+        out.append('""')
         i += 1
-    return ''.join(out)
 
 
 def check(path):
@@ -97,6 +100,7 @@ def check(path):
     if re.search(r'^// @include\s+windhawk\.exe', head, re.M) and re.search(r'^// @architecture\s+x86-64', head, re.M):
         hits.append((rel, 1, 'arch', '@architecture x86-64 num mod de windhawk.exe'))
     in_settings, state = False, [False]
+    asks = any('LvIsGameWindow(' in ln for ln in lines)
     for i, ln in enumerate(lines, 1):
         if re.search(r'==/?WindhawkMod(?:Settings|Readme)==', ln):
             in_settings = '==/' not in ln
@@ -108,6 +112,8 @@ def check(path):
         code = code_part(ln, state)
         if not code.strip():
             continue
+        if not asks and GAME.search(code):
+            hits.append((rel, i, 'jogo', ln.strip()))
         for name, rx in RULES:
             if rx.search(code):
                 # Um tratador cujo corpo começa com try (nenhuma exceção escapa para o XAML) está certo.

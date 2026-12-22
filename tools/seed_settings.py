@@ -3,7 +3,8 @@ WindhawkModSettings), como o Windhawk os grava ao instalar pelo editor.
 
 Uso: python tools/seed_settings.py mod.wh.cpp
 Saída: uma linha por configuração, "nome<TAB>REG_DWORD|REG_SZ<TAB>valor".
-Nomes aninhados ficam "pai.filho", como no Windhawk. Listas são puladas.
+Nomes aninhados ficam "pai.filho", como no Windhawk. Das listas, só a de um texto ("- jogos: [a.exe]" vira
+"jogos[0]"); as vazias e as maiores são puladas (o dono pode ter tirado um item: ele voltaria).
 """
 
 import re
@@ -45,6 +46,9 @@ def main(path):
             parents[indent] = name  # Um grupo: os filhos vêm indentados.
             continue
         if value.startswith("["):
+            only = value.strip("[]").strip().strip("\"'")
+            if only and "," not in only:
+                print(f"{full}[0]\tREG_SZ\t{only}")
             continue
         if value in ("true", "false"):
             print(f"{full}\tREG_DWORD\t{1 if value == 'true' else 0}")

@@ -11,6 +11,8 @@ com a tela parada, um mod não deveria acordar mais que algumas vezes por segund
 import ctypes, os, sys, time
 from ctypes import wintypes as w
 
+import tela
+
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 nt = ctypes.WinDLL('ntdll')
 k = ctypes.WinDLL('kernel32', use_last_error=True)
@@ -161,4 +163,5 @@ def main(argv):
 
 if __name__ == '__main__':
     sys.stdout.reconfigure(encoding='utf-8')
+    tela.acordar()
     main(sys.argv[1:])

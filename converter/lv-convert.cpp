@@ -3177,6 +3177,9 @@ bool InitWin(HINSTANCE inst, float cardWdip, float maxHdip, float hdip, bool cen
     t.hwnd = CreateWindowExW(ex, cls, L"Conversor", WS_POPUP, t.origin.x, t.origin.y, t.winW, t.winH, nullptr,
                              nullptr, inst, nullptr);
     if (!t.hwnd) return false;
+    // O palco cobre o monitor inteiro e o Windows o tomava por um jogo em tela cheia: a barra de tarefas saía de cima e
+    // os avisos calavam até a conversão acabar. A marca, posta antes de mostrar, é a que o Windows pede para isso.
+    SetPropW(t.hwnd, L"NonRudeHWND", reinterpret_cast<HANDLE>(TRUE));
     if (ex & WS_EX_LAYERED) SetLayeredWindowAttributes(t.hwnd, 0, 255, LWA_ALPHA);
     if (!g_visibleDebug) SetWindowDisplayAffinity(t.hwnd, WDA_EXCLUDEFROMCAPTURE);
     WatchScreen(true);

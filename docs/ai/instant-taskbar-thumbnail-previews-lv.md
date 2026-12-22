@@ -40,15 +40,15 @@
 - **Mapa** (129 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/instant-taskbar-thumbnail-previews/instant-taskbar-thumbnail-previews-lv.wh.cpp`): 580 LightDismissActionDismissed_Hook · 604 TaskbarHostRegisterLightDismiss_Hook · 621 TaskbarHostUnregisterLightDismiss_Hook · 633 TaskbarHostDestructor_Hook · 655 HoverFlyoutModelOnPointerEnteredFlyoutFrame_Hook · 666 HoverFlyoutModelOnPointerExitedFlyoutFrame_Hook · 674 HoverFlyoutModelDestructor_Hook · 830 CommitDismissFlyout_Hook · 852 TaskbarModelGetHostWindowID_Hook · 863 TaskbarFlyoutGetWindowID_Hook · 872 UpdateFlyoutWindowPosition_Hook · 940 HideAllHoverFlyouts_Hook · 946 HoverFlyoutControllerDestructor_Hook · 953 TaskbarControllerOnLightDismissTriggered_Hook · 1026 ExperienceToggleButtonOnPointerEntered_Hook · 1066 HoverUIItemsCollectionSetTargetItem_Hook · 1073 HoverUIItemsCollectionDestructor_Hook · 1146 TransitionToFlyoutVisiblePendingState_Hook · 1174 HoverFlyoutModelOnPointerEnteredItemWithHoverFlyout_Hook · 1189 TransitionToFlyoutDismissPendingState_Hook · 1231 MouseHoverTime_Hook · 1427 FlyoutFrameTargets_Hook · 1567 LvEase · 1573 LvMs · 1578 LvElementFromImpl · 1588 LvFrame · 1593 LvGrid · 1601 LvForEachNamed · 1615 LvImplicitFor · 1648 LvRetimeImplicit · 1665 LvInstantHover · 1678 LvReadGlass · 1700 LvApplyGlass · 1724 LvPrepare · 1733 LvPlayEntrance · 1764 LvRememberFrame · 1772 LvStyleFlyout · 1785 LvEntrance_Hook · 1800 LvEntranceNext_Hook · 1806 LvReinvoke_Hook · 2420 LvAppIdOf · 2445 LvTaskbarShows · 2463 LvCloseAllLike · 2479 LvIsClose · 2480 LvMaybeCloseAll · 2495 LvWindowTitled · 2511 LvCloseAllFallback · 2532 LvThumbnailTitle · 2546 LvPostMessageW_Hook · 2553 LvSendMessageTimeoutW_Hook · 2561 LvSendNotifyMessageW_Hook · 2568 LvOnCloseButtonClicked_Hook · 2981 ApplyQueuedTaskbarHooks · 3012 LoadLibraryExW_Hook · 3022 HookLoadLibraryExW · 3067 RunFromWindowThread · 3161 RunTaskbarThreadOperationCallback · 3183 RunOnTaskbarThreads · 3194 Wh_ModInit · 3225 Wh_ModAfterInit · 3241 Wh_ModSettingsChanged · 3257 Wh_ModBeforeUninit · 3265 Wh_ModUninit
 - **Mudanças em relação ao original** (`upstream/instant-taskbar-thumbnail-previews`): 520 linhas novas ou trocadas, em 9 trechos. Os maiores:
   - 1551–1813 (263): LvMs()
-  - 2407–2584 (178): LvAppIdOf()
+  - 2409–2586 (178): LvAppIdOf()
   - 2–107 (106): @id              instant-taskbar-thumbnail-previews-lv
   - 2903–2907 (5): {{LR"(public: void __cdecl winrt::Taskbar::implementation::F
-  - 3036–3040 (5): lv: Shift + X on a thumbnail (see LvOnCloseButtonClicked_Hoo
+  - 3037–3041 (5): lv: Shift + X on a thumbnail (see LvOnCloseButtonClicked_Hoo
   - 2387–2390 (4): g_lvMotion.store(Wh_GetIntSetting(L"smoothMotion") != 0,
   - 837–838 (2): void LvStyleFlyout();
   - 3266–3267 (2): lv: a Shift + X fallback still pending must not run after th
   - 879–879 (1): LvStyleFlyout();
-- **Citado em:** `docs/TESTES.md`: 392 (Miniaturas da barra (lv) 1.2.1-lv.1 (202) · `docs/HISTORICO.md`: 199 (Grupo G: Miniaturas da barra em vidro (f)
+- **Citado em:** `docs/TESTES-antigos.md`: 395 (Miniaturas da barra (lv) 1.2.1-lv.1 (202) · `docs/HISTORICO.md`: 199 (Grupo G: Miniaturas da barra em vidro (f)
 
 <!-- /auto -->
 

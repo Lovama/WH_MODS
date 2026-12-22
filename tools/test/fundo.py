@@ -17,6 +17,8 @@ import time
 
 import numpy as np
 
+import tela
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 QUADROS = os.path.join(HERE, 'bin', 'quadros.exe')
 EXE = os.path.expandvars(r'%LOCALAPPDATA%\Programs\lv-fundo\lv-fundo.exe')
@@ -155,4 +157,5 @@ def main(argv):
 
 
 if __name__ == '__main__':
+    tela.livre()
     sys.exit(main(sys.argv[1:]))

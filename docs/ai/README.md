@@ -4,7 +4,8 @@ Uma por mod. **Leia a ficha antes de abrir o código**: diz o arquivo, os gancho
 
 | Ficha | Id e versão | O que faz |
 |---|---|---|
-| [Flip 3D Alt+Tab (lv)](alt-tab-flip-3d-vsync.md) | `alt-tab-flip-3d-vsync` 1.8.0-vsync.10 | Alt+Tab com janelas ao vivo em 3D, travado no vsync do monitor, sem flashes ao trocar de janela |
+| [Flip 3D Alt+Tab (lv)](alt-tab-flip-3d-vsync.md) | `alt-tab-flip-3d-vsync` 1.8.0-vsync.12 | Alt+Tab com janelas ao vivo em 3D, travado no vsync do monitor, sem flashes ao trocar de janela |
+| [Som da partida (lv)](battle-sound-lv.md) | `battle-sound-lv` 1.0 | Toca um som curto quando a partida do World of Tanks vai começar e você está fora do jogo |
 | [Barra de captura (lv)](capture-bar-lv.md) | `capture-bar-lv` 1.3 | Win+Shift+S abre uma barra de vidro: recorte, janela, tela inteira, atraso de 3 s, conta-gotas, régua, gravar vídeo (H.264 pela GPU, com o som do PC) e GIF; salva em Capturas e copia |
 | [Centralizar Novas Janelas (lv)](center-new-windows-lv.md) | `center-new-windows-lv` 1.0.1.1-lv.2 | Janelas novas abrem maximizadas quando podem ser maximizadas; as outras abrem centralizadas |
 | [Área de transferência (lv)](clipboard-lv.md) | `clipboard-lv` 1.2 | Histórico da área de transferência em vidro: Win+V abre perto do cursor de texto, com busca, imagens, arquivos e itens fixados |
@@ -25,11 +26,11 @@ Uma por mod. **Leia a ficha antes de abrir o código**: diz o arquivo, os gancho
 | [Bolinha suave (lv)](smooth-cursor-lv.md) | `smooth-cursor-lv` 1.2 | A bolinha de carregar dos seus ponteiros gira no ritmo do monitor (180 Hz) em vez de 10 quadros por segundo, com o mesmo desenho |
 | [Rolagem suave (lv)](smooth-scroll-lv.md) | `smooth-scroll-lv` 1.1.1 | A roda do mouse nas listas antigas (painel de navegação do Explorer, Regedit, Painel de Controle, MMC) rola devagar-rápido-devagar, linha a linha no ritmo do monitor, sem saltos de 3 linhas |
 | [Espiar com Espaço (lv)](space-peek-lv.md) | `space-peek-lv` 1.1 | Espaço numa pasta ou na área de trabalho mostra o arquivo selecionado num cartão de vidro, como o Quick Look |
-| [Taskbar Instant Reveal (lv)](taskbar-autohide-instant-show-vsync.md) | `taskbar-autohide-instant-show-vsync` 2.2-vsync.4 | Barra de tarefas oculta que aparece na hora, com animação travada no vsync |
+| [Taskbar Instant Reveal (lv)](taskbar-autohide-instant-show-vsync.md) | `taskbar-autohide-instant-show-vsync` 2.2-vsync.5 | Barra de tarefas oculta que aparece na hora, com animação travada no vsync |
 | [Barra de downloads (lv)](taskbar-progress-lv.md) | `taskbar-progress-lv` 1.3 | Downloads do navegador, cópias do Explorer e conversões numa pílula de vidro flutuando acima da barra de tarefas: porcentagem, velocidade e tempo que falta |
 | [Taskbar Smooth Motion (lv)](taskbar-smooth-motion-lv.md) | `taskbar-smooth-motion-lv` 1.0-lv.7 | Ícones da barra de tarefas deslizam ao abrir e fechar apps; o dock acompanha, tudo pela GPU |
 | [Translucent Windows (lv)](translucent-windows-lv.md) | `translucent-windows-lv` 1.8.2-lv.2 | Efeitos translúcidos nativos do Windows 11, com diálogos clássicos limpos e um modo de fundo sólido |
 | [Atalhos ao segurar Win (lv)](win-hold-shortcuts-lv.md) | `win-hold-shortcuts-lv` 1.0.3 | Segurar a tecla Windows mostra um cartão de vidro ao vivo com os atalhos do Windows, do Explorador e dos mods; soltando o Win, dá para pesquisar e usar um atalho |
-| [Window Motion (lv)](window-motion-lv.md) | `window-motion-lv` 1.0-lv.12 | Animações de janela pela GPU, travadas no monitor: abrir, minimizar, maximizar e fechar |
+| [Window Motion (lv)](window-motion-lv.md) | `window-motion-lv` 1.0-lv.14 | Animações de janela pela GPU, travadas no monitor: abrir, minimizar, maximizar e fechar |
 | [Taskbar Styler (lv)](windows-11-taskbar-styler-lv.md) | `windows-11-taskbar-styler-lv` 1.11.2-lv.7 | Temas para a barra de tarefas do Windows 11, com o DockLike ajustado |
 | [Conversor e ferramentas](lv-convert.md) | `lv-convert` | conversões, palco, cartões das ferramentas, Espiar, cartão do Win+V |

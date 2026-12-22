@@ -27,6 +27,8 @@ import subprocess
 import sys
 import time
 
+import tela
+
 u = ctypes.WinDLL('user32', use_last_error=True)
 k = ctypes.WinDLL('kernel32', use_last_error=True)
 u.FindWindowW.restype = wt.HWND
@@ -392,4 +394,5 @@ def main(argv):
 
 
 if __name__ == '__main__':
+    tela.livre()
     sys.exit(main(sys.argv[1:]))

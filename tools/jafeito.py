@@ -17,7 +17,7 @@ import unicodedata
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ORDER = ['docs/DECISOES.md', 'docs/PROBLEMAS.md', 'docs/PLANO.md', 'docs/HISTORICO.md', 'docs/IDEIAS.md',
-         'docs/TESTES.md', 'docs/CONEXOES.md', 'fundo/MEDIDAS.md', 'CLAUDE.md']
+         'docs/TESTES.md', 'docs/TESTES-antigos.md', 'docs/CONEXOES.md', 'fundo/MEDIDAS.md', 'CLAUDE.md']
 
 
 def plain(text):

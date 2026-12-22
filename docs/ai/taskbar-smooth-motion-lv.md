@@ -13,7 +13,7 @@
   - 1338: `public: virtual void __cdecl TrayUI::StartTaskbar(void)`
   - 1341: `return WindhawkUtils::HookSymbols(taskbarDll, hooks, ARRAYSIZE(hooks));`
 - **Mapa** (47 funções): 66 LvThreadCall · 73 LvThreadCallMessage · 78 LvThreadCallHook · 97 LvOnWindowThread · 162 LvHandlerFailed · 189 LvThreadJob · 195 LvThreadStart · 211 LvThread · 244 wf · 245 wfn · 246 wuc · 247 xaml · 248 xc · 249 xh · 250 xi · 251 xm · 259 Settings · 296 FindCurrentProcessTaskbarWnd · 315 GetTaskbarXamlRoot · 382 FindChildByName · 406 FindChildOfType · 432 AnimationState · 440 Ms · 444 Snap · 453 StartElementAnimation · 482 SetCenter · 501 HasForeignTranslation · 515 AnimateTranslationFrom · 525 AnimateScaleFrom · 563 SnapScaleTo · 572 ResetFacades · 593 Rect · 597 TrackedButton · 613 TaskbarState · 644 RectOf · 673 FindTracked · 682 UpdateHoverScale · 694 CreatePointerHandlers · 748 AddPointerHandlers · 772 RemovePointerHandlers · 799 FillButtonParts · 837 SpawnGhost · 893 IsAnimatedButton · 900 IsElementShown · 911 AnimateDock · 941 AnimateIndicator · 972 ScanButtons · 1102 OnLayoutUpdated · 1119 Attach · 1200 Detach · 1250 RetryTimerProc · 1272 ScheduleRetry · 1280 AttachOrRetry · 1295 TrayUI_StartTaskbar_Hook · 1306 LoadSettings · 1321 HookTaskbarSymbols · 1344 RunOnTaskbar · 1355 Wh_ModInit · 1365 Wh_ModAfterInit · 1370 Wh_ModBeforeUninit · 1382 Wh_ModUninit · 1386 Wh_ModSettingsChanged
-- **Citado em:** `docs/TESTES.md`: 539 (Taskbar Smooth Motion (lv) 1.0-lv.5 (202) · `docs/HISTORICO.md`: 316 (15–16/12: queda ao ligar, vazamento anti)
+- **Citado em:** `docs/TESTES-antigos.md`: 542 (Taskbar Smooth Motion (lv) 1.0-lv.5 (202) · `docs/HISTORICO.md`: 316 (15–16/12: queda ao ligar, vazamento anti)
 
 <!-- /auto -->
 

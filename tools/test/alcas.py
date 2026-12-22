@@ -7,6 +7,8 @@ dois retratos com um intervalo e a diferença mostra o tipo que cresce.
                                              com a diferença para o primeiro
   python tools/test/alcas.py --pid 1234      outro processo
   python tools/test/alcas.py --linhas        linhas de execução por módulo de início
+  python tools/test/alcas.py --alvos         para que processos e linhas de execução apontam as alças desses tipos (as
+                                             de quem já fechou são as esquecidas)
 """
 import ctypes
 import ctypes.wintypes as w
@@ -74,6 +76,69 @@ def handles_of(pid):
     return Counter(e.ObjectTypeIndex for e in entries if e.UniqueProcessId == pid)
 
 
+def modules_of(pid):
+    """(começo, fim, nome) de cada DLL do processo."""
+    proc = ctypes.c_void_p(kernel32.OpenProcess(0x0410, False, pid))
+    mods = (ctypes.c_void_p * 2048)()
+    need = w.DWORD()
+    psapi.EnumProcessModulesEx(proc, mods, ctypes.sizeof(mods), ctypes.byref(need), 3)
+    ranges = []
+    for m in mods[: need.value // ctypes.sizeof(ctypes.c_void_p)]:
+        name = ctypes.create_unicode_buffer(260)
+        psapi.GetModuleBaseNameW(proc, ctypes.c_void_p(m), name, 260)
+
+        class ModInfo(ctypes.Structure):
+            _fields_ = [("base", ctypes.c_void_p), ("size", w.DWORD), ("entry", ctypes.c_void_p)]
+
+        info = ModInfo()
+        psapi.GetModuleInformation(proc, ctypes.c_void_p(m), ctypes.byref(info), ctypes.sizeof(info))
+        ranges.append((info.base or 0, (info.base or 0) + info.size, name.value))
+    kernel32.CloseHandle(proc)
+    return ranges
+
+
+def targets(pid, names):
+    """Para quem apontam as alças de processo e de linha de execução: "programa (vivo/morto)" → quantas."""
+    kernel32.OpenProcess.restype = kernel32.GetCurrentProcess.restype = ctypes.c_void_p
+    size = 1 << 22
+    while True:
+        buf = ctypes.create_string_buffer(size)
+        need = ctypes.c_ulong()
+        if ntdll.NtQuerySystemInformation(64, buf, size, ctypes.byref(need)) == 0:
+            break
+        size = max(size * 2, need.value + (1 << 20))
+    count = ctypes.c_size_t.from_buffer(buf, 0).value
+    entries = (HandleEntry * count).from_buffer(buf, 2 * ctypes.sizeof(ctypes.c_size_t))
+    source = ctypes.c_void_p(kernel32.OpenProcess(0x0040, False, pid))  # PROCESS_DUP_HANDLE
+    me, out = ctypes.c_void_p(kernel32.GetCurrentProcess()), {"Process": Counter(), "Thread": Counter()}
+    ranges = modules_of(pid)
+
+    def program(target):
+        h = ctypes.c_void_p(kernel32.OpenProcess(0x1000, False, target))
+        name, n = ctypes.create_unicode_buffer(512), w.DWORD(512)
+        ok = h and kernel32.QueryFullProcessImageNameW(h, 0, name, ctypes.byref(n))
+        if h:
+            kernel32.CloseHandle(h)
+        return name.value.rsplit("\\", 1)[-1] if ok else "já fechado"
+    for e in entries:
+        kind = names.get(e.ObjectTypeIndex)
+        if e.UniqueProcessId != pid or kind not in out:
+            continue
+        copy, code, start = ctypes.c_void_p(), w.DWORD(), ctypes.c_void_p()
+        if not kernel32.DuplicateHandle(source, ctypes.c_void_p(e.HandleValue), me, ctypes.byref(copy), 0, False, 2):
+            out[kind]["?"] += 1
+            continue
+        read = kernel32.GetExitCodeProcess if kind == "Process" else kernel32.GetExitCodeThread
+        state = "?" if not read(copy, ctypes.byref(code)) else "viva" if code.value == 259 else "MORTA"
+        target = kernel32.GetProcessId(copy) if kind == "Process" else kernel32.GetProcessIdOfThread(copy)
+        where = ""
+        if kind == "Thread" and target == pid and not ntdll.NtQueryInformationThread(copy, 9, ctypes.byref(start), 8, None):
+            where = " de " + next((n for b, t, n in ranges if b <= (start.value or 0) < t), "módulo descarregado")
+        out[kind][f"{program(target)}{where} {state} acesso {e.GrantedAccess:#x}"] += 1
+        kernel32.CloseHandle(copy)
+    return out
+
+
 def explorer_pid():
     hwnd = user32.FindWindowW("Shell_TrayWnd", None)
     pid = w.DWORD()
@@ -111,6 +176,12 @@ def main(argv):
     if "--pid" in argv:
         pid = int(argv[argv.index("--pid") + 1])
     names = type_names()
+    if "--alvos" in argv:
+        for kind, found in targets(pid, names).items():
+            print(kind)
+            for k, v in found.most_common(14):
+                print(f"{v:8} {k}")
+        return
     first = snapshot(pid, names)
     if "--vigiar" not in argv:
         for k, v in first.most_common():
@@ -144,22 +215,7 @@ def threads_by_module(pid):
                     ("th32OwnerProcessID", w.DWORD), ("tpBasePri", w.LONG), ("tpDeltaPri", w.LONG),
                     ("dwFlags", w.DWORD)]
 
-    proc = kernel32.OpenProcess(0x0410, False, pid)
-    mods = (ctypes.c_void_p * 2048)()
-    need = w.DWORD()
-    psapi.EnumProcessModulesEx(proc, mods, ctypes.sizeof(mods), ctypes.byref(need), 3)
-    ranges = []
-    for m in mods[: need.value // ctypes.sizeof(ctypes.c_void_p)]:
-        name = ctypes.create_unicode_buffer(260)
-        psapi.GetModuleBaseNameW(proc, ctypes.c_void_p(m), name, 260)
-
-        class ModInfo(ctypes.Structure):
-            _fields_ = [("base", ctypes.c_void_p), ("size", w.DWORD), ("entry", ctypes.c_void_p)]
-
-        info = ModInfo()
-        psapi.GetModuleInformation(proc, ctypes.c_void_p(m), ctypes.byref(info), ctypes.sizeof(info))
-        ranges.append((info.base or 0, (info.base or 0) + info.size, name.value))
-    kernel32.CloseHandle(proc)
+    ranges = modules_of(pid)
     snap = kernel32.CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0)
     e = ThreadEntry()
     e.dwSize = ctypes.sizeof(e)

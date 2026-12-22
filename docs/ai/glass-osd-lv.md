@@ -80,6 +80,6 @@
     `explorer.exe` cada aviso saía em dobro.
   - Ctrl + roda: a procura do app (processos, sessões, janelas) vale por 1,5 s, não a cada dente da roda. O ícone do app
     sobrevive ao cartão ser refeito.
-  - Tela cheia pela peça `lv-tela-cheia`: com a barra que se esconde, toda janela maximizada contava como tela cheia e
+  - Tela cheia pela peça `lv-tela-cheia`: o Windows às vezes conta uma janela maximizada como tela cheia (P-031) e isso
     segurava os avisos.
   - **Conferido e deixado como está:** a varredura da bateria a cada 30 s olha todos os aparelhos, mas é rápida.

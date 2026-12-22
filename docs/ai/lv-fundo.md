@@ -8,7 +8,7 @@
 - **Ganchos e escutas** (1):
   - 297: `Wh_SetFunctionHook(reinterpret_cast<BYTE*>(dos) + nt->OptionalHeader.AddressOfEntryPoint,`
 - **Mapa** (15 funções): 69 LvHandlerFailed · 96 LvThreadJob · 102 LvThreadStart · 118 LvThread · 133 Role · 137 WriteSettings · 172 ExePath · 179 Stopping · 183 CloseProgram · 193 Watch · 250 KeepAlive · 255 EntryPoint_Hook · 259 IsWindhawkProcess · 269 Wh_ModInit · 302 Wh_ModAfterInit · 326 Wh_ModSettingsChanged · 330 Wh_ModUninit
-- **Citado em:** `docs/CONEXOES.md`: 230 (Fundo animado — o mod grava, o `lv-fundo) · `docs/TESTES.md`: 496 (Fundo animado (lv) 1.0 (2026-12-15): `lv)
+- **Citado em:** `docs/CONEXOES.md`: 230 (Fundo animado — o mod grava, o `lv-fundo) · `docs/TESTES-antigos.md`: 499 (Fundo animado (lv) 1.0 (2026-12-15): `lv)
 
 <!-- /auto -->
 

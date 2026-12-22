@@ -14,14 +14,14 @@
   - 56–500 (445): struct LvFrameClock
   - 2–41 (40): @id              desktop-marquee-fade-lv
   - 947–982 (36): Wh_ModAfterInit()
-  - 882–900 (19): WaitForSingleObject()
+  - 882–902 (21): WaitForSingleObject()
   - 735–750 (16): if (msg == WM_FADE_TICK) {
   - 802–815 (14): 
   - 854–865 (12): HookThreadProc()
   - 782–784 (3): lv.6: the fade starts after the delay (until then the time i
   - 680–681 (2): lv: a changed accent is taken before this drag draws anythin
   - 546–546 (1): g_settingDelay.store(std::max(0, std::min(2000, Wh_GetIntSet
-- **Citado em:** `docs/TESTES.md`: 104 (desktop-marquee-fade-lv 1.0.0-lv.1 (cor ), 223 (Conexões (2026-12-12): Tema, Espiar com )
+- **Citado em:** `docs/TESTES-antigos.md`: 107 (desktop-marquee-fade-lv 1.0.0-lv.1 (cor ), 226 (Conexões (2026-12-12): Tema, Espiar com )
 
 <!-- /auto -->
 

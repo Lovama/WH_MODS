@@ -5,6 +5,7 @@
 # Abre janelas em primeiro plano e aperta teclas de verdade (SendInput): PC livre, ~40 s.
 param([string[]]$Only = @())
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
+. "$PSScriptRoot\livre.ps1"; if (-not $livre) { exit 1 }
 Add-Type @'
 using System; using System.Text; using System.Runtime.InteropServices; using System.Collections.Generic;
 public static class RT {
@@ -38,8 +39,10 @@ public static class RT {
 $sh = New-Object -ComObject Shell.Application
 $results = @()
 function Say($name, $ok, $detail) { $script:results += [pscustomobject]@{ n = $name; ok = $ok }; "{0,-12} {1}  {2}" -f $name, $(if ($ok) { 'OK  ' } else { 'RUIM' }), $detail }
+$Only = @($Only -split ',' | Where-Object { $_ })  # Pelo Bash (-File) a lista chega como um texto só.
 function Want($name) { -not $Only -or ($Only -contains $name) }
 function Shell-Windows { @($sh.Windows() | ForEach-Object { $_ }) }
+$pastas = @(Shell-Windows).Count
 function New-ExplorerWindow {
   $before = @(Shell-Windows | ForEach-Object { $_.HWND })
   [RT]::Chord(0x5B, 0x45)  # Win+E
@@ -90,6 +93,8 @@ if (Want 'reabrir') {
     }
     $same = $found -and $found.HWND -eq $bh
     Say 'reabrir' ([bool]$found) $(if ($found) { "a pasta voltou " + $(if ($same) { 'numa aba da janela da frente' } else { 'numa janela' }) } else { 'nada voltou em 4 s' })
+    # Com duas abas o Explorer GPU pergunta antes de fechar: a aba reaberta sai primeiro, com Ctrl+W.
+    if ($same) { [RT]::Front([IntPtr]$bh); Start-Sleep -Milliseconds 300; [RT]::Chord(0x11, 0x57); Start-Sleep -Milliseconds 800 }
     Close-Hwnd $bh; if ($found -and -not $same) { Close-Hwnd $found.HWND }
   }
   Start-Sleep -Milliseconds 800
@@ -146,6 +151,11 @@ if (Want 'centralizar') {
   }
 }
 
+Start-Sleep -Milliseconds 800
+$sobra = @(Shell-Windows).Count - $pastas
+if ($sobra) { Say 'limpeza' $false "$sobra pasta(s) deste teste ficaram abertas" }
+Stop-Teste
 $bad = @($results | Where-Object { -not $_.ok } | ForEach-Object { $_.n })
 if ($bad.Count) { "rede: $($results.Count - $bad.Count) de $($results.Count) OK; RUIM: $($bad -join ', ')"; exit 1 }
+if (-not $results.Count) { "rede: nenhum teste se chama $($Only -join ', ') → RUIM"; exit 1 }
 "rede: todos os $($results.Count) OK"

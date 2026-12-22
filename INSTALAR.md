@@ -53,8 +53,8 @@ lv-convert, que é compilado com o próprio Windhawk:
    procura o conversor. Não precisa de administrador nem de reiniciar.
 
 Com o **Explorer GPU** também instalado, os arquivos convertidos pousam
-exatamente no ícone novo. Com a **Media Island**, a ilha mostra o progresso
-de uma conversão quando nada está tocando.
+exatamente no ícone novo. Com a **Barra de downloads**, o progresso de uma
+conversão aparece numa pílula de vidro acima da barra de tarefas.
 
 ## Observações
 

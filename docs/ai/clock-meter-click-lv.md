@@ -12,7 +12,7 @@
   - 445: `Wh_Log(L"HookSymbols falhou (o cantinho continua)");`
   - 478: `if (!load || !Wh_SetFunctionHook(reinterpret_cast<void*>(load), reinterpret_cast<void*>(LoadLibraryE`
 - **Mapa** (25 funções): 52 LvFullScreen · 70 LvHandlerFailed · 97 LvThreadJob · 103 LvThreadStart · 119 LvThread · 154 TmSettingsPath · 161 ReadAll · 179 WriteAll · 196 SetStartPage · 224 RestoreStartPage · 236 FindTaskManager · 241 WaitAndRestore · 256 OpenTaskManager · 296 FindByName · 308 PressIsOnMeter · 321 HandlePointerPressed_Hook · 334 IconView_OnClicked_Hook · 359 InCorner · 367 CornerMouseProc · 411 StartCornerHook · 424 StopCornerHook · 437 HookTray · 454 LoadLibraryExW_Hook · 467 Wh_ModInit · 484 Wh_ModAfterInit · 503 Wh_ModUninit
-- **Citado em:** `docs/CONEXOES.md`: 225 (Medidor na barra — relógio oficial + Sty) · `docs/TESTES.md`: 458 (Medidor na barra (2026-12-14): Taskbar C), 528 (Clique no medidor (lv) 1.1 (2026-12-15):), 561 (Clique no medidor (lv) 1.3 (2026-12-19)) · `docs/HISTORICO.md`: 296 (Ideia 1: Medidor do sistema na barra (20)
+- **Citado em:** `docs/CONEXOES.md`: 225 (Medidor na barra — relógio oficial + Sty) · `docs/TESTES.md`: 144 (Clique no medidor (lv) 1.3 (2026-12-19)) · `docs/TESTES-antigos.md`: 461 (Medidor na barra (2026-12-14): Taskbar C), 531 (Clique no medidor (lv) 1.1 (2026-12-15):) · `docs/HISTORICO.md`: 296 (Ideia 1: Medidor do sistema na barra (20)
 
 <!-- /auto -->
 
@@ -78,7 +78,7 @@
     escondida pelo Instant Reveal): para testar, levar o mouse à borda de baixo antes de clicar.
   - `MinWidth=118` cobre `CPU 100%  GPU 100%`: sem ele a bandeja anda quando a GPU chega a 100%.
   - O alinhamento do oficial às vezes não pegava (hora centralizada); o Styler garante.
-- **Como testar:** `docs/TESTES.md`, seção "Medidor na barra".
+- **Como testar:** `docs/TESTES-antigos.md`, seção "Medidor na barra".
 - **1.2 (16/12): não carregava depois de reiniciar o Explorer.** O mod ligava antes da bandeja
   (`SystemTray.dll`), o `Wh_ModInit` devolvia `FALSE` e o Windhawk o deixava de fora (nem o cantinho
   funcionava). Agora o cantinho liga sempre; sem o `SystemTray.dll`, um gancho no `LoadLibraryExW`

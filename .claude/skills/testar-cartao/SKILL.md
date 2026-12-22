@@ -29,6 +29,11 @@ description: Testar um cartão ou o palco do lv-convert/lv-stage (ferramentas, E
    (só para conferir; o produto não usa ffmpeg).
 
 Armadilhas:
+- **Toma a tela e o teclado:** com o dono no PC, avisar e esperar o ok (a trava recusa; com o ok, `LV_TESTE_JA=1`).
+- **`power` desliga o PC de verdade:** só no hospedeiro, com `LVCONVERT_POWER_DRY=1` e `-Files 'C:\Windows'` (P-018).
+- Cartão que se mexe sozinho sem entrada (vídeo, som, contagem): pôr `t.alive = true`, senão ele descansa e congela. O gasto de um
+  cartão parado: `python tools/test/cartao_parado.py <destino> <arquivos>`.
+- Janela do tamanho do monitor: marca `NonRudeHWND`, e conferir com `python tools/test/tela_cheia.py -- <comando>` (P-032).
 - 30 fps = a janela não tem o primeiro plano (o DWM limita). Use `fg` no hospedeiro, não conclua que o
   código está lento.
 - Um Explorer aberto pelo shell elevado (`explorer.exe <arquivo>`) é outro processo, com todos os mods,

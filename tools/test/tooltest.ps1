@@ -2,6 +2,7 @@
 # (-Actions "key:40","char:abc","click:x,y","sleep:300") e mostra o fim do log. -Snap "700,1700" grava fotos.
 # Ex.: tools/test/tooltest.ps1 -Tool "--near 700,400,380 clip" -Files @("$env:LOCALAPPDATA\lv-clipboard") -Dll
 param([string]$Tool, [string[]]$Files, [string]$Snap = "600", [int]$Wait = 3000, [string[]]$Actions = @("key:27"), [int]$After = 1500, [switch]$Dll, [string]$Class = "LvConvertTool")
+. "$PSScriptRoot\livre.ps1"; if (-not $livre) { exit 1 }
 Add-Type @'
 using System; using System.Text; using System.Runtime.InteropServices;
 public static class TW {
@@ -47,4 +48,4 @@ if (-not $p.WaitForExit($After + 8000)) { "ainda aberto: parando $($p.Id)"; Stop
 "saída $($p.ExitCode)"
 $lines = Get-Content $log
 $lines[$before..($lines.Count - 1)] | Select-Object -Last 25
-
+Stop-Teste

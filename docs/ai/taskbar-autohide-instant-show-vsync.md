@@ -2,19 +2,19 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **Arquivo:** `mods/taskbar-autohide-instant-show/taskbar-autohide-instant-show-vsync.wh.cpp` (1153 linhas) · versão 2.2-vsync.4 · roda em `explorer.exe` · x86-64
+- **Arquivo:** `mods/taskbar-autohide-instant-show/taskbar-autohide-instant-show-vsync.wh.cpp` (1155 linhas) · versão 2.2-vsync.5 · roda em `explorer.exe` · x86-64
 - **O que faz:** Barra de tarefas oculta que aparece na hora, com animação travada no vsync
 - **Configurações** (11): `animationType`, `showSpeedup`, `hideSpeedup`, `showDuration`, `hideDuration`, `vsyncLock`, `frameRate`, `unhideDelay`, `hideDelay`, `oldTaskbarOnWin11`, `edgeDetection`
 - **Ganchos e escutas** (8):
-  - 846: `public: virtual void __cdecl TrayUI::SlideWindow(struct HWND__ *,struct tagRECT const *,struct HMONI`
-  - 852: `if (!HookSymbols(module, symbolHooks, ARRAYSIZE(symbolHooks))) {`
-  - 853: `Wh_Log(L"HookSymbols failed");`
-  - 961: `Wh_SetFunctionHook(ptr, hook.hookFunction, hook.pOriginalFunction);`
-  - 1093: `WindhawkUtils::SetFunctionHook(pKernelBaseLoadLibraryExW,`
-  - 1099: `WindhawkUtils::SetFunctionHook(`
-  - 1104: `WindhawkUtils::SetFunctionHook(pKernelBaseSleep, Sleep_Hook,`
-  - 1110: `WindhawkUtils::SetFunctionHook(pSetTimer, SetTimer_Hook,`
-- **Mapa** (39 funções): 116 LvFrameMeter · 211 WinVersion · 231 TimerInitialize · 238 TimerGetCycles · 244 TimerGetSeconds · 259 FrameClock · 290 ReadCompositorTiming · 303 WaitUntil · 324 WaitForNextFrame · 365 LogFrameStats · 379 AnimationPriority · 400 EaseOutCubic · 405 EaseInCubic · 409 EaseOutQuint · 414 EaseInQuint · 419 EaseInOutCubic · 425 GetTickCount_Hook · 438 Sleep_Hook · 450 Lerp · 697 SetTimer_Hook · 719 FindTaskbarForMonitor · 739 IsTaskbarEffectivelyHidden · 760 IsCursorAtMonitorEdge · 771 EdgeCheckThreadProc · 812 StartEdgeCheckThread · 821 StopEdgeCheckThread · 831 HookTaskbarSymbols · 860 GetModuleVersionInfo · 887 GetExplorerVersion · 915 EXPLORER_PATCHER_HOOK · 933 HookExplorerPatcherSymbols · 976 IsExplorerPatcherModule · 1001 HandleLoadedExplorerPatcher · 1018 LoadLibraryExW_Hook · 1031 LoadSettings · 1059 Wh_ModInit · 1124 Wh_ModAfterInit · 1132 Wh_ModUninit · 1137 Wh_ModSettingsChanged
+  - 848: `public: virtual void __cdecl TrayUI::SlideWindow(struct HWND__ *,struct tagRECT const *,struct HMONI`
+  - 854: `if (!HookSymbols(module, symbolHooks, ARRAYSIZE(symbolHooks))) {`
+  - 855: `Wh_Log(L"HookSymbols failed");`
+  - 963: `Wh_SetFunctionHook(ptr, hook.hookFunction, hook.pOriginalFunction);`
+  - 1095: `WindhawkUtils::SetFunctionHook(pKernelBaseLoadLibraryExW,`
+  - 1101: `WindhawkUtils::SetFunctionHook(`
+  - 1106: `WindhawkUtils::SetFunctionHook(pKernelBaseSleep, Sleep_Hook,`
+  - 1112: `WindhawkUtils::SetFunctionHook(pSetTimer, SetTimer_Hook,`
+- **Mapa** (39 funções): 116 LvFrameMeter · 211 WinVersion · 231 TimerInitialize · 238 TimerGetCycles · 244 TimerGetSeconds · 259 FrameClock · 290 ReadCompositorTiming · 303 WaitUntil · 324 WaitForNextFrame · 367 LogFrameStats · 381 AnimationPriority · 402 EaseOutCubic · 407 EaseInCubic · 411 EaseOutQuint · 416 EaseInQuint · 421 EaseInOutCubic · 427 GetTickCount_Hook · 440 Sleep_Hook · 452 Lerp · 699 SetTimer_Hook · 721 FindTaskbarForMonitor · 741 IsTaskbarEffectivelyHidden · 762 IsCursorAtMonitorEdge · 773 EdgeCheckThreadProc · 814 StartEdgeCheckThread · 823 StopEdgeCheckThread · 833 HookTaskbarSymbols · 862 GetModuleVersionInfo · 889 GetExplorerVersion · 917 EXPLORER_PATCHER_HOOK · 935 HookExplorerPatcherSymbols · 978 IsExplorerPatcherModule · 1003 HandleLoadedExplorerPatcher · 1020 LoadLibraryExW_Hook · 1033 LoadSettings · 1061 Wh_ModInit · 1126 Wh_ModAfterInit · 1134 Wh_ModUninit · 1139 Wh_ModSettingsChanged
 
 <!-- /auto -->
 
@@ -33,3 +33,7 @@
   aparecer se ficar na borda de baixo (não só passar por ela).
 - **Com o `taskbar-auto-hide-when-maximized` (oficial, ligado):** convivem; ele decide quando esconder, este anima. Os
   ganchos não se repetem (`tools/conflicts.py`).
+- **vsync.5 (21/12): quadros a mais no `WaitForNextFrame`.** O relógio soma um período se o instante calculado ainda é o do
+  quadro anterior; quando o timer acordava um pouco cedo, um período não bastava e o mesmo quadro saía duas vezes (até 235 fps
+  numa animação). O `if` virou `while`. **Medido:** 25 vezes mostrar e esconder: 7 quadros a mais antes, 0 depois; 367
+  animações desde a instalação: 180 a 184 fps, nenhum quadro atrasado.

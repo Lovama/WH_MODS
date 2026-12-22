@@ -8,7 +8,7 @@
 - **Ganchos e escutas** (1):
   - 366: `Wh_SetFunctionHook(reinterpret_cast<BYTE*>(dos) + nt->OptionalHeader.AddressOfEntryPoint,`
 - **Mapa** (17 funções): 75 Role · 85 ParseHex · 97 StringSetting · 104 Broadcast · 109 WriteTheme · 135 ClearTheme · 142 WallpaperPath · 162 FileKey · 171 HslToRgb · 190 AccentFromImage · 271 RefreshWallAccent · 293 KeepAlive · 323 EntryPoint_Hook · 327 IsWindhawkProcess · 337 Wh_ModInit · 371 Wh_ModAfterInit · 395 Wh_ModSettingsChanged · 399 Wh_ModUninit
-- **Citado em:** `docs/CONEXOES.md`: 11 (Tema único — `Tema (lv)`) · `docs/TESTES.md`: 220 (Conexões (2026-12-12): Tema, Espiar com ), 407 (Miniaturas da barra (lv) 1.2.1-lv.1 (202)
+- **Citado em:** `docs/CONEXOES.md`: 11 (Tema único — `Tema (lv)`) · `docs/TESTES-antigos.md`: 223 (Conexões (2026-12-12): Tema, Espiar com ), 410 (Miniaturas da barra (lv) 1.2.1-lv.1 (202)
 
 <!-- /auto -->
 

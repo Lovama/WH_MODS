@@ -2,7 +2,7 @@
 // @id              taskbar-autohide-instant-show-vsync
 // @name            Taskbar Instant Reveal (lv)
 // @description     Barra de tarefas oculta que aparece na hora, com animação travada no vsync
-// @version         2.2-vsync.4
+// @version         2.2-vsync.5
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
@@ -332,7 +332,9 @@ double WaitForNextFrame(FrameClock& clock) {
         // The latest refresh moment that has come; the next one if this one
         // already got its frame.
         slot = phase + std::floor((now - phase) / period) * period;
-        if (clock.lastSlot && slot < clock.lastSlot + period / 2) {
+        // Twice when the timer woke up a little early: now is still before the
+        // last frame's moment, and one period more is that same frame again.
+        while (clock.lastSlot && slot < clock.lastSlot + period / 2) {
             slot += period;
         }
         WaitUntil(clock, slot);

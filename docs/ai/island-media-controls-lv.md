@@ -15,9 +15,9 @@
   - 26488: `public: virtual void __cdecl TrayUI::StartTaskbar(void)`
   - 26493: `return WindhawkUtils::HookSymbols(taskbarDll, taskbarDllHooks,`
 - **Mapa** (711 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/island-media-controls/island-media-controls-lv.wh.cpp`): 280 LvThreadCallMessage · 285 LvThreadCallHook · 304 LvOnWindowThread · 369 LvHandlerFailed · 402 LvThreadStart · 418 LvThread · 913 LvEaseInOut · 919 LvFollow · 1178 LvLogFrameBurst · 1202 LvCardBegin · 1207 LvCardMark · 1217 LvCardEnd · 1222 LvCardReport · 1242 LvFrameNow · 1539 LvFreeOverlayBitmap · 4347 RunMediaCommand · 6947 LvGlowEdge · 6952 LvGlowLobeColumns · 6971 LvPutGlowPixel · 6978 LvClearGlowPixels · 6992 LvForgetGlowTextures · 10434 LvEnsurePointerLightTextures · 10495 LvPlacePointerLight · 10516 LvUpdateIslandLightBrushes · 10531 LvPlaceIslandLight · 11022 LvLower · 11028 LvExeStem · 11037 LvExeMatchesAumid · 11045 LvProcessPath · 11056 LvFindProcessPathForAumid · 11071 LvAppIconFor · 11141 LvWindowBelongsToAumid · 11166 LvActivateApp · 11194 LvActiveMediaAumid · 11199 LvOnSelectorClick · 11222 LvCreateSessionSelector · 11244 LvBuildSelectorItems · 11320 LvUpdateSessionSelector · 11382 LvArtZoomOpen · 11386 LvCloseArtZoom · 11392 LvZoomEase · 11398 LvDecodeCover · 11432 LvArtZoomProc · 11448 LvRunArtZoom · 11641 LvArtZoomThread · 11654 LvOpenArtZoom · 11686 LvStopArtZoom · 11699 LvCreateOpenAppTarget · 11736 LvCreateOpenAppTargets · 11742 LvUpdateOpenAppTargets · 12879 LvProgressHighlightKey · 12903 LvPopupProgressVisuals · 14086 LvFullReservationExtent · 14094 LvApplyReservationScale · 14118 LvStopReservationRenderLoop · 14132 LvReservationClosed · 14136 LvRemoveClosedReservation · 14146 LvFinishReservationOpen · 14154 LvTaskbarOffScreen · 14206 LvSetReservationTarget · 14236 LvReserveIslandAnchorSpaceFull · 15514 LvSetText · 15951 LvPopupKeepsMoving · 17371 LvWgcShouldDraw · 18023 LvStopPopupOverlayWgcBackdrop · 18117 LvFreezePopupOverlayWgcCapture · 18742 LvCapturePopupBackdrop · 18775 LvPlanPopupBackdropCapture · 23410 LvMicExeName · 23442 LvMicPackageName · 23463 LvMicProcessName · 23646 LvMicThreadProc · 23698 LvMicStartThread · 23706 LvMicStopThread · 23760 LvMicPillWidth · 23762 LvMicOnlyReservationScale · 23769 LvMicEase · 23774 LvMicReadDword · 23781 LvMicAccent · 23791 LvMakeMicVisual · 23818 LvMicPaintVisual · 23833 LvMicApplyLevel · 23842 LvMicApplyReveal · 23854 LvMicStopRendering · 23865 LvMicMeter · 23887 LvMicLevelLive · 23947 LvMicEnsureRendering · 23957 LvMicBeginPillFade · 23965 LvMicSetRevealTarget · 23979 LvMicHideTip · 23984 LvMicFillTip · 23998 LvMicShowTip · 24061 LvMicToggle · 24072 LvMicAttachHandlers · 24112 LvMicBuild · 24200 LvMicApplyMode · 24224 LvFinishMicOnlyOpen · 24234 LvMicRefreshUi · 24259 LvMicTeardownUi · 26455 TrayUI_StartTaskbar_Hook · 26473 HookTaskbarSymbols · 26499 Wh_ModInit · 26514 Wh_ModAfterInit · 26530 Wh_ModUninit · 26619 Wh_ModSettingsChanged
-- **Mudanças em relação ao original** (`upstream/island-media-controls`): 3956 linhas novas ou trocadas, em 150 trechos. Os maiores:
+- **Mudanças em relação ao original** (`upstream/island-media-controls`): 3955 linhas novas ou trocadas, em 150 trechos. Os maiores:
   - 23311–24282 (972): struct LvAudioMeter
-  - 11008–11788 (781): LvLower()
+  - 11010–11790 (781): LvLower()
   - 259–536 (278): struct LvThreadCall
   - 18729–18959 (231): LvCapturePopupBackdrop()
   - 12863–13055 (193): struct LvPopupProgressFrame
@@ -41,7 +41,7 @@
   - 1086–1111 (26): struct IslandPointerHandlers
   - 13782–13806 (25): Every shell path is in the animated host's local coordinates
   - 14430–14453 (24): lv: a position read from the tray's reserved slot is kept as
-- **Citado em:** `docs/TESTES.md`: 5 (island-media-controls-lv (1.0.15-lv.10, ), 221 (Conexões (2026-12-12): Tema, Espiar com )
+- **Citado em:** `docs/TESTES-antigos.md`: 8 (island-media-controls-lv (1.0.15-lv.10, ), 224 (Conexões (2026-12-12): Tema, Espiar com )
 
 <!-- /auto -->
 

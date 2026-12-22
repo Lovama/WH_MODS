@@ -8,7 +8,7 @@
 - **Ganchos e escutas** (1):
   - 725: `Wh_SetFunctionHook(reinterpret_cast<BYTE*>(dos) + nt->OptionalHeader.AddressOfEntryPoint,`
 - **Mapa** (42 funções): 97 LvHandlerFailed · 124 LvThreadJob · 130 LvThreadStart · 146 LvThread · 166 Mode · 168 Settings · 176 Role · 181 GetString · 190 ReadSettings · 214 Scale · 221 Hue · 240 ModeInfo · 248 Controller · 256 Reader · 284 Writer · 299 Sdk · 487 OpenRgbDir · 493 StopServer · 501 StartServer · 529 FindMode · 536 PickSpeed · 541 UseMode · 552 ApplyTo · 579 Animate · 603 ApplyOnce · 654 Work · 668 LvPowerSubscribe · 674 OnPower · 679 KeepAlive · 684 EntryPoint_Hook · 688 IsWindhawkProcess · 698 Wh_ModInit · 730 Wh_ModAfterInit · 754 Wh_ModSettingsChanged · 758 Wh_ModUninit
-- **Citado em:** `docs/TESTES.md`: 515 (Luzes RGB (lv) 1.0 (2026-12-15): `rgb-li)
+- **Citado em:** `docs/TESTES-antigos.md`: 518 (Luzes RGB (lv) 1.0 (2026-12-15): `rgb-li)
 
 <!-- /auto -->
 

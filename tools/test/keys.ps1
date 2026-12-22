@@ -1,5 +1,6 @@
 ﻿# keys.ps1 "win+v" "down" "enter" ... (SendInput)
 param([string[]]$Seq, [int]$Gap = 250)
+. "$PSScriptRoot\livre.ps1"; if (-not $livre) { exit 1 }
 Add-Type @'
 using System; using System.Runtime.InteropServices;
 public static class KK {
@@ -31,3 +32,4 @@ foreach ($s in $Seq) {
   [array]::Reverse($ks); foreach ($k in $ks) { [KK]::Key($k, $true); Start-Sleep -Milliseconds 30 }
   Start-Sleep -Milliseconds $Gap
 }
+Stop-Teste

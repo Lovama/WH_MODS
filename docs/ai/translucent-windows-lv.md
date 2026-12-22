@@ -40,9 +40,9 @@
 - **Mapa** (192 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/translucent-windows/translucent-windows-lv.wh.cpp`): 853 HookedSetWindowLongW · 865 HookedSetWindowLongPtrW · 876 HookedDwmSetWindowAttribute · 916 HookedDwmExtendFrameIntoClientArea · 969 HookedNtUserShowWindow · 1247 HookedDrawTextWithGlow · 1274 HookedDrawTextW · 1305 HookedDrawThemeTextEx · 1328 HookedDrawThemeText · 1344 Element_PaintBgHook · 1367 CplDuiHook · 1524 HookedGetSysColor · 1533 HookedGetSysColorBrush · 1583 HookedGetColorTheme · 5246 HookedDrawThemeEdge · 5259 HookedGetThemeMargins · 5297 HookedGetThemeFont · 5377 HookedDefWindowProcW · 5490 DwmExpandFrameIntoClientAreaHook · 5494 DwmSetWindowAttributeHook · 5498 HookedGetThemeTransitionDuration · 5513 HookedCThemeMenu_MenuKeyboardMsgProc_orig · 5534 Hooked_GetBrushesForPart · 5550 Hooked_BorderRect · 5597 UxThemeHooks · 5899 Hooked_MB_DlgProc · 5909 Hooked_DrawCommandRectangle · 5943 HookedRenderTooltip · 6015 User32Hooks · 6086 HookedDrawShadowTextEx · 6098 Hooked_SHThemeDrawText · 6111 HookedSHThemeFillTextRect · 6134 HookedFillRectClr · 6161 HookedListBox_GetBrush · 6173 HookedComboEx_OnDrawItem · 6186 Comctl32Hooks · 6312 Hooked_CNscTree_DrawDivider · 6350 ExplorerFrameHooks · 6447 HookedBrandingLoadImage · 6458 WinbrandHooks · 6489 HookedFillRect · 6501 HookedSetDarkThemeColors · 6513 HookedCFileNameComboBox_s_ComboBoxRootSubclass · 6530 HookedCComboBoxExBase_OnWinEvent · 6551 Comdlg32Hooks · 6629 HookedDrawEdge · 6750 CustomRenderingHooks · 6785 ApplyHooks · 6989 Wh_ModInit · 7021 Wh_ModAfterInit · 7033 Wh_ModUninit · 7062 Wh_ModSettingsChanged
 - **Mudanças em relação ao original** (`upstream/translucent-windows`): 493 linhas novas ou trocadas, em 49 trechos. Os maiores:
   - 6609–6749 (141): TwEdgeRing()
-  - 223–327 (105): enum BACKGROUNDTYPE
+  - 223–328 (106): enum BACKGROUNDTYPE
   - 834–903 (70): TwReassertAccent()
-  - 952–986 (35): HookedNtUserShowWindow()
+  - 952–988 (37): HookedNtUserShowWindow()
   - 2–31 (30): @id              translucent-windows-lv
   - 5419–5448 (30): HandleEffects()
   - 544–569 (26): IsLvOwnedWindow()
@@ -56,15 +56,15 @@
   - 1526–1535 (10): HookedGetSysColorBrush()
   - 5359–5367 (9): lv: opaque solid fill without the acrylic luminosity layer. 
   - 5474–5482 (9): if (g_settings.DialogsOnly) {
-  - 7009–7016 (8): if (g_settings.DialogsOnly) {
+  - 7010–7017 (8): if (g_settings.DialogsOnly) {
+  - 6937–6943 (7): if()
   - 5659–5664 (6): if()
-  - 6792–6797 (6): }
-  - 6937–6942 (6): if()
+  - 6793–6798 (6): if (g_settings.BgType == g_settings.AccentBlurBehind || g_se
   - 511–513 (3): VOID EnableBlurBehind(HWND hWnd);
   - 134–135 (2): #include <vector>
   - 5851–5852 (2): if (!TwInScope())
   - 5875–5876 (2): if (!TwInScope())
-- **Citado em:** `docs/TESTES.md`: 223 (Conexões (2026-12-12): Tema, Espiar com )
+- **Citado em:** `docs/TESTES-antigos.md`: 226 (Conexões (2026-12-12): Tema, Espiar com )
 
 <!-- /auto -->
 

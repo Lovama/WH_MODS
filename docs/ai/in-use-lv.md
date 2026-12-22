@@ -11,7 +11,7 @@
   - 398: `if (!hooks[0] || !hooks[1]) Wh_Log(L"arquivo em uso: SetWinEventHook falhou (%lu)", GetLastError());`
   - 424: `if (!target || !Wh_SetFunctionHook(target, detour, orig)) Wh_Log(L"gancho falhou: %S", name);`
 - **Mapa** (20 funções): 69 Expand · 79 CardJob · 84 CardThread · 102 StartLocks · 158 DeviceNumber · 164 LettersUnder · 217 HandleEject · 241 EjectW_Hook · 244 EjectExW_Hook · 249 RemoveW_Hook · 252 RemoveExW_Hook · 265 IsInUseTitle · 273 SelectionOf · 300 SourceSelection · 353 InUseThread · 370 OnWinEvent · 391 WatchThread · 410 LoadSettings · 415 Wh_ModInit · 436 Wh_ModUninit · 447 Wh_ModSettingsChanged
-- **Citado em:** `docs/CONEXOES.md`: 136 (Em uso — lv-stage.dll e o modo disco do ) · `docs/TESTES.md`: 341 (Em uso (lv) 1.0 e "Quem está usando o di) · `docs/HISTORICO.md`: 121 (Grupo D: Em uso (mod novo `in-use-lv`, e)
+- **Citado em:** `docs/CONEXOES.md`: 136 (Em uso — lv-stage.dll e o modo disco do ) · `docs/TESTES-antigos.md`: 344 (Em uso (lv) 1.0 e "Quem está usando o di) · `docs/HISTORICO.md`: 121 (Grupo D: Em uso (mod novo `in-use-lv`, e)
 
 <!-- /auto -->
 

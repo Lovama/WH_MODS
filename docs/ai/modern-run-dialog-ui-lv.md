@@ -11,7 +11,7 @@
   - 18451: `WindhawkUtils::SetFunctionHook(SwitchToThisWindow, SwitchToThisWindow_Hook, &SwitchToThisWindow_Orig`
   - 18625: `Wh_SetFunctionHook(entryPoint, (void*)EntryPoint_Hook, nullptr);`
 - **Mapa** (409 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/modern-run-dialog-ui/modern-run-dialog-ui-lv.wh.cpp`): 3076 LvGpuFor · 3081 LvGpuDetach · 3093 LvGpuShow · 3097 LvGpuAttach · 11120 RunWindowsFluentMenu · 11199 RunFluentPopupMenu · 15541 LvDrawIconCached · 17006 RunDlgSubclassProc · 18258 ShowWindow_Hook · 18282 SwitchToThisWindow_Hook · 18306 SetForegroundWindow_Hook · 18425 RunDialogModInit · 18456 RunDialogAfterInitEnumProc · 18466 RunDialogModAfterInit · 18470 RunDialogModSettingsChanged · 18477 RunDialogModBeforeUninit · 18483 RunDialogModUninit · 18519 Wh_ModBeforeUninit · 18542 EntryPoint_Hook · 18547 Wh_ModInit · 18637 Wh_ModAfterInit · 18702 Wh_ModSettingsChanged · 18715 Wh_ModUninit
-- **Citado em:** `docs/TESTES.md`: 78 (modern-run-dialog-ui-lv 7.0.1.0-lv.5 (op)
+- **Citado em:** `docs/TESTES-antigos.md`: 81 (modern-run-dialog-ui-lv 7.0.1.0-lv.5 (op)
 
 <!-- /auto -->
 

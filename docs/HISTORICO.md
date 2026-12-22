@@ -531,3 +531,29 @@ excelência".
   Esc. (4) Um programa de teste com o nome `windhawk.exe` ligou cópias de três mods de ferramenta, abertas por 2 h; fechadas.
   (5) Os testes da barra puxavam o mouse do dono: só com ele longe do PC.
 Ficou (PLANO): o dono decidir o Windows Animations; o que só ele vê (TESTES).
+Commits: 6733273. Push: não.
+
+## 21/12 noite, fim: World of Tanks, desligar lento, som da partida
+Pedidos do dono, no meio da revisão: "World of Tanks, quando está em tela cheia e eu vou para a área de trabalho e tento
+voltar para o jogo, ele não consegue"; "por que está demorando tanto para reiniciar e desligar o PC, será SSD cheio?"; "um mod
+que fizesse um sonzinho moderno quando uma partida começasse". E: "Me afastei do PC, não precisa mais pedir permissão, termine
+tudo sozinho. Garanta excelência."
+- **World of Tanks:** três mods derrubavam a volta (Windows Animations, Window Motion, Flip 3D). Window Motion lv.13, Flip 3D
+  vsync.11, `WorldOfTanks.exe` na exclusão do oficial → 12 voltas de 12, por todos os caminhos. (P-028)
+- **Achados no caminho:** a barra escondida que não subia mais depois da área de trabalho (Window Motion lv.14, P-031); o
+  Alt+Tab que, da área de trabalho, começava na segunda janela (Flip 3D vsync.12); a conversão que contava como jogo em tela
+  cheia e escondia a pílula (lv-convert, P-032); quadros a mais na animação da barra (Autohide vsync.5: 7 → 0).
+- **Desligar lento:** é o Windows zerando 24 GB de arquivo de paginação, não o SSD cheio. Espera o dono. (P-029)
+- **Som da partida (`battle-sound-lv` 1.0), mod novo:** 8 sons sintetizados + arquivo próprio, 0,1 a 0,3 s depois da piscada.
+- **Medido no fim:** 16 de 16 cartões a 179 fps, `rede.ps1` 6 de 6, `mods-novos.py` 19 de 19; as animações das versões
+  instaladas entre 170 e 183 fps na mediana (`saude.py`: todas no ritmo da tela); Explorer parado: 28 despertares por segundo e 0,8% de um núcleo.
+- **Janelas de pasta:** ~4,4 MB de memória de vídeo por janela, e não é mod nosso. (P-033)
+- **Ferramentas novas:** `foco.py`, `barra_topo.py`, `tela_cheia.py`, `janelas-fundo.ps1`, `sons.py`, `som.py`, `livre.ps1`
+  (a trava dos testes de tela), peça `lv-jogo`. `saude.py` 15 → 3 s e `ficha.py` 10 → 1 s; o `saude.py` diz quanto levou o
+  último desligamento e julga pelo trabalho o que só desenha quando algo muda.
+- **Erros meus:** (1) um teste reiniciou o Explorer com o dono no PC: a trava não parava quem a chamava (P-030). (2) Minha
+  primeira teoria do World of Tanks estava errada; levou tempo. (3) `cartoes.ps1` e `rede.ps1` com uma lista pelo Bash rodavam
+  zero testes e diziam OK. (4) O painel dizia que o mod da coluna de tamanho das pastas estava ligado; ele nem está instalado:
+  o que vem do registro do Windhawk se confere lá, não na nota. (5) Os testes minimizaram e restauraram o jogo dele muitas vezes (na garagem, nunca em partida) e
+  deixaram algumas centenas de MB de memória de vídeo no Explorer até ele reiniciar.
+Ficou (PLANO): três decisões do dono (Windows Animations, arquivo de paginação, push) e o que só ele vê (TESTES).

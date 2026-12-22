@@ -2,46 +2,46 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **Arquivo:** `mods/alt-tab-flip-3d/alt-tab-flip-3d-vsync.wh.cpp` (9476 linhas) · versão 1.8.0-vsync.10 · roda em `windhawk.exe`
+- **Arquivo:** `mods/alt-tab-flip-3d/alt-tab-flip-3d-vsync.wh.cpp` (9657 linhas) · versão 1.8.0-vsync.12 · roda em `windhawk.exe`
 - **O que faz:** Alt+Tab com janelas ao vivo em 3D, travado no vsync do monitor, sem flashes ao trocar de janela
 - **Configurações** (237): `style`, `flip3d`, `cascade`, `coverflow`, `itab`, `itabTitle`, `itabBackground`, `itabBackgroundTitle`, `carousel`, `grid`, `helix`, `fan`, `panorama`, `tunnel`, `rolodex`, `cube`, `sphere`, `shuffle`, `domino`, `windows11`, `thumbnails`, `icons`, `list`, `classic`, `radial`, `native`, `flip3d`, `cascade`, `coverflow`, `itab`, `itabTitle`, `itabBackground`, `itabBackgroundTitle`, `carousel`, `grid`, `helix`, `fan`, `panorama`, `tunnel`, `rolodex`, `cube`, `sphere`, `shuffle`, `domino`, `windows11`, `thumbnails`, `icons`, `list`, `classic`, `radial`, `native`, `monitor`, `cursor`, `activeWindow`, `cursor`, `activeWindow`, `currentMonitorOnly`, `allMonitorsKey`, `leftOf1`, `keyA`, `keyB`, `keyC`, `keyD`, `keyE`, `keyF`, `keyG`, `keyH`, `keyI`, `keyJ`, `keyK`, `keyL`, `keyM`, `keyN`, `keyO`, `keyP`, `keyQ`, `keyR`, `keyS`, `keyT`, `keyU`, `keyV`, `keyW`, `keyX`, `keyY`, `keyZ`, `digit0`, `digit1`, `digit2`, `digit3`, `digit4`, `digit5`, `digit6`, `digit7`, `digit8`, `digit9`, `f1`, `f2`, `f3`, `f4`, `f5`, `f6`, `f7`, `f8`, `f9`, `f10`, `f11`, `f12`, `backspace`, `insert`, `delete`, `home`, `end`, `pageUp`, `pageDown`, `none`, `leftOf1`, `keyA`, `keyB`, `keyC`, `keyD`, `keyE`, `keyF`, `keyG`, `keyH`, `keyI`, `keyJ`, `keyK`, `keyL`, `keyM`, `keyN`, `keyO`, `keyP`, `keyQ`, `keyR`, `keyS`, `keyT`, `keyU`, `keyV`, `keyW`, `keyX`, `keyY`, `keyZ`, `digit0`, `digit1`, `digit2`, `digit3`, `digit4`, `digit5`, `digit6`, `digit7`, `digit8`, `digit9`, `f1`, `f2`, `f3`, `f4`, `f5`, `f6`, `f7`, `f8`, `f9`, `f10`, `f11`, `f12`, `backspace`, `insert`, `delete`, `home`, `end`, `pageUp`, `pageDown`, `none`, `shortcut`, `altTab`, `winTab`, `both`, `altTab`, `winTab`, `both`, `winTabStyle`, `same`, `flip3d`, `cascade`, `coverflow`, `itab`, `itabTitle`, `itabBackground`, `itabBackgroundTitle`, `carousel`, `grid`, `helix`, `fan`, `panorama`, `tunnel`, `rolodex`, `cube`, `sphere`, `shuffle`, `domino`, `windows11`, `thumbnails`, `icons`, `list`, `classic`, `radial`, `same`, `flip3d`, `cascade`, `coverflow`, `itab`, `itabTitle`, `itabBackground`, `itabBackgroundTitle`, `carousel`, `grid`, `helix`, `fan`, `panorama`, `tunnel`, `rolodex`, `cube`, `sphere`, `shuffle`, `domino`, `windows11`, `thumbnails`, `icons`, `list`, `classic`, `radial`, `stickyShortcut`, `sameAppCtrlAltTab`, `extraShortcuts`, `animationDuration`, `flipSpeed`, `showDelay`, `showOnSecondTab`
 - **Ganchos e escutas** (8):
-  - 1687: `SetWindowsHookExW(WH_KEYBOARD_LL, KeyboardProc, g_module, 0);`
-  - 1689: `Wh_Log(L"SetWindowsHookEx(WH_KEYBOARD_LL) failed: %u",`
-  - 1753: `SetWindowsHookExW(WH_MOUSE_LL, MouseProc, g_module, 0);`
-  - 1890: `SetWindowsHookExW(WH_GETMESSAGE, GetMessageProc, nullptr, threadId);`
-  - 1892: `Wh_Log(L"SetWindowsHookEx(WH_GETMESSAGE) failed: %u", GetLastError());`
-  - 3501: `} else if (!RegisterHotKey(m_hwnd, shift,`
-  - 3505: `Wh_Log(L"RegisterHotKey failed: %u", GetLastError());`
-  - 9376: `Wh_SetFunctionHook(entryPoint, (void*)EntryPoint_Hook, nullptr);`
-- **Mapa** (230 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/alt-tab-flip-3d/alt-tab-flip-3d-vsync.wh.cpp`): 1683 UpdateKeyboardHook · 1698 HookThreadProc · 1879 HookAltTabThread · 2455 LvThemeValue · 9292 EntryPoint_Hook · 9297 Wh_ModInit · 9388 Wh_ModAfterInit · 9449 Wh_ModSettingsChanged · 9463 Wh_ModUninit
-- **Mudanças em relação ao original** (`upstream/alt-tab-flip-3d`): 779 linhas novas ou trocadas, em 39 trechos. Os maiores:
-  - 3153–3324 (172): MarkMotionSkip()
-  - 6008–6129 (122): Switcher::ResolveTaskbarPoints()
-  - 8003–8123 (121): Switcher::WaitForVsyncSlot()
-  - 603–700 (98): struct LvFrameMeter
-  - 1323–1392 (70): QpcFrequency()
+  - 1713: `SetWindowsHookExW(WH_KEYBOARD_LL, KeyboardProc, g_module, 0);`
+  - 1715: `Wh_Log(L"SetWindowsHookEx(WH_KEYBOARD_LL) failed: %u",`
+  - 1779: `SetWindowsHookExW(WH_MOUSE_LL, MouseProc, g_module, 0);`
+  - 1916: `SetWindowsHookExW(WH_GETMESSAGE, GetMessageProc, nullptr, threadId);`
+  - 1918: `Wh_Log(L"SetWindowsHookEx(WH_GETMESSAGE) failed: %u", GetLastError());`
+  - 3584: `} else if (!RegisterHotKey(m_hwnd, shift,`
+  - 3588: `Wh_Log(L"RegisterHotKey failed: %u", GetLastError());`
+  - 9557: `Wh_SetFunctionHook(entryPoint, (void*)EntryPoint_Hook, nullptr);`
+- **Mapa** (234 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/alt-tab-flip-3d/alt-tab-flip-3d-vsync.wh.cpp`): 581 LvIsGameWindow · 1709 UpdateKeyboardHook · 1724 HookThreadProc · 1905 HookAltTabThread · 2481 LvThemeValue · 9473 EntryPoint_Hook · 9478 Wh_ModInit · 9569 Wh_ModAfterInit · 9630 Wh_ModSettingsChanged · 9644 Wh_ModUninit
+- **Mudanças em relação ao original** (`upstream/alt-tab-flip-3d`): 961 linhas novas ou trocadas, em 49 trechos. Os maiores:
+  - 3230–3401 (172): MarkMotionSkip()
+  - 6189–6310 (122): Switcher::ResolveTaskbarPoints()
+  - 8184–8304 (121): Switcher::WaitForVsyncSlot()
+  - 628–725 (98): struct LvFrameMeter
+  - 1349–1418 (70): QpcFrequency()
+  - 5028–5092 (65): std::erase_if()
+  - 2650–2698 (49): IsAwayGame()
+  - 5787–5829 (43): NowSeconds()
   - 2–31 (30): @id              alt-tab-flip-3d-vsync
-  - 5648–5677 (30): NowSeconds()
-  - 5603–5624 (22): while they move (a double image when frames come slowly).
-  - 8306–8326 (21): See LogFrameStats. Gaps count only between frames drawn one 
-  - 8160–8176 (17): lv: EaseInOut cubic towards the target, by the frame's time 
-  - 2453–2467 (15): LvThemeValue()
-  - 2925–2938 (14): Frames locked to the refreshes (see WaitForVsyncSlot): wheth
-  - 3764–3777 (14): The exact rate first (see GetExactRefreshRate).
-  - 8233–8246 (14): Locked to the refreshes, the next call waits for the next on
-  - 3804–3816 (13): Without a lower limit, frames are locked to the refreshes th
-  - 4934–4944 (11): std::erase_if()
-  - 5562–5571 (10): While the switcher animates, its frames come before Explorer
-  - 2814–2822 (9): enum class
-  - 9354–9361 (8): lv: on a reload this process can be born before the old one 
-  - 2700–2706 (7): vsync: where a minimized window comes from and goes back to:
-  - 306–310 (5): - sameAppCtrlAltTab: true
-  - 540–544 (5): - vsyncLock: true
-  - 3035–3038 (4): vsync: the minimized window switched to, restored under (or,
-  - 3054–3057 (4): lv: the flip is EaseInOut (no spring): the offset m_scroll -
-  - 762–764 (3): D2D1_SHADOW_OPTIMIZATION_QUALITY: a true Gaussian at full re
-- **Citado em:** `docs/TESTES.md`: 90 (alt-tab-flip-3d-vsync 1.8.0-vsync.5 (jan), 222 (Conexões (2026-12-12): Tema, Espiar com )
+  - 5742–5768 (27): while they move (a double image when frames come slowly).
+  - 575–599 (25): LvIsGameWindow()
+  - 5885–5906 (22): lv: the way the taskbar does it (SC_RESTORE), once. Restored
+  - 8487–8507 (21): See LogFrameStats. Gaps count only between frames drawn one 
+  - 8341–8357 (17): lv: EaseInOut cubic towards the target, by the frame's time 
+  - 2479–2493 (15): LvThemeValue()
+  - 5928–5942 (15): lv: the request is lost while another game lets go of the sc
+  - 3000–3013 (14): Frames locked to the refreshes (see WaitForVsyncSlot): wheth
+  - 3847–3860 (14): The exact rate first (see GetExactRefreshRate).
+  - 8414–8427 (14): Locked to the refreshes, the next call waits for the next on
+  - 3887–3899 (13): Without a lower limit, frames are locked to the refreshes th
+  - 5701–5710 (10): While the switcher animates, its frames come before Explorer
+  - 2889–2897 (9): enum class
+  - 4490–4498 (9): lv: and also from the desktop, which isn't in the list.
+  - 9535–9543 (9): lv: on a reload this process can be born before the old one 
+  - 2775–2781 (7): vsync: where a minimized window comes from and goes back to:
+- **Citado em:** `docs/TESTES-antigos.md`: 93 (alt-tab-flip-3d-vsync 1.8.0-vsync.5 (jan), 225 (Conexões (2026-12-12): Tema, Espiar com )
 
 <!-- /auto -->
 
@@ -77,3 +77,15 @@
 - **Medido (21/12, vsync.9, `tools/test/flip3d.py`):** 171, 178, 180, 173 e 180 fps em cinco aberturas. Teclas simuladas
   **abrem** o Flip 3D por essa ferramenta (ela também sempre fecha com Esc: enquanto o Flip 3D está aberto, o gancho dele
   engole todas as teclas).
+- **vsync.11 (21/12): voltar para um jogo em tela cheia (P-028).** Um jogo minimizado (`IsAwayGame`, peça `lv-jogo`) não é
+  restaurado cedo atrás do overlay: o cartão pousa, o overlay some e só então `SwitchToThisWindow(hwnd, TRUE)`, o mesmo que a
+  barra de tarefas faz. Com `ShowWindowAsync(SW_RESTORE)` o World of Tanks ficava na tela 1 vez em 5; assim, 5 em 5.
+- **vsync.12 (21/12): de onde o Alt+Tab parte.**
+  - Da área de trabalho (Win+D ou Win+M) ele começava na **segunda** janela; agora começa na que estava na frente antes.
+  - Um jogo que saiu da frente vai para o fim da ordem Z (ele se minimiza) e o Win+D inverte a ordem de todas: por isso a
+    ordem sai da memória das últimas janelas ativadas (`g_recentFronts`), alimentada pelo *shell hook*
+    (`RegisterShellHookWindow`), não pelo `EVENT_SYSTEM_FOREGROUND`, que às vezes falta quando um jogo toma a tela.
+  - Se o pedido de volta se perde (outro jogo ainda largando a tela), pede de novo até 3 vezes, a cada 400 ms, e só enquanto
+    ele estiver minimizado e fora da frente: pedir no meio da volta tira a tela dele.
+- **Medido (21/12):** World of Tanks: 12 voltas de 12 (barra, Alt+Tab, ida e volta rápidas, Win+D → Alt+Tab); 26 aberturas
+  a 181 fps na mediana, 0,6% de quadros atrasados. Teste com o jogo de mentira: `python tools/test/foco.py --teste`.

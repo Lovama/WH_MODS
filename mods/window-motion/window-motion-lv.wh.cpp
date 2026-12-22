@@ -2,7 +2,7 @@
 // @id              window-motion-lv
 // @name            Window Motion (lv)
 // @description     Animações de janela pela GPU, travadas no monitor: abrir, minimizar, maximizar e fechar
-// @version         1.0-lv.12
+// @version         1.0-lv.14
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         *
@@ -53,6 +53,8 @@ Animações de janela desenhadas pela GPU, no ritmo do monitor.
 - Movimento devagar, rápido, devagar, sem molas.
 - Uma animação só: janelas que outro mod já anima (o Flip 3D ao restaurar,
   os cartões das Ferramentas do Context Menu) ficam de fora.
+- Jogos em tela cheia ficam de fora: a janela deles nunca é escondida nem
+  coberta, e eles voltam para a tela sem cair de novo.
 */
 // ==/WindhawkModReadme==
 
@@ -98,6 +100,31 @@ Animações de janela desenhadas pela GPU, no ritmo do monitor.
 // ==/WindhawkModSettings==
 
 #include <windhawk_utils.h>
+// ==lv-shared lv-jogo== (tools/shared.py copia shared/lv-jogo.h; editar lá, não aqui)
+// lv: esta janela é de um jogo (ou de um vídeo) em tela cheia? Vale também minimizada e voltando. A janela dele não se
+// esconde (cloak) nem se restaura com ShowWindowAsync: ele toma a tela exclusiva, perde na hora e se minimiza de novo
+// (World of Tanks: "Unexpectedly lost exclusive fullscreen: minimising!", P-028). Fora da tela, o D3D apaga a marca e
+// devolve o título à janela: o que sobra é o lugar para onde ela volta, o monitor inteiro sem ser maximizada.
+// where: o lugar novo, quando a janela está mudando agora (em coordenadas da tela).
+bool LvIsGameWindow(HWND hwnd, const RECT* where = nullptr) {
+    if (GetPropW(hwnd, L"_D3DFullscreenWindowProp_")) return true;
+    WINDOWPLACEMENT place{sizeof(place)};
+    if (IsZoomed(hwnd) || !GetWindowPlacement(hwnd, &place) || place.showCmd == SW_SHOWMAXIMIZED ||
+        (place.flags & WPF_RESTORETOMAXIMIZED))
+        return false;
+    RECT rect = place.rcNormalPosition;
+    const bool away = !where && IsIconic(hwnd);
+    if (where) rect = *where;
+    else if (!away && !GetWindowRect(hwnd, &rect)) return false;
+    MONITORINFO info{sizeof(info)};
+    const HMONITOR monitor = MonitorFromRect(&rect, MONITOR_DEFAULTTONULL);
+    if (!monitor || !GetMonitorInfoW(monitor, &info)) return false;
+    // O lugar guardado é contado a partir da área de trabalho, não do monitor.
+    if (away) OffsetRect(&rect, info.rcWork.left - info.rcMonitor.left, info.rcWork.top - info.rcMonitor.top);
+    return rect.left <= info.rcMonitor.left && rect.top <= info.rcMonitor.top &&
+           rect.right >= info.rcMonitor.right && rect.bottom >= info.rcMonitor.bottom;
+}
+// ==/lv-shared lv-jogo==
 // ==lv-shared lv-relogio== (tools/shared.py copia shared/lv-relogio.h; editar lá, não aqui)
 // lv: the 180 Hz clock. Wait() returns once per compositor frame (the monitor's
 // rate, vsync), for animation loops that run on a thread of their own.
@@ -874,7 +901,8 @@ bool CanAnimateShow(HWND hwnd, const RECT& rect) {
     // LvMotionSkip (docs/CONEXOES.md): the window animates itself (the
     // lv-convert tool cards) or another mod is animating it (Flip 3D).
     if (!IsAppWindowStyle(hwnd) || IsExcludedClass(hwnd) || IsIconic(hwnd) ||
-        IsCloakedByOthers(hwnd) || GetPropW(hwnd, L"LvMotionSkip")) {
+        IsCloakedByOthers(hwnd) || GetPropW(hwnd, L"LvMotionSkip") ||
+        LvIsGameWindow(hwnd, &rect)) {
         return false;
     }
     int width = rect.right - rect.left;
@@ -882,7 +910,8 @@ bool CanAnimateShow(HWND hwnd, const RECT& rect) {
     if (rect.left <= -30000 || width < 120 || height < 60) {
         return false;
     }
-    // A borderless window covering its monitor: a game or a video player.
+    // A borderless window covering its monitor, maximized too: a game or a
+    // video player.
     LONG_PTR style = GetWindowLongPtrW(hwnd, GWL_STYLE);
     if ((style & WS_CAPTION) != WS_CAPTION) {
         HMONITOR monitor = MonitorFromRect(&rect, MONITOR_DEFAULTTONULL);
@@ -1048,6 +1077,20 @@ void OnChanging(HWND hwnd, WinState* s, const WINDOWPOS* wp) {
     int cy = (wp->flags & SWP_NOSIZE) ? current.bottom - current.top : wp->cy;
     bool currentMinimized = current.left <= -30000 && current.top <= -30000;
     bool newMinimized = x <= -30000 && y <= -30000;
+
+    // A game in full screen leaves and comes back on its own: hidden while it
+    // takes the exclusive screen, it loses it at once and minimizes itself
+    // (World of Tanks; docs/PROBLEMAS.md P-028).
+    if (newMinimized != currentMinimized) {
+        RECT next{x, y, x + cx, y + cy};
+        if (LvIsGameWindow(hwnd, newMinimized ? &current : &next)) {
+            LOG_DEBUG(L"Full-screen game %p: left alone", hwnd);
+            s->openPending = false;
+            s->minimizing = newMinimized;
+            SetTransitionsOff(hwnd, s, false);
+            return;
+        }
+    }
 
     if (newMinimized && !currentMinimized) {
         s->openPending = false;
@@ -1588,8 +1631,8 @@ double NextSlot(FrameClock& clock) {
         clock.period = period;
         double phase = vblank + period * kVsyncPhase;
         slot = phase + std::floor((now - phase) / period) * period;
-        if (clock.lastSlot && slot < clock.lastSlot + period / 2) {
-            slot += period;
+        while (clock.lastSlot && slot < clock.lastSlot + period / 2) {
+            slot += period;  // Twice after a timer that woke up early.
         }
     } else {
         clock.vsync = false;
@@ -3152,6 +3195,35 @@ void RenderFrame(double slot) {
     DrawShadows();
 }
 
+// Whether a game in full screen is in front, or coming back: windows that open
+// or go away behind it aren't animated over it. The desktop, the Start menu
+// and the like cover the monitor too.
+bool GameOnScreen() {
+    HWND front = GetForegroundWindow();
+    return front && !agent::IsExcludedClass(front) && LvIsGameWindow(front);
+}
+
+// With the desktop in front the shell takes the taskbar off the top, and puts
+// it back when it looks at the next activated window. A window that is hidden
+// for its animation at that moment doesn't count, and the shell doesn't look
+// again: an auto-hidden taskbar stays under the window and the mouse can't call
+// it. Once the window is on screen, the task list gets that notice again.
+void BringTaskbarBack(HWND hwnd) {
+    HWND bar = FindWindowW(L"Shell_TrayWnd", nullptr);
+    if (!bar || GetForegroundWindow() != hwnd ||
+        (GetWindowLongPtrW(bar, GWL_EXSTYLE) & WS_EX_TOPMOST)) {
+        return;
+    }
+    HWND band = FindWindowExW(bar, nullptr, L"ReBarWindow32", nullptr);
+    HWND list =
+        band ? FindWindowExW(band, nullptr, L"MSTaskSwWClass", nullptr) : nullptr;
+    static const UINT shellHook = RegisterWindowMessageW(L"SHELLHOOK");
+    if (list && shellHook) {
+        PostMessageW(list, shellHook, HSHELL_WINDOWACTIVATED, (LPARAM)hwnd);
+        LOG_DEBUG(L"The taskbar was under %p: asked the shell again", hwnd);
+    }
+}
+
 ////////////////////////////////////////////////////////////////////////////////
 // The animation process's thread.
 
@@ -3168,6 +3240,9 @@ LRESULT CALLBACK IpcWndProc(HWND hwnd,
             return 0;
         }
         MotionEvent event = *(const MotionEvent*)data->lpData;
+        if (GameOnScreen()) {
+            return 0;  // Left to Windows.
+        }
         if ((EventKind)event.kind == EventKind::Close) {
             return StartCaptured(event, true) ? 1 : 0;
         }
@@ -3194,6 +3269,10 @@ LRESULT CALLBACK IpcWndProc(HWND hwnd,
             RemoveItem(target);
             return 0;
         }
+        if ((EventKind)event.kind != EventKind::Cancel && GameOnScreen()) {
+            PostMessageW(target, g_msgUncloak, kUncloakMagic, 0);
+            return 0;
+        }
         GetPhysicalRects(target, &window, &visible);
         std::copy_n(&visible.left, 4, event.visible);
         std::copy_n(&window.left, 4, event.window);
@@ -3206,6 +3285,7 @@ LRESULT CALLBACK IpcWndProc(HWND hwnd,
                 item->acked = true;
             }
         }
+        BringTaskbarBack(HwndFromU32((UINT32)wParam));
         return 0;
     }
     if (msg == kMsgReload) {
