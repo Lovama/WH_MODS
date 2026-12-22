@@ -152,7 +152,7 @@ conversões (`conversoes.py`).
 75. **[FEITO 22/12] Noite, tela apagada:** a tela apaga e o PC continua trabalhando. (Noite)
 76. **[FEITO 22/12] Noite, volume máximo:** um teto para filmes, com um botão que toca nesse volume. (Noite)
 
-## Sugestões de 22/12 (noite), esperando ele escolher
+## Sugestões de 22/12 (noite): ele marcou só a 82
 O dono perguntou se dá para limitar o brilho da imagem como o volume máximo do Noite.
 77. **Teto de brilho:** curva de cor da placa (`SetDeviceGammaRamp`): abaixo do limite nada muda, acima é comprimido. Sem custo por quadro. (Noite)
     - Não medido: até onde o Windows aceita a curva, se o World of Tanks em tela cheia a troca pela dele, e quanto demora para mudar.
@@ -161,5 +161,16 @@ O dono perguntou se dá para limitar o brilho da imagem como o volume máximo do
 79. **Escurecer uma janela só:** para um programa branco demais. (Noite)
 80. **Janela em miniatura fixa:** uma janela ao vivo num canto, por cima. (Thumbnail Previews)
 81. **Avisar quando outro programa piscar:** o dono escolhe os programas. (Som da partida)
-82. **Captura com rolagem:** a página inteira numa imagem. (Barra de captura)
+82. **[ESCOLHIDA 22/12, por fazer] Captura com rolagem:** a página inteira numa imagem. (Barra de captura)
 83. **Duas pastas lado a lado:** um atalho abre a segunda na outra metade. (Explorer GPU)
+
+Segunda lista (22/12, "sugerir mais mods antes de começar"), esperando ele escolher:
+84. **Salvar na pasta que está aberta:** nas janelas Abrir e Salvar, um atalho pula para a pasta aberta no Explorador. Roda dentro dos outros
+    programas: a mais arriscada da lista.
+85. **Nova pasta com os selecionados:** botão direito; Ctrl+Z desfaz. (Context Menu)
+86. **Calar um programa pela barra:** Ctrl + clique do meio no ícone. (Avisos de vidro)
+87. **Ver quem está fazendo som:** um sinal no ícone da barra. (Taskbar Styler)
+88. **Últimas capturas:** as fotos recentes numa fileira. (Barra de captura)
+89. **Colar texto como arquivo:** Ctrl+V numa pasta cria o .txt. (Explorer GPU)
+90. **Aviso de programa pesado:** processador alto por minutos, em segundo plano. (Avisos de vidro)
+91. **Quem segura o desligamento:** no cartão Desligar. (lv-convert `power`)

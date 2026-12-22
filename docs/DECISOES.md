@@ -86,6 +86,11 @@ No meio da revisão ele pediu mais três coisas (o resultado está no HISTORICO)
 trabalho, desligar lento, e o **Som da partida**: "o próprio jogo faz a thumbnail da taskbar piscar vermelho laranja quando
 começa, esse deve ser o trigger, quero ser capaz de escolher o som, mas crie simples modernos para mim (novo mod)".
 
+## Lista de 22/12, noite (ideias 77 a 83)
+
+Marcou só a **82 Captura com rolagem**, e pediu mais sugestões antes de começar. Não marcou o teto de brilho (77 e 78), que foi pergunta dele:
+expliquei, mas não fazer sem ele pedir. Também não marcou 79, 80, 81 e 83.
+
 ## Lote de 22/12 (do widget das ideias 66 a 74)
 
 Escolheu 66, 67, 69, 70, 71 e 72, "faça o que achar melhor". Não marcou 68, 73 (**"já tenho iCAT nvidia para isso"**: não sugerir), 74 e 15.
