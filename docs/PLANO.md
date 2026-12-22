@@ -41,8 +41,8 @@ Marcar aqui a cada item pronto. Palavras dele em `DECISOES.md` ("Lote de 22/12")
 
 - **Reiniciar o PC uma vez (P-029):** a paginação de 4 GB só vale depois disso. Conferir a linha "Último desligamento" do `saude.py` a partir do
   segundo.
-- **Fechar o World of Tanks** para eu repetir `partida.py` e `voltar.py` na 1.2.1 (P-044; com ele aberto os testes se recusam). A 1.2 já avisou de uma
-  partida de verdade; se falhar, ler o `%LOCALAPPDATA%\lv-partida.log`.
+- **Com o World of Tanks fechado,** repetir `partida.py` e `voltar.py` na 1.2.1 (P-044). Numa partida de verdade ela já funcionou (22/12); faltam ver
+  de verdade a repetição do som e a contagem ao piscar. Se falhar, ler o `%LOCALAPPDATA%\lv-partida.log`.
 
 ## Espera algo de fora
 

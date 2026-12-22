@@ -6,8 +6,8 @@ O que ainda falta olhar, **o mais novo em cima**. `[ ]` falta ver, `[x]` visto o
 
 ## 22/12 fim da tarde: o aviso da partida
 
-- [ ] **Som da partida 1.2, numa partida de verdade:** na fila, sair do jogo. Quando a partida carrega (~30 s antes), o som toca e o cartão "Partida
-  encontrada" aparece; ao piscar, a contagem de 5. Clicar volta para o jogo? Insistir está bom ou irrita?
+- [x] **Som da partida 1.2.1, numa partida de verdade** (22/12): som, cartão "Partida encontrada" e clique para voltar. "Deu certo, sensacional".
+- [ ] Som da partida: sem clicar no cartão, o som se repete e a contagem de 5 aparece quando o botão pisca? Insistir está bom ou irrita?
 - [ ] Minimizar e restaurar janelas sem o Windows Animations: igual ou melhor?
 - [ ] Depois de reiniciar: o segundo desligamento leva quanto?
 

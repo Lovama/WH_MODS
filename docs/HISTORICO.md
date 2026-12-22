@@ -607,4 +607,5 @@ começou a piscar".
 - **Pior erro meu:** repeti o `partida.py` sem ver que o dono tinha voltado e estava numa partida: os cartões tiraram o jogo da frente pelo menos duas
   vezes. Os testes agora se recusam com o jogo aberto. (P-044)
 - **Som da partida 1.2.1:** a volta ao jogo é sempre percebida; sem cartão por cima de uma tela cheia. A 1.2 avisou de uma partida de verdade em 34 ms.
+- **1.2.1 testada numa partida de verdade, combinada com o dono:** aviso ~1 s depois de carregar, clique traz o jogo em 72 ms. "Deu certo, sensacional".
 Ficou: reiniciar uma vez; `partida.py` e `voltar.py` na 1.2.1, com o jogo fechado. Push: não.

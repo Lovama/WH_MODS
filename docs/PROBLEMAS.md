@@ -12,7 +12,7 @@ Problema novo: o próximo número, no topo da tabela e no topo da lista. Status:
 |---|---|---|---|---|
 | P-044 | 22/12 | testes, Som da partida | Um teste meu abriu cartões por cima da partida do dono e tirou o jogo da frente | monitorando |
 | P-043 | 22/12 | Som da partida, Noite | Cada abertura do cartão deixava uma placa de vídeo inteira viva no processo | resolvido |
-| P-042 | 22/12 | Som da partida | A partida do World of Tanks começou e o mod não avisou | monitorando |
+| P-042 | 22/12 | Som da partida | A partida do World of Tanks começou e o mod não avisou | resolvido |
 | P-041 | 22/12 | Windows (não é mod) | Gerenciador de Tarefas preso até ~5 s depois de aberto: não fecha antes disso | resolvido |
 | P-040 | 22/12 | Avisos de vidro | Ctrl + roda não mudava o Opera, nem app que ainda não tocou; cartão atrás da miniatura | resolvido |
 | P-039 | 22/12 | Avisos de vidro | Shift + roda mostrava o cartão e o brilho não mudava depois de o monitor apagar e voltar | resolvido |
@@ -80,7 +80,7 @@ Problema novo: o próximo número, no topo da tabela e no topo da lista. Status:
   parte do que o `saude.py` chama de possível vazamento em dias de muito teste). Pôr o `Commit` quando cada um for mexido.
 - **Lição:** soltar a GPU se confere contando as linhas do processo, não só a memória.
 
-### P-042 · A partida começou e o mod ficou calado · monitorando
+### P-042 · A partida começou e o mod ficou calado · resolvido
 - **Sintoma:** o dono perdeu uma partida em 22/12: "o mod não me avisou quando a thumbnailzinha começou a piscar". O diário do jogo diz que ela
   carregou às 15:51:37 e começou às 15:52:15.
 - **O que se provou:** nem o cartão abriu (cada abertura deixa linhas com hora de nascimento, P-043, e não há nenhuma nessa hora). E a saída
@@ -91,7 +91,8 @@ Problema novo: o próximo número, no topo da tabela e no topo da lista. Status:
 - **Solução (1.2):** três gatilhos em vez de um: o diário do jogo (a partida começa a carregar, ~30 s antes), "piscou", e "redesenhou" com
   a partida já carregada. Som em todas as saídas ativas; insiste até ele voltar; e o `lv-partida.log` conta o que o mod viu e fez.
 - **Resultado:** `partida.py` 7 de 7: carregar → aviso em 0,5 s; botão já aceso → 0 ms; 4 saídas tocando. **Numa partida de verdade (22/12,
-  16:34:36):** aviso 34 ms depois de ela começar a carregar, e o dono no jogo 1,2 s depois.
+  16:34:36):** aviso 34 ms depois de ela começar a carregar, e o dono no jogo 1,2 s depois. **Com a 1.2.1, combinado com ele (16:49:56):** som em
+  0,9 s, cartão em 1,2 s, o clique trouxe o jogo em 72 ms. "Deu certo, sensacional".
 - **Lição:** um aviso que não pode falhar precisa de mais de um gatilho e de um registro. Um teste de som tem de olhar todas as saídas: o
   antigo ficou "RUIM" só porque a padrão trocou no meio.
 

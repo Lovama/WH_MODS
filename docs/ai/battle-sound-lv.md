@@ -65,3 +65,6 @@
 - **1.2.1 (22/12, P-044):** ao voltar para o jogo o mod às vezes seguia achando que ele estava fora: agora vale a janela que o Windows anunciou
   (`FrontChanged(activated)`), e `WatchSecond` confere de novo. Sem cartão com uma tela cheia na frente (`LvFullScreen`): ele tiraria o jogo da tela.
   **Primeira partida de verdade avisada (1.2, 16:34:36): 34 ms depois de começar a carregar.** A 1.2.1 ainda não passou pelo `partida.py` (o jogo estava aberto).
+- **1.2.1 numa partida de verdade (22/12, 16:49:56), combinada com o dono:** som 0,9 s e cartão 1,2 s depois de ela começar a carregar (o diário é olhado
+  uma vez por segundo); o clique trouxe o jogo em 72 ms, com ~30 s de folga. "Deu certo, sensacional". Não apareceram ainda, de verdade: a
+  repetição (ele clicou antes dos 7 s) e a contagem ao piscar.
