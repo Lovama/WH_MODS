@@ -579,3 +579,6 @@ se perder", "faça o que achar melhor".
 - **Erro meu:** desliguei o monitor pelo cabo e ele não voltou por programa: o dono teve de apertar o botão dele. O vigia que eu deixei para
   religar não servia, porque mandava o comando pelo mesmo cabo. Noite 1.0.1 sem essa opção. (P-036)
 - **Noite 1.0.2:** insiste ao devolver o brilho a um monitor que acabou de religar.
+- **"Faça todos os testes e suba tudo" (o dono, 13h37):** ilha 177 fps; captura; rede 5 de 6 (P-037); Flip 3D 179 a 181 fps; barra; jogo em
+  tela cheia 3 de 3; travadas nenhuma; 16 cartões a 179 fps; 20 de 20 conversões; volume, editor, voltar: OK. O teste da captura do
+  `mods-novos.py` clicava num lugar fixo e usava o primeiro Bloco de Notas que achasse: saiu, o `captura.py` cobre. Push feito.

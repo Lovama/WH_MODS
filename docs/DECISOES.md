@@ -98,6 +98,7 @@ Escolheu 66, 67, 69, 70, 71 e 72, "faça o que achar melhor". Não marcou 68, 73
 - **Filme à noite:** "um threshold de volume máximo, para nunca passar daquilo, ter um botão que teste o volume máximo para eu ouvir".
 - **Cópia:** "tenho dois popups, o menor é inútil" (a pílula da Barra de downloads em cima do Cartão de cópia).
 - **Windows Animations:** perguntou "para que isso?" (desligar). Só explicar; não desligar sem o sim dele.
+- **Push (22/12):** "faça todos testes e termine subindo para o GitHub tudo, por favor". Vale para este lote; os próximos, perguntar.
 
 ## Escolhas por mod
 

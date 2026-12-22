@@ -36,7 +36,7 @@ toma o PC começa por ela.
 | Ferramenta | Para quê | PC livre |
 |---|---|---|
 | `rede.ps1 [-Only ...]` | Os testes do dono feitos sozinhos: mais novo primeiro, reabrir aba, maximizar, animação, centralizar; ~40 s | sim |
-| `mods-novos.py [<teste>] [--copia]` | Aviso, cartão de atalhos, barra de captura, rolagem suave, cartão de cópia, por mensagens | sim |
+| `mods-novos.py [<teste>] [--copia]` | Aviso, cartão de atalhos, rolagem suave, cartão de cópia, por mensagens | sim |
 | `flip3d.py [voltas] [passos]` | Abre o Alt+Tab 3D, passa as janelas, fecha sem trocar e mede | sim |
 | `foco.py` | Quem tira a tela de um jogo? Sem opção só observa (pode com o dono jogando); `--teste` usa o jogo de mentira (`jogo.exe`); `--volta N` usa o de verdade | `--teste`, `--volta` |
 | `barra_topo.py [--isolar]` | A barra escondida ainda sobe depois da área de trabalho? (P-031) `--isolar` testa cada combinação de mods sem desligar nenhum | sim |
@@ -51,6 +51,7 @@ toma o PC começa por ela.
 | `noite.py [escuro]` | O Noite: o volume máximo com tons inaudíveis e uma escuta; `escuro`: apagar e acender com um monitor falso | não |
 | `captura.py` | A Captura instalada, do recorte ao arquivo, com mouse e teclado simulados | sim |
 | `voltar.py` | O cartão Voltar para a partida: um jogo de mentira pisca e um clique o traz (~55 s, faz som) | sim |
+| `wine.py [pausas]` | O Win+E abre sempre maximizado? 12 janelas com pausas diferentes (P-037) | sim |
 | `editor.py` | O editor da Captura: cliques, teclas, desfazer, cores, exportar, Salvar como e fixar, num programa à parte, com fotos | não |
 | `cartao_mod.py <battle ou night>` | Fotografa o cartão de um mod de ferramenta sem instalar | não |
 | `som.py`, `sons.py [--pagina]` | Som da partida: um jogo de mentira pisca e o mod toca; mede cada som | não (faz som) |

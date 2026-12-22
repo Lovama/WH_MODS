@@ -182,6 +182,35 @@ def main():
         time.sleep(.3)
         for p in photos() - old:
             shutil.move(p, os.path.join(OUT, 'direta.png'))
+        # Conta-gotas: o 10º botão (LayoutBar). A cor do pixel do meio da tela vira texto; antes, 300 movimentos.
+        bar()
+        s, sw = u.GetDpiForSystem() / 96, u.GetSystemMetrics(0)
+        u.SetCursorPos(round(sw / 2 + (-259 + 6 + 9 * 38 + 3 * 13 + 18) * s), round(46 * s))
+        time.sleep(.1)
+        u.mouse_event(2, 0, 0, 0, 0), u.mouse_event(4, 0, 0, 0, 0)
+        for i in range(300):
+            u.SetCursorPos(600 + i, 300 + i // 2)
+            time.sleep(.001)
+        time.sleep(.3)
+        x, y = 900, 450
+        u.SetCursorPos(x, y)
+        want = '#%02X%02X%02X' % ImageGrab.grab((x, y, x + 1, y + 1)).convert('RGB').getpixel((0, 0))
+        time.sleep(.2)
+        u.mouse_event(2, 0, 0, 0, 0), u.mouse_event(4, 0, 0, 0, 0)
+
+        def text():
+            t = ''
+            if clip_open():
+                if h := u.GetClipboardData(13):
+                    t = ctypes.wstring_at(k.GlobalLock(h))
+                    k.GlobalUnlock(h)
+                u.CloseClipboard()
+            return t.upper()
+        check(wait(lambda: text() == want), f'o conta-gotas copia a cor ({want}, copiou {text()[:9]!r})')
+        if visible('CaptureBarLv'):
+            u.PostMessageW(u.FindWindowW('CaptureBarLv', None), 0x8000 + 0x802, 0, 0)
+        wait(lambda: not visible('CaptureBarLv'))
+        time.sleep(.3)
         # Esc.
         bar()
         drag(*area)

@@ -35,8 +35,7 @@ Marcar aqui a cada item pronto. Palavras dele em `DECISOES.md` ("Lote de 22/12")
   Windows não precisou mudar.
 - [x] I. **Testes na tela** (22/12, com o ok dele): apagar a tela, a captura inteira, Voltar para a partida e a ilha fechando com a
   barra: OK. Dois consertos: a opção de desligar o monitor saiu do Noite (P-036) e o Esc da captura (2.0.1).
-- [ ] J. **Medir de novo com o monitor ligado:** com ele fora do cabo, o painel da ilha marcou ~70 fps (antes 160 a 177) e a barra de
-  captura ~50, com trabalho de 1 a 2,5 ms. `python tools/test/ilha.py` diz se é só o monitor.
+- [x] J. **Medido de novo com o monitor ligado:** painel da ilha a 177 e 168 fps. A queda para ~70 era só o monitor fora do cabo.
 
 ## Espera o dono
 
@@ -45,7 +44,6 @@ Marcar aqui a cada item pronto. Palavras dele em `DECISOES.md` ("Lote de 22/12")
   está na exclusão dele).
 - **Desligar o PC em segundos (P-029):** o Windows zera 24 GB de arquivo de paginação a cada desligamento
   (`ClearPageFileAtShutdown`). Voltar ao padrão expõe os restos de memória nesse arquivo a quem levar o SSD.
-- **Push** da revisão e do fim da noite (repositório público): só com o sim dele.
 
 ## Espera algo de fora
 

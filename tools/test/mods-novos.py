@@ -2,7 +2,7 @@
 ganchos mandariam e confere o resultado. No fim: o Explorer não caiu e o lv-erros.log não cresceu.
 
   python tools/test/mods-novos.py              todos (menos a cópia)
-  python tools/test/mods-novos.py captura      só um: aviso, atalhos, captura, rolagem, copia
+  python tools/test/mods-novos.py rolagem      só um: aviso, atalhos, rolagem, copia (a captura: captura.py)
   python tools/test/mods-novos.py --copia      inclui o Cartão de cópia (copia 1 GB dentro de
                                                E:\\lv-teste-copia e manda a pasta para a Lixeira no fim)
 
@@ -11,9 +11,6 @@ O que cada um faz:
   atalhos   Atalhos ao segurar Win: segura a tecla Win (injetada) → o cartão aparece; fechar.
             O que acontece ao soltar a Win não dá para testar assim (o gancho ignora teclas
             injetadas): fica no docs/TESTES.md.
-  captura   Barra de captura: abre e pega o primeiro plano, devolve ao fechar; conta-gotas copia a cor
-            do pixel (comparada com a tela); 300 movimentos e a janela responde; foto de um recorte
-            (o arquivo aparece em Imagens\\Capturas e vai para a Lixeira depois).
   rolagem   Rolagem suave: abre o Editor do Registro, expande HKEY_CLASSES_ROOT e manda 1 dente de
             roda na árvore; a posição tem de passar por valores no meio (suave), não pular.
   copia     Cartão de cópia: uma cópia lenta (para o HDD) faz o cartão aparecer.
@@ -180,92 +177,6 @@ def test_atalhos():
         u.keybd_event(0x1B, 0, 2, 0)
 
 
-def test_captura():
-    print('Barra de captura (lv)')
-    from PIL import ImageGrab
-    h = u.FindWindowW('CaptureBarLv', None)
-    if not h:
-        return ok('janela CaptureBarLv existe', False, 'mod desligado?')
-    bar = lambda m, w=0, l=0: u.PostMessageW(h, m, w, l)  # noqa: E731
-    if u.IsWindowVisible(h):
-        bar(WM_APP + 0x802)
-        wait_for(lambda: not u.IsWindowVisible(h), 2)
-
-    # Primeiro plano: pega ao abrir, devolve ao fechar (o DWM dá só 30 quadros/s sem ele).
-    note = subprocess.Popen(['notepad.exe'])
-    pad = None
-    if wait_for(lambda: u.FindWindowW('Notepad', None), 5):
-        pad = u.FindWindowW('Notepad', None)
-        foreground_to(pad)
-    bar(WM_APP + 0x801)
-    ok('abre', wait_for(lambda: u.IsWindowVisible(h), 2))
-    time.sleep(0.4)
-    ok('pega o primeiro plano', u.GetForegroundWindow() == h, class_of(u.GetForegroundWindow()))
-    bar(WM_APP + 0x802)
-    ok('fecha com Esc', wait_for(lambda: not u.IsWindowVisible(h), 2))
-    if pad:
-        ok('devolve o primeiro plano ao app de antes', wait_for(lambda: u.GetForegroundWindow() == pad, 1),
-           class_of(u.GetForegroundWindow()))
-        u.PostMessageW(pad, 0x10, 0, 0)  # o Bloco de notas aberto por este teste, vazio
-    note.wait(5)
-
-    # Conta-gotas: o 9º botão (Conta-gotas) fica em x≈1087 na barra de 1920 px; achar pelo clique.
-    saved_clip = clip_text()
-    set_clip('lv-teste')
-    bar(WM_APP + 0x801)
-    wait_for(lambda: u.IsWindowVisible(h), 2)
-    time.sleep(0.5)
-    bar(0x200, 0, lp(1087, 46))
-    bar(0x202, 0, lp(1087, 46))
-    time.sleep(0.3)
-    for i in range(300):
-        bar(0x200, 0, lp(600 + i, 300 + i // 2))
-    ok('300 movimentos e a janela responde', responds(h, 5000))
-    x, y = 1200, 300
-    bar(0x200, 0, lp(x, y))
-    time.sleep(0.3)
-    bar(0x201, 0, lp(x, y))
-    bar(0x202, 0, lp(x, y))
-    last = ['']
-
-    def copied():
-        last[0] = clip_text()
-        return last[0] != 'lv-teste'
-    wait_for(copied, 4, 0.3)
-    got = last[0]
-    r, g, b = ImageGrab.grab(all_screens=True).getpixel((x, y))[:3]
-    want = f'#{r:02X}{g:02X}{b:02X}'
-    ok('conta-gotas copia a cor do pixel', got.upper() == want, f'copiou {got!r}, tela {want}')
-
-    # Foto de um recorte: aparece em Imagens\Capturas.
-    folder = os.path.join(os.environ['USERPROFILE'], 'Pictures', 'Capturas')
-    before = set(os.listdir(folder)) if os.path.isdir(folder) else set()
-    wait_for(lambda: not u.IsWindowVisible(h), 2)
-    time.sleep(1.5)  # o aviso "Copiado" some
-    bar(WM_APP + 0x801)
-    wait_for(lambda: u.IsWindowVisible(h), 2)
-    time.sleep(0.5)
-    bar(0x201, 0, lp(600, 400))
-    for i in range(1, 11):
-        bar(0x200, 0, lp(600 + 20 * i, 400 + 15 * i))
-    bar(0x202, 0, lp(800, 550))
-    new = []
-    wait_for(lambda: (new.clear() or new.extend(set(os.listdir(folder)) - before if os.path.isdir(folder) else [])
-                      or bool(new)), 5, 0.2)
-    ok('a foto do recorte é salva', bool(new), ', '.join(new))
-    if new:
-        try:
-            from PIL import Image
-            with Image.open(os.path.join(folder, new[0])) as im:
-                ok('a foto tem o tamanho do recorte', im.size == (201, 151), f'{im.size}')  # os dois cantos entram
-        except Exception as e:  # noqa: BLE001
-            ok('a foto abre', False, str(e))
-        time.sleep(0.5)
-        to_recycle_bin(*[os.path.join(folder, n) for n in new])
-    set_clip(saved_clip)
-    time.sleep(3)
-
-
 def test_rolagem():
     print('Rolagem suave (lv)')
     TVM_GETNEXTITEM, TVM_EXPAND, SB_VERT = 0x110A, 0x1102, 1
@@ -368,7 +279,7 @@ def test_copia():
     to_recycle_bin(root)
 
 
-TESTS = {'aviso': test_aviso, 'atalhos': test_atalhos, 'captura': test_captura, 'rolagem': test_rolagem,
+TESTS = {'aviso': test_aviso, 'atalhos': test_atalhos, 'rolagem': test_rolagem,
          'copia': test_copia}
 
 

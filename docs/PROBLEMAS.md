@@ -10,6 +10,7 @@ Problema novo: o próximo número, no topo da tabela e no topo da lista. Status:
 
 | ID | Data | Mod | Problema | Status |
 |---|---|---|---|---|
+| P-037 | 22/12 | Center New Windows | Uma janela do Win+E abriu sem maximizar, uma vez em 20 | monitorando |
 | P-036 | 22/12 | Noite, testes | Monitor desligado pelo cabo (DDC) some e nenhum comando o religa | resolvido (opção tirada) |
 | P-035 | 22/12 | Media Island, Autohide | A barra se escondia antes de o painel da ilha fechar | resolvido |
 | P-034 | 22/12 | Barra de downloads, Cartão de cópia | Dois avisos da mesma cópia, um em cima do outro | resolvido |
@@ -48,6 +49,13 @@ Problema novo: o próximo número, no topo da tabela e no topo da lista. Status:
 | P-001 | 10–14/12 | Island, Instant Thumbnail Previews | Travamento ao ligar o PC; quedas do XAML | resolvido |
 
 ---
+
+### P-037 · Uma janela do Win+E abriu sem maximizar · monitorando
+- **Sintoma:** no `rede.ps1` de 22/12 (13h40) a primeira janela do Win+E não ficou maximizada. Não se repetiu em 18 aberturas, com pausas de
+  0,3 a 8 s e com a mesma sequência de testes antes.
+- **O que se sabe:** o Windows 11 deixa uma janela do Explorer pronta e escondida e a mostra no Win+E (~50 ms; sem ela, ~190 ms). As duas
+  formas maximizam. Causa não achada.
+- **Se voltar:** `python tools/test/wine.py` diz se a janela já existia escondida e por que estados passou.
 
 ### P-036 · O monitor desligado pelo cabo não religa por programa · resolvido
 - **Sintoma:** no teste com o ok do dono (22/12, 13h), VCP D6 = 4 apagou o monitor e ele ficou preto depois de D6 = 1.
