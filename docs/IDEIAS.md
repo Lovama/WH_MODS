@@ -151,3 +151,15 @@ conversões (`conversoes.py`).
 ## Pedidos do dono fora da lista (22/12)
 75. **[FEITO 22/12] Noite, tela apagada:** a tela apaga e o PC continua trabalhando. (Noite)
 76. **[FEITO 22/12] Noite, volume máximo:** um teto para filmes, com um botão que toca nesse volume. (Noite)
+
+## Sugestões de 22/12 (noite), esperando ele escolher
+O dono perguntou se dá para limitar o brilho da imagem como o volume máximo do Noite.
+77. **Teto de brilho:** curva de cor da placa (`SetDeviceGammaRamp`): abaixo do limite nada muda, acima é comprimido. Sem custo por quadro. (Noite)
+    - Não medido: até onde o Windows aceita a curva, se o World of Tanks em tela cheia a troca pela dele, e quanto demora para mudar.
+    - Descartado: shader dentro do DWM (quebra em atualizações do Windows; um jogo já bloqueou o `dwm_lut`). Filtros da NVIDIA: só em jogos.
+78. **Teto de brilho só em cena clara:** mede o brilho médio da tela e aperta a curva; o primeiro instante do clarão passa. (Noite)
+79. **Escurecer uma janela só:** para um programa branco demais. (Noite)
+80. **Janela em miniatura fixa:** uma janela ao vivo num canto, por cima. (Thumbnail Previews)
+81. **Avisar quando outro programa piscar:** o dono escolhe os programas. (Som da partida)
+82. **Captura com rolagem:** a página inteira numa imagem. (Barra de captura)
+83. **Duas pastas lado a lado:** um atalho abre a segunda na outra metade. (Explorer GPU)
