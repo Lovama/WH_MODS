@@ -9,6 +9,8 @@
                                          com o tempo de cada layout da barra (acha layout que não assenta)
   python tools/test/ilha.py --escondida  com a barra escondida (uma janela de teste maximizada na frente), junto com
                                          qualquer das outras: é assim que ela fica quase o tempo todo
+  python tools/test/ilha.py --fecha      com a barra escondida: mostra a barra, abre o painel e clica fora dele; a barra só pode
+                                         começar a descer depois de o painel sumir (P-035)
   python tools/test/ilha.py --desmonta   depois do painel, desmonta e monta a ilha sem descarregar a DLL, com os
                                          filhos da barra antes e depois
   python tools/test/ilha.py --troca 8    descarrega e carrega a ilha 8 vezes com a barra escondida, com a música
@@ -412,7 +414,7 @@ def main(argv):
             return 1
         if '--som' not in argv:
             music = play()
-        cover = Cover('--escondida' in argv)
+        cover = Cover('--escondida' in argv or '--fecha' in argv)
         time.sleep(3)
         print('barra', 'escondida' if bar_top() > u.GetSystemMetrics(1) - 20 else 'à mostra', bar_top())
         def spy(secs):
@@ -425,8 +427,10 @@ def main(argv):
             k.SetEvent(k.CreateEventW(None, False, False, 'Local\\lv-ilha-larguras'))
             time.sleep(8 if '--escondida' in argv else 5)
             return 0
-        measure('painel fechado', pid, dwm, 2)
         event = k.CreateEventW(None, False, False, 'Local\\lv-ilha-teste')
+        if '--fecha' in argv:
+            return close_outside(pid, event)
+        measure('painel fechado', pid, dwm, 2)
         if '--perfil' in argv and '--parado' not in argv:
             profile = spy('1.6')
             time.sleep(.5)
@@ -456,6 +460,39 @@ def main(argv):
             cover.end = True
             time.sleep(.3)
     return 0
+
+
+def close_outside(pid, event):
+    """O clique fora do painel: a barra espera o painel sumir para descer?"""
+    sw, sh, bad = u.GetSystemMetrics(0), u.GetSystemMetrics(1), 0
+    for turn in range(3):
+        u.SetCursorPos(300, sh - 1)
+        for d in (1, -1):
+            u.mouse_event(1, ctypes.c_ulong(d), 0, 0, 0)
+        time.sleep(1)
+        home = bar_top()
+        k.SetEvent(event)
+        time.sleep(1.2)
+        if home > sh - 20 or not panel(pid):
+            print(f'fecha {turn + 1}: não valeu (barra em {home}, painel {panel(pid) or "fechado"})')
+            bad += 1
+            continue
+        u.SetCursorPos(sw // 2, sh // 3)
+        time.sleep(.05)
+        u.mouse_event(2, 0, 0, 0, 0)  # A ilha olha o botão num timer: um clique de 0 ms não existe para ela.
+        t, gone, down, up = time.perf_counter(), None, None, False
+        while (now := time.perf_counter() - t) < 2.5 and not (gone and down):
+            if not up and now > .08:
+                up = not u.mouse_event(4, 0, 0, 0, 0) or True
+            gone = gone or (None if panel(pid) else now)
+            down = down or (now if bar_top() > home + 1 else None)
+            time.sleep(.002)
+        ok = bool(gone and down and down >= gone - .006)
+        bad += not ok
+        say = lambda v: f'{v * 1000:.0f} ms' if v else 'nunca'  # noqa: E731
+        print(f'fecha {turn + 1}: o painel some em {say(gone)}, a barra começa a descer em {say(down)} → {"OK" if ok else "RUIM"}')
+        time.sleep(.8)
+    return bad
 
 
 def finish(pid, before, dll, log, start, profile):

@@ -42,13 +42,15 @@ toma o PC começa por ela.
 | `barra_topo.py [--isolar]` | A barra escondida ainda sobe depois da área de trabalho? (P-031) `--isolar` testa cada combinação de mods sem desligar nenhum | sim |
 | `tela_cheia.py <s>` ou `-- <comando>` | Uma janela nossa faz o Windows achar que há um jogo? (P-032) | não |
 | `quem_anima.py [--max] [--jogo]` | Quem anima o minimizar e o restaurar de uma janela (Window Motion × oficial) | sim |
-| `ilha.py [--log] [--perfil] [--travadas] [--troca N]` | Painel da ilha: abre, fecha e mede; troca a DLL N vezes com a barra escondida (P-020) | sim |
+| `ilha.py [--log] [--perfil] [--travadas] [--fecha] [--troca N]` | Painel da ilha: abre, fecha e mede; `--fecha`: a barra espera o painel sumir; troca a DLL N vezes com a barra escondida (P-020) | sim |
 | `clique-barra.ps1 -ReiniciarExplorer` | A queda "ao ligar o PC": **reinicia o Explorer** e clica na barra | sim, e com o ok para reiniciar |
 | `janelas.py [N]` | Memória e alças por janela, com Win+E | sim |
 | `janelas-fundo.ps1 [-N] [-Folder]` | O mesmo fora da tela, com a memória de vídeo; para sozinho se alguém voltar | não (PC parado) |
 | `filtro.ps1 [-Colar] [-Pasta <caminho> [-Durante <script>]]` | Digitar filtra a pasta; Ctrl+V cria o PNG (guarda e devolve a área de transferência): janela fora da tela. `-Pasta` só abre e fotografa uma pasta | não (PC parado) |
 | `pilula.py` | A pílula da Barra de downloads ao lado do Cartão de cópia | não |
 | `noite.py [escuro]` | O Noite: o volume máximo com tons inaudíveis e uma escuta; `escuro`: apagar e acender com um monitor falso | não |
+| `captura.py` | A Captura instalada, do recorte ao arquivo, com mouse e teclado simulados | sim |
+| `voltar.py` | O cartão Voltar para a partida: um jogo de mentira pisca e um clique o traz (~55 s, faz som) | sim |
 | `editor.py` | O editor da Captura: cliques, teclas, desfazer, cores, exportar, Salvar como e fixar, num programa à parte, com fotos | não |
 | `cartao_mod.py <battle ou night>` | Fotografa o cartão de um mod de ferramenta sem instalar | não |
 | `som.py`, `sons.py [--pagina]` | Som da partida: um jogo de mentira pisca e o mod toca; mede cada som | não (faz som) |

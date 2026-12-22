@@ -118,3 +118,5 @@
 - **1.0.15-lv.24 (22/12): a barra espera o painel fechar (P-035).** Enquanto o painel está aberto ou fechando, a ilha põe a
   propriedade `LvKeepBar` na barra (`LvKeepBar(bool)`, junto de cada mudança de `g_expanded`, e tirada ao descarregar); o Autohide
   adia o esconder. Se a barra já saiu da tela por outro caminho, o painel fecha de uma vez, sem animar para um lugar que não existe.
+- **lv.24, conferido na tela (22/12):** `ilha.py --fecha` (barra à mostra, painel aberto, clique fora): o painel some em ~0,3 s e a barra só
+  desce depois. O clique fora é lido num timer de 30 ms (`GetAsyncKeyState`): um clique simulado precisa durar mais que isso.

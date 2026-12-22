@@ -2,7 +2,7 @@
 // @id              capture-bar-lv
 // @name            Barra de captura (lv)
 // @description     Win+Shift+S abre uma barra de vidro: recorte, janela, tela inteira e um editor na própria tela (setas, formas, caneta, texto, números, desfoque, cores, fixar), atraso de 3 s, conta-gotas, régua, gravar vídeo (H.264 pela GPU, com o som do PC) e GIF; salva em Capturas e copia
-// @version         2.0
+// @version         2.0.1
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
@@ -3489,6 +3489,7 @@ bool EdTextKey(WPARAM key, bool ctrl) {
 }
 
 void EdKey(WPARAM key) {
+    if (key == VK_ESCAPE) return EdCancel();  // Usually swallowed by the hook, which sends WM_CB_ESC.
     // AltGr comes as Ctrl+Alt: that is a letter.
     const bool ctrl = GetKeyState(VK_CONTROL) < 0 && GetKeyState(VK_MENU) >= 0, shift = GetKeyState(VK_SHIFT) < 0;
     g_ed.discardAt = 0;
@@ -4384,6 +4385,9 @@ LRESULT CALLBACK OverlayWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
                 else if (g_ui.open) CloseOverlay();
                 else if (g_ui.pill.state != Pill::Countdown) OpenOverlay();
                 return 0;
+            case WM_KEYDOWN:
+                if (wParam != VK_ESCAPE) break;
+                [[fallthrough]];
             case WM_CB_ESC:
                 if (g_ui.open) CloseOverlay();
                 return 0;

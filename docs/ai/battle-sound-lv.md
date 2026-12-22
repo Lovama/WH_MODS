@@ -46,3 +46,5 @@
     depois): `kAskTimer` recomeça a captura quando ela chega.
   - **Medido:** `som.py` 4 de 4 (63 a 144 ms depois da piscada); cartão a 180 quadros/s ao abrir e fechar. Falta ver o clique com
     o jogo de verdade.
+- **1.1, conferido na tela (22/12):** `python tools/test/voltar.py`: o cartão aparece sem tomar a frente, o clique traz o jogo (de mentira) em
+  21 ms e o cartão some. Falta com o World of Tanks em tela cheia exclusiva.

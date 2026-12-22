@@ -2,7 +2,7 @@
 // @id              night-lv
 // @name            Noite (lv)
 // @description     Win+Alt+N: apaga a tela com o PC ligado e trabalhando, e um volume máximo que nenhum filme passa, com um botão para ouvi-lo
-// @version         1.0
+// @version         1.0.1
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         windhawk.exe
@@ -20,8 +20,7 @@
   continua ligado e trabalhando: downloads, conversões, um assistente no
   computador. Enquanto isso o Windows não apaga a tela nem suspende sozinho.
   Mexer no mouse ou apertar uma tecla acende na hora. Se foi só um esbarrão, a
-  tela apaga de novo depois de 1 minuto. Se o monitor aceitar, há uma opção para
-  desligá-lo de verdade pelo cabo.
+  tela apaga de novo depois de 1 minuto.
 - **Volume máximo:** as falas ficam no volume de sempre e as explosões são
   seguradas no máximo que você escolher. **Ouvir o máximo** toca um som
   exatamente nesse volume: é o mais alto que vai sair. O seu volume do Windows
@@ -55,11 +54,6 @@
   $name:en: Set the monitor's brightness to zero while the screen is off
   $description: Pelo cabo (DDC/CI). O brilho de antes volta ao acender
   $description:en: Through the cable (DDC/CI). The previous brightness comes back
-- monitorOff: false
-  $name: Desligar o monitor de verdade
-  $name:en: Really turn the monitor off
-  $description: "Pelo cabo (DDC/CI). Alguns monitores somem do Windows quando desligam, e as janelas mudam de lugar. Se não acender sozinho, use o botão dele"
-  $description:en: "Through the cable (DDC/CI). Some monitors vanish from Windows when off, and windows move. If it doesn't come back, use its button"
 - again: 60
   $name: Apagar de novo depois de um esbarrão (segundos)
   $name:en: Go dark again after an accidental touch (seconds)
@@ -1341,14 +1335,13 @@ Role g_role = Role::None;
 HANDLE g_toolMutex = nullptr, g_stop = nullptr, g_change = nullptr, g_worker = nullptr;
 
 int g_hotkey = 1, g_again = 60;  // g_hotkey: 0 none, 1 Win+Alt+N, 2 Ctrl+Alt+N.
-bool g_dim = true, g_monitorOff = false;
+bool g_dim = true;
 
 void LoadSettings() {
     PCWSTR key = Wh_GetStringSetting(L"hotkey");
     g_hotkey = !wcscmp(key, L"none") ? 0 : !wcscmp(key, L"ctrlAltN") ? 2 : 1;
     Wh_FreeStringSetting(key);
     g_dim = Wh_GetIntSetting(L"dim");
-    g_monitorOff = Wh_GetIntSetting(L"monitorOff");
     g_again = std::clamp(Wh_GetIntSetting(L"again"), 0, 3600);
 }
 
@@ -1786,6 +1779,8 @@ bool SendVcp(HANDLE monitor, BYTE code, DWORD value) {
 }
 std::wstring KeptName(int index) { return L"brightness" + std::to_wstring(index); }
 
+// Never VCP D6 (power): a monitor turned off that way may leave the cable, and then no command turns it on again, only
+// its own button (P-036, 22/12).
 // The brightness of before is written down first: if the PC goes off in the middle, the next start gives it back.
 void MonitorDark() {
     EachMonitor([](HANDLE m, int index) {
@@ -1796,21 +1791,14 @@ void MonitorDark() {
             Wh_SetIntValue(kept.c_str(), static_cast<int>(now));
             SendVcp(m, 0x10, 0);
         }
-        if (g_monitorOff) {
-            Wh_SetIntValue(L"off", 1);
-            SendVcp(m, 0xD6, 4);
-        }
     });
 }
 void MonitorBack() {
-    const bool off = Wh_GetIntValue(L"off", 0) != 0;
     EachMonitor([&](HANDLE m, int index) {
-        if (off) SendVcp(m, 0xD6, 1);
         const std::wstring kept = KeptName(index);
         const int before = Wh_GetIntValue(kept.c_str(), -1);
         if (before >= 0 && SendVcp(m, 0x10, before)) Wh_SetIntValue(kept.c_str(), -1);
     });
-    if (off) Wh_SetIntValue(L"off", 0);
 }
 // Only the last order counts: a light touch gives "back" and "dark" in a row.
 HANDLE Monitor(bool dark) {
@@ -2206,6 +2194,8 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
             case WM_DISPLAYCHANGE:
                 // A monitor came or went: the dark covers what there is now.
                 if (g_dark) OpenDarks(false);
+                // One that was off when the light came back still has the brightness of the dark.
+                if (HANDLE t = Monitor(g_dark)) CloseHandle(t);
                 return 0;
             case WM_ENDSESSION:
                 // The PC is going off: the monitor keeps its brightness, so it goes back now.

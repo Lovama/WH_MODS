@@ -2,12 +2,12 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **Arquivo:** `mods/capture-bar/capture-bar-lv.wh.cpp` (4830 linhas) · versão 2.0 · roda em `explorer.exe` · x86-64
+- **Arquivo:** `mods/capture-bar/capture-bar-lv.wh.cpp` (4834 linhas) · versão 2.0.1 · roda em `explorer.exe` · x86-64
 - **O que faz:** Win+Shift+S abre uma barra de vidro: recorte, janela, tela inteira e um editor na própria tela (setas, formas, caneta, texto, números, desfoque, cores, fixar), atraso de 3 s, conta-gotas, régua, gravar vídeo (H.264 pela GPU, com o som do PC) e GIF; salva em Capturas e copia
 - **Configurações** (9): `hotkey`, `winShiftS`, `ctrlShiftS`, `editor`, `audio`, `videoFps`, `gifFps`, `gifMaxSeconds`, `gifMaxWidth`
 - **Ganchos e escutas** (1):
-  - 4784: `g_keyHook = SetWindowsHookExW(WH_KEYBOARD_LL, KeyProc, GetModuleHandleW(nullptr), 0);`
-- **Mapa** (156 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/capture-bar/capture-bar-lv.wh.cpp`): 164 LvHandlerFailed · 197 LvThreadStart · 213 LvThread · 428 LvGfxNew · 502 LvThemeValue · 562 LvGlassUse · 617 LvGlassScreen · 630 LvGlassWatchScreen · 660 LvGlassJoinAccess · 676 LvGlassLook · 710 LvGlassProbe · 744 LvGlassDiffers · 927 LvGlassFrame · 4794 Wh_ModInit · 4805 Wh_ModUninit · 4828 Wh_ModSettingsChanged
+  - 4788: `g_keyHook = SetWindowsHookExW(WH_KEYBOARD_LL, KeyProc, GetModuleHandleW(nullptr), 0);`
+- **Mapa** (156 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/capture-bar/capture-bar-lv.wh.cpp`): 164 LvHandlerFailed · 197 LvThreadStart · 213 LvThread · 428 LvGfxNew · 502 LvThemeValue · 562 LvGlassUse · 617 LvGlassScreen · 630 LvGlassWatchScreen · 660 LvGlassJoinAccess · 676 LvGlassLook · 710 LvGlassProbe · 744 LvGlassDiffers · 927 LvGlassFrame · 4798 Wh_ModInit · 4809 Wh_ModUninit · 4832 Wh_ModSettingsChanged
 
 <!-- /auto -->
 
@@ -102,3 +102,7 @@
   - **Alt+F4** com a barra aberta destruía a janela dela; agora fecha a barra (`WM_CLOSE`).
   - **Teste:** `python tools/test/editor.py` (37 contas, em segundo plano, com fotos). Medido: 0,9 ms por quadro em 1920×1080.
     Falta ver na tela o caminho inteiro (abrir pelo atalho, vidro ao vivo atrás da barra de ferramentas).
+- **2.0.1 (22/12): Esc que chega como tecla comum também fecha.** O Esc é do gancho de teclado (`WM_CB_ESC`); quando o gancho não o vê,
+  a tecla chegava à janela e era ignorada, com a barra aberta por cima de tudo. Achado no primeiro teste com teclas de verdade.
+  `python tools/test/captura.py` passa inteiro na tela: recorte, retângulo e texto no lugar certo, Enter (arquivo e área de transferência
+  iguais), fixar, arrastar, roda, Ctrl ao soltar, Esc.

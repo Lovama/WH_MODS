@@ -33,8 +33,10 @@ Marcar aqui a cada item pronto. Palavras dele em `DECISOES.md` ("Lote de 22/12")
 - [x] F. **72 Captura recriada:** desenho, formas (círculo, quadrado), cores, tintas, texto; "deixe cheia de funcionalidades".
 - [x] G. **Noite, tela apagada** e H. **Noite, filme com volume máximo:** mod novo `night-lv` (Win+Alt+N). O desligar em 5 min do
   Windows não precisou mudar.
-- [ ] I. **Testes na tela:** só com o ok dele: apagar a tela de verdade (e `monitorOff`), a captura pelo atalho, clicar em Voltar para a
-  partida, a ilha fechando com a barra.
+- [x] I. **Testes na tela** (22/12, com o ok dele): apagar a tela, a captura inteira, Voltar para a partida e a ilha fechando com a
+  barra: OK. Dois consertos: a opção de desligar o monitor saiu do Noite (P-036) e o Esc da captura (2.0.1).
+- [ ] J. **Medir de novo com o monitor ligado:** com ele fora do cabo, o painel da ilha marcou ~70 fps (antes 160 a 177) e a barra de
+  captura ~50, com trabalho de 1 a 2,5 ms. `python tools/test/ilha.py` diz se é só o monitor.
 
 ## Espera o dono
 

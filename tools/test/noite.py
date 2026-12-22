@@ -226,7 +226,7 @@ int main() {
     WNDCLASSW dark{};
     dark.lpfnWndProc = DefWindowProcW; dark.lpszClassName = kDarkClass; RegisterClassW(&dark);
     g_host = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, wc.lpszClassName, L"", WS_POPUP, 0, 0, 0, 0, 0, 0, 0, 0);
-    g_dim = g_monitorOff = true;
+    g_dim = true;
     g_again = 2;
     auto run = [](double ms) {
         for (const double t = NowMs(); NowMs() - t < ms;) {
@@ -239,7 +239,7 @@ int main() {
     Check(pixel(2, 2) || pixel(100, 75) || pixel(197, 147) || pixel(2, 147), "antes nao era preto");
     GoDark();
     run(900);
-    Check(g_vcp[0x10] == 0 && g_vcp[0xD6] == 4, "apaga: brilho 0 e monitor em 4");
+    Check(g_vcp[0x10] == 0 && g_vcp[0xD6] == 1, "apaga: brilho 0, e o monitor nunca e desligado");
     Check(g_values[L"brightness0"] == 70, "guarda o brilho de antes");
     Check(!pixel(2, 2) && !pixel(100, 75) && !pixel(197, 147) && !pixel(2, 147), "preto ate as bordas");
     Check(WindowFromPoint({100, 75}) != g_darks[0].hwnd, "os cliques passam");
@@ -260,7 +260,7 @@ int main() {
     run(2500);
     Check(!g_dark, "e a tela fica acesa");
     // Stopped in the dark (a crash, the power button): the next start gives the brightness back.
-    g_values[L"brightness0"] = 55; g_values[L"off"] = 1; g_vcp[0x10] = 0; g_vcp[0xD6] = 4;
+    g_values[L"brightness0"] = 55; g_vcp[0x10] = 0;
     MonitorBack();
     Check(g_vcp[0x10] == 55 && g_vcp[0xD6] == 1 && g_values[L"brightness0"] == -1, "queda no escuro: o brilho volta ao abrir");
     printf("%d ruins\n", g_bad);
@@ -272,6 +272,8 @@ FAKE = r'''
 std::map<int, DWORD> g_vcp{{0x10, 70}, {0xD6, 1}};
 BOOL TestVcp(HANDLE, BYTE code, DWORD value) { g_vcp[code] = value; return TRUE; }
 BOOL TestVcpRead(HANDLE, BYTE code, MC_VCP_CODE_TYPE*, DWORD* now, DWORD* most) { *now = g_vcp[code]; *most = 100; return TRUE; }
+BOOL TestCount(HMONITOR, DWORD* n) { *n = 1; return TRUE; }
+BOOL TestGet(HMONITOR, DWORD, PHYSICAL_MONITOR* p) { p->hPhysicalMonitor = nullptr; return TRUE; }
 BOOL TestCursor(int, int) { return TRUE; }
 '''
 
@@ -279,6 +281,7 @@ BOOL TestCursor(int, int) { return TRUE; }
 def escuro(text):
     """O mod com o monitor, o ponteiro e o tamanho da tela trocados."""
     for old, new in (('SetVCPFeature(', 'TestVcp('), ('GetVCPFeatureAndVCPFeatureReply(', 'TestVcpRead('), ('SetCursorPos(', 'TestCursor('),
+                     ('GetNumberOfPhysicalMonitorsFromHMONITOR(', 'TestCount('), ('GetPhysicalMonitorsFromHMONITOR(', 'TestGet('),
                      ('    return all;\n}\n\n// Every monitor', '    all.resize(1);\n    all[0].r = {0, 0, 200, 150};\n    return all;\n}\n\n// Every monitor'),
                      ('SetWindowDisplayAffinity(d.hwnd, WDA_EXCLUDEFROMCAPTURE);', ''),
                      ('enum class Role {', FAKE + 'enum class Role {')):

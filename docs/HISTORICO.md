@@ -574,3 +574,7 @@ se perder", "faça o que achar melhor".
 - **Erro meu, corrigido no teste:** a trava contra o primeiro estrondo baixava também as falas; de 12 para 20 dB.
 - **Respondido:** o Windows Animations (P-026) e o nível de esforço. **Ficou:** o que toma a tela, com o ok dele (PLANO, item I).
 - **Commits (locais, sem push):** 0186c9e, d7a0fa0, 69525a3 e o do Noite.
+- **Testes na tela (ok do dono, 13h):** captura, voltar para a partida, ilha com a barra e tela apagada: OK. Testes novos: `captura.py`,
+  `voltar.py`, `ilha.py --fecha`. Captura 2.0.1 (Esc).
+- **Erro meu:** desliguei o monitor pelo cabo e ele não voltou por programa: o dono teve de apertar o botão dele. O vigia que eu deixei para
+  religar não servia, porque mandava o comando pelo mesmo cabo. Noite 1.0.1 sem essa opção. (P-036)

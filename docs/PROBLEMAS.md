@@ -10,7 +10,8 @@ Problema novo: o próximo número, no topo da tabela e no topo da lista. Status:
 
 | ID | Data | Mod | Problema | Status |
 |---|---|---|---|---|
-| P-035 | 22/12 | Media Island, Autohide | A barra se escondia antes de o painel da ilha fechar | monitorando |
+| P-036 | 22/12 | Noite, testes | Monitor desligado pelo cabo (DDC) some e nenhum comando o religa | resolvido (opção tirada) |
+| P-035 | 22/12 | Media Island, Autohide | A barra se escondia antes de o painel da ilha fechar | resolvido |
 | P-034 | 22/12 | Barra de downloads, Cartão de cópia | Dois avisos da mesma cópia, um em cima do outro | resolvido |
 | P-033 | 21/12 | Explorer do Windows (não é mod nosso) | Cada janela de pasta deixa ~4,4 MB de memória de vídeo | aberto (baixo) |
 | P-032 | 21/12 | lv-convert | Uma conversão contava como jogo em tela cheia: barra fora do topo, pílula sumia | resolvido |
@@ -48,14 +49,23 @@ Problema novo: o próximo número, no topo da tabela e no topo da lista. Status:
 
 ---
 
-### P-035 · A barra se escondia antes de o painel da ilha fechar · monitorando
+### P-036 · O monitor desligado pelo cabo não religa por programa · resolvido
+- **Sintoma:** no teste com o ok do dono (22/12, 13h), VCP D6 = 4 apagou o monitor e ele ficou preto depois de D6 = 1.
+- **Causa:** desligado assim, o monitor dele (LG UltraGear) sai do cabo: o Windows segue com uma tela fantasma de 1920×1080 a 180 Hz e não
+  há mais aparelho para receber o comando. Cortar e devolver o sinal (`SC_MONITORPOWER`) e refazer a detecção também não o acordam.
+- **Solução:** a opção `monitorOff` saiu do Noite (1.0.1); só preto + brilho 0. O monitor volta pelo botão dele.
+- **Lição:** o monitor dizer que aceita um comando não garante a volta. Antes de um teste sem volta por programa, avisar o que o dono pode ter
+  de fazer com a mão, e saber como avisá-lo com a tela preta (o aviso no celular dele está desligado).
+
+### P-035 · A barra se escondia antes de o painel da ilha fechar · resolvido
 - **Sintoma (o dono, 22/12):** "Quando eu fecho a ilha e a taskbar encolhe antes de a ilha fechar, a ilha fica meio bugada pois
   não tem para onde ir"; só visual, some depois.
 - **Causa:** fechar o painel anima de volta para a ilha, que mora na barra; o clique fora do painel também conta como "o mouse
   saiu da barra", e o Autohide a escondia no meio da animação.
 - **Solução:** a ilha marca a barra com `LvKeepBar` enquanto o painel existe (lv.24) e o Autohide adia o esconder (vsync.6). Se a
   barra já saiu, o painel fecha de uma vez.
-- **Como testar:** abrir o painel com a barra escondida, clicar fora. Falta ver na tela.
+- **Conferido (22/12):** `python tools/test/ilha.py --fecha`, três vezes: o painel some em 303 a 329 ms e a barra começa a descer 76 a
+  101 ms depois.
 - **Lição:** o que anima até a barra tem de segurar a barra.
 
 ### P-034 · Dois avisos da mesma cópia · resolvido

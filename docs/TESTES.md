@@ -7,7 +7,7 @@ O que ainda falta olhar, **o mais novo em cima**. `[ ]` falta ver, `[x]` visto o
 ## 22/12: o lote das ideias
 
 - [ ] Copiar algo grande: só o cartão de cópia aparece. Com um download junto, a pílula fica acima dele.
-- [ ] Media Island: abrir o painel com a barra que se esconde, clicar fora: o painel fecha inteiro e só depois a barra desce.
+- [x] (conferido por teste, 22/12) Media Island: abrir o painel com a barra que se esconde, clicar fora: o painel fecha inteiro e só depois a barra desce.
 - [ ] **Voltar para a partida:** na fila, ir para a área de trabalho; quando o jogo pisca, o cartão com a contagem aparece embaixo.
   Clicar nele volta para o jogo?
 - [ ] Som ao terminar: uma conversão ou um download de mais de 20 s toca a marimba no fim.
@@ -19,7 +19,7 @@ O que ainda falta olhar, **o mais novo em cima**. `[ ]` falta ver, `[x]` visto o
   e salva; Ctrl+F fixa na tela (roda muda o tamanho, botão direito fecha); Ctrl+S salva como.
 
 - [ ] **Noite (Win+Alt+N), tela:** Apagar: a tela some em meio segundo; mexer no mouse acende na hora e o brilho volta? Sobra algum
-  ponto aceso? Se o preto ainda incomodar, testar a opção "Desligar o monitor de verdade" com ele por perto.
+  ponto aceso?
 - [ ] **Noite, filme:** ligar o volume máximo, "Ouvir o máximo", ajustar; numa cena barulhenta o painel mostra "Segurando agora".
 
 ## 21/12: revisão geral (o que só dá para ver na tela)
