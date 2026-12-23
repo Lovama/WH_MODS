@@ -692,3 +692,5 @@ do PC, não me peça nada, faça tudo sozinho, audite tudo por favor". O mapa e 
 - **Erro meu:** o conserto do P-016 (21/12) foi dado como provado porque o processo voltou 4 vezes; nunca medi se ele esperava.
 - **Explorer GPU lv.20 (P-063):** tirar o mouse de um vídeo travava a janela até 270 ms; agora 2,7 ms no pior caso. Sair limpo também com "Fechar N abas?" aberto.
 - **Conferidos sem defeito:** Window Motion inteiro, taskbar-styler (nossas linhas), Explorer GPU (nossas linhas, ~2300).
+- **Media Island lv.27 e Taskbar Styler lv.8 (P-064):** 16 tratadores sem rede contra erro, que o fiscal dizia protegidos. Na ilha também: a luz do mouse acende e
+  apaga na hora (era um fade de ~0,2 s), o clique solto fora não passa do tamanho, e os textos que sobravam em inglês.

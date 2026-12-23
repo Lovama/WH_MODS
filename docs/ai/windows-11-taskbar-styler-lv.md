@@ -2,19 +2,19 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **Arquivo:** `mods/windows-11-taskbar-styler/windows-11-taskbar-styler-lv.wh.cpp` (22316 linhas) · versão 1.11.2-lv.7 · roda em `explorer.exe` · x86-64
+- **Arquivo:** `mods/windows-11-taskbar-styler/windows-11-taskbar-styler-lv.wh.cpp` (22322 linhas) · versão 1.11.2-lv.8 · roda em `explorer.exe` · x86-64
 - **O que faz:** Temas para a barra de tarefas do Windows 11, com o DockLike ajustado
 - **Configurações** (62): `theme`, `TranslucentTaskbar`, `DockLike`, `SimplyTransparent`, `Squircle`, `Matter`, `WinXP`, `WinXP_variant_Zune`, `Bubbles`, `RosePine`, `WinVista`, `CleanSlate`, `Lucent`, `Lucent_variant_Light`, `SunValley`, `21996Taskbar`, `BottomDensy`, `BottomDensy_variant_NoInd`, `TaskbarXII`, `xdark`, `Windows7`, `Aeris`, `Plasma`, `WindowGlass`, `WindowGlass_variant_Split`, `WindowGlass_variant_FullLength`, `Surface`, `Luminosity_variant_Dock`, `Luminosity_variant_Classic`, `Luminosity_variant_Compact`, `LayerMicaUI`, `Fluid`, `TintedGlass`, `TaskbarToStatusbar`, `UltraWideFriendly`, `LiquidGlass2`, `LiquidGlass`, `LiquidGlass_variant_Alternate`, `Borderless`, `Command_Center`, `FluentGlass`, `OS26_Liquid_Glass_variant_ClearMacDock`, `OS26_Liquid_Glass_variant_ClearMacDockCompact`, `OS26_Liquid_Glass_variant_ClearTaskbar`, `OS26_Liquid_Glass_variant_DarkMacDock`, `OS26_Liquid_Glass_variant_DarkMacDockCompact`, `OS26_Liquid_Glass_variant_DarkTaskbar`, `FrostyGlass`, `FrostedAcrylic`, `Pills`, `Blob`, `Minecraft_Hotbar`, `One_UI_8_5_variant_Dock`, `One_UI_8_5_variant_Taskbar`, `styleConstants`, `controlStyles`, `themeResourceVariables`, `clickThroughTaskbar`, `xamlDiagnosticsHandling`, `alert`, `block`, `allow`
 - **Ganchos e escutas** (8):
-  - 21597: `HHOOK hook = SetWindowsHookEx(`
-  - 21862: `return WindhawkUtils::SetFunctionHook(`
-  - 22160: `WindhawkUtils::SetFunctionHook(CreateWindowExW, CreateWindowExW_Hook,`
-  - 22169: `WindhawkUtils::SetFunctionHook(pCreateWindowInBand,`
-  - 22177: `WindhawkUtils::SetFunctionHook(pCreateWindowInBandEx,`
-  - 22186: `WindhawkUtils::SetFunctionHook(pKernelBaseLoadLibraryExW,`
-  - 22192: `WindhawkUtils::SetFunctionHook(pKernelBaseRegOpenKeyExW, RegOpenKeyExW_Hook,`
-  - 22197: `WindhawkUtils::SetFunctionHook(pKernelBaseRegQueryValueExW,`
-- **Mapa** (275 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/windows-11-taskbar-styler/windows-11-taskbar-styler-lv.wh.cpp`): 151 LvHandlerFailed · 184 LvThreadStart · 200 LvThread · 16350 LvPlainKindOf · 16358 LvPlainValue · 21576 RunFromWindowThread · 21845 HookInitializeXamlDiagnosticsExIfNeeded · 21869 LoadLibraryExW_Hook · 22155 Wh_ModInit · 22209 Wh_ModAfterInit · 22235 Wh_ModUninit · 22277 Wh_ModSettingsChanged
+  - 21603: `HHOOK hook = SetWindowsHookEx(`
+  - 21868: `return WindhawkUtils::SetFunctionHook(`
+  - 22166: `WindhawkUtils::SetFunctionHook(CreateWindowExW, CreateWindowExW_Hook,`
+  - 22175: `WindhawkUtils::SetFunctionHook(pCreateWindowInBand,`
+  - 22183: `WindhawkUtils::SetFunctionHook(pCreateWindowInBandEx,`
+  - 22192: `WindhawkUtils::SetFunctionHook(pKernelBaseLoadLibraryExW,`
+  - 22198: `WindhawkUtils::SetFunctionHook(pKernelBaseRegOpenKeyExW, RegOpenKeyExW_Hook,`
+  - 22203: `WindhawkUtils::SetFunctionHook(pKernelBaseRegQueryValueExW,`
+- **Mapa** (275 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/windows-11-taskbar-styler/windows-11-taskbar-styler-lv.wh.cpp`): 151 LvHandlerFailed · 184 LvThreadStart · 200 LvThread · 16351 LvPlainKindOf · 16359 LvPlainValue · 21582 RunFromWindowThread · 21851 HookInitializeXamlDiagnosticsExIfNeeded · 21875 LoadLibraryExW_Hook · 22161 Wh_ModInit · 22215 Wh_ModAfterInit · 22241 Wh_ModUninit · 22283 Wh_ModSettingsChanged
 - **Citado em:** `docs/HISTORICO.md`: 294 (Ideia 1: Medidor do sistema na barra (20)
 
 <!-- /auto -->
@@ -41,3 +41,5 @@
   seguem pelo leitor. Medido (`ilha.py --larguras`, 363 larguras): 3,95 → 1,65 ms por layout, pior 10,3 → 4,5 ms.
 - O `RunFromWindowThread` do original ficou: só roda ao carregar, descarregar ou mudar configurações, e não tira
   elementos da árvore.
+- **lv.8 (23/12, revisão geral):** 6 tratadores com `auto_revoke` (3 `Tick`, `LayoutUpdated`, `ElementPrepared`, `ElementClearing`) sem `try`: uma exceção ali
+  derrubaria o Explorer (P-064). Só a rede; nada muda na tela.

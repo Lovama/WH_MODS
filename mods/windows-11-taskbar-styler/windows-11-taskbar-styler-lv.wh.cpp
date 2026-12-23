@@ -2,7 +2,7 @@
 // @id              windows-11-taskbar-styler-lv
 // @name            Taskbar Styler (lv)
 // @description     Temas para a barra de tarefas do Windows 11, com o DockLike ajustado
-// @version         1.11.2-lv.7
+// @version         1.11.2-lv.8
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
@@ -15033,9 +15033,10 @@ void ScheduleImageLoadRetryOnCurrentThread(ULONGLONG delayMs, bool reschedule) {
             state.retryTimerTickRevoker = state.retryTimer.Tick(
                 winrt::auto_revoke,
                 [](winrt::Windows::System::DispatcherQueueTimer const&,
-                   winrt::Windows::Foundation::IInspectable const&) {
+                   winrt::Windows::Foundation::IInspectable const&) { try {
                     g_trackedImagesForThread.retryDueTick = 0;
                     RetryFailedImageLoadsOnCurrentThread();
+                } catch (...) { LvHandlerFailed(L"Tick", __LINE__, (unsigned)winrt::to_hresult().value); } // lv: nenhuma exceção escapa para o XAML
                 });
         }
 
@@ -19406,7 +19407,7 @@ void HandleClickThroughElement(FrameworkElement element) {
         state->layoutUpdatedRevoker = element.LayoutUpdated(
             winrt::auto_revoke,
             [weakXamlRoot](winrt::Windows::Foundation::IInspectable const&,
-                           winrt::Windows::Foundation::IInspectable const&) {
+                           winrt::Windows::Foundation::IInspectable const&) { try {
                 auto strongXamlRoot = weakXamlRoot.get();
                 if (!strongXamlRoot) {
                     return;
@@ -19415,6 +19416,7 @@ void HandleClickThroughElement(FrameworkElement element) {
                     UpdateClickThroughRegion(*state);
                     EnsureClickThroughSubclass(*state);
                 }
+            } catch (...) { LvHandlerFailed(L"LayoutUpdated", __LINE__, (unsigned)winrt::to_hresult().value); } // lv: nenhuma exceção escapa para o XAML
             });
     }
 
@@ -19840,8 +19842,9 @@ void QueueRecycledItemCapturesRefresh() {
                 g_recycledItemCapturesRefreshTimer.Tick(
                     winrt::auto_revoke,
                     [](winrt::Windows::System::DispatcherQueueTimer const&,
-                       winrt::Windows::Foundation::IInspectable const&) {
+                       winrt::Windows::Foundation::IInspectable const&) { try {
                         RefreshRecycledItemCaptures();
+                    } catch (...) { LvHandlerFailed(L"Tick", __LINE__, (unsigned)winrt::to_hresult().value); } // lv: nenhuma exceção escapa para o XAML
                     });
         }
 
@@ -19884,7 +19887,7 @@ void HandleVirtualizingRepeater(ElementId elementId, FrameworkElement element) {
     state.elementClearingRevoker = repeater.ElementClearing(
         winrt::auto_revoke,
         [](muxc::ItemsRepeater const&,
-           muxc::ItemsRepeaterElementClearingEventArgs const& args) {
+           muxc::ItemsRepeaterElementClearingEventArgs const& args) { try {
             // Ahead of the early returns: the item's descendants can hold
             // captures even when the item itself has no id.
             QueueRecycledItemCapturesRefresh();
@@ -19906,12 +19909,13 @@ void HandleVirtualizingRepeater(ElementId elementId, FrameworkElement element) {
             // matching ElementPrepared knows, and until then they sit on an
             // element the recycle pool keeps out of sight.
             g_recycledElements.insert(elementId);
+        } catch (...) { LvHandlerFailed(L"ElementClearing", __LINE__, (unsigned)winrt::to_hresult().value); } // lv: nenhuma exceção escapa para o XAML
         });
 
     state.elementPreparedRevoker = repeater.ElementPrepared(
         winrt::auto_revoke,
         [](muxc::ItemsRepeater const& sender,
-           muxc::ItemsRepeaterElementPreparedEventArgs const& args) {
+           muxc::ItemsRepeaterElementPreparedEventArgs const& args) { try {
             QueueRecycledItemCapturesRefresh();
 
             auto element = args.Element().try_as<FrameworkElement>();
@@ -19968,6 +19972,7 @@ void HandleVirtualizingRepeater(ElementId elementId, FrameworkElement element) {
             if (item) {
                 g_elementMatchedItems[elementId] = std::move(*item);
             }
+        } catch (...) { LvHandlerFailed(L"ElementPrepared", __LINE__, (unsigned)winrt::to_hresult().value); } // lv: nenhuma exceção escapa para o XAML
         });
 }
 
@@ -20211,8 +20216,9 @@ void ArmDiagnosticsReleaseDrain(ULONGLONG delay) {
                 g_diagnosticsReleaseDrainTimer.Tick(
                     winrt::auto_revoke,
                     [](winrt::Windows::System::DispatcherQueueTimer const&,
-                       winrt::Windows::Foundation::IInspectable const&) {
+                       winrt::Windows::Foundation::IInspectable const&) { try {
                         DrainDiagnosticsReleases();
+                    } catch (...) { LvHandlerFailed(L"Tick", __LINE__, (unsigned)winrt::to_hresult().value); } // lv: nenhuma exceção escapa para o XAML
                     });
         }
 

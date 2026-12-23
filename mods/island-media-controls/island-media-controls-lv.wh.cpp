@@ -2,7 +2,7 @@
 // @id              island-media-controls-lv
 // @name            Media Island (lv)
 // @description     Ilha de mídia na barra de tarefas: capa, título e controles, com cartão de vidro ao vivo
-// @version         1.0.15-lv.26
+// @version         1.0.15-lv.27
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @license         MIT
@@ -4281,7 +4281,7 @@ bool RefreshMediaState(
                 session.TryGetMediaPropertiesAsync(),
                 kMediaPropertiesAsyncTimeout,
                 L"TryGetMediaPropertiesAsync");
-            state.title = props.Title().empty() ? L"Unknown title" : std::wstring(props.Title());
+            state.title = props.Title().empty() ? L"Sem título" : std::wstring(props.Title());
             state.artist = props.Artist().empty() ? std::wstring(props.AlbumArtist())
                                                   : std::wstring(props.Artist());
             // Notify before opening/decoding a possibly slow provider thumbnail.
@@ -8749,14 +8749,14 @@ void PaintExpandedPopup(HWND hwnd, HDC dc) {
                     artistScreen.bottom - popupScreen.top};
     HGDIOBJ oldFont = SelectObject(dc, titleFont);
     SetTextColor(dc, primary);
-    std::wstring title = state.hasSession ? state.title : L"No media";
+    std::wstring title = state.hasSession ? state.title : L"Nada tocando";
     DrawTextW(dc, title.c_str(), -1, &titleRect,
               DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
 
     SelectObject(dc, artistFont);
     SetTextColor(dc, secondary);
     std::wstring artist = state.artist.empty()
-                              ? (state.isPlaying ? L"Playing" : L"Paused")
+                              ? (state.isPlaying ? L"Tocando" : L"Em pausa")
                               : state.artist;
     DrawTextW(dc, artist.c_str(), -1, &artistRect,
               DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
@@ -10546,8 +10546,7 @@ void LvPlacePointerLight(LvPointerLightGpu& g, winrt::Windows::Foundation::Point
 // faded in and out by the hover loop instead of growing the island.
 [[clang::no_destroy]] Border g_lvIslandLight{nullptr};
 [[clang::no_destroy]] LvPointerLightGpu g_lvIslandLightGpu;
-double g_lvIslandLightCurrent = 0.0, g_lvIslandLightTarget = 0.0;
-bool g_lvIslandHoverWanted = false;
+bool g_lvIslandHoverWanted = false; // set by a pointer entering, right before StartHoverRenderLoop
 
 void LvUpdateIslandLightBrushes() {
     if (!g_lvIslandLight) return;
@@ -11535,7 +11534,7 @@ void LvBuildSelectorItems(std::vector<LvSessionEntry> const& sessions, std::wstr
             item.Child(letter);
         }
         std::wstring tip = icon.name.empty() ? session.aumid : icon.name;
-        tip += isActive ? L" \u2014 open" : L" \u2014 control this";
+        tip += isActive ? L" \u2014 abrir" : L" \u2014 controlar este";
         controls::ToolTipService::SetToolTip(item, winrt::box_value(tip));
         std::wstring aumid = session.aumid;
         item.PointerEntered([isActive](auto const& sender, auto const&) { try {
@@ -19829,13 +19828,6 @@ void OnHoverRendering(winrt::Windows::Foundation::IInspectable const&,
         if (hoverSettled) {
             g_currentHoverScale = g_targetHoverScale;
         }
-        g_lvIslandLightCurrent += (g_lvIslandLightTarget - g_lvIslandLightCurrent) * alpha;
-        if (std::abs(g_lvIslandLightTarget - g_lvIslandLightCurrent) < 0.002) {
-            g_lvIslandLightCurrent = g_lvIslandLightTarget;
-        } else {
-            hoverSettled = false;
-        }
-        if (g_lvIslandLight) g_lvIslandLight.Opacity(g_lvIslandLightCurrent);
 
         double speed = Clamp(g_settings.animationSpeed, 0.25, 2.5);
         int substeps = std::max(
@@ -19848,8 +19840,12 @@ void OnHoverRendering(winrt::Windows::Foundation::IInspectable const&,
                 g_compactPressScaleVelocity * 48.0 * speed;
             g_compactPressScaleVelocity += acceleration * step;
             g_compactPressScaleValue += g_compactPressScaleVelocity * step;
-            g_compactPressScaleValue =
-                Clamp(g_compactPressScaleValue, 0.91, 1.055);
+            // lv: it lands on the resting size and stops there, never past it.
+            if (g_compactPressScaleTarget >= 1.0 && g_compactPressScaleValue >= 1.0) {
+                g_compactPressScaleValue = 1.0;
+                g_compactPressScaleVelocity = 0.0;
+            }
+            g_compactPressScaleValue = std::max(g_compactPressScaleValue, 0.91);
         }
 
         // A quick click still reaches the held pose, but releases as soon as
@@ -19902,9 +19898,9 @@ void OnHoverRendering(winrt::Windows::Foundation::IInspectable const&,
 
 void StartHoverRenderLoop(double targetScale) {
     g_targetHoverScale = targetScale;
-    // lv: only a pointer entering the island (which sets this first) lights it;
-    // every other call (leaving, pressing, expanding) fades the glow out.
-    g_lvIslandLightTarget = g_lvIslandHoverWanted ? 1.0 : 0.0;
+    // lv: only a pointer entering the island (which sets this first) lights it; every other
+    // call (leaving, pressing, expanding) turns it off. At once: the pointer never waits.
+    if (g_lvIslandLight) g_lvIslandLight.Opacity(g_lvIslandHoverWanted ? 1.0 : 0.0);
     g_lvIslandHoverWanted = false;
     if (!g_islandScale || !g_islandPressScale) {
         return;
@@ -23592,7 +23588,15 @@ void LvMicStartThread() {
 void LvMicStopThread() {
     if (g_lvMicStop) SetEvent(g_lvMicStop);
     if (g_lvMicThread) {
-        WaitForSingleObject(g_lvMicThread, 5000);
+        if (WaitForSingleObject(g_lvMicThread, 5000) != WAIT_OBJECT_0) { // The audio service is stuck: the code must stay (P-062).
+            HMODULE self = nullptr;
+            GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
+                               reinterpret_cast<LPCWSTR>(&LvMicThreadProc), &self);
+            Wh_Log(L"microfone: a linha ainda roda, a DLL fica na memória");
+            CloseHandle(g_lvMicThread);
+            g_lvMicThread = nullptr;
+            return; // It still waits on the two events.
+        }
         CloseHandle(g_lvMicThread);
         g_lvMicThread = nullptr;
     }
@@ -24671,7 +24675,6 @@ Grid BuildIslandGrid() {
         controls::Canvas::SetZIndex(light, 5);
         mainIsland.Children().Append(light);
         g_lvIslandLight = light;
-        g_lvIslandLightCurrent = g_lvIslandLightTarget = 0.0;
     }
     wrapper.Children().Append(mainIsland);
 
@@ -24940,7 +24943,7 @@ Grid BuildIslandGrid() {
 
         ApplyDynamicMainIslandShadow();
 
-        g_islandPointerHandlers.entered = wrapper.PointerEntered(winrt::auto_revoke, [](auto const&, input::PointerRoutedEventArgs const& e) {
+        g_islandPointerHandlers.entered = wrapper.PointerEntered(winrt::auto_revoke, [](auto const&, input::PointerRoutedEventArgs const& e) { try {
             POINT cursor{};
             if (g_sideHoverRequirePointerMove && GetCursorPos(&cursor) &&
                 std::abs(cursor.x - g_sideHoverExitCursor.x) < 2 &&
@@ -24952,11 +24955,13 @@ Grid BuildIslandGrid() {
             LvPlaceIslandLight(e);
             g_lvIslandHoverWanted = true;
             StartHoverRenderLoop(g_settings.hoverScale);
+        } catch (...) { LvHandlerFailed(L"PointerEntered", __LINE__, (unsigned)winrt::to_hresult().value); } // lv: nenhuma exceção escapa para o XAML
         });
-        g_islandPointerHandlers.moved = wrapper.PointerMoved(winrt::auto_revoke, [](auto const&, input::PointerRoutedEventArgs const& e) {
+        g_islandPointerHandlers.moved = wrapper.PointerMoved(winrt::auto_revoke, [](auto const&, input::PointerRoutedEventArgs const& e) { try {
             LvPlaceIslandLight(e);
+        } catch (...) { LvHandlerFailed(L"PointerMoved", __LINE__, (unsigned)winrt::to_hresult().value); } // lv: nenhuma exceção escapa para o XAML
         });
-        g_islandPointerHandlers.exited = wrapper.PointerExited(winrt::auto_revoke, [](auto const&, auto const&) {
+        g_islandPointerHandlers.exited = wrapper.PointerExited(winrt::auto_revoke, [](auto const&, auto const&) { try {
             if (g_dynamicTransportTargetReveal <= 0.5) return;
             if (!GetElementScreenRect(g_playerGrid, g_sideHoverExitBounds)) return;
             RECT mainBounds{};
@@ -24967,6 +24972,7 @@ Grid BuildIslandGrid() {
             g_sideHoverExitPending = true;
             g_sideHoverExitDeadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(90);
             EnsureDynamicCompactRenderLoop();
+        } catch (...) { LvHandlerFailed(L"PointerExited", __LINE__, (unsigned)winrt::to_hresult().value); } // lv: nenhuma exceção escapa para o XAML
         });
 
         g_dynamicTransportReveal = 0.0;
@@ -24986,19 +24992,22 @@ Grid BuildIslandGrid() {
         g_dynamicTransportControls = nullptr;
         g_dynamicTransportScale = nullptr;
         g_dynamicTransportTranslate = nullptr;
-        g_islandPointerHandlers.entered = wrapper.PointerEntered(winrt::auto_revoke, [](auto const&, input::PointerRoutedEventArgs const& e) {
+        g_islandPointerHandlers.entered = wrapper.PointerEntered(winrt::auto_revoke, [](auto const&, input::PointerRoutedEventArgs const& e) { try {
             if (g_popupClosing) return; // Landing spring owns the scale until input interrupts it.
             LvUpdateIslandLightBrushes();
             LvPlaceIslandLight(e);
             g_lvIslandHoverWanted = true;
             StartHoverRenderLoop(g_settings.hoverScale);
+        } catch (...) { LvHandlerFailed(L"PointerEntered", __LINE__, (unsigned)winrt::to_hresult().value); } // lv: nenhuma exceção escapa para o XAML
         });
-        g_islandPointerHandlers.moved = wrapper.PointerMoved(winrt::auto_revoke, [](auto const&, input::PointerRoutedEventArgs const& e) {
+        g_islandPointerHandlers.moved = wrapper.PointerMoved(winrt::auto_revoke, [](auto const&, input::PointerRoutedEventArgs const& e) { try {
             LvPlaceIslandLight(e);
+        } catch (...) { LvHandlerFailed(L"PointerMoved", __LINE__, (unsigned)winrt::to_hresult().value); } // lv: nenhuma exceção escapa para o XAML
         });
-        g_islandPointerHandlers.exited = wrapper.PointerExited(winrt::auto_revoke, [](auto const&, auto const&) {
+        g_islandPointerHandlers.exited = wrapper.PointerExited(winrt::auto_revoke, [](auto const&, auto const&) { try {
             if (g_popupClosing) return;
             StartHoverRenderLoop(1.0);
+        } catch (...) { LvHandlerFailed(L"PointerExited", __LINE__, (unsigned)winrt::to_hresult().value); } // lv: nenhuma exceção escapa para o XAML
         });
         // Keep the expanded-player trigger above the animated artwork and text.
         // Its bounds are the collapsed island; Side Expansion owns separate controls.
@@ -25007,7 +25016,7 @@ Grid BuildIslandGrid() {
         trigger.Background(Brush(Color(0x01, 0, 0, 0)));
         controls::Canvas::SetZIndex(trigger, 100);
         wrapper.Children().Append(trigger);
-        g_islandPointerHandlers.pressed = trigger.PointerPressed(winrt::auto_revoke, [](auto const& sender, input::PointerRoutedEventArgs const& e) {
+        g_islandPointerHandlers.pressed = trigger.PointerPressed(winrt::auto_revoke, [](auto const& sender, input::PointerRoutedEventArgs const& e) { try {
             auto source = sender.template try_as<UIElement>();
             auto point = e.GetCurrentPoint(source);
             if (point.Properties().IsLeftButtonPressed()) {
@@ -25018,8 +25027,9 @@ Grid BuildIslandGrid() {
                 RepairExpandedPopupStateIfHidden();
                 BeginCompactIslandPress();
             }
+        } catch (...) { LvHandlerFailed(L"PointerPressed", __LINE__, (unsigned)winrt::to_hresult().value); } // lv: nenhuma exceção escapa para o XAML
         });
-        g_islandPointerHandlers.released = trigger.PointerReleased(winrt::auto_revoke, [](auto const& sender, input::PointerRoutedEventArgs const& e) {
+        g_islandPointerHandlers.released = trigger.PointerReleased(winrt::auto_revoke, [](auto const& sender, input::PointerRoutedEventArgs const& e) { try {
             if (!g_compactPressStarted) {
                 return;
             }
@@ -25040,8 +25050,9 @@ Grid BuildIslandGrid() {
             Wh_Log(L"Island release id=%u inside=%d", e.Pointer().PointerId(), releaseInside);
             EndCompactIslandPress(releaseInside);
             e.Handled(true);
+        } catch (...) { LvHandlerFailed(L"PointerReleased", __LINE__, (unsigned)winrt::to_hresult().value); } // lv: nenhuma exceção escapa para o XAML
         });
-        g_islandPointerHandlers.canceled = trigger.PointerCanceled(winrt::auto_revoke, [](auto const& sender, input::PointerRoutedEventArgs const& e) {
+        g_islandPointerHandlers.canceled = trigger.PointerCanceled(winrt::auto_revoke, [](auto const& sender, input::PointerRoutedEventArgs const& e) { try {
             if (!g_compactPressStarted) {
                 return;
             }
@@ -25052,13 +25063,15 @@ Grid BuildIslandGrid() {
             }
             EndCompactIslandPress(false);
             e.Handled(true);
+        } catch (...) { LvHandlerFailed(L"PointerCanceled", __LINE__, (unsigned)winrt::to_hresult().value); } // lv: nenhuma exceção escapa para o XAML
         });
-        g_islandPointerHandlers.captureLost = trigger.PointerCaptureLost(winrt::auto_revoke, [](auto const&, input::PointerRoutedEventArgs const& e) {
+        g_islandPointerHandlers.captureLost = trigger.PointerCaptureLost(winrt::auto_revoke, [](auto const&, input::PointerRoutedEventArgs const& e) { try {
             if (!g_compactPressStarted) {
                 return;
             }
             Wh_Log(L"Island pointer capture lost id=%u", e.Pointer().PointerId());
             EndCompactIslandPress(false);
+        } catch (...) { LvHandlerFailed(L"PointerCaptureLost", __LINE__, (unsigned)winrt::to_hresult().value); } // lv: nenhuma exceção escapa para o XAML
         });
     }
     LvMicBuild(wrapper, mainIsland, content);
@@ -25457,9 +25470,9 @@ void UpdatePlayerContents() {
         bitmap.Invalidate();
         return bitmap;
     };
-    std::wstring compactTitle = state.hasSession ? state.title : std::wstring(L"No media");
+    std::wstring compactTitle = state.hasSession ? state.title : std::wstring(L"Nada tocando");
     std::wstring compactArtist = state.artist.empty()
-                                     ? std::wstring(state.isPlaying ? L"Playing" : L"Paused")
+                                     ? std::wstring(state.isPlaying ? L"Tocando" : L"Em pausa")
                                      : state.artist;
     uint64_t compactTextMediaHash = ThumbnailHash(visualThumbnailBytes);
     bool compactWasInitialized = g_compactTextInitialized;
@@ -25667,10 +25680,10 @@ void UpdatePlayerContents() {
                 g_popupXamlThemeValid = false;
             }
             ApplyPopupXamlTheme();
-            winrt::hstring nextPopupTitle = state.hasSession ? winrt::hstring(state.title) : winrt::hstring(L"No media");
+            winrt::hstring nextPopupTitle = state.hasSession ? winrt::hstring(state.title) : winrt::hstring(L"Nada tocando");
             winrt::hstring nextPopupArtist = state.artist.empty()
-                                                 ? (state.isPlaying ? winrt::hstring(L"Playing")
-                                                                    : winrt::hstring(L"Paused"))
+                                                 ? (state.isPlaying ? winrt::hstring(L"Tocando")
+                                                                    : winrt::hstring(L"Em pausa"))
                                                  : winrt::hstring(state.artist);
             bool popupTextChanged = g_popupXamlTitle && g_popupXamlArtist &&
                                     (g_popupXamlTitle.Text() != nextPopupTitle ||

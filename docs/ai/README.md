@@ -17,7 +17,7 @@ Uma por mod. **Leia a ficha antes de abrir o código**: diz o arquivo, os gancho
 | [Avisos de vidro (lv)](glass-osd-lv.md) | `glass-osd-lv` 1.5.1 | Volume e brilho num cartão de vidro ao vivo embaixo da tela: teclas de volume, roda do mouse na barra (volume), Ctrl + roda sobre um app (volume só dele), Ctrl + clique do meio (cala só ele) e Shift + roda na barra (brilho, passo de 1%); bateria dos fones sem fio ao conectar e quando acaba; disco quase cheio, GPU quente e programa pesado esquecido |
 | [Em uso (lv)](in-use-lv.md) | `in-use-lv` 1.0.1 | Quando o Windows não deixa ejetar um pendrive ou apagar um arquivo, mostra quem está usando e deixa fechar |
 | [Miniaturas da barra (lv)](instant-taskbar-thumbnail-previews-lv.md) | `instant-taskbar-thumbnail-previews-lv` 1.2.1-lv.3 | Miniaturas da barra de tarefas sem atraso, com movimento sem mola e vidro do Tema |
-| [Media Island (lv)](island-media-controls-lv.md) | `island-media-controls-lv` 1.0.15-lv.26 | Ilha de mídia na barra de tarefas: capa, título e controles, com cartão de vidro ao vivo |
+| [Media Island (lv)](island-media-controls-lv.md) | `island-media-controls-lv` 1.0.15-lv.27 | Ilha de mídia na barra de tarefas: capa, título e controles, com cartão de vidro ao vivo |
 | [Fundo animado (lv)](lv-fundo.md) | `lv-fundo` 1.1.1 | A sua foto atrás dos ícones, viva e devagar: estrelas cintilando, núcleo respirando, nuvens de sombra e gás ondulando, e uma deriva suave |
 | [Tema (lv)](lv-theme.md) | `lv-theme` 1.1.2 | Uma cor de destaque e um vidro para todos os mods (lv), ajustados num lugar só |
 | [Magic Pointer (lv)](magic-pointer-lv.md) | `magic-pointer-lv` 1.0.6-lv.12 | Chacoalhe o mouse, selecione qualquer coisa na tela e mande para o app do Claude ou do Gemini |
@@ -33,6 +33,6 @@ Uma por mod. **Leia a ficha antes de abrir o código**: diz o arquivo, os gancho
 | [Translucent Windows (lv)](translucent-windows-lv.md) | `translucent-windows-lv` 1.8.2-lv.2 | Efeitos translúcidos nativos do Windows 11, com diálogos clássicos limpos e um modo de fundo sólido |
 | [Atalhos ao segurar Win (lv)](win-hold-shortcuts-lv.md) | `win-hold-shortcuts-lv` 1.0.5 | Segurar a tecla Windows mostra um cartão de vidro ao vivo com os atalhos do Windows, do Explorador e dos mods; soltando o Win, dá para pesquisar e usar um atalho |
 | [Window Motion (lv)](window-motion-lv.md) | `window-motion-lv` 1.0-lv.17 | Animações de janela pela GPU, travadas no monitor: abrir, minimizar, maximizar e fechar |
-| [Taskbar Styler (lv)](windows-11-taskbar-styler-lv.md) | `windows-11-taskbar-styler-lv` 1.11.2-lv.7 | Temas para a barra de tarefas do Windows 11, com o DockLike ajustado |
+| [Taskbar Styler (lv)](windows-11-taskbar-styler-lv.md) | `windows-11-taskbar-styler-lv` 1.11.2-lv.8 | Temas para a barra de tarefas do Windows 11, com o DockLike ajustado |
 | [Conversor e ferramentas](lv-convert.md) | `lv-convert` | conversões, palco, cartões das ferramentas, Espiar, cartão do Win+V |
 | [Leitor de .md](lv-leitor.md) | `lv-leitor` | programa à parte: lê .md com temas escuros (ficha toda à mão) |

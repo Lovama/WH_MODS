@@ -10,6 +10,7 @@ Problema novo: o próximo número, no topo da tabela e no topo da lista. Status:
 
 | ID | Data | Mod | Problema | Status |
 |---|---|---|---|---|
+| P-064 | 23/12 | Media Island, Taskbar Styler | 16 tratadores da barra sem rede: um erro neles derrubaria o Explorer inteiro | resolvido |
 | P-063 | 23/12 | Explorer GPU | Tirar o mouse de um vídeo travava a janela 40 a 270 ms | resolvido |
 | P-062 | 23/12 | Barra de captura, Context Menu, Smooth Motion, Executar, relógio | Trocar ou desligar o mod no meio de algo deixava o Explorer com código que já não existe | resolvido |
 | P-061 | 23/12 | os 10 mods de ferramenta | A trava "um processo só" não segurava nada: o processo velho e o novo ficavam juntos | resolvido |
@@ -75,6 +76,15 @@ Problema novo: o próximo número, no topo da tabela e no topo da lista. Status:
 | P-001 | 10–14/12 | Island, Instant Thumbnail Previews | Travamento ao ligar o PC; quedas do XAML | resolvido |
 
 ---
+
+### P-064 · Tratadores da barra sem rede contra erro · resolvido
+- **Sintoma:** nenhum relatado; achado lendo o código. É a mesma porta das quedas 0xc000027b de antes.
+- **Causa:** o fiscal (`regras.py`) aceitava como protegido um tratador registrado com `auto_revoke`. Ele só se desregistra sozinho: a exceção escapa igual. Eram
+  10 na Media Island (todo o mouse da ilha) e 6 no Taskbar Styler.
+- **Solução:** ilha lv.27 e Styler lv.8, todos com `try`/`LvHandlerFailed`; e o fiscal agora lê o corpo de cada tratador com `auto_revoke`.
+- **Resultado:** na versão velha da ilha o fiscal novo acusa os 10; hoje, 0 no projeto. Mesmo Explorer depois das trocas, `ilha.py` e `barra_topo.py` OK.
+- **Como testar:** `python tools/regras.py <mod>`.
+- **Lição:** uma trava só vale para o que ela lê; conferir o que ela deixa passar, não só o que ela pega.
 
 ### P-063 · Tirar o mouse de um vídeo travava a janela da pasta · resolvido
 - **Sintoma:** nenhum relatado; achado lendo o código. Ícones grandes, mouse meio segundo sobre um vídeo e depois fora: a janela parava.

@@ -94,7 +94,9 @@ arquivos; o que não estiver neles se perde.
   `catch (...) { LvHandlerFailed(...) }`: uma exceção que escapa derruba o
   Explorer inteiro (0xc000027b). O `LvHandlerFailed` grava em `lv-erros.log`.
   Linha de execução nova: `LvThread(L"Nome", [] { ... })`, que não deixa a
-  exceção virar `std::terminate`.
+  exceção virar `std::terminate`. `auto_revoke` só desregistra: não dispensa o `try` (P-064).
+- **Sair limpo:** o que o mod deixa numa linha do Explorer (linha solta, `TryEnqueue`, timer, janela) precisa ser esperado no `Wh_ModUninit`; se ainda roda,
+  prender a DLL (P-062). A linha da janela nunca espera outra linha terminar (P-063).
 - **Peças compartilhadas** (`shared/*.h`): copiadas para dentro dos mods entre
   marcadores `// ==lv-shared <peça>==` por `tools/shared.py` (o `check.sh`
   atualiza; a trava recusa cópia divergente). Corrigir em `shared/`, nunca no

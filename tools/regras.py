@@ -9,7 +9,8 @@ Regras (as do CLAUDE.md e as armadilhas que já derrubaram o Explorer):
   mola      spring, overshoot, bounce, damping, elastic, back-ease
   hover     fade/transição/duração ligada a hover (o hover é instantâneo)
   pincel    BrushTransition (derrubou o Explorer: DockLike pinta com AcrylicBrush)
-  xaml      tratador de evento XAML sem revogação automática (fica preso ao descarregar o mod)
+  xaml      tratador de evento XAML sem revogação automática (fica preso ao descarregar o mod), ou com ela mas sem try
+            (a exceção escapa e derruba o Explorer)
   arch      mod de ferramenta (windhawk.exe) com @architecture x86-64 (não carrega)
   fonte     texto maior que 14 px em DWrite/XAML (tamanhos nativos)
   linha     linha de execução própria (CreateThread/std::thread) que usa WinRT sem try: a exceção vira
@@ -122,12 +123,25 @@ def check(path):
                 hits.append((rel, i, name, ln.strip()))
     src = '\n'.join(lines)
     hits += thread_hits(rel, src)
+    hits += handler_hits(rel, src)
     own = re.sub(r'(?ms)^// ==lv-shared lv-processo==.*?^// ==/lv-shared lv-processo==', '', src)
     for m in re.finditer(r'CreateMutex\w*\([^;]*windhawk-tool-mod_', own):
         hits.append((rel, own[:m.end()].count('\n') + 1, 'processo', 'trava windhawk-tool-mod_ própria: usar a peça lv-processo'))
     if '-tool-mod' in own and 'LvToolAlone()' not in own:
         hits.append((rel, 1, 'processo', 'mod de ferramenta sem LvToolAlone (peça lv-processo)'))
     return hits
+
+
+HANDLER = re.compile(r'\.\s*(\w+)\(\s*(?:winrt::)?auto_revoke\s*,\s*\[[^\]]*\]\s*\([^{;]*?\)\s*(?:mutable\s*)?(?:noexcept\s*)?\{')
+
+
+def handler_hits(rel, src):
+    """Tratador com auto_revoke cujo corpo chama alguma coisa e não começa com try: revogar sozinho não segura a exceção."""
+    for m in HANDLER.finditer(src):
+        body = re.sub(r'//[^\n]*', '', _body(src, m.end() - 1))
+        if '(' in body and not re.match(r'\{\s*try\b', body):
+            line = src[:m.start()].count('\n') + 1
+            yield (rel, line, 'xaml', src[m.start():m.end()].split('\n')[0].strip())
 
 
 THROWS = re.compile(r'winrt::(?!event_token|com_ptr|hstring|guid|weak_ref|handle|apartment_type)|check_hresult|co_await|std::sto[ilfd]\b|\.at\(')
