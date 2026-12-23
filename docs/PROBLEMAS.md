@@ -10,6 +10,7 @@ Problema novo: o próximo número, no topo da tabela e no topo da lista. Status:
 
 | ID | Data | Mod | Problema | Status |
 |---|---|---|---|---|
+| P-068 | 23/12 | Fundo animado | O fundo podia cair quando o driver da placa é trocado, e sumia se um desligamento fosse cancelado | resolvido (parte só revista) |
 | P-067 | 23/12 | lv-convert | "Caber em 10 MB" dizia que coube quando não coube; e o GIF de gravação de tela saía acelerado | resolvido |
 | P-066 | 23/12 | lv-convert | Renomear: um arquivo em uso no meio de uma troca de nomes deixava os outros com um nome provisório | resolvido |
 | P-065 | 23/12 | lv-convert | Compactar e Extrair aqui falhavam com emoji, japonês ou muitos arquivos, e travavam num .zip com senha | resolvido |
@@ -79,6 +80,15 @@ Problema novo: o próximo número, no topo da tabela e no topo da lista. Status:
 | P-001 | 10–14/12 | Island, Instant Thumbnail Previews | Travamento ao ligar o PC; quedas do XAML | resolvido |
 
 ---
+
+### P-068 · O fundo não aguentava a troca do driver nem um desligamento cancelado · resolvido (parte só revista)
+- **Sintoma:** nenhum relatado; achado lendo o código.
+- **Causa:** quando a placa some (atualizar o driver), o fundo tentava criar outra uma vez só; se ela ainda não existisse, seguia com um ponteiro vazio e
+  caía. No aviso de desligamento cancelado (`WM_ENDSESSION` com 0) ele fechava do mesmo jeito.
+- **Solução:** ele tenta de novo até a placa voltar; só fecha se a sessão acaba mesmo. Sem foto escolhida, passa a acompanhar a troca do papel de parede.
+- **Resultado:** desligamento cancelado: continua vivo (testado). 180,0 fps, 0 perdidos. A placa que demora e a troca do papel de parede: só revistas
+  lendo (testar pediria mexer no driver e no papel de parede do dono).
+- **Lição:** "a placa sumiu" quase sempre é "ela volta daqui a uns segundos": tentar de novo, não uma vez só.
 
 ### P-067 · "Caber em 10 MB" não dizia a verdade, e o GIF mudava de velocidade · resolvido
 - **Sintoma:** um vídeo de 12 minutos "Comprimido para 10 MB" ficava com 22 MB. Um GIF de 6 s com quadros irregulares durava 2,4 s.
@@ -411,6 +421,8 @@ Problema novo: o próximo número, no topo da tabela e no topo da lista. Status:
 - **Causa:** não é mod nosso. Na pasta **Rede**, onde o Explorer GPU não desenha nada, sobra o mesmo que na Lixeira, onde ele
   desenha; no Painel de Controle, que não tem a barra de comandos nova, sobra zero. É a interface nova (WinUI) do Explorer:
   do Windows ou do File Explorer Styler, que a pinta. Só desligando o Styler por um minuto para saber qual.
+- **23/12:** umas 13 das ~39 alças de cada janela são do Explorer para ele mesmo (`Process`, acesso 0x1410). Nenhum mod carregado, nosso ou oficial, pede
+  essa alça: essa parte é do Windows. Win+V e menu de contexto repetidos não somam nada.
 - **Peso real:** 50 janelas num dia são ~220 MB de 12 GB. Não vale mexer.
 - **Como testar:** `powershell -File tools/test/janelas-fundo.ps1 [-Folder "shell:NetworkPlacesFolder"]` (fora da tela).
 - **Lição:** para saber se um mod é o culpado sem desligá-lo, repetir num lugar onde ele não age.

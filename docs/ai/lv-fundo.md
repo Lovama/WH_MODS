@@ -94,3 +94,5 @@
     pixel preto levantado. GPU 0,21 → 0,38 ms; na tela 180,4 fps, 0 batidas sem quadro novo, CPU 19% de um núcleo.
   - `--tempo` agora conta segundos de verdade (a Velocidade vale). Mais ou menos vida: Nuvens de sombra e gás (%) e Velocidade.
 - **1.1.1 (23/12):** a trava de um processo só passou a valer (peça `lv-processo`, P-061): antes o velho e o novo podiam ficar juntos.
+- **23/12 (programa; P-068):** troca do driver não derruba mais o fundo (tenta de novo até a placa voltar); desligamento cancelado não o fecha; sem foto
+  escolhida, acompanha a troca do papel de parede do Windows. Depois: 180,0 fps, 0 perdidos, CPU 19,8% de um núcleo.

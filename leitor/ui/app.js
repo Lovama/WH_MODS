@@ -23,6 +23,7 @@ let file = null;       // { path, dir, name, text }
 let folder = { root: '', files: [], cut: false };
 let heads = [];        // Os títulos do documento, para o índice.
 const back = [], forward = [];
+let pushed = null;     // Onde a última abertura guardou o lugar de antes: se ela falhar, ele sai de lá.
 
 // ---------------------------------------------------------------- lugar da leitura (por arquivo, no localStorage)
 
@@ -98,7 +99,7 @@ function showFile(m) {
     ui.doc.replaceChildren(fresh);
   }
   const jump = m.path === pendingJump?.path ? pendingJump : null;
-  pendingJump = null;
+  pendingJump = pushed = null;
   file = { path: m.path, dir, name, text: m.text };
   document.title = name;
   ui.where.replaceChildren(dir + '\\', el('b', { textContent: name }));
@@ -127,14 +128,14 @@ const same = (a, b) => a.isEqualNode(b);
 let pendingJump = null;
 function openPath(path, hash = '') {
   if (file && path.toLowerCase() === file.path.toLowerCase()) return void (hash && goHash(hash));
-  if (file) { back.push({ path: file.path, at: anchor() }); forward.length = 0; }
+  if (file) { back.push({ path: file.path, at: anchor() }); forward.length = 0; pushed = back; }
   pendingJump = hash ? { path, hash } : null;
   send('open', path);
 }
 function travel(from, to) {
   const n = from.pop();
   if (!n) return;
-  if (file) to.push({ path: file.path, at: anchor() });
+  if (file) { to.push({ path: file.path, at: anchor() }); pushed = to; }
   pendingJump = { path: n.path, at: n.at && { ...n.at, e: null } };
   send('open', n.path);
 }
@@ -706,6 +707,11 @@ host?.addEventListener('message', ({ data: m }) => {
     buildList();
   } else if (m.t === 'empty') showEmpty();
   else if (m.t === 'toast') toast(m.text);
+  else if (m.t === 'failed') {
+    pushed?.pop();
+    pendingJump = pushed = null;
+    ui['b-back'].hidden = !back.length;
+  }
   else if (m.t === 'fonts') { fonts = m.fonts; if (ui.look.classList.contains('open')) buildLook(); }
 });
 send('ready');

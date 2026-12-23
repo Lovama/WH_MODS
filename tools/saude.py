@@ -174,15 +174,22 @@ def leaks():
             f'(ligado desde {b[2][5:16]}, {len(cur)} amostras)')
     out = [line]
     if hours >= 2 and len(cur) >= 4:
-        rate = lambda i: (float(b[i]) - float(a[i])) / hours  # noqa: E731
-        mb, al, gdi, usr = rate(3), rate(5), rate(6), rate(7)
-        bad = []
-        if mb > 20: bad.append(f'+{mb:.0f} MB/h')
-        if al > 200: bad.append(f'+{al:.0f} alças/h')
-        if gdi > 30: bad.append(f'+{gdi:.0f} GDI/h')
-        if usr > 30: bad.append(f'+{usr:.0f} USER/h')
-        out.append(f'  POSSÍVEL VAZAMENTO em {hours:.0f} h: ' + ', '.join(bad) if bad
-                   else f'  estável em {hours:.0f} h ({mb:+.1f} MB/h, {al:+.0f} alças/h)')
+        def rates(first):
+            span = (t1 - datetime.datetime.fromisoformat(first[0])).total_seconds() / 3600
+            return [(float(b[i]) - float(first[i])) / span for i in (3, 5, 6, 7)]
+
+        def over(r):
+            return [f'+{v:.0f} {name}/h' for v, top, name in zip(r, (20, 200, 30, 30), ('MB', 'alças', 'GDI', 'USER')) if v > top]
+        # Um dia de testes ou de muitas janelas sobe e para (P-033: cada pasta deixa um pouco); um vazamento de verdade continua
+        # subindo. Por isso a última meia hora (ou mais) decide.
+        late = [r for r in cur if (t1 - datetime.datetime.fromisoformat(r[0])).total_seconds() >= 1500][-1]
+        all_day, now = rates(a), rates(late)
+        if over(all_day) and over(now):
+            out.append(f'  POSSÍVEL VAZAMENTO em {hours:.0f} h: {", ".join(over(all_day))} (ainda subindo: {", ".join(over(now))})')
+        elif over(all_day):
+            out.append(f'  subiu em {hours:.0f} h ({", ".join(over(all_day))}) e parou: uso ou testes, não vazamento')
+        else:
+            out.append(f'  estável em {hours:.0f} h ({all_day[0]:+.1f} MB/h, {all_day[1]:+.0f} alças/h)')
     return out
 
 

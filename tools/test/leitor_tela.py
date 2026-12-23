@@ -173,9 +173,12 @@ for theme in ('sepia', 'vidro'):
             time.sleep(1.5)
             if cpu(pids) == c0:
                 break
-        c0 = cpu(pids)
-        time.sleep(3)
-        used = (cpu(pids) - c0) / 3 * 100
+        # A menor de duas medidas: o motor faz uma limpeza de 15 a 30 ms de vez em quando; um gasto constante aparece nas duas.
+        used = 100.0
+        for _ in range(2):
+            c0 = cpu(pids)
+            time.sleep(3)
+            used = min(used, (cpu(pids) - c0) / 3 * 100)
         check('parado não gasta', used < 1, f'{used:.2f}% de um núcleo, {mb:.0f} MB em {len(pids)} processos')
     u.PostMessageW(h, 0x10, 0, 0)
     try:

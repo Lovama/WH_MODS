@@ -327,7 +327,9 @@ struct Listing {
     bool cut = false;
 };
 
-void ListFolder(const std::wstring& root, const std::wstring& rel, int depth, Listing& out) {
+// `stop`: a janela espera esta linha terminar para fechar ou mudar de pasta; numa pasta enorme ou de rede, ela não pode ir até o fim.
+void ListFolder(const std::wstring& root, const std::wstring& rel, int depth, Listing& out, HANDLE stop) {
+    if (WaitForSingleObject(stop, 0) == WAIT_OBJECT_0) return;
     if (++out.folders > 3000 || out.files.size() >= 2000) {
         out.cut = true;
         return;
@@ -351,7 +353,7 @@ void ListFolder(const std::wstring& root, const std::wstring& rel, int depth, Li
     } while (FindNextFileW(h, &d));
     FindClose(h);
     if (depth >= 6) return;
-    for (auto& f : folders) ListFolder(root, f, depth + 1, out);
+    for (auto& f : folders) ListFolder(root, f, depth + 1, out, stop);
 }
 
 // Uma linha por janela: dorme até o Windows avisar que algo mudou na pasta (nada de perguntar de tempo em tempo).
@@ -385,7 +387,8 @@ struct Watcher {
     }
     void SendList() {
         Listing l;
-        ListFolder(root, L"", 0, l);
+        ListFolder(root, L"", 0, l, stop);
+        if (WaitForSingleObject(stop, 0) == WAIT_OBJECT_0) return;
         std::wstring json = L"{\"t\":\"list\",\"root\":" + Json(root) + L",\"cut\":" + (l.cut ? L"true" : L"false") +
                             L",\"files\":[";
         for (size_t i = 0; i < l.files.size(); i++) (json += i ? L"," : L"") += Json(l.files[i]);
@@ -524,6 +527,7 @@ bool OpenFile(Win* w, const std::wstring& path) {
     if (!SendFile(w, false)) {
         const DWORD error = GetLastError();
         w->file = before;
+        Send(w, L"{\"t\":\"failed\"}");  // O Voltar da página não guarda uma abertura que não aconteceu.
         Toast(w, (error == ERROR_FILE_TOO_LARGE ? L"Grande demais para abrir (mais de 64 MB): "
                                                 : L"Não consegui abrir: ") + full);
         return false;
@@ -1012,7 +1016,8 @@ int Run(const std::wstring& path, const std::wstring& port) {
     // Um processo só: o segundo entrega o arquivo ao primeiro e sai.
     std::wstring name = L"LvLeitorHost";
     for (wchar_t c : g_profile) name += c == L'\\' ? L'/' : c;
-    HANDLE mutex = CreateMutexW(nullptr, FALSE, (L"Local\\" + name).c_str());
+    // Quem tem a trava é o Leitor aberto; ele a solta no fim. Se estiver fechando agora, este toma o lugar dele.
+    HANDLE mutex = CreateMutexW(nullptr, TRUE, (L"Local\\" + name).c_str());
     if (GetLastError() == ERROR_ALREADY_EXISTS) {
         for (int i = 0; i < 40; i++) {
             if (HWND host = FindWindowExW(HWND_MESSAGE, nullptr, name.c_str(), nullptr)) {
@@ -1025,7 +1030,8 @@ int Run(const std::wstring& path, const std::wstring& port) {
                                         &ok) && ok)
                     return 0;
             }
-            Sleep(100);
+            const DWORD got = WaitForSingleObject(mutex, 100);
+            if (got == WAIT_OBJECT_0 || got == WAIT_ABANDONED) break;
         }
         // O outro está fechando ou preso: abre por conta própria.
     }
@@ -1086,14 +1092,23 @@ int Run(const std::wstring& path, const std::wstring& port) {
     if (FAILED(hr)) fail(hr);
 
     MSG msg;
-    while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
-        TranslateMessage(&msg);
-        DispatchMessageW(&msg);
-    }
+    int code = 0;
+    do {
+        while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
+            TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+        }
+        code = int(msg.wParam);
+        // Um arquivo entregue por outro Leitor no instante em que a última janela fechou: ainda abre.
+        while (!code && PeekMessageW(&msg, g_host, WM_APP, WM_APP, PM_REMOVE)) DispatchMessageW(&msg);
+    } while (!code && !g_windows.empty());
     DestroyWindow(g_host);
     g_env.Reset();
-    if (mutex) CloseHandle(mutex);
-    return int(msg.wParam);
+    if (mutex) {
+        ReleaseMutex(mutex);
+        CloseHandle(mutex);
+    }
+    return code;
 }
 
 }  // namespace

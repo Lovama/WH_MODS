@@ -699,3 +699,8 @@ do PC, não me peça nada, faça tudo sozinho, audite tudo por favor". O mapa e 
 - **Conversor, rede contra erro:** um arquivo estragado no meio de um lote vira erro só dele; as linhas soltas do palco (dentro do Explorer) e o som têm `catch`; um
   conversor encerrado com a trava na mão não prende mais o palco; o índice do Win+V que não abre não esvazia o cartão; "Já dá para ejetar" ~1,3 s mais cedo.
 - **Testes novos:** `arquivos.py` e `renomear.py`; `LV_EXE` e `LV_STAGE` testam uma versão ainda não instalada. 20 conversões e 16 cartões OK (179 fps).
+- **Fundo animado (P-068) e Leitor:** o fundo aguenta a troca do driver e um desligamento cancelado; o Leitor não prende mais ao fechar numa pasta grande nem perde o
+  arquivo aberto no instante em que outro fecha.
+- **Aviso de "possível vazamento" do Explorer:** investigado; é uso e teste, não vazamento (em dias normais: 332 → 351 MB em 8,5 h). O `saude.py` agora
+  só acusa quando continua subindo na última meia hora.
+- **Conferidos sem defeito:** as peças `shared/` e o resto do Taskbar Styler.

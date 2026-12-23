@@ -698,7 +698,7 @@ constexpr GUID kDisplayState{0x6fe69556, 0x704a, 0x47a0, {0x8f, 0x24, 0xc2, 0x8d
 
 HWND g_child, g_msgWnd;
 Desk g_desk;
-bool g_childGone, g_reattach, g_quit, g_locked, g_displayOff, g_settingsChanged;
+bool g_childGone, g_reattach, g_quit, g_locked, g_displayOff, g_settingsChanged, g_wallChanged;
 bool g_visDirty = true;
 UINT g_msgTaskbarCreated, g_msgChanged;
 
@@ -732,6 +732,7 @@ LRESULT CALLBACK MsgProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             return 0;
         case WM_SETTINGCHANGE:
             if (w == SPI_SETWORKAREA) g_visDirty = true;
+            if (w == SPI_SETDESKWALLPAPER) g_wallChanged = true;
             break;
         case WM_WTSSESSION_CHANGE:
             if (w == WTS_SESSION_LOCK || w == WTS_CONSOLE_DISCONNECT || w == WTS_REMOTE_DISCONNECT) g_locked = true;
@@ -746,8 +747,10 @@ LRESULT CALLBACK MsgProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             }
             return TRUE;
         case WM_CLOSE:
-        case WM_ENDSESSION:
             g_quit = true;
+            return 0;
+        case WM_ENDSESSION:
+            if (w) g_quit = true;  // 0: um programa segurou o desligamento e a pessoa desistiu; o fundo continua.
             return 0;
     }
     return DefWindowProcW(h, m, w, l);
@@ -1039,7 +1042,7 @@ int Run() {
             Log(L"configurações novas");
             if (settings.image != image) {
                 image = settings.image;
-                if (FAILED(hr = LoadPhoto(g, image))) Fail(L"imagem nova", __LINE__, hr);
+                if (g.dev && FAILED(hr = LoadPhoto(g, image))) Fail(L"imagem nova", __LINE__, hr);
             }
         }
         if (g_reattach || g_childGone || (attached && !IsWindow(g_child))) {
@@ -1048,8 +1051,14 @@ int Run() {
             attached = false;
             nextAttach = now + 300;  // o Explorer novo precisa de um instante para criar o Progman
         }
+        if (g_wallChanged) {  // Sem foto escolhida, o fundo é o papel de parede do Windows: acompanha a troca.
+            g_wallChanged = false;
+            if (g.dev && image.empty() && FAILED(hr = LoadPhoto(g, image))) Fail(L"papel de parede novo", __LINE__, hr);
+        }
         if (!attached && now >= nextAttach) {
-            attached = Attach(pr, g);
+            // A placa pode não voltar na primeira tentativa (um driver sendo trocado): sem ela não há o que desenhar.
+            const bool gpu = g.photo.tex || (SUCCEEDED(GpuInit(g)) && SUCCEEDED(LoadPhoto(g, image)));
+            attached = gpu && Attach(pr, g);
             if (!attached) {
                 nextAttach = now + std::min(5000.0, 500.0 * (1 << std::min(failures, 4)));
                 if (++failures == 20) Fail(L"sem área de trabalho para entrar", __LINE__, E_FAIL);
@@ -1114,7 +1123,7 @@ int Run() {
             pr = Presenter{};
             if (FAILED(hr = GpuInit(g)) || FAILED(hr = LoadPhoto(g, image))) {
                 Fail(L"GPU de novo", __LINE__, hr);
-                Sleep(1000);
+                g = Gpu{};  // O laço tenta de novo antes de voltar para a área de trabalho.
             }
             attached = false;
             nextAttach = NowMs() + 500;

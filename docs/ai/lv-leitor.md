@@ -35,6 +35,9 @@ Programa próprio (não é mod) para **ler** `.md` com o olho descansado. Só le
   `HKCU\Software\Lovama\Leitor` (cor e lugar da janela, para abrir sem clarão). Erros no `lv-erros.log`.
 - **Medido (22/12):** rolagem com a roda a 180 fps em Sépia e Vidro, pior quadro 5,7 ms (uma vez, 1 quadro de 486 levou 16,7 ms); painel desliza em
   189 ms; abre em ~0,5 s; parado 0,00% de CPU, ~290 MB (é o motor; 7 processos). Os 49 `.md` do projeto: até 48 ms cada, nenhum passa da largura.
+- **23/12 (revisão):** fechar ou subir de pasta não espera mais a lista de uma pasta grande ou de rede terminar; abrir um `.md` no instante em que outro
+  Leitor fecha não espera até 4 s (0,04 a 0,07 s em 7 de 7) nem perde o arquivo; um arquivo que não abre não deixa uma entrada morta no Voltar.
+  Conhecidos, sem conserto: se a pasta vigiada some (rede), ele para de acompanhar até reabrir; imagens `https:` de um `.md` são baixadas.
 - **Como testar:** `node tools/test/leitor.mjs` (tudo da página, 15 s) e `python tools/test/leitor_tela.py` (clarão, vidro sobre branco, gasto parado),
   um depois do outro. `--exe` testa outra cópia. Os dois usam perfil próprio: as preferências do dono não são tocadas.
 - **Armadilhas:** a foto pela depuração mostra a barra de rolagem do Vidro branca (na tela é escura); o evento de roda da depuração pula sem animar e
