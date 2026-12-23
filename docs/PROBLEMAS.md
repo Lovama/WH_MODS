@@ -10,6 +10,8 @@ Problema novo: o próximo número, no topo da tabela e no topo da lista. Status:
 
 | ID | Data | Mod | Problema | Status |
 |---|---|---|---|---|
+| P-072 | 23/12 | Explorer GPU | Ao voltar para uma pasta (Alt+Tab), Ctrl+A e Ctrl+Z não faziam nada até clicar na lista | resolvido |
+| P-071 | 23/12 | Flip 3D, Window Motion | O Alt+Tab morreu até reiniciar o processo: o serviço de captura do Windows travou e segurou o mod | resolvido |
 | P-070 | 23/12 | Cartão de cópia | O botão Desfazer não fazia nada se outra janela estivesse na frente | resolvido |
 | P-069 | 23/12 | lv-convert | "Extrair aqui" gravava por cima de um arquivo fora da pasta, se o .zip trouxesse um caminho completo (defeito de 2 h de vida) | resolvido |
 | P-068 | 23/12 | Fundo animado | O fundo podia cair quando o driver da placa é trocado, e sumia se um desligamento fosse cancelado | resolvido (parte só revista) |
@@ -82,6 +84,28 @@ Problema novo: o próximo número, no topo da tabela e no topo da lista. Status:
 | P-001 | 10–14/12 | Island, Instant Thumbnail Previews | Travamento ao ligar o PC; quedas do XAML | resolvido |
 
 ---
+
+### P-072 · Ao voltar para uma pasta, Ctrl+A e Ctrl+Z não faziam nada · resolvido
+- **Sintoma:** nenhum relatado; achado ao perguntar por que o Desfazer do P-070 se perdia. Voltando a uma pasta por Alt+Tab, clique ou barra, Ctrl+A e Ctrl+Z não
+  funcionavam até clicar na lista. Setas, Ctrl+C, F2 e Delete, sim.
+- **Causa:** o Explorer devolve o foco à lista dele, mas o Explorer GPU a esconde; o foco parava na moldura (`CabinetWClass`). Numa pasta em que o mod não age (Painel de
+  Controle) o foco voltava certo: vem do desenho do mod original.
+- **Solução (lv.21):** ao sair, o mod guarda se o foco era da lista; ao voltar, se ele ficou na moldura, devolve à lista com a função que o mod já tinha.
+- **Resultado:** `foco_pasta.py`: antes Ctrl+A 1 de 4 e Ctrl+Z nada; agora 4 de 4 e desfeito, pelos três caminhos de volta.
+- **Lição:** um teste que falha por "defeito do teste" (o foco) pode estar mostrando um defeito do mod.
+
+### P-071 · O Alt+Tab morreu: o serviço de captura do Windows travou · resolvido
+- **Sintoma:** no meio dos testes da noite, o Flip 3D parou de abrir, sem queda e sem aviso; o Alt+Tab não fazia nada, até trocar o processo.
+- **Causa:** a pilha mostrou a linha principal parada em `GraphicsCaptureSession.Close()`, esperando o `CaptureService` (um svchost do Windows), em que duas linhas de
+  `CapturePicker.Desktop.dll` esperavam uma pela outra. É uma corrida rara dentro do Windows: 320 aberturas e fechamentos seguidos não a repetiram, e as capturas dos outros
+  programas seguiram funcionando.
+- **Solução:** peça `lv-captura`: o `Close()` roda numa linha só para ele; se não volta, o mod segue e troca o próprio processo. No Flip 3D (vsync.14) e no Window Motion
+  (lv.19), que capturam janelas. O Flip 3D também não espera mais para sempre ao ser trocado: a versão nova desistia e ficava sem nenhum.
+- **Resultado:** `captura_presa.py` provoca a trava: o Flip 3D some em ~0,3 s mesmo assim, os dois processos renascem e tudo volta a funcionar.
+- **Fica em aberto:** os cartões de vidro (`lv-vidro`) e a ilha capturam o monitor inteiro e fecham na linha deles. Nunca prenderam, nem com o serviço travado; se um dia
+  prender, a peça está pronta.
+- **Como testar:** `tools/test/bin/captura.exe` diz se o serviço responde agora.
+- **Lição:** chamada a outro processo (um serviço, COM) pode nunca voltar. Nunca na linha que desenha ou ouve o teclado.
 
 ### P-070 · Desfazer não fazia nada com outra janela na frente · resolvido
 - **Sintoma:** nenhum relatado; achado com um teste novo, ao reler as mudanças da noite.

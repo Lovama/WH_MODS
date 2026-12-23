@@ -2,7 +2,7 @@
 // @id              window-motion-lv
 // @name            Window Motion (lv)
 // @description     Animações de janela pela GPU, travadas no monitor: abrir, minimizar, maximizar e fechar
-// @version         1.0-lv.18
+// @version         1.0-lv.19
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         *
@@ -303,6 +303,123 @@ struct LvFrameMeter {
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
+// ==lv-shared lv-base== (tools/shared.py copia shared/lv-base.h; editar lá, não aqui)
+// lv: an exception that would reach XAML (and make it end Explorer with
+// 0xc000027b) is caught and written here instead: the Windhawk log and
+// %LOCALAPPDATA%\lv-erros.log (tools/saude.py shows that file).
+static void LvHandlerFailed(const wchar_t* name, int line, unsigned hr) {
+    Wh_Log(L"lv: %s falhou (linha %d): 0x%08X", name, line, hr);
+    wchar_t path[MAX_PATH];
+    if (!ExpandEnvironmentStringsW(L"%LOCALAPPDATA%\\lv-erros.log", path, MAX_PATH)) return;
+    HANDLE file = CreateFileW(path, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                              nullptr, OPEN_ALWAYS, 0, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return;
+    SYSTEMTIME t;
+    GetLocalTime(&t);
+    wchar_t text[400];
+    int n = wsprintfW(text, L"%04u-%02u-%02u %02u:%02u:%02u %s %s linha %d 0x%08X\r\n",
+                       t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond,
+                       WH_MOD_ID, name, line, hr);
+    if (n > 0) {
+        char utf8[1200];
+        int bytes = WideCharToMultiByte(CP_UTF8, 0, text, n, utf8, sizeof(utf8), nullptr, nullptr);
+        DWORD written;
+        if (bytes > 0) WriteFile(file, utf8, bytes, &written, nullptr);
+    }
+    CloseHandle(file);
+}
+
+// lv: a thread of the mod's own that can't end the process. An exception
+// escaping a thread is std::terminate (0x40000015 in libc++.whl); here it is
+// written by LvHandlerFailed instead. Use for every new thread:
+//   HANDLE h = LvThread(L"Busca", [] { ... });   // close or wait on h as usual
+template <class Fn>
+struct LvThreadJob {
+    const wchar_t* name;
+    Fn fn;
+};
+
+template <class Fn>
+static DWORD WINAPI LvThreadStart(LPVOID param) {
+    LvThreadJob<Fn>* job = static_cast<LvThreadJob<Fn>*>(param);
+    try {
+        job->fn();
+    } catch (...) {
+#ifdef WINRT_BASE_H
+        LvHandlerFailed(job->name, __LINE__, static_cast<unsigned>(winrt::to_hresult().value));
+#else
+        LvHandlerFailed(job->name, __LINE__, 0xE06D7363u);  // C++ exception
+#endif
+    }
+    delete job;
+    return 0;
+}
+
+template <class Fn>
+static HANDLE LvThread(const wchar_t* name, Fn fn, DWORD* threadId = nullptr) {
+    auto* job = new LvThreadJob<Fn>{name, static_cast<Fn&&>(fn)};
+    HANDLE thread = CreateThread(nullptr, 0, LvThreadStart<Fn>, job, 0, threadId);
+    if (!thread) delete job;
+    return thread;
+}
+// ==/lv-shared lv-base==
+// ==lv-shared lv-captura== (tools/shared.py copia shared/lv-captura.h; editar lá, não aqui)
+// lv: fecha uma captura do Windows (WGC) sem prender quem pediu. O serviço de captura pode travar sozinho (P-071, 23/12): o Close()
+// nunca volta, e a linha que o chamou para com ele (era a do Flip 3D: o Alt+Tab sumia até reiniciar o PC).
+//   LvCaptureClose(std::move(session), std::move(pool), 1000)   fecha numa linha só para isso e espera no máximo isso; false: não voltou
+//   LvCaptureStuck()   uma captura está fechando há mais de 2 s: não volta mais, e as próximas podem prender também
+//   LvToolReborn()     só em mod de ferramenta (precisa de lv-processo): abre um processo novo igual a este e encerra este
+// Teste: com o evento "lv-captura-presa" existindo (tools/test/captura_presa.py), todo fechamento fica preso.
+inline std::atomic<int> g_lvCapturesClosing{0};
+inline std::atomic<ULONGLONG> g_lvCaptureSince{0};
+
+template <class Session, class Pool>
+struct LvCaptureJob {
+    Session session;
+    Pool pool;
+    static DWORD WINAPI Run(void* param) {
+        auto* job = static_cast<LvCaptureJob*>(param);
+        const HRESULT com = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+        if (HANDLE test = OpenEventW(SYNCHRONIZE, FALSE, L"lv-captura-presa")) WaitForSingleObject(test, INFINITE);
+        try { if (job->session) job->session.Close(); } catch (...) {}
+        try { if (job->pool) job->pool.Close(); } catch (...) {}
+        delete job;
+        g_lvCapturesClosing--;
+        if (SUCCEEDED(com)) CoUninitialize();
+        return 0;
+    }
+};
+
+template <class Session, class Pool>
+bool LvCaptureClose(Session session, Pool pool, DWORD wait) {
+    if (!session && !pool) return true;
+    using Job = LvCaptureJob<Session, Pool>;
+    auto* job = new Job{std::move(session), std::move(pool)};
+    if (g_lvCapturesClosing++ == 0) g_lvCaptureSince = GetTickCount64();
+    HANDLE thread = CreateThread(nullptr, 0, Job::Run, job, 0, nullptr);
+    if (!thread) return Job::Run(job), true;
+    const bool closed = wait && WaitForSingleObject(thread, wait) == WAIT_OBJECT_0;
+    CloseHandle(thread);
+    return closed;
+}
+
+inline bool LvCaptureStuck() {
+    return g_lvCapturesClosing && GetTickCount64() - g_lvCaptureSince > 2000;
+}
+
+inline void LvToolReborn() {
+    wchar_t path[MAX_PATH], line[MAX_PATH + 100];
+    if (!GetModuleFileNameW(nullptr, path, MAX_PATH)) return;
+    swprintf_s(line, L"\"%s\" -tool-mod \"%s\"", path, WH_MOD_ID);
+    STARTUPINFOW si{};
+    si.cb = sizeof(si);
+    si.dwFlags = STARTF_FORCEOFFFEEDBACK;
+    PROCESS_INFORMATION pi{};
+    if (!CreateProcessW(path, line, nullptr, nullptr, FALSE, NORMAL_PRIORITY_CLASS, nullptr, nullptr, &si, &pi)) return;
+    LvHandlerFailed(L"captura presa no Windows: processo novo", 0, 0);  // Para o saude.py contar.
+    TerminateProcess(GetCurrentProcess(), 1);  // A linha presa não deixaria sair de outro jeito.
+}
+// ==/lv-shared lv-captura==
 
 #undef GetCurrentTime
 #include <winrt/base.h>
@@ -3025,7 +3142,7 @@ bool CaptureWindow(HWND hwnd,
                    ComPtr<ID2D1Bitmap1>* bitmap,
                    D2D1_RECT_F* source) {
     static HANDLE arrived = CreateEventW(nullptr, FALSE, FALSE, nullptr);
-    if (!g_gfx.captureDevice || !arrived) {
+    if (!g_gfx.captureDevice || !arrived || LvCaptureStuck()) {
         return false;
     }
     try {
@@ -3134,8 +3251,8 @@ bool CaptureWindow(HWND hwnd,
         } else {
             LOG_DEBUG(L"No frame of %p in time", hwnd);
         }
-        session.Close();
-        pool.Close();
+        // lv.19: on a thread of its own: a Close() that never returns would stop every animation (P-071).
+        LvCaptureClose(std::move(session), std::move(pool), 0);
         return ok;
     } catch (winrt::hresult_error const& error) {
         Wh_Log(L"Capture of %p failed: 0x%08X", hwnd,
@@ -3446,6 +3563,7 @@ DWORD WINAPI ThreadProc(void*) {
         if (g_items.empty()) {
             if (lvTicks) ResetEvent(g_lvTickWanted);  // lv: the tick thread sleeps.
             HideOverlay();
+            if (LvCaptureStuck()) LvToolReborn();  // lv: with nothing on the screen.
             MSG msg;
             BOOL result = GetMessageW(&msg, nullptr, 0, 0);
             if (result <= 0) {

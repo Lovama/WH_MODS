@@ -57,6 +57,9 @@ toma o PC começa por ela.
 | `abas.ps1 [-Segura s]` | A pergunta "Fechar N abas?" fora da tela; `-Segura 100` para trocar o mod com ela aberta (P-062) | não (PC parado) |
 | `dobro.py <id>...` | Mod de ferramenta: um segundo processo tem de desistir em 10 s (P-061) | não |
 | `bin/janela-some.exe` | Window Motion: a janela fechada no meio de um aviso não faz o mod escrever em memória alheia (P-057) | não |
+| `foco_pasta.py` | Voltando a uma pasta (Alt+Tab, clique, restaurar), as teclas chegam à lista? Ctrl+A, Ctrl+C, F2, Delete, Ctrl+Z | sim |
+| `captura_presa.py` | O Flip 3D e o Window Motion sobrevivem ao serviço de captura do Windows travado (P-071) | sim |
+| `bin/captura.exe [voltas]` | O serviço de captura do Windows responde? Tempo de cada passo; um que passa de 3 s sai como PRESO | não |
 | `desfazer.py [voltas]` | O aviso "Movido para a Lixeira" e o botão Desfazer no Explorador, com a pasta e com outra janela na frente, e sem Lixeira | sim |
 | `pilula.py` | A pílula da Barra de downloads ao lado do Cartão de cópia | não |
 | `noite.py [escuro]` | O Noite: o volume máximo com tons inaudíveis e uma escuta; `escuro`: apagar e acender com um monitor falso | não |

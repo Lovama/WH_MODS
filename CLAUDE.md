@@ -167,7 +167,7 @@ shared/                  peças compartilhadas (lv-base: LvHandlerFailed, LvThre
                          lv-um-so: um Explorer só; lv-processo: um processo só por mod de ferramenta; lv-na-linha: rodar na linha da barra;
                          lv-cartao: um cartão de vidro pronto; lv-tela-cheia: há um jogo na frente?; lv-jogo: esta janela é de um jogo?;
                          lv-hdr: a cor certa de um monitor em HDR; lv-costura: emenda fotos de uma página que rola;
-                         lv-som-app: este som é de qual botão da barra?)
+                         lv-som-app: este som é de qual botão da barra?; lv-captura: fechar uma captura sem prender a linha)
 tools/test/              ferramentas de teste (README lá: o que rodar para cada mudança)
 .claude/skills/          receitas: testar-cartao, mod-novo, queda-explorer, publicar-release
 docs/ai/                 uma ficha por mod (ler antes do código)

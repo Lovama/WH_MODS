@@ -2,7 +2,7 @@
 // @id              explorer-gpu-lv
 // @name            Explorer GPU (lv)
 // @description     Explorador de Arquivos desenhado pela GPU: listas fluidas, transições de pasta e aba, cores sólidas em camadas
-// @version         1.2.3-lv.20
+// @version         1.2.3-lv.21
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
@@ -6144,6 +6144,7 @@ struct ViewState : FolderModel {
     // popup is open; owner-drawn submenus are forwarded to it.
     ComPtr<IContextMenu> inlineMenu;
     bool returningListFocus = false;
+    bool lvListHadFocus = false; // lv: as the window stopped being the one in front.
     bool selectionTraceRunning = false;
     unsigned long long selectionTraceSequence = 0;
     // Viewport-only structural layout animation. Not part of the folder cache.
@@ -12531,6 +12532,17 @@ bool CreationHasInputFocus(const ViewState& state) {
 }
 
 void RefreshInputFocusIndicators(ViewState& state) {
+    // lv: back from another window (Alt+Tab, a click, the taskbar). Explorer gives the focus back to the list it knows, but
+    // that one is hidden, and it stays on the frame: there Ctrl+A and Ctrl+Z did nothing until a click on the list.
+    if (state.lvListHadFocus && ExplorerFrameHasForeground(state.frameHwnd)) {
+        state.lvListHadFocus = false;
+        if (InputFocusOwner(state) == ViewInputOwner::Frame && !state.viewControlFocusReturn &&
+            state.pendingCreatedItemPath.empty()) {
+            const HWND owner = state.hwnd;
+            ReturnListInputFocus(state, state.frameHwnd);
+            if (!IsWindow(owner) || State(owner) != &state) return;
+        }
+    }
     RefreshNativeContextMenuFeedback(state);
     const HWND control = state.viewControlFocusReturn;
     bool waiting = false;
@@ -47046,6 +47058,12 @@ LRESULT CALLBACK ExplorerFrameSubclass(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp
         if (changed) SetWindowSubclass(hwnd, ExplorerFrameSubclass, id, minimized ? 1 : 0);
     }
     if (msg == WM_NCDESTROY) ReleaseAllFrameShellViewHooks(hwnd);
+    if (msg == WM_ACTIVATE && LOWORD(wp) == WA_INACTIVE)  // lv: before Explorer's own handling, with the focus still in place.
+        if (auto* state = State(OverlayUnder(hwnd))) {  // A name being edited counts: it is closed by the time the window is back.
+            const HWND focus = GetFocus();
+            state->lvListHadFocus = focus && (focus == hwnd || focus == state->hwnd || focus == state->rename.editor ||
+                focus == state->nativeHwnd || IsChild(state->nativeHwnd, focus));
+        }
     MSG command{}; command.hwnd=hwnd; command.message=msg; command.wParam=wp; command.lParam=lp;
     NativeFileCommandScope fileCommand(msg==WM_COMMAND ? State(OverlayUnder(hwnd)) : nullptr);
     auto inputOwner=msg==WM_COMMAND ? NativeViewInput::Owner(&command) : NativeViewInput::InputOwner{};

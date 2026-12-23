@@ -709,3 +709,6 @@ do PC, não me peça nada, faça tudo sozinho, audite tudo por favor". O mapa e 
 - **Erro meu, sério (P-069):** a troca do `tar.exe` pela biblioteca deixou, por cerca de meia hora, um .zip malicioso gravar fora da pasta. Achei relendo a noite
   inteira, provei, consertei e instalei; teste novo `zip_fora.py`. Nenhum .zip foi extraído pelo dono nesse intervalo.
 - **Cartão de cópia 1.4.3 (P-070):** o botão Desfazer funciona com outra janela na frente (antes, 0 de 3 arquivos voltavam); o vigia da Lixeira saiu da pilha. Teste novo: `desfazer.py`.
+- **Flip 3D vsync.14 e Window Motion lv.19 (P-071):** o Alt+Tab morreu no meio dos testes: o serviço de captura do Windows travou e segurou o mod. Agora o fechamento das
+  capturas roda à parte e o processo se troca sozinho. Peça nova `lv-captura`; testes novos `captura_presa.py` e `bin/captura.exe`.
+- **Explorer GPU lv.21 (P-072):** voltando a uma pasta por Alt+Tab, Ctrl+A e Ctrl+Z não funcionavam até clicar na lista. Teste novo `foco_pasta.py`.
