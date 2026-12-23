@@ -2,7 +2,7 @@
 // @id              context-menu-lv
 // @name            Context Menu (lv)
 // @description     Menu do botão direito em vidro desfocado ao vivo, desenhado pela GPU no Explorer, na área de trabalho e na barra de tarefas: animações suaves, itens organizados
-// @version         1.0-lv.26
+// @version         1.0-lv.27
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
@@ -1869,7 +1869,19 @@ struct Slot {
     int entry;  // -1: the icon row.
 };
 
+// lv.27: what still runs this mod's code on Explorer's own threads (an open menu, one fading out, a new file's flight and
+// rename, the terminal being started). The unload waits for it: a window or timer that outlives the DLL brings Explorer
+// down (P-062).
+std::atomic<int> g_inUse{0};
+struct InUse {
+    InUse() { ++g_inUse; }
+    ~InUse() { --g_inUse; }
+    InUse(const InUse&) = delete;
+    InUse& operator=(const InUse&) = delete;
+};
+
 struct Popup {
+    InUse use;
     HWND hwnd = nullptr;
     HMENU hmenu = nullptr;  // Null for our own groups.
     std::vector<Entry> entries;
@@ -1907,6 +1919,7 @@ struct Popup {
     int CapHeight() const { return static_cast<int>(14 * s); }
 };
 
+std::mutex g_listsLock;  // The two lists of windows that end by themselves: each folder window has its own thread.
 [[clang::no_destroy]] std::vector<std::unique_ptr<Popup>> g_closing;  // Fading out after the menu ended.
 
 // Smoothstep (3t^2 - 2t^3): slow-fast-slow, no overshoot. The value holds at
@@ -2497,6 +2510,7 @@ void FadeAway(std::unique_ptr<Popup> p, double holdMs = 0) {
     if (auto a = MenuEase(1.0f, 0.98f, kCloseMs, holdMs)) p->scale->SetScaleY(a.Get());
     Commit();
     SetTimer(p->hwnd, kCloseTimer, static_cast<UINT>(holdMs + kCloseMs + 40), nullptr);
+    std::lock_guard lock(g_listsLock);
     g_closing.push_back(std::move(p));
 }
 
@@ -2675,6 +2689,7 @@ constexpr wchar_t kFlightClass[] = L"ContextMenuLvFlight";
 constexpr double kFlightMs = 360.0, kFlightFadeMs = 110.0;
 
 struct Flight {
+    InUse use;
     HWND hwnd = nullptr;
     ComPtr<IDCompositionTarget> target;
     ComPtr<IDCompositionVisual2> visual;
@@ -2683,14 +2698,19 @@ struct Flight {
 [[clang::no_destroy]] std::vector<std::unique_ptr<Flight>> g_flights;
 
 void EndFlight(HWND hwnd) {
-    for (auto it = g_flights.begin(); it != g_flights.end(); ++it) {
-        if ((*it)->hwnd == hwnd) {
-            (*it)->target.Reset();
-            DestroyWindow(hwnd);
+    std::unique_ptr<Flight> flight;
+    {
+        std::lock_guard lock(g_listsLock);
+        for (auto it = g_flights.begin(); it != g_flights.end(); ++it) {
+            if ((*it)->hwnd != hwnd) continue;
+            flight = std::move(*it);
             g_flights.erase(it);
-            return;
+            break;
         }
     }
+    if (!flight) return;
+    flight->target.Reset();
+    DestroyWindow(hwnd);
 }
 
 LRESULT CALLBACK FlightWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
@@ -2769,6 +2789,7 @@ bool LaunchFlight(const RECT& from, const RECT& to, const std::wstring& path, co
     ShowWindow(f->hwnd, SW_SHOWNOACTIVATE);
     Commit();
     SetTimer(f->hwnd, 1, static_cast<UINT>(kFlightMs + kFlightFadeMs + 40.0), nullptr);
+    std::lock_guard lock(g_listsLock);
     g_flights.push_back(std::move(f));
     return true;
 }
@@ -2887,6 +2908,7 @@ struct PendingRename {
     int tries = 0, stage = 0, gpuWaits = 0;  // stage 0: waiting for the item, 1: flying.
     ULONGLONG landAt = 0;
     UINT_PTR timer = 0;
+    std::shared_ptr<InUse> use;  // While the timer runs.
 };
 [[clang::no_destroy]] PendingRename g_rename;
 
@@ -2958,7 +2980,28 @@ void CALLBACK RenameTick(HWND, UINT, UINT_PTR id, DWORD) {
     }
 }
 
-void CreateQuick(IShellView* view, const std::wstring& folder, size_t type, const RECT* from) {
+// lv.27: a folder that asks for an administrator (C:\, Program Files) refuses the direct way: Windows' own operation makes the
+// item, with its request on screen, as the Novo submenu of Windows does.
+bool CreateWithRequest(HWND owner, const std::wstring& folder, const std::wstring& name, bool isFolder,
+                       const std::wstring& source) {
+    ComPtr<IFileOperation> op;
+    ComPtr<IShellItem> into, from;
+    BOOL aborted = FALSE;
+    if (FAILED(CoCreateInstance(CLSID_FileOperation, nullptr, CLSCTX_ALL, IID_PPV_ARGS(&op))) ||
+        FAILED(SHCreateItemFromParsingName(folder.c_str(), nullptr, IID_PPV_ARGS(&into)))) {
+        return false;
+    }
+    op->SetOwnerWindow(GetAncestor(owner, GA_ROOT));
+    if (!source.empty() && SUCCEEDED(SHCreateItemFromParsingName(source.c_str(), nullptr, IID_PPV_ARGS(&from)))) {
+        op->CopyItem(from.Get(), into.Get(), name.c_str(), nullptr);
+    } else {
+        op->NewItem(into.Get(), isFolder ? FILE_ATTRIBUTE_DIRECTORY : FILE_ATTRIBUTE_NORMAL, name.c_str(), nullptr, nullptr);
+    }
+    return SUCCEEDED(op->PerformOperations()) && SUCCEEDED(op->GetAnyOperationsAborted(&aborted)) && !aborted &&
+           GetFileAttributesW((folder + L"\\" + name).c_str()) != INVALID_FILE_ATTRIBUTES;
+}
+
+void CreateQuick(HWND owner, IShellView* view, const std::wstring& folder, size_t type, const RECT* from) {
     if (folder.empty() || type >= ARRAYSIZE(kQuick)) return;
     const QuickType& q = kQuick[type];
     bool pt = IsPortuguese();
@@ -2975,12 +3018,15 @@ void CreateQuick(IShellView* view, const std::wstring& folder, size_t type, cons
             SetFileAttributesW(full.c_str(), FILE_ATTRIBUTE_NORMAL);  // Templates can be read-only.
         } else {
             HANDLE f = CreateFileW(full.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
-            if (f == INVALID_HANDLE_VALUE) return;
-            CloseHandle(f);
+            if (f != INVALID_HANDLE_VALUE) CloseHandle(f);
+            else if (GetLastError() != ERROR_ACCESS_DENIED || !CreateWithRequest(owner, folder, name, false, source)) return;
         }
         SHChangeNotify(SHCNE_CREATE, SHCNF_PATHW | SHCNF_FLUSH, full.c_str(), nullptr);
     } else {
-        if (!CreateDirectoryW(full.c_str(), nullptr)) return;
+        if (!CreateDirectoryW(full.c_str(), nullptr) &&
+            (GetLastError() != ERROR_ACCESS_DENIED || !CreateWithRequest(owner, folder, name, true, L""))) {
+            return;
+        }
         SHChangeNotify(SHCNE_MKDIR, SHCNF_PATHW | SHCNF_FLUSH, full.c_str(), nullptr);
     }
     if (g_rename.timer) KillTimer(nullptr, g_rename.timer);
@@ -2994,6 +3040,7 @@ void CreateQuick(IShellView* view, const std::wstring& folder, size_t type, cons
         g_rename.from = *from;
         g_rename.hasFrom = true;
     }
+    g_rename.use = std::make_shared<InUse>();
     g_rename.timer = SetTimer(nullptr, 0, 25, RenameTick);
 }
 
@@ -3264,7 +3311,7 @@ Entry MakeTerminalGroup(const Entry& windows, const std::vector<TermTarget>& tar
 
 void OpenTerminal(TermTarget target, std::wstring folder, bool admin) {
     if (folder.empty() || !PathIsDirectoryW(folder.c_str())) return;
-    HANDLE h = LvThread(L"Terminal aqui", [target, folder, admin] {
+    HANDLE h = LvThread(L"Terminal aqui", [target, folder, admin, use = std::make_shared<InUse>()] {
         std::wstring file, params;
         const std::wstring wt = TerminalExe();
         const bool wsl = target.exe.find(L"wsl.exe") != std::wstring::npos;
@@ -4821,15 +4868,19 @@ LRESULT CALLBACK PopupWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_TIMER:
             if (wp == kCloseTimer) {
                 KillTimer(hwnd, kCloseTimer);
-                for (size_t i = 0; i < g_closing.size(); i++) {
-                    if (g_closing[i]->hwnd == hwnd) {
-                        std::unique_ptr<Popup> p = std::move(g_closing[i]);
+                std::unique_ptr<Popup> p;
+                {
+                    std::lock_guard lock(g_listsLock);
+                    for (size_t i = 0; i < g_closing.size() && !p; i++) {
+                        if (g_closing[i]->hwnd != hwnd) continue;
+                        p = std::move(g_closing[i]);
                         g_closing.erase(g_closing.begin() + i);
-                        p->target.Reset();
-                        DestroyWindow(hwnd);
-                        Commit();
-                        break;
                     }
+                }
+                if (p) {
+                    p->target.Reset();
+                    DestroyWindow(hwnd);
+                    Commit();
                 }
                 return 0;
             }
@@ -5088,6 +5139,7 @@ BOOL RunMenu(HMENU menu, UINT flags, int x, int y, HWND owner, const TPMPARAMS* 
     if (place == Place::None || !CmEnsureGfx()) return FALSE;
     RefreshTheme();
 
+    InUse use;
     Session ss;
     struct WarmGuard {
         Session& ss;
@@ -5248,7 +5300,7 @@ BOOL RunMenu(HMENU menu, UINT flags, int x, int y, HWND owner, const TPMPARAMS* 
     }
     UINT result = ss.result;
     if (result >= kQuickBase && result < kQuickBase + ARRAYSIZE(kQuick)) {
-        CreateQuick(ss.view.Get(), ss.folder, result - kQuickBase, &ss.picked);
+        CreateQuick(owner, ss.view.Get(), ss.folder, result - kQuickBase, &ss.picked);
         result = 0;
     }
     if (result >= kCopyBase && result < kCopyBase + CopyCount) {
@@ -5340,6 +5392,19 @@ BOOL Wh_ModInit() {
 }
 
 void Wh_ModUninit() {
+    // An open menu closes, and what is fading, flying or being renamed ends by itself on its own thread.
+    if (HWND open = g_osdWnd) PostMessageW(open, WM_CANCELMODE, 0, 0);
+    g_askCancel = true;
+    for (int i = 0; i < 600 && g_inUse; i++) Sleep(10);
+    const bool stuck = g_inUse != 0;  // Windows' request for an administrator, still unanswered.
+    if (stuck) {
+        HMODULE self;  // The code stays, for it to come back to.
+        GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
+                           reinterpret_cast<LPCWSTR>(&PopupWndProc), &self);
+        Wh_Log(L"uninit: %d still in use", g_inUse.load());
+    } else {
+        Sleep(20);  // The last instructions after the count went down.
+    }
     {
         std::lock_guard lock(g_stopMutex);
         g_stopQuit = true;
@@ -5354,18 +5419,8 @@ void Wh_ModUninit() {
         CloseHandle(color);
     }
     StopAsk();
-    if (g_rename.timer) KillTimer(nullptr, g_rename.timer);
-    g_rename = {};
+    if (stuck) return;
     ClearIconCache();
-    for (auto& p : g_closing) {
-        if (p->hwnd) DestroyWindow(p->hwnd);
-    }
-    g_closing.clear();
-    for (auto& f : g_flights) {
-        f->target.Reset();
-        if (f->hwnd) DestroyWindow(f->hwnd);
-    }
-    g_flights.clear();
     UnregisterClassW(kPopupClass, GetModuleHandleW(nullptr));
     UnregisterClassW(kFlightClass, GetModuleHandleW(nullptr));
     // Without the Commit the removals wait in the compositor, and the whole graphics device stays alive (P-047). If something

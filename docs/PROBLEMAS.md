@@ -10,6 +10,8 @@ Problema novo: o próximo número, no topo da tabela e no topo da lista. Status:
 
 | ID | Data | Mod | Problema | Status |
 |---|---|---|---|---|
+| P-062 | 23/12 | Barra de captura, Context Menu, Smooth Motion, Executar, relógio | Trocar ou desligar o mod no meio de algo deixava o Explorer com código que já não existe | resolvido |
+| P-061 | 23/12 | os 10 mods de ferramenta | A trava "um processo só" não segurava nada: o processo velho e o novo ficavam juntos | resolvido |
 | P-060 | 23/12 | Cartão de cópia | Dizia "Movido para a Lixeira" ao apagar num pendrive; Cancelar podia pegar a cópia errada | resolvido |
 | P-059 | 23/12 | Área de transferência, conversor | Os itens fixados podiam se perder; e com ela ocupada, o Win+V colava o item errado | resolvido |
 | P-058 | 23/12 | Explorer GPU | Depois de filtrar a pasta digitando, o Explorer podia ficar com itens dobrados ou já apagados na lista interna | resolvido |
@@ -72,6 +74,31 @@ Problema novo: o próximo número, no topo da tabela e no topo da lista. Status:
 | P-001 | 10–14/12 | Island, Instant Thumbnail Previews | Travamento ao ligar o PC; quedas do XAML | resolvido |
 
 ---
+
+### P-062 · Código que ficava para trás ao trocar um mod · resolvido
+- **Sintoma:** nenhum provado; achado lendo o código. Pode ser a causa do P-052 (o Smooth Motion foi trocado 53 s antes daquela queda), mas é só hipótese.
+- **Causa:** o Windhawk tira a DLL quando o `Wh_ModUninit` volta. O que ainda ia rodar dela derruba o Explorer:
+  - Barra de captura: salvar a foto ou o vídeo era uma linha solta (fechar um vídeo leva segundos), que ninguém esperava.
+  - Context Menu: um menu aberto, um menu sumindo (120 ms), o voo e o renomear do "Novo", e o Abrir no Terminal. A limpeza destruía as janelas de
+    outra linha de execução, o que o Windows recusa em silêncio.
+  - Smooth Motion: desistia de limpar se a barra estivesse ocupada havia 1 s, e os avisos de som já na fila da barra ficavam.
+  - Executar e relógio: o pedido de permissão da captura e o abrir da Luz noturna.
+- **Solução:** Captura 2.1.3, Context Menu lv.27, Smooth Motion lv.10, Executar lv.9, relógio 1.3.2: o descarregamento espera tudo isso acabar. O menu
+  conta o que está em uso (`InUse`); se algo ainda espera o dono (o pedido de administrador do Windows), a DLL fica na memória em vez de sair.
+- **Resultado:** mod trocado com um menu aberto na tela: o menu fecha, o Explorer é o mesmo, e o menu abre de novo.
+- **Como testar:** `menu.ps1 -Segura 90` e, com o menu aberto, `tools/install.sh` do Context Menu.
+- **Lição:** linha solta (`CloseHandle` logo depois de criar), `TryEnqueue`, timer e janela numa linha do Explorer: cada um precisa de quem o espere no
+  `Wh_ModUninit`. `DestroyWindow` e `KillTimer` de outra linha não fazem nada.
+
+### P-061 · Dois processos do mesmo mod de ferramenta · resolvido
+- **Sintoma:** nenhum relatado; o teste novo pôs um segundo processo do Tema de pé ao lado do primeiro, e os dois ficaram.
+- **Causa:** erro meu no conserto do P-016: o novo esperava a **posse** da trava. Quem a pega é a linha principal, que o Windhawk encerra logo depois de
+  carregar; a trava fica "abandonada" e a espera volta na hora. O velho e o novo rodavam juntos (dois donos do cursor, das luzes, do tema).
+- **Solução:** a peça `lv-processo` (`LvToolAlone`): a trava é a **existência** do objeto, que dura até o último cabo do processo fechar. O novo tenta criá-lo
+  por 10 s e desiste se ainda existir.
+- **Resultado:** nos 9 instalados, o segundo processo desiste em 10,1 s. A troca de versão continua passando de um para o outro.
+- **Como testar:** `python tools/test/dobro.py <id>`.
+- **Lição:** "esperou e deu certo" não prova que esperou: medir quanto esperou.
 
 ### P-060 · Aviso falso de Lixeira e Cancelar na cópia errada · resolvido
 - **Sintoma:** nenhum relatado; achado lendo o código.
@@ -510,7 +537,7 @@ Problema novo: o próximo número, no topo da tabela e no topo da lista. Status:
 - **Causa:** uma corrida na troca de versão. O processo novo nascia antes de o velho fechar, encontrava a trava
   `windhawk-tool-mod_<id>` ocupada e desistia; o velho terminava de fechar e não sobrava nenhum. O código padrão dos
   mods de ferramenta tem isso; o Flip 3D demora mais para fechar (solta a GPU), então perdia mais vezes.
-- **Solução:** o novo espera o velho por até 10 s (`WaitForSingleObject` na trava). O mesmo no Magic Pointer lv.11,
+- **Solução (refeita em 23/12, P-061: esta espera não esperava):** o novo espera o velho por até 10 s (`WaitForSingleObject` na trava). O mesmo no Magic Pointer lv.11,
   Executar lv.7 e Window Motion lv.12; Fundo, Tema, RGB e Smooth Cursor já esperavam. O `verify.sh` confere o processo, e
   o fiscal (regra `processo`) acusa um mod novo sem a espera.
 - **Resultado:** sem a espera sumiu; com ela, 4 instalações seguidas e o processo voltou nas 4.

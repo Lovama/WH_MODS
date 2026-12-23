@@ -683,3 +683,10 @@ do PC, não me peça nada, faça tudo sozinho, audite tudo por favor". O mapa e 
 - Bateria de 31 testes: os dois que falhavam (rolagem e noite) eram defeitos de verdade, já consertados. Os 16 cartões do conversor: OK.
 - **Erros meus:** a primeira versão do teste `janela-some` dava OK sem testar nada (marcava a memória da biblioteca errada); escrevi na ficha da captura uma causa
   que não existia e tirei.
+- **Trava dos mods de ferramenta (P-061):** o conserto do P-016 não esperava nada, e dois processos do mesmo mod podiam ficar juntos. Peça nova `lv-processo` nos 10;
+  provado em 9 (o Noite espera a tela "apagada" abrir). Tema 1.1.2, Fundo 1.1.1, RGB 1.0.2, Smooth Cursor 1.2.1, Som da partida 1.2.3, Window Motion lv.17, Flip 3D
+  vsync.13, Magic Pointer lv.12, Executar lv.8, Noite 1.0.4.
+- **Sair limpo (P-062):** Captura 2.1.3, Context Menu lv.27, Smooth Motion lv.10, Executar lv.9 e relógio 1.3.2 deixavam algo para rodar depois de a DLL sair.
+- **Captura 2.1.3:** teto de memória no GIF; gravação que não começa não deixa arquivo vazio. **Context Menu lv.27:** "Novo" numa pasta que recusa agora avisa.
+- **Testes novos:** `menu.ps1` (o menu de contexto por mensagens) e `dobro.py`. O `som_fundo.py` acusava o fundo animado ao lado da barra: conserto no teste.
+- **Erro meu:** o conserto do P-016 (21/12) foi dado como provado porque o processo voltou 4 vezes; nunca medi se ele esperava.

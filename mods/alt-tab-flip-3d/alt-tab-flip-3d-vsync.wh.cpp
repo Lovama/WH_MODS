@@ -2,7 +2,7 @@
 // @id              alt-tab-flip-3d-vsync
 // @name            Flip 3D Alt+Tab (lv)
 // @description     Alt+Tab com janelas ao vivo em 3D, travado no vsync do monitor, sem flashes ao trocar de janela
-// @version         1.8.0-vsync.12
+// @version         1.8.0-vsync.13
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         windhawk.exe
@@ -572,6 +572,24 @@ Baseado no Alt+Tab Flip 3D, de caliberda.
 // ==/WindhawkModSettings==
 
 #include <windows.h>
+// ==lv-shared lv-processo== (tools/shared.py copia shared/lv-processo.h; editar lá, não aqui)
+// lv: um processo só para cada mod de ferramenta (windhawk.exe -tool-mod). No Wh_ModInit, antes de tudo:
+//   if (!LvToolAlone()) ExitProcess(1);
+// Numa reinstalação espera o processo velho sair; se já há um rodando de vez, este desiste.
+// O que vale é a trava existir, não quem a segura: a linha que a cria acaba logo (EntryPoint_Hook), e uma trava de
+// linha morta deixa qualquer um passar. O objeto só some quando o processo dono termina (P-061).
+inline bool LvToolAlone(DWORD ms = 10000) {
+    static HANDLE held = nullptr;  // Aberta até o processo acabar.
+    for (const ULONGLONG until = GetTickCount64() + ms;; Sleep(20)) {
+        held = CreateMutexW(nullptr, FALSE, L"windhawk-tool-mod_" WH_MOD_ID);
+        if (!held) return false;
+        if (GetLastError() != ERROR_ALREADY_EXISTS) return true;
+        CloseHandle(held);
+        held = nullptr;
+        if (GetTickCount64() >= until) return false;
+    }
+}
+// ==/lv-shared lv-processo==
 // ==lv-shared lv-jogo== (tools/shared.py copia shared/lv-jogo.h; editar lá, não aqui)
 // lv: esta janela é de um jogo (ou de um vídeo) em tela cheia? Vale também minimizada e voltando. A janela dele não se
 // esconde (cloak) nem se restaura com ShowWindowAsync: ele toma a tela exclusiva, perde na hora e se minimiza de novo
@@ -9468,7 +9486,6 @@ void ExplorerModSettingsChanged() {
 // part instead (the lines marked "explorer.exe part").
 
 bool g_isToolModProcessLauncher;
-HANDLE g_toolModProcessMutex;
 
 void WINAPI EntryPoint_Hook() {
     Wh_Log(L">");
@@ -9524,23 +9541,7 @@ BOOL Wh_ModInit() {
     }
 
     if (isCurrentToolModProcess) {
-        g_toolModProcessMutex =
-            CreateMutex(nullptr, TRUE, L"windhawk-tool-mod_" WH_MOD_ID);
-        if (!g_toolModProcessMutex) {
-            Wh_Log(L"CreateMutex failed");
-            ExitProcess(1);
-        }
-
-        if (GetLastError() == ERROR_ALREADY_EXISTS) {
-            // lv: on a reload this process can be born before the old one is
-            // gone. It used to give up at once, and no process was left (the
-            // P-016 of docs/PROBLEMAS.md): wait for the old one to close.
-            DWORD wait = WaitForSingleObject(g_toolModProcessMutex, 10000);
-            if (wait != WAIT_OBJECT_0 && wait != WAIT_ABANDONED) {
-                Wh_Log(L"Tool mod already running (%s)", WH_MOD_ID);
-                ExitProcess(1);
-            }
-        }
+        if (!LvToolAlone()) ExitProcess(1);  // shared/lv-processo.h: waits for the old one to close.
 
         if (!WhTool_ModInit()) {
             ExitProcess(1);

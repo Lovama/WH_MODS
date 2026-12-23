@@ -2,12 +2,12 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **Arquivo:** `mods/lv-fundo/lv-fundo.wh.cpp` (336 linhas) · versão 1.1 · roda em `windhawk.exe`
+- **Arquivo:** `mods/lv-fundo/lv-fundo.wh.cpp` (348 linhas) · versão 1.1.1 · roda em `windhawk.exe`
 - **O que faz:** A sua foto atrás dos ícones, viva e devagar: estrelas cintilando, núcleo respirando, nuvens de sombra e gás ondulando, e uma deriva suave
 - **Configurações** (7): `image`, `twinkle`, `breath`, `breathSeconds`, `drift`, `waves`, `speed`
 - **Ganchos e escutas** (1):
-  - 298: `Wh_SetFunctionHook(reinterpret_cast<BYTE*>(dos) + nt->OptionalHeader.AddressOfEntryPoint,`
-- **Mapa** (15 funções): 70 LvHandlerFailed · 97 LvThreadJob · 103 LvThreadStart · 119 LvThread · 134 Role · 138 WriteSettings · 173 ExePath · 180 Stopping · 184 CloseProgram · 194 Watch · 251 KeepAlive · 256 EntryPoint_Hook · 260 IsWindhawkProcess · 270 Wh_ModInit · 303 Wh_ModAfterInit · 327 Wh_ModSettingsChanged · 331 Wh_ModUninit
+  - 310: `Wh_SetFunctionHook(reinterpret_cast<BYTE*>(dos) + nt->OptionalHeader.AddressOfEntryPoint,`
+- **Mapa** (16 funções): 72 LvToolAlone · 88 LvHandlerFailed · 115 LvThreadJob · 121 LvThreadStart · 137 LvThread · 152 Role · 156 WriteSettings · 191 ExePath · 198 Stopping · 202 CloseProgram · 212 Watch · 269 KeepAlive · 274 EntryPoint_Hook · 278 IsWindhawkProcess · 288 Wh_ModInit · 315 Wh_ModAfterInit · 339 Wh_ModSettingsChanged · 343 Wh_ModUninit
 - **Citado em:** `docs/CONEXOES.md`: 231 (Fundo animado — o mod grava, o `lv-fundo) · `docs/TESTES-antigos.md`: 499 (Fundo animado (lv) 1.0 (2026-12-15): `lv)
 
 <!-- /auto -->
@@ -93,3 +93,4 @@
   - **Medido** com as configurações dele, dois quadros com 1 s entre eles: pixels que mudam mais de 4/255 0,17% → 2,1%; média 0,11 → 0,45. Nenhum
     pixel preto levantado. GPU 0,21 → 0,38 ms; na tela 180,4 fps, 0 batidas sem quadro novo, CPU 19% de um núcleo.
   - `--tempo` agora conta segundos de verdade (a Velocidade vale). Mais ou menos vida: Nuvens de sombra e gás (%) e Velocidade.
+- **1.1.1 (23/12):** a trava de um processo só passou a valer (peça `lv-processo`, P-061): antes o velho e o novo podiam ficar juntos.

@@ -2,16 +2,16 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **Arquivo:** `mods/clock-meter-click/clock-meter-click-lv.wh.cpp` (515 linhas) · versão 1.3.1 · roda em `explorer.exe` · x86-64
+- **Arquivo:** `mods/clock-meter-click/clock-meter-click-lv.wh.cpp` (518 linhas) · versão 1.3.2 · roda em `explorer.exe` · x86-64
 - **O que faz:** Clicar nos números de CPU, GPU e RAM ao lado do relógio, ou no cantinho da barra, abre o Gerenciador de Tarefas (clique direito no cantinho: Luz noturna)
 - **Ganchos e escutas** (6):
-  - 413: `HHOOK hook = SetWindowsHookExW(WH_MOUSE_LL, CornerMouseProc, GetModuleHandleW(nullptr), 0);`
-  - 439: `public: void __cdecl winrt::SystemTray::implementation::OmniButton::HandlePointerPressed(struct winr`
-  - 441: `protected: bool __cdecl winrt::SystemTray::implementation::IconView::OnClicked(struct winrt::Windows`
-  - 444: `if (!WindhawkUtils::HookSymbols(module, hooks, ARRAYSIZE(hooks))) {`
-  - 445: `Wh_Log(L"HookSymbols falhou (o cantinho continua)");`
-  - 478: `if (!load || !Wh_SetFunctionHook(reinterpret_cast<void*>(load), reinterpret_cast<void*>(LoadLibraryE`
-- **Mapa** (25 funções): 52 LvFullScreen · 70 LvHandlerFailed · 97 LvThreadJob · 103 LvThreadStart · 119 LvThread · 154 TmSettingsPath · 161 ReadAll · 179 WriteAll · 196 SetStartPage · 224 RestoreStartPage · 236 FindTaskManager · 241 WaitAndRestore · 256 OpenTaskManager · 296 FindByName · 308 PressIsOnMeter · 321 HandlePointerPressed_Hook · 334 IconView_OnClicked_Hook · 359 InCorner · 367 CornerMouseProc · 411 StartCornerHook · 424 StopCornerHook · 437 HookTray · 454 LoadLibraryExW_Hook · 467 Wh_ModInit · 484 Wh_ModAfterInit · 503 Wh_ModUninit
+  - 414: `HHOOK hook = SetWindowsHookExW(WH_MOUSE_LL, CornerMouseProc, GetModuleHandleW(nullptr), 0);`
+  - 440: `public: void __cdecl winrt::SystemTray::implementation::OmniButton::HandlePointerPressed(struct winr`
+  - 442: `protected: bool __cdecl winrt::SystemTray::implementation::IconView::OnClicked(struct winrt::Windows`
+  - 445: `if (!WindhawkUtils::HookSymbols(module, hooks, ARRAYSIZE(hooks))) {`
+  - 446: `Wh_Log(L"HookSymbols falhou (o cantinho continua)");`
+  - 479: `if (!load || !Wh_SetFunctionHook(reinterpret_cast<void*>(load), reinterpret_cast<void*>(LoadLibraryE`
+- **Mapa** (25 funções): 52 LvFullScreen · 70 LvHandlerFailed · 97 LvThreadJob · 103 LvThreadStart · 119 LvThread · 155 TmSettingsPath · 162 ReadAll · 180 WriteAll · 197 SetStartPage · 225 RestoreStartPage · 237 FindTaskManager · 242 WaitAndRestore · 257 OpenTaskManager · 297 FindByName · 309 PressIsOnMeter · 322 HandlePointerPressed_Hook · 335 IconView_OnClicked_Hook · 360 InCorner · 368 CornerMouseProc · 412 StartCornerHook · 425 StopCornerHook · 438 HookTray · 455 LoadLibraryExW_Hook · 468 Wh_ModInit · 485 Wh_ModAfterInit · 504 Wh_ModUninit
 - **Citado em:** `docs/CONEXOES.md`: 226 (Medidor na barra — relógio oficial + Sty) · `docs/TESTES.md`: 199 (Clique no medidor (lv) 1.3 (2026-12-19)) · `docs/TESTES-antigos.md`: 461 (Medidor na barra (2026-12-14): Taskbar C), 531 (Clique no medidor (lv) 1.1 (2026-12-15):) · `docs/HISTORICO.md`: 296 (Ideia 1: Medidor do sistema na barra (20)
 
 <!-- /auto -->
@@ -86,3 +86,4 @@
   `Wh_ModAfterInit` confere de novo (ele pode ter carregado no meio). O cantinho é o **direito** (o dono
   confirmou, 16/12).
 - **1.3.1 (21/12):** o cantinho não rouba mais o clique de um jogo em tela cheia (peça `lv-tela-cheia`).
+- **1.3.2 (23/12):** o descarregamento espera também a linha que abre a Luz noturna (P-062).

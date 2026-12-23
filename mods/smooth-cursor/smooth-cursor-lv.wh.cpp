@@ -2,7 +2,7 @@
 // @id              smooth-cursor-lv
 // @name            Bolinha suave (lv)
 // @description     A bolinha de carregar dos seus ponteiros gira no ritmo do monitor (180 Hz) em vez de 10 quadros por segundo, com o mesmo desenho
-// @version         1.2
+// @version         1.2.1
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         windhawk.exe
@@ -43,6 +43,24 @@ seta e o tamanho vêm do próprio arquivo: o desenho fica igual, só mais suave.
 // ==/WindhawkModSettings==
 
 #include <windows.h>
+// ==lv-shared lv-processo== (tools/shared.py copia shared/lv-processo.h; editar lá, não aqui)
+// lv: um processo só para cada mod de ferramenta (windhawk.exe -tool-mod). No Wh_ModInit, antes de tudo:
+//   if (!LvToolAlone()) ExitProcess(1);
+// Numa reinstalação espera o processo velho sair; se já há um rodando de vez, este desiste.
+// O que vale é a trava existir, não quem a segura: a linha que a cria acaba logo (EntryPoint_Hook), e uma trava de
+// linha morta deixa qualquer um passar. O objeto só some quando o processo dono termina (P-061).
+inline bool LvToolAlone(DWORD ms = 10000) {
+    static HANDLE held = nullptr;  // Aberta até o processo acabar.
+    for (const ULONGLONG until = GetTickCount64() + ms;; Sleep(20)) {
+        held = CreateMutexW(nullptr, FALSE, L"windhawk-tool-mod_" WH_MOD_ID);
+        if (!held) return false;
+        if (GetLastError() != ERROR_ALREADY_EXISTS) return true;
+        CloseHandle(held);
+        held = nullptr;
+        if (GetTickCount64() >= until) return false;
+    }
+}
+// ==/lv-shared lv-processo==
 // ==lv-shared lv-relogio== (tools/shared.py copia shared/lv-relogio.h; editar lá, não aqui)
 // lv: the 180 Hz clock. Wait() returns once per compositor frame (the monitor's
 // rate, vsync), for animation loops that run on a thread of their own.
@@ -104,7 +122,7 @@ namespace {
 
 enum class Role { None, Launcher, Tool };
 Role g_role = Role::None;
-HANDLE g_toolMutex = nullptr, g_stop = nullptr, g_change = nullptr, g_worker = nullptr;
+HANDLE g_stop = nullptr, g_change = nullptr, g_worker = nullptr;
 
 }  // namespace
 
@@ -710,12 +728,7 @@ BOOL Wh_ModInit() {
         return TRUE;
     }
     if (!wcsstr(toolMod, WH_MOD_ID)) return FALSE;  // Another mod's tool process.
-    g_toolMutex = CreateMutexW(nullptr, TRUE, L"windhawk-tool-mod_" WH_MOD_ID);
-    if (!g_toolMutex) ExitProcess(1);
-    if (GetLastError() == ERROR_ALREADY_EXISTS) {
-        const DWORD wait = WaitForSingleObject(g_toolMutex, 8000);
-        if (wait != WAIT_OBJECT_0 && wait != WAIT_ABANDONED) ExitProcess(1);
-    }
+    if (!LvToolAlone()) ExitProcess(1);  // shared/lv-processo.h: waits for the old one to close.
     g_role = Role::Tool;
     LoadSettings();
     g_stop = CreateEventW(nullptr, TRUE, FALSE, nullptr);

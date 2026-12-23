@@ -2,7 +2,7 @@
 // @id              capture-bar-lv
 // @name            Barra de captura (lv)
 // @description     Win+Shift+S abre uma barra de vidro: recorte, janela, tela inteira e um editor na própria tela (setas, formas, caneta, texto, números, desfoque, cores, fixar), atraso de 3 s, conta-gotas, régua, captura com rolagem, gravar vídeo (H.264 pela GPU, com o som do PC) e GIF; salva em Capturas e copia
-// @version         2.1.2
+// @version         2.1.3
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
@@ -1481,7 +1481,16 @@ bool PutOnClipboard(HWND owner, const Saved& saved) {
 // What the photo becomes: copied and saved, only copied, saved where the user says, or also kept on the screen.
 enum class Finish { Both, CopyOnly, Ask, Pin };
 
-HANDLE g_askThread = nullptr;  // The "Salvar como" window lives on it: the mod can't go before it.
+// The threads that write a file (the "Salvar como" window lives on one): the mod can't go before them, or Explorer would
+// run code that is gone (P-062).
+std::mutex g_savingMutex;
+[[clang::no_destroy]] std::vector<HANDLE> g_saving;
+void KeepSaving(HANDLE thread) {
+    if (!thread) return;
+    std::lock_guard lock(g_savingMutex);
+    std::erase_if(g_saving, [](HANDLE h) { return WaitForSingleObject(h, 0) == WAIT_OBJECT_0 && CloseHandle(h); });
+    g_saving.push_back(thread);
+}
 
 // "Salvar como": the path, empty if the user gave up. On a thread of its own.
 std::wstring AskPath() {
@@ -1613,12 +1622,7 @@ void SavePhoto(std::vector<BYTE> pixels, int w, int h, Finish how, const std::ws
         if (!owner || !PostMessageW(owner, WM_CB_SAVED, 0, reinterpret_cast<LPARAM>(saved.get()))) return;
         saved.release();
     });
-    if (how == Finish::Ask) {
-        if (g_askThread) CloseHandle(g_askThread);
-        g_askThread = thread;
-    } else if (thread) {
-        CloseHandle(thread);
-    }
+    KeepSaving(thread);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -1801,8 +1805,14 @@ void OnRecFrame(capture::Direct3D11CaptureFramePool const& sender, winrt::Window
                         } else {
                             CopyRecorded(*r, source.Get(), r->staging.Get());
                         }
+                        // The big and fast ones take longer to write than to record (1920 px: 360 ms a frame): past 1 GB
+                        // waiting in Explorer's memory, frames are skipped and the one before stays longer.
+                        const bool room = [&] {
+                            std::lock_guard lock(r->gifMutex);
+                            return r->gifQueue.size() * r->w * r->h * 4 < (size_t{1} << 30);
+                        }();
                         D3D11_MAPPED_SUBRESOURCE map{};
-                        if (SUCCEEDED(r->context->Map(r->staging.Get(), 0, D3D11_MAP_READ, 0, &map))) {
+                        if (room && SUCCEEDED(r->context->Map(r->staging.Get(), 0, D3D11_MAP_READ, 0, &map))) {
                             GifFrame f;
                             f.time = now;
                             f.pixels.resize(static_cast<size_t>(r->w) * r->h * 4);
@@ -1818,9 +1828,9 @@ void OnRecFrame(capture::Direct3D11CaptureFramePool const& sender, winrt::Window
                             }
                             SetEvent(r->gifWake);
                             r->lastVideo = now;
-                            if (now >= g_settings.gifMaxSeconds * 10000000LL) {
-                                if (HWND h = g_osdWnd) PostMessageW(h, WM_CB_RECSTOP, 0, 0);
-                            }
+                        }
+                        if (now >= g_settings.gifMaxSeconds * 10000000LL) {
+                            if (HWND h = g_osdWnd) PostMessageW(h, WM_CB_RECSTOP, 0, 0);
                         }
                     }
                 }
@@ -2034,6 +2044,14 @@ bool StartRecorder(bool gif, RECT area /* screen */, HMONITOR monitor, bool audi
     r->interval = 10000000LL / (gif ? g_settings.gifFps : g_settings.videoFps);
     r->path = NewFilePath(true, L"Gravação", gif ? L".gif" : L".mp4");
     if (r->path.empty()) return false;
+    struct Failed {  // Nothing was recorded: no empty file stays behind.
+        std::unique_ptr<Recorder>& r;
+        ~Failed() {
+            if (!r) return;
+            r->writer.Reset();
+            DeleteFileW(r->path.c_str());
+        }
+    } failed{r};
     const D3D_FEATURE_LEVEL levels[] = {D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0};
     if (FAILED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr,
                                  D3D11_CREATE_DEVICE_BGRA_SUPPORT | D3D11_CREATE_DEVICE_VIDEO_SUPPORT, levels, 2,
@@ -2294,8 +2312,7 @@ void StopRecorder(bool wait) {
     if (wait) {
         finish();
     } else {
-        HANDLE thread = LvThread(L"Captura: salvar", finish);
-        if (thread) CloseHandle(thread);
+        KeepSaving(LvThread(L"Captura: salvar", finish));
     }
 }
 
@@ -3903,7 +3920,10 @@ void EdUp() {
 
 std::wstring ClipboardText() {
     std::wstring out;
-    if (!OpenClipboard(g_ui.hwnd)) return out;
+    for (int i = 0; !OpenClipboard(g_ui.hwnd); i++) {  // Another program may be reading it.
+        if (i == 20) return out;
+        Sleep(5);
+    }
     if (HANDLE h = GetClipboardData(CF_UNICODETEXT)) {
         if (auto* text = static_cast<const wchar_t*>(GlobalLock(h))) {
             out.assign(text, wcsnlen(text, std::min<size_t>(GlobalSize(h) / 2, 4000)));
@@ -5572,13 +5592,12 @@ void Wh_ModUninit() {
             *t = nullptr;
         }
     }
-    if (g_askThread) {
+    for (HANDLE saving : std::exchange(g_saving, {})) {  // Nothing starts another: the threads that do are gone.
         // A "Salvar como" still open: closed as with Cancelar (the photo is already copied).
-        for (int i = 0; i < 100 && WaitForSingleObject(g_askThread, 50) == WAIT_TIMEOUT; i++) {
-            EnumThreadWindows(GetThreadId(g_askThread), [](HWND h, LPARAM) -> BOOL { PostMessageW(h, WM_COMMAND, IDCANCEL, 0); return TRUE; }, 0);
+        for (int i = 0; i < 1200 && WaitForSingleObject(saving, 50) == WAIT_TIMEOUT; i++) {
+            EnumThreadWindows(GetThreadId(saving), [](HWND h, LPARAM) -> BOOL { PostMessageW(h, WM_COMMAND, IDCANCEL, 0); return TRUE; }, 0);
         }
-        CloseHandle(g_askThread);
-        g_askThread = nullptr;
+        CloseHandle(saving);
     }
     LvGlassJoinAccess();  // The shared glass's access request may still be waiting (shared/lv-vidro.h).
     if (g_quit) CloseHandle(g_quit);

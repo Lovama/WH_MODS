@@ -2,17 +2,17 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **Arquivo:** `mods/taskbar-smooth-motion/taskbar-smooth-motion-lv.wh.cpp` (1937 linhas) · versão 1.0-lv.9 · roda em `explorer.exe` · x86-64
+- **Arquivo:** `mods/taskbar-smooth-motion/taskbar-smooth-motion-lv.wh.cpp` (1952 linhas) · versão 1.0-lv.10 · roda em `explorer.exe` · x86-64
 - **O que faz:** Ícones da barra de tarefas deslizam ao abrir e fechar apps; o dock acompanha, e um sinal ao lado do risco mostra quem está fazendo som; tudo pela GPU
 - **Configurações** (9): `slideIcons`, `iconInOut`, `dockBackground`, `hoverSpring`, `soundSign`, `durationMs`, `hoverScale`, `pressScale`, `debugLog`
 - **Ganchos e escutas** (6):
   - 133: `HHOOK hook = call.done && waits[1] ? SetWindowsHookExW(WH_GETMESSAGE, LvThreadCallHook, nullptr, tid`
-  - 1871: `CTaskBand::GetTaskbarHost(void)const`
-  - 1873: `public: int __cdecl TaskbarHost::FrameHeight(void)const`
-  - 1875: `public: void __cdecl std::_Ref_count_base::_Decref(void)`
-  - 1877: `public: virtual void __cdecl TrayUI::StartTaskbar(void)`
-  - 1880: `return WindhawkUtils::HookSymbols(taskbarDll, hooks, ARRAYSIZE(hooks));`
-- **Mapa** (63 funções): 68 LvThreadCall · 75 LvThreadCallMessage · 80 LvThreadCallHook · 99 LvOnWindowThread · 164 LvHandlerFailed · 191 LvThreadJob · 197 LvThreadStart · 213 LvThread · 257 wf · 258 wfn · 259 wuc · 260 xaml · 261 xc · 262 xh · 263 xi · 264 xm · 278 KnownFolder · 279 KnownFolders · 305 SameId · 307 ProcessPath · 318 ProcessHasId · 358 ShortcutTarget · 372 FromShortcut · 381 LvProcesses · 401 IsHelperOf · 420 ProcessOfApp · 438 Settings · 475 FindCurrentProcessTaskbarWnd · 494 GetTaskbarXamlRoot · 561 FindChildByName · 585 FindChildOfType · 611 AnimationState · 619 Ms · 623 Snap · 632 StartElementAnimation · 661 SetCenter · 680 HasForeignTranslation · 694 AnimateTranslationFrom · 704 AnimateScaleFrom · 742 SnapScaleTo · 751 ResetFacades · 772 Rect · 778 Sound · 780 SoundSign · 789 TrackedButton · 806 TaskbarState · 837 RectOf · 866 FindTracked · 875 UpdateHoverScale · 887 CreatePointerHandlers · 941 AddPointerHandlers · 965 RemovePointerHandlers · 993 IsInside · 1003 FillButtonParts · 1048 SpawnGhost · 1104 IsAnimatedButton · 1111 IsElementShown · 1122 AnimateDock · 1155 ReadIndicator · 1168 RemoveSign · 1180 UpdateSign · 1261 SoundWatch · 1271 SoundEvents · 1312 ISoundMeter · 1317 SoundLoop · 1451 StartSound · 1464 StopSound · 1475 ScanButtons · 1634 OnLayoutUpdated · 1651 Attach · 1736 Detach · 1789 RetryTimerProc · 1811 ScheduleRetry · 1819 AttachOrRetry · 1834 TrayUI_StartTaskbar_Hook · 1845 LoadSettings · 1860 HookTaskbarSymbols · 1883 RunOnTaskbar · 1894 Wh_ModInit · 1904 Wh_ModAfterInit · 1910 Wh_ModBeforeUninit · 1923 Wh_ModUninit · 1927 Wh_ModSettingsChanged
+  - 1882: `CTaskBand::GetTaskbarHost(void)const`
+  - 1884: `public: int __cdecl TaskbarHost::FrameHeight(void)const`
+  - 1886: `public: void __cdecl std::_Ref_count_base::_Decref(void)`
+  - 1888: `public: virtual void __cdecl TrayUI::StartTaskbar(void)`
+  - 1891: `return WindhawkUtils::HookSymbols(taskbarDll, hooks, ARRAYSIZE(hooks));`
+- **Mapa** (63 funções): 68 LvThreadCall · 75 LvThreadCallMessage · 80 LvThreadCallHook · 99 LvOnWindowThread · 164 LvHandlerFailed · 191 LvThreadJob · 197 LvThreadStart · 213 LvThread · 257 wf · 258 wfn · 259 wuc · 260 xaml · 261 xc · 262 xh · 263 xi · 264 xm · 278 KnownFolder · 279 KnownFolders · 305 SameId · 307 ProcessPath · 318 ProcessHasId · 358 ShortcutTarget · 372 FromShortcut · 381 LvProcesses · 401 IsHelperOf · 420 ProcessOfApp · 438 Settings · 475 FindCurrentProcessTaskbarWnd · 494 GetTaskbarXamlRoot · 561 FindChildByName · 585 FindChildOfType · 611 AnimationState · 619 Ms · 623 Snap · 632 StartElementAnimation · 661 SetCenter · 680 HasForeignTranslation · 694 AnimateTranslationFrom · 704 AnimateScaleFrom · 742 SnapScaleTo · 751 ResetFacades · 772 Rect · 778 Sound · 780 SoundSign · 789 TrackedButton · 806 TaskbarState · 837 RectOf · 866 FindTracked · 875 UpdateHoverScale · 887 CreatePointerHandlers · 941 AddPointerHandlers · 965 RemovePointerHandlers · 993 IsInside · 1003 FillButtonParts · 1048 SpawnGhost · 1104 IsAnimatedButton · 1111 IsElementShown · 1122 AnimateDock · 1155 ReadIndicator · 1168 RemoveSign · 1180 UpdateSign · 1261 SoundWatch · 1271 SoundEvents · 1312 ISoundMeter · 1317 SoundLoop · 1451 StartSound · 1464 StopSound · 1486 ScanButtons · 1645 OnLayoutUpdated · 1662 Attach · 1747 Detach · 1800 RetryTimerProc · 1822 ScheduleRetry · 1830 AttachOrRetry · 1845 TrayUI_StartTaskbar_Hook · 1856 LoadSettings · 1871 HookTaskbarSymbols · 1896 RunOnTaskbar · 1909 Wh_ModInit · 1919 Wh_ModAfterInit · 1925 Wh_ModBeforeUninit · 1938 Wh_ModUninit · 1942 Wh_ModSettingsChanged
 - **Citado em:** `docs/TESTES-antigos.md`: 542 (Taskbar Smooth Motion (lv) 1.0-lv.5 (202) · `docs/HISTORICO.md`: 316 (15–16/12: queda ao ligar, vazamento anti)
 
 <!-- /auto -->
@@ -64,3 +64,5 @@
   - Depois de uma sessão de som nova, a lista é relida por 1,5 s: a mudança para "tocando" pode cair entre pegar a sessão e se registrar nela.
 - **lv.9 (22/12): o sinal de som no TIDAL (P-050).** Só a peça `lv-som-app` mudou: o som de um ajudante sem janela que mora na pasta do programa
   (`TIDALPlayer.exe`) é do botão do programa. Conferido na tela: três barrinhas ao lado do risco do TIDAL.
+- **lv.10 (23/12): sair limpo (P-062).** O descarregamento desistia de limpar se a barra estivesse ocupada havia 1 s (`probeMs` 1000 → 0) e deixava tratadores
+  presos no XAML; e os avisos de som já na fila da barra podiam rodar depois. Agora a fila recebe um marcador e o mod espera ele passar. 4 trocas seguidas sem queda.

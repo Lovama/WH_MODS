@@ -2,12 +2,12 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **Arquivo:** `mods/rgb-lights/rgb-lights-lv.wh.cpp` (765 linhas) · versão 1.0.1 · roda em `windhawk.exe`
+- **Arquivo:** `mods/rgb-lights/rgb-lights-lv.wh.cpp` (778 linhas) · versão 1.0.2 · roda em `windhawk.exe`
 - **O que faz:** Apaga as luzes das memórias e da placa de vídeo ao ligar o PC; os modos ficam aqui, sem abrir o OpenRGB
 - **Configurações** (22): `mode`, `off`, `static`, `breathing`, `rainbow`, `dim`, `off`, `static`, `breathing`, `rainbow`, `dim`, `color`, `dim`, `speed`, `slow`, `medium`, `fast`, `slow`, `medium`, `fast`, `ram`, `gpu`
 - **Ganchos e escutas** (1):
-  - 725: `Wh_SetFunctionHook(reinterpret_cast<BYTE*>(dos) + nt->OptionalHeader.AddressOfEntryPoint,`
-- **Mapa** (42 funções): 97 LvHandlerFailed · 124 LvThreadJob · 130 LvThreadStart · 146 LvThread · 166 Mode · 168 Settings · 176 Role · 181 GetString · 190 ReadSettings · 214 Scale · 221 Hue · 240 ModeInfo · 248 Controller · 256 Reader · 284 Writer · 299 Sdk · 487 OpenRgbDir · 493 StopServer · 501 StartServer · 529 FindMode · 536 PickSpeed · 541 UseMode · 552 ApplyTo · 579 Animate · 603 ApplyOnce · 654 Work · 668 LvPowerSubscribe · 674 OnPower · 679 KeepAlive · 684 EntryPoint_Hook · 688 IsWindhawkProcess · 698 Wh_ModInit · 730 Wh_ModAfterInit · 754 Wh_ModSettingsChanged · 758 Wh_ModUninit
+  - 738: `Wh_SetFunctionHook(reinterpret_cast<BYTE*>(dos) + nt->OptionalHeader.AddressOfEntryPoint,`
+- **Mapa** (43 funções): 97 LvToolAlone · 115 LvHandlerFailed · 142 LvThreadJob · 148 LvThreadStart · 164 LvThread · 184 Mode · 186 Settings · 194 Role · 199 GetString · 208 ReadSettings · 232 Scale · 239 Hue · 258 ModeInfo · 266 Controller · 274 Reader · 302 Writer · 317 Sdk · 505 OpenRgbDir · 511 StopServer · 519 StartServer · 547 FindMode · 554 PickSpeed · 559 UseMode · 570 ApplyTo · 597 Animate · 621 ApplyOnce · 672 Work · 686 LvPowerSubscribe · 692 OnPower · 697 KeepAlive · 702 EntryPoint_Hook · 706 IsWindhawkProcess · 716 Wh_ModInit · 743 Wh_ModAfterInit · 767 Wh_ModSettingsChanged · 771 Wh_ModUninit
 - **Citado em:** `docs/TESTES-antigos.md`: 518 (Luzes RGB (lv) 1.0 (2026-12-15): `rgb-li)
 
 <!-- /auto -->
@@ -51,3 +51,4 @@ Desligado (padrão), Cor fixa, Respirar, Arco-íris, Escurecido; motor = OpenRGB
 "Aplicado em 3 aparelho(s) de 3".
 - **1.0.1 (21/12):** desligar memória e placa no meio de Respirar ou Arco-íris agora fecha o motor (o OpenRGB ficava
   aberto).
+- **1.0.2 (23/12):** a trava de um processo só passou a valer (peça `lv-processo`, P-061): antes o velho e o novo podiam ficar juntos.

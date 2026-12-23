@@ -2,15 +2,15 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **Arquivo:** `mods/modern-run-dialog-ui/modern-run-dialog-ui-lv.wh.cpp` (18727 linhas) · versão 7.0.1.0-lv.7 · roda em `explorer.exe`
+- **Arquivo:** `mods/modern-run-dialog-ui/modern-run-dialog-ui-lv.wh.cpp` (18743 linhas) · versão 7.0.1.0-lv.9 · roda em `explorer.exe`
 - **O que faz:** Executar (Win+R) moderno e opaco, desenhado pela GPU, com histórico, sugestões e comandos próprios
 - **Configurações** (43): `appearanceGroup`, `themePreset`, `colorMode`, `customBgColor`, `customCornerRadius`, `innerCornerRadius`, `customBackgroundPath`, `backgroundOpacityPercent`, `language`, `windowBordersGroup`, `customBorderColor`, `windowBorderMode`, `layoutGroup`, `dialogPosition`, `rememberPosition`, `dialogLayout`, `dialogWidthPreset`, `customDialogWidth`, `customBarHeight`, `customFontSize`, `uiScalePercent`, `actionButtonsGroup`, `hideBrowse`, `hideRun`, `hideClose`, `hideSettings`, `historyBehaviorGroup`, `maxHistoryItems`, `visibleHistoryRows`, `showTimestamp`, `clearInitialInput`, `clearStoredHistory`, `taskbarClickAction`, `closeOnClickOutside`, `runAsAdmin`, `adminIndicatorPlacement`, `ctrlEnterSwitchesPrivileges`, `customAliases`, `experimentalGroup`, `macOsUi`, `macOsTheme`, `macOsGlassTint`, `uiFontFamily`
 - **Ganchos e escutas** (4):
-  - 18449: `WindhawkUtils::SetFunctionHook(ShowWindow, ShowWindow_Hook, &ShowWindow_Orig);`
-  - 18450: `WindhawkUtils::SetFunctionHook(SetForegroundWindow, SetForegroundWindow_Hook, &SetForegroundWindow_O`
-  - 18451: `WindhawkUtils::SetFunctionHook(SwitchToThisWindow, SwitchToThisWindow_Hook, &SwitchToThisWindow_Orig`
-  - 18625: `Wh_SetFunctionHook(entryPoint, (void*)EntryPoint_Hook, nullptr);`
-- **Mapa** (409 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/modern-run-dialog-ui/modern-run-dialog-ui-lv.wh.cpp`): 3076 LvGpuFor · 3081 LvGpuDetach · 3093 LvGpuShow · 3097 LvGpuAttach · 11120 RunWindowsFluentMenu · 11199 RunFluentPopupMenu · 15541 LvDrawIconCached · 17006 RunDlgSubclassProc · 18258 ShowWindow_Hook · 18282 SwitchToThisWindow_Hook · 18306 SetForegroundWindow_Hook · 18425 RunDialogModInit · 18456 RunDialogAfterInitEnumProc · 18466 RunDialogModAfterInit · 18470 RunDialogModSettingsChanged · 18477 RunDialogModBeforeUninit · 18483 RunDialogModUninit · 18519 Wh_ModBeforeUninit · 18542 EntryPoint_Hook · 18547 Wh_ModInit · 18637 Wh_ModAfterInit · 18702 Wh_ModSettingsChanged · 18715 Wh_ModUninit
+  - 18478: `WindhawkUtils::SetFunctionHook(ShowWindow, ShowWindow_Hook, &ShowWindow_Orig);`
+  - 18479: `WindhawkUtils::SetFunctionHook(SetForegroundWindow, SetForegroundWindow_Hook, &SetForegroundWindow_O`
+  - 18480: `WindhawkUtils::SetFunctionHook(SwitchToThisWindow, SwitchToThisWindow_Hook, &SwitchToThisWindow_Orig`
+  - 18641: `Wh_SetFunctionHook(entryPoint, (void*)EntryPoint_Hook, nullptr);`
+- **Mapa** (411 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/modern-run-dialog-ui/modern-run-dialog-ui-lv.wh.cpp`): 377 LvToolAlone · 3105 LvGpuFor · 3110 LvGpuDetach · 3122 LvGpuShow · 3126 LvGpuAttach · 11149 RunWindowsFluentMenu · 11228 RunFluentPopupMenu · 15570 LvDrawIconCached · 17035 RunDlgSubclassProc · 18287 ShowWindow_Hook · 18311 SwitchToThisWindow_Hook · 18335 SetForegroundWindow_Hook · 18454 RunDialogModInit · 18485 RunDialogAfterInitEnumProc · 18495 RunDialogModAfterInit · 18499 RunDialogModSettingsChanged · 18506 RunDialogModBeforeUninit · 18512 RunDialogModUninit · 18552 Wh_ModBeforeUninit · 18574 EntryPoint_Hook · 18579 Wh_ModInit · 18653 Wh_ModAfterInit · 18718 Wh_ModSettingsChanged · 18731 Wh_ModUninit
 - **Citado em:** `docs/TESTES-antigos.md`: 81 (modern-run-dialog-ui-lv 7.0.1.0-lv.5 (op)
 
 <!-- /auto -->
@@ -28,3 +28,5 @@
     `DirtyRegionMode(ReportOnly)`; `Engine::SameBackdrop` compara o fundo e não redesenha um quadro igual. Medido com a
     janela sendo arrastada: 1130 quadros, 179 fps, 2 atrasados.
   - O processo de ferramenta espera o velho sair ao reinstalar (P-016).
+- **lv.8 (23/12):** a trava de um processo só passou a valer (peça `lv-processo`, P-061).
+- **lv.9 (23/12):** o descarregamento espera o pedido de permissão da captura, que era uma linha solta (P-062).

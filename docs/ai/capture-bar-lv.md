@@ -2,12 +2,12 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **Arquivo:** `mods/capture-bar/capture-bar-lv.wh.cpp` (5590 linhas) · versão 2.1.2 · roda em `explorer.exe` · x86-64
+- **Arquivo:** `mods/capture-bar/capture-bar-lv.wh.cpp` (5609 linhas) · versão 2.1.3 · roda em `explorer.exe` · x86-64
 - **O que faz:** Win+Shift+S abre uma barra de vidro: recorte, janela, tela inteira e um editor na própria tela (setas, formas, caneta, texto, números, desfoque, cores, fixar), atraso de 3 s, conta-gotas, régua, captura com rolagem, gravar vídeo (H.264 pela GPU, com o som do PC) e GIF; salva em Capturas e copia
 - **Configurações** (9): `hotkey`, `winShiftS`, `ctrlShiftS`, `editor`, `audio`, `videoFps`, `gifFps`, `gifMaxSeconds`, `gifMaxWidth`
 - **Ganchos e escutas** (1):
-  - 5544: `g_keyHook = SetWindowsHookExW(WH_KEYBOARD_LL, KeyProc, GetModuleHandleW(nullptr), 0);`
-- **Mapa** (178 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/capture-bar/capture-bar-lv.wh.cpp`): 169 LvHandlerFailed · 202 LvThreadStart · 218 LvThread · 434 LvGfxNew · 508 LvThemeValue · 568 LvGlassUse · 623 LvGlassScreen · 636 LvGlassWatchScreen · 666 LvGlassJoinAccess · 682 LvGlassLook · 716 LvGlassProbe · 750 LvGlassDiffers · 933 LvGlassFrame · 1028 LvHdrMonitor · 1199 LvHdrShot · 5554 Wh_ModInit · 5565 Wh_ModUninit · 5588 Wh_ModSettingsChanged
+  - 5564: `g_keyHook = SetWindowsHookExW(WH_KEYBOARD_LL, KeyProc, GetModuleHandleW(nullptr), 0);`
+- **Mapa** (179 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/capture-bar/capture-bar-lv.wh.cpp`): 169 LvHandlerFailed · 202 LvThreadStart · 218 LvThread · 434 LvGfxNew · 508 LvThemeValue · 568 LvGlassUse · 623 LvGlassScreen · 636 LvGlassWatchScreen · 666 LvGlassJoinAccess · 682 LvGlassLook · 716 LvGlassProbe · 750 LvGlassDiffers · 933 LvGlassFrame · 1028 LvHdrMonitor · 1199 LvHdrShot · 5574 Wh_ModInit · 5585 Wh_ModUninit · 5607 Wh_ModSettingsChanged
 
 <!-- /auto -->
 
@@ -126,3 +126,8 @@
   recusa um casamento longe do esperado com nota abaixo de 0,82. Custo: 7200 px em ~8,4 s (eram 7,4).
 - **2.1.2 (23/12):** a captura tentava pôr a imagem na Área de transferência uma vez só; com outro programa lendo nela naquele instante, a cópia se perdia.
   Agora insiste por até 0,3 s.
+- **2.1.3 (23/12):**
+  - Trocar o mod com uma foto ou um vídeo sendo salvo derrubaria o Explorer: `KeepSaving` guarda as linhas "Captura: salvar" e o descarregamento as espera (P-062).
+  - GIF: a fila de quadros na memória tem teto de 1 GB; cheia, pula o quadro e o anterior dura mais. **Medido por quadro:** 1920×1080 → 960: 55 ms (há 66,7 ms a
+    15 quadros/s); 1920 sem reduzir: 362 ms. Com largura maior que ~1000 a gravação corre mais que a escrita e "salvando" demora.
+  - A gravação que não consegue começar não deixa mais um arquivo vazio na pasta.

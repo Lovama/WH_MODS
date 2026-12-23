@@ -2,16 +2,16 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **Arquivo:** `mods/window-motion/window-motion-lv.wh.cpp` (3716 linhas) · versão 1.0-lv.16 · roda em `*`
+- **Arquivo:** `mods/window-motion/window-motion-lv.wh.cpp` (3719 linhas) · versão 1.0-lv.17 · roda em `*`
 - **O que faz:** Animações de janela pela GPU, travadas no monitor: abrir, minimizar, maximizar e fechar
 - **Configurações** (14): `open`, `dialog`, `minimize`, `swellMs`, `maximize`, `maximizeMs`, `close`, `closeMs`, `showDesktopCascade`, `cascadeStepMs`, `shadow`, `excludedApps`, `killHung`, `debugLog`
 - **Ganchos e escutas** (5):
-  - 606: `g_eventHook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_OBJECT_HIDE, nullptr, OnEvent, 0, 0,`
-  - 1480: `HHOOK hook = SetWindowsHookExW(WH_CALLWNDPROC, TrackHookProc, nullptr,`
-  - 1559: `if (!WindhawkUtils::SetFunctionHook(CreateWindowExW, CreateWindowExW_Hook, &g_createWindowExWOrigina`
-  - 1560: `!WindhawkUtils::SetFunctionHook(CreateWindowExA, CreateWindowExA_Hook, &g_createWindowExAOriginal)) `
-  - 3583: `Wh_SetFunctionHook(entryPoint, (void*)EntryPoint_Hook, nullptr);`
-- **Mapa** (119 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/window-motion/window-motion-lv.wh.cpp`): 109 LvIsGameWindow · 1460 TrackHookProc · 1539 CreateWindowExW_Hook · 1547 CreateWindowExA_Hook · 1854 LvTickProc · 1866 LvTickStart · 1875 LvTickStop · 1883 LvWaitForTick · 3515 EntryPoint_Hook · 3529 Wh_ModInit · 3668 Wh_ModAfterInit · 3683 Wh_ModSettingsChanged · 3694 Wh_ModUninit
+  - 624: `g_eventHook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_OBJECT_HIDE, nullptr, OnEvent, 0, 0,`
+  - 1498: `HHOOK hook = SetWindowsHookExW(WH_CALLWNDPROC, TrackHookProc, nullptr,`
+  - 1577: `if (!WindhawkUtils::SetFunctionHook(CreateWindowExW, CreateWindowExW_Hook, &g_createWindowExWOrigina`
+  - 1578: `!WindhawkUtils::SetFunctionHook(CreateWindowExA, CreateWindowExA_Hook, &g_createWindowExAOriginal)) `
+  - 3586: `Wh_SetFunctionHook(entryPoint, (void*)EntryPoint_Hook, nullptr);`
+- **Mapa** (120 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/window-motion/window-motion-lv.wh.cpp`): 109 LvToolAlone · 127 LvIsGameWindow · 1478 TrackHookProc · 1557 CreateWindowExW_Hook · 1565 CreateWindowExA_Hook · 1872 LvTickProc · 1884 LvTickStart · 1893 LvTickStop · 1901 LvWaitForTick · 3532 EntryPoint_Hook · 3546 Wh_ModInit · 3671 Wh_ModAfterInit · 3686 Wh_ModSettingsChanged · 3697 Wh_ModUninit
 - **Citado em:** `docs/TESTES.md`: 149 (Window Motion (lv) lv.8: fechar programa) · `docs/TESTES-antigos.md`: 225 (Conexões (2026-12-12): Tema, Espiar com ), 248 (Ferramentas (2026-12-13): context-menu-l)
 
 <!-- /auto -->
@@ -111,3 +111,4 @@
   `WinState`, que o `WM_NCDESTROY` já tinha apagado (um diálogo que se fecha ao ser mostrado, um programa que destrói a janela ao mudar de tamanho).
   Agora quem está no meio de uma chamada marca (`inside`), o `Forget` só avisa (`gone`) e quem está mais por fora apaga. Teste: `janela-some.exe`
   (não toma a tela): 40 de 60 escreviam em memória alheia, agora 0 de 60.
+- **lv.17 (23/12):** a trava de um processo só passou a valer (peça `lv-processo`, P-061): antes o velho e o novo podiam ficar juntos.

@@ -16,8 +16,8 @@ Regras (as do CLAUDE.md e as armadilhas que já derrubaram o Explorer):
             std::terminate (0x40000015 em libc++.whl) e derruba o processo
   congela   fundo congelado (BitBlt/PrintWindow da tela para vidro) em vez de WGC ao vivo
   config    texto de configuração com ": " sem aspas: o Windhawk recusa a página de configurações inteira
-  processo  mod de ferramenta que desiste se o processo velho ainda não fechou (sem WaitForSingleObject na trava
-            windhawk-tool-mod_): depois de reinstalar não sobra processo nenhum (P-016)
+  processo  mod de ferramenta sem a peça lv-processo (LvToolAlone): ou não sobra processo nenhum depois de reinstalar
+            (P-016), ou ficam dois (P-061)
   jogo      esconde (cloak) ou restaura (SW_RESTORE) janelas sem perguntar à peça lv-jogo (LvIsGameWindow): derruba jogos
             em tela cheia ao voltar (P-028). Aceito quando a janela é nossa ou nunca é a de um jogo
 
@@ -122,9 +122,11 @@ def check(path):
                 hits.append((rel, i, name, ln.strip()))
     src = '\n'.join(lines)
     hits += thread_hits(rel, src)
-    for m in re.finditer(r'CreateMutex\w*\([^;]*windhawk-tool-mod_', src):
-        if 'WaitForSingleObject' not in src[m.end():m.end() + 1200]:
-            hits.append((rel, src[:m.end()].count('\n') + 1, 'processo', 'a trava windhawk-tool-mod_ não espera o processo velho'))
+    own = re.sub(r'(?ms)^// ==lv-shared lv-processo==.*?^// ==/lv-shared lv-processo==', '', src)
+    for m in re.finditer(r'CreateMutex\w*\([^;]*windhawk-tool-mod_', own):
+        hits.append((rel, own[:m.end()].count('\n') + 1, 'processo', 'trava windhawk-tool-mod_ própria: usar a peça lv-processo'))
+    if '-tool-mod' in own and 'LvToolAlone()' not in own:
+        hits.append((rel, 1, 'processo', 'mod de ferramenta sem LvToolAlone (peça lv-processo)'))
     return hits
 
 

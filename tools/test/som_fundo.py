@@ -38,7 +38,12 @@ def main():
         time.sleep(1.5)
         after = grab()
         kid.wait(8)
-        found = ImageChops.difference(before, after).point(lambda v: 255 * (v > 40)).getbbox()
+        # Só dentro da barra: ao lado dela o fundo animado também muda.
+        bar = [x for x in range(before.width) if before.crop((x, 0, x + 1, before.height)).getextrema()[0] >= 16]
+        change = ImageChops.difference(before, after).point(lambda v: 255 * (v > 40))
+        change.paste(0, (0, 0, bar[0], change.height))
+        change.paste(0, (bar[-1] + 1, 0, change.width, change.height))
+        found = change.getbbox()
         ok = bool(found) and 5 <= found[2] - found[0] <= 12
         bad += not ok
         strips += [before, after]

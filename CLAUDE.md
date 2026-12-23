@@ -162,7 +162,7 @@ tools/githooks/          trava de commit
 shared/                  peças compartilhadas (lv-base: LvHandlerFailed, LvThread; lv-vidro: o vidro
                          ao vivo dos cartões; lv-quadros: medidor de quadros → lv-quadros.log;
                          lv-relogio: LvFrameClock, o relógio de 180 Hz para laços de animação;
-                         lv-um-so: um Explorer só; lv-na-linha: rodar na linha da barra;
+                         lv-um-so: um Explorer só; lv-processo: um processo só por mod de ferramenta; lv-na-linha: rodar na linha da barra;
                          lv-cartao: um cartão de vidro pronto; lv-tela-cheia: há um jogo na frente?; lv-jogo: esta janela é de um jogo?;
                          lv-hdr: a cor certa de um monitor em HDR; lv-costura: emenda fotos de uma página que rola;
                          lv-som-app: este som é de qual botão da barra?)

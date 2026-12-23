@@ -2,7 +2,7 @@
 // @id              taskbar-smooth-motion-lv
 // @name            Taskbar Smooth Motion (lv)
 // @description     Ícones da barra de tarefas deslizam ao abrir e fechar apps; o dock acompanha, e um sinal ao lado do risco mostra quem está fazendo som; tudo pela GPU
-// @version         1.0-lv.9
+// @version         1.0-lv.10
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
@@ -1467,9 +1467,20 @@ void StopSound() {
     SetEvent(w.quit);
     WaitForSingleObject(w.thread, 10000);
     for (HANDLE* h : {&w.thread, &w.wake, &w.quit}) CloseHandle(std::exchange(*h, nullptr));
-    std::lock_guard lock(w.mutex);
-    w.queue = nullptr;
-    w.ids.clear();
+    winrt::Windows::System::DispatcherQueue queue{nullptr};
+    {
+        std::lock_guard lock(w.mutex);
+        std::swap(queue, w.queue);
+        w.ids.clear();
+    }
+    // lv: nothing of ours may be left in the taskbar's queue when this DLL goes (P-062). It is served in order: once this
+    // one ran, so did the others. The caller then runs on that thread, so this one has returned too.
+    if (HANDLE ran = queue ? CreateEventW(nullptr, TRUE, FALSE, nullptr) : nullptr) {
+        try {
+            if (!queue.TryEnqueue([ran] { SetEvent(ran); }) || WaitForSingleObject(ran, 5000) == WAIT_OBJECT_0) CloseHandle(ran);
+        } catch (...) {
+        }
+    }
 }
 
 void ScanButtons() {
@@ -1880,12 +1891,16 @@ bool HookTaskbarSymbols() {
     return WindhawkUtils::HookSymbols(taskbarDll, hooks, ARRAYSIZE(hooks));
 }
 
+// lv: a busy taskbar is waited for. Giving up left our handlers in its XAML, and with the DLL gone the next layout took the
+// Explorer down (P-062).
 void RunOnTaskbar(WindowThreadProc proc) {
-    HWND wnd = g_taskbarWnd ? g_taskbarWnd.load()
-                            : FindCurrentProcessTaskbarWnd();
-    g_taskbarWnd = wnd;
+    HWND wnd = g_taskbarWnd;
+    if (!wnd || !IsWindow(wnd)) {
+        wnd = FindCurrentProcessTaskbarWnd();
+        g_taskbarWnd = wnd;
+    }
     if (wnd) {
-        LvOnWindowThread(wnd, proc, nullptr, nullptr, 1000);
+        LvOnWindowThread(wnd, proc, nullptr, nullptr, 0);
     }
 }
 

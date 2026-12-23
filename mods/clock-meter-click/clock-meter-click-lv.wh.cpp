@@ -2,7 +2,7 @@
 // @id              clock-meter-click-lv
 // @name            Clique no medidor (lv)
 // @description     Clicar nos números de CPU, GPU e RAM ao lado do relógio, ou no cantinho da barra, abre o Gerenciador de Tarefas (clique direito no cantinho: Luz noturna)
-// @version         1.3.1
+// @version         1.3.2
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
@@ -150,6 +150,7 @@ using winrt::Windows::Foundation::IInspectable;
 static HANDLE g_stop;                   // set by Wh_ModUninit: waiting threads leave
 static std::atomic<HANDLE> g_waiter;    // the thread waiting for Task Manager to close
 static std::atomic<HANDLE> g_opener;    // the thread opening it (ShellExecuteEx takes a moment)
+static std::atomic<HANDLE> g_light;     // the thread opening the night light settings
 
 static std::wstring TmSettingsPath() {
     wchar_t path[MAX_PATH];
@@ -394,7 +395,7 @@ static LRESULT CALLBACK CornerMouseProc(int code, WPARAM wp, LPARAM lp) {
                                               SW_SHOWNORMAL);
                                 if (SUCCEEDED(co)) CoUninitialize();
                             })) {
-                            CloseHandle(t);
+                            if (HANDLE prev = g_light.exchange(t)) CloseHandle(prev);
                         }
                     } else {
                         Wh_Log(L"clique no cantinho: Gerenciador na página %d", page);
@@ -503,9 +504,11 @@ void Wh_ModAfterInit() {
 void Wh_ModUninit() {
     StopCornerHook();
     if (g_stop) SetEvent(g_stop);
-    if (HANDLE thread = g_opener.exchange(nullptr)) {
-        WaitForSingleObject(thread, 5000);
-        CloseHandle(thread);
+    for (auto* slot : {&g_opener, &g_light}) {
+        if (HANDLE thread = slot->exchange(nullptr)) {
+            WaitForSingleObject(thread, 5000);
+            CloseHandle(thread);
+        }
     }
     if (HANDLE thread = g_waiter.exchange(nullptr)) {
         WaitForSingleObject(thread, 2000);

@@ -193,7 +193,7 @@ int main() {
         DeleteFileW(name);
         g_testPath = name;
         SavePhoto(out, w, h, Finish::Ask);
-        WaitForSingleObject(g_askThread, 10000);
+        for (HANDLE h : g_saving) WaitForSingleObject(h, 10000);
         MSG m{};
         Check(PeekMessageW(&m, g_ui.hwnd, WM_CB_SAVED, WM_CB_SAVED, PM_REMOVE), "avisa que salvou");
         std::unique_ptr<Saved> saved(reinterpret_cast<Saved*>(m.lParam));

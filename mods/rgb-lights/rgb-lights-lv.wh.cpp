@@ -2,7 +2,7 @@
 // @id              rgb-lights-lv
 // @name            Luzes RGB (lv)
 // @description     Apaga as luzes das memórias e da placa de vídeo ao ligar o PC; os modos ficam aqui, sem abrir o OpenRGB
-// @version         1.0.1
+// @version         1.0.2
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         windhawk.exe
@@ -88,6 +88,24 @@ fraca).
 // settings change and after resume from sleep.
 
 #include <winsock2.h>
+// ==lv-shared lv-processo== (tools/shared.py copia shared/lv-processo.h; editar lá, não aqui)
+// lv: um processo só para cada mod de ferramenta (windhawk.exe -tool-mod). No Wh_ModInit, antes de tudo:
+//   if (!LvToolAlone()) ExitProcess(1);
+// Numa reinstalação espera o processo velho sair; se já há um rodando de vez, este desiste.
+// O que vale é a trava existir, não quem a segura: a linha que a cria acaba logo (EntryPoint_Hook), e uma trava de
+// linha morta deixa qualquer um passar. O objeto só some quando o processo dono termina (P-061).
+inline bool LvToolAlone(DWORD ms = 10000) {
+    static HANDLE held = nullptr;  // Aberta até o processo acabar.
+    for (const ULONGLONG until = GetTickCount64() + ms;; Sleep(20)) {
+        held = CreateMutexW(nullptr, FALSE, L"windhawk-tool-mod_" WH_MOD_ID);
+        if (!held) return false;
+        if (GetLastError() != ERROR_ALREADY_EXISTS) return true;
+        CloseHandle(held);
+        held = nullptr;
+        if (GetTickCount64() >= until) return false;
+    }
+}
+// ==/lv-shared lv-processo==
 #include <ws2tcpip.h>
 #include <windows.h>
 // ==lv-shared lv-base== (tools/shared.py copia shared/lv-base.h; editar lá, não aqui)
@@ -175,7 +193,7 @@ struct Settings {
 
 enum class Role { None, Launcher, Tool };
 Role g_role = Role::None;
-HANDLE g_toolMutex, g_stop, g_change, g_worker;
+HANDLE g_stop, g_change, g_worker;
 HPOWERNOTIFY g_power;
 
 std::wstring GetString(PCWSTR name) {
@@ -707,12 +725,7 @@ BOOL Wh_ModInit() {
         return TRUE;
     }
     if (!wcsstr(toolMod, WH_MOD_ID)) return FALSE;  // Another mod's tool process.
-    g_toolMutex = CreateMutexW(nullptr, TRUE, L"windhawk-tool-mod_" WH_MOD_ID);
-    if (!g_toolMutex) ExitProcess(1);
-    if (GetLastError() == ERROR_ALREADY_EXISTS) {
-        const DWORD wait = WaitForSingleObject(g_toolMutex, 8000);
-        if (wait != WAIT_OBJECT_0 && wait != WAIT_ABANDONED) ExitProcess(1);
-    }
+    if (!LvToolAlone()) ExitProcess(1);  // shared/lv-processo.h: waits for the old one to close.
     g_role = Role::Tool;
     g_stop = CreateEventW(nullptr, TRUE, FALSE, nullptr);
     g_change = CreateEventW(nullptr, TRUE, FALSE, nullptr);

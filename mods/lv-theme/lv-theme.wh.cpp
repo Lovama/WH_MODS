@@ -2,7 +2,7 @@
 // @id              lv-theme
 // @name            Tema (lv)
 // @description     Uma cor de destaque e um vidro para todos os mods (lv), ajustados num lugar só
-// @version         1.1.1
+// @version         1.1.2
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         windhawk.exe
@@ -59,6 +59,24 @@ Sem este mod (ou com ele desligado), cada mod usa os valores de sempre.
 // written once, not by every process.
 
 #include <windows.h>
+// ==lv-shared lv-processo== (tools/shared.py copia shared/lv-processo.h; editar lá, não aqui)
+// lv: um processo só para cada mod de ferramenta (windhawk.exe -tool-mod). No Wh_ModInit, antes de tudo:
+//   if (!LvToolAlone()) ExitProcess(1);
+// Numa reinstalação espera o processo velho sair; se já há um rodando de vez, este desiste.
+// O que vale é a trava existir, não quem a segura: a linha que a cria acaba logo (EntryPoint_Hook), e uma trava de
+// linha morta deixa qualquer um passar. O objeto só some quando o processo dono termina (P-061).
+inline bool LvToolAlone(DWORD ms = 10000) {
+    static HANDLE held = nullptr;  // Aberta até o processo acabar.
+    for (const ULONGLONG until = GetTickCount64() + ms;; Sleep(20)) {
+        held = CreateMutexW(nullptr, FALSE, L"windhawk-tool-mod_" WH_MOD_ID);
+        if (!held) return false;
+        if (GetLastError() != ERROR_ALREADY_EXISTS) return true;
+        CloseHandle(held);
+        held = nullptr;
+        if (GetTickCount64() >= until) return false;
+    }
+}
+// ==/lv-shared lv-processo==
 
 #include <shlobj.h>
 #include <wincodec.h>
@@ -74,7 +92,6 @@ constexpr wchar_t kKey[] = L"Software\\Lovama\\Tema";
 
 enum class Role { None, Launcher, Tool };
 Role g_role = Role::None;
-HANDLE g_toolMutex;
 
 // lv 1.1: accent from the wallpaper (accentFromWallpaper).
 SRWLOCK g_lock = SRWLOCK_INIT;
@@ -292,11 +309,11 @@ bool RefreshWallAccent() {
 // recomputes. Nothing runs between changes.
 DWORD WINAPI KeepAlive(void*) {
     CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-    if (RefreshWallAccent() && Wh_GetIntSetting(L"accentFromWallpaper")) WriteTheme();
     HKEY desktop = nullptr, lovama = nullptr;
     RegOpenKeyExW(HKEY_CURRENT_USER, L"Control Panel\\Desktop", 0, KEY_NOTIFY, &desktop);
     RegOpenKeyExW(HKEY_CURRENT_USER, L"Software\\Lovama", 0, KEY_NOTIFY, &lovama);
-    HANDLE regEvent = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    HANDLE desktopEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    HANDLE lovamaEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
     std::wstring themes;
     PWSTR roaming = nullptr;
     if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_RoamingAppData, 0, nullptr, &roaming)))
@@ -306,17 +323,22 @@ DWORD WINAPI KeepAlive(void*) {
                                    : FindFirstChangeNotificationW(themes.c_str(), FALSE,
                                                                   FILE_NOTIFY_CHANGE_LAST_WRITE |
                                                                       FILE_NOTIFY_CHANGE_FILE_NAME);
+    // Each watch is set again before the photo is read: a change made meanwhile is not lost.
+    const auto watch = [](HKEY key, BOOL subtree, HANDLE event) {
+        ResetEvent(event);
+        if (key) RegNotifyChangeKeyValue(key, subtree, REG_NOTIFY_CHANGE_LAST_SET | REG_NOTIFY_THREAD_AGNOSTIC, event, TRUE);
+    };
+    watch(desktop, FALSE, desktopEvent);
+    watch(lovama, TRUE, lovamaEvent);
     for (;;) {
-        const DWORD filter = REG_NOTIFY_CHANGE_LAST_SET | REG_NOTIFY_THREAD_AGNOSTIC;
-        if (desktop) RegNotifyChangeKeyValue(desktop, FALSE, filter, regEvent, TRUE);
-        if (lovama) RegNotifyChangeKeyValue(lovama, TRUE, filter, regEvent, TRUE);
-        HANDLE handles[2] = {regEvent, folder};
-        const DWORD count = folder != INVALID_HANDLE_VALUE ? 2 : 1;
-        const DWORD wait = WaitForMultipleObjects(count, handles, FALSE, INFINITE);
-        if (wait == WAIT_OBJECT_0 + 1) FindNextChangeNotification(folder);
-        else if (wait != WAIT_OBJECT_0) Sleep(1000);
-        Sleep(700);  // a new wallpaper is written in several steps
         if (RefreshWallAccent() && Wh_GetIntSetting(L"accentFromWallpaper")) WriteTheme();
+        const HANDLE handles[3] = {desktopEvent, lovamaEvent, folder};
+        const DWORD wait = WaitForMultipleObjects(folder != INVALID_HANDLE_VALUE ? 3 : 2, handles, FALSE, INFINITE);
+        Sleep(700);  // a new wallpaper is written in several steps
+        if (wait == WAIT_OBJECT_0) watch(desktop, FALSE, desktopEvent);
+        else if (wait == WAIT_OBJECT_0 + 1) watch(lovama, TRUE, lovamaEvent);
+        else if (wait == WAIT_OBJECT_0 + 2) FindNextChangeNotification(folder);
+        else Sleep(1000);
     }
 }
 
@@ -346,14 +368,7 @@ BOOL Wh_ModInit() {
         return TRUE;
     }
     if (!wcsstr(toolMod, WH_MOD_ID)) return FALSE;  // Another mod's tool process.
-    g_toolMutex = CreateMutexW(nullptr, TRUE, L"windhawk-tool-mod_" WH_MOD_ID);
-    if (!g_toolMutex) ExitProcess(1);
-    if (GetLastError() == ERROR_ALREADY_EXISTS) {
-        // A reload: the previous tool process is still closing (and clears the
-        // theme on its way out). Take over once it's gone.
-        const DWORD wait = WaitForSingleObject(g_toolMutex, 5000);
-        if (wait != WAIT_OBJECT_0 && wait != WAIT_ABANDONED) ExitProcess(1);
-    }
+    if (!LvToolAlone()) ExitProcess(1);  // shared/lv-processo.h: waits for the old one to close.
     g_role = Role::Tool;
     WriteTheme();
     // A process ends with its last thread: this one keeps it (and the theme)

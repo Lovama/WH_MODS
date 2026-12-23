@@ -2,44 +2,44 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **Arquivo:** `mods/magic-pointer/magic-pointer-lv.wh.cpp` (17418 linhas) · versão 1.0.6-lv.11 · roda em `windhawk.exe`
+- **Arquivo:** `mods/magic-pointer/magic-pointer-lv.wh.cpp` (17419 linhas) · versão 1.0.6-lv.12 · roda em `windhawk.exe`
 - **O que faz:** Chacoalhe o mouse, selecione qualquer coisa na tela e mande para o app do Claude ou do Gemini
 - **Configurações** (96): `shake`, `sensitivity`, `hotkey`, `typeToAsk`, `appActions`, `excludedApps`, `fullscreen`, `glowColor`, `glass`, `ripple`, `theme`, `auto`, `light`, `dark`, `auto`, `light`, `dark`, `language`, `auto`, `en`, `pointerSize`, `customCursor`, `dim`, `hint`, `timeout`, `highlight`, `ocr`, `browser`, `default`, `chrome`, `edge`, `firefox`, `brave`, `zen`, `opera`, `vivaldi`, `librewolf`, `waterfox`, `floorp`, `custom`, `default`, `chrome`, `edge`, `firefox`, `brave`, `zen`, `opera`, `vivaldi`, `librewolf`, `waterfox`, `floorp`, `custom`, `browserPath`, `screenshotFolder`, `apiKey`, `model`, `fast`, `balanced`, `smart`, `fast`, `balanced`, `smart`, `suggestions`, `translateTo`, `auto`, `Arabic`, `Bengali`, `Croatian`, `Czech`, `Danish`, `Dutch`, `English`, `Finnish`, `French`, `German`, `Greek`, `Hebrew`, `Hindi`, `Hungarian`, `Indonesian`, `Italian`, `Japanese`, `Korean`, `Norwegian`, `Persian`, `Polish`, `Portuguese`, `Romanian`, `Russian`, `Spanish`, `Swedish`, `Tamil`, `Thai`, `Turkish`, `Ukrainian`, `Vietnamese`
 - **Ganchos e escutas** (7):
-  - 16096: `if (RegisterHotKey(g_messageWindow, id, modifiers, vk)) {`
-  - 16173: `RegisterHotKey(g_messageWindow, kHotkeyEscape, MOD_NOREPEAT, VK_ESCAPE);`
-  - 16470: `if (RegisterHotKey(g_messageWindow, spaceId, spaceModifiers, VK_SPACE)) {`
-  - 16525: `want ? RegisterHotKey(g_messageWindow, kHotkeyCardEscape, MOD_NOREPEAT, VK_ESCAPE) != FALSE`
-  - 16664: `g_foregroundHook = SetWinEventHook(`
-  - 16694: `g_hotkeyRegistered = RegisterHotKey(g_messageWindow, kHotkeyActivate,`
-  - 17240: `Wh_SetFunctionHook(entryPoint, (void*)EntryPoint_Hook, nullptr);`
-- **Mapa** (664 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/magic-pointer/magic-pointer-lv.wh.cpp`): 11958 LvAppActions · 15929 LvWaitVblank · 15930 LvFrameMs · 17162 EntryPoint_Hook · 17167 Wh_ModInit · 17252 Wh_ModAfterInit · 17313 Wh_ModSettingsChanged · 17321 Wh_ModUninit
-- **Mudanças em relação ao original** (`upstream/magic-pointer`): 1405 linhas novas ou trocadas, em 81 trechos. Os maiores:
-  - 6377–6703 (327): struct RippleGpuConstants
-  - 12519–12698 (180): class SelectionFlight
-  - 381–469 (89): struct LvFrameMeter
-  - 11941–12020 (80): enum class
+  - 16114: `if (RegisterHotKey(g_messageWindow, id, modifiers, vk)) {`
+  - 16191: `RegisterHotKey(g_messageWindow, kHotkeyEscape, MOD_NOREPEAT, VK_ESCAPE);`
+  - 16488: `if (RegisterHotKey(g_messageWindow, spaceId, spaceModifiers, VK_SPACE)) {`
+  - 16543: `want ? RegisterHotKey(g_messageWindow, kHotkeyCardEscape, MOD_NOREPEAT, VK_ESCAPE) != FALSE`
+  - 16682: `g_foregroundHook = SetWinEventHook(`
+  - 16712: `g_hotkeyRegistered = RegisterHotKey(g_messageWindow, kHotkeyActivate,`
+  - 17241: `Wh_SetFunctionHook(entryPoint, (void*)EntryPoint_Hook, nullptr);`
+- **Mapa** (665 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/magic-pointer/magic-pointer-lv.wh.cpp`): 306 LvToolAlone · 11976 LvAppActions · 15947 LvWaitVblank · 15948 LvFrameMs · 17179 EntryPoint_Hook · 17184 Wh_ModInit · 17253 Wh_ModAfterInit · 17314 Wh_ModSettingsChanged · 17322 Wh_ModUninit
+- **Mudanças em relação ao original** (`upstream/magic-pointer`): 1418 linhas novas ou trocadas, em 81 trechos. Os maiores:
+  - 6395–6721 (327): struct RippleGpuConstants
+  - 12537–12716 (180): class SelectionFlight
+  - 399–487 (89): struct LvFrameMeter
+  - 11959–12038 (80): enum class
   - 2–75 (74): @id              magic-pointer-lv
-  - 9683–9742 (60): AssistantText()
-  - 15286–15343 (58): const bool flashing = flashHit_ == id;
-  - 6767–6820 (54): Tick()
-  - 300–347 (48): struct LvFrameClock
-  - 13274–13321 (48): FinishFlash()
-  - 12888–12934 (47): Tick()
-  - 8952–8989 (38): StripScheme()
-  - 14733–14769 (37): lv: no "add an API key" hint: the questions are asked in the
-  - 13397–13431 (35): ResetChips()
-  - 4067–4099 (33): DrawAssistantMark()
-  - 15898–15930 (33): struct LvVsync
-  - 16496–16528 (33): CloseCardOnClickOutside()
-  - 9828–9857 (30): BrowserKeysAllowed()
-  - 15211–15239 (29): CascadeAlpha()
-  - 9102–9127 (26): if (IsDraftPageUrl(target, CachedElementString(edit.Get(), U
-  - 13820–13840 (21): lv: with no question box, the keys pick an option: arrows or
-  - 14884–14902 (19): DrawAssistantButton()
-  - 16278–16296 (19): lv: the selection flies into its thumbnail.
-  - 15793–15810 (18): lv: the option picked flashes, bold and glowing, then the ca
-  - 12850–12866 (17): FlyInto()
+  - 300–365 (66): LvToolAlone()
+  - 9701–9760 (60): AssistantText()
+  - 15304–15361 (58): const bool flashing = flashHit_ == id;
+  - 6785–6838 (54): Tick()
+  - 13292–13339 (48): FinishFlash()
+  - 12906–12952 (47): Tick()
+  - 8970–9007 (38): StripScheme()
+  - 14751–14787 (37): lv: no "add an API key" hint: the questions are asked in the
+  - 13415–13449 (35): ResetChips()
+  - 4085–4117 (33): DrawAssistantMark()
+  - 15916–15948 (33): struct LvVsync
+  - 16514–16546 (33): CloseCardOnClickOutside()
+  - 9846–9875 (30): BrowserKeysAllowed()
+  - 15229–15257 (29): CascadeAlpha()
+  - 9120–9145 (26): if (IsDraftPageUrl(target, CachedElementString(edit.Get(), U
+  - 13838–13858 (21): lv: with no question box, the keys pick an option: arrows or
+  - 14902–14920 (19): DrawAssistantButton()
+  - 16296–16314 (19): lv: the selection flies into its thumbnail.
+  - 15811–15828 (18): lv: the option picked flashes, bold and glowing, then the ca
+  - 12868–12884 (17): FlyInto()
 - **Citado em:** `docs/TESTES-antigos.md`: 117 (magic-pointer-lv 1.0.5-lv.2 (cartão limp), 128 (magic-pointer-lv 1.0.5-lv.3 (voo da sele), 139 (magic-pointer-lv 1.0.5-lv.4 (só pt-BR/in), 451 (Magic Pointer (lv) 1.0.6-lv.6 (2026-12-1)
 
 <!-- /auto -->
@@ -101,3 +101,4 @@
   assistente usado por último (ícone dele), como sempre **sem Enter**; com texto digitado, vale o texto. Só en e
   pt-BR. Falta o dono testar (TESTES).
 - **lv.11 (21/12):** o processo de ferramenta espera o velho sair ao reinstalar (P-016; era a mesma corrida do Flip 3D).
+- **lv.12 (23/12):** a trava de um processo só passou a valer (peça `lv-processo`, P-061): antes o velho e o novo podiam ficar juntos.

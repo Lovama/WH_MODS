@@ -235,3 +235,16 @@ mods/night/night-lv.wh.cpp|timer|if (g_borderless < 2) SetTimer(hwnd, kAskTimer,
 leitor/lv-leitor.cpp|jogo|if (IsIconic(use->hwnd)) ShowWindow(use->hwnd, SW_RESTORE);
 mods/capture-bar/capture-bar-lv.wh.cpp|timer|Sleep(15);
 converter/tools/ui.inc|timer|Sleep(10);
+mods/alt-tab-flip-3d/alt-tab-flip-3d-vsync.wh.cpp|timer|for (const ULONGLONG until = GetTickCount64() + ms;; Sleep(20)) {
+mods/battle-sound/battle-sound-lv.wh.cpp|timer|for (const ULONGLONG until = GetTickCount64() + ms;; Sleep(20)) {
+mods/lv-fundo/lv-fundo.wh.cpp|timer|for (const ULONGLONG until = GetTickCount64() + ms;; Sleep(20)) {
+mods/lv-theme/lv-theme.wh.cpp|timer|for (const ULONGLONG until = GetTickCount64() + ms;; Sleep(20)) {
+mods/magic-pointer/magic-pointer-lv.wh.cpp|timer|for (const ULONGLONG until = GetTickCount64() + ms;; Sleep(20)) {
+mods/modern-run-dialog-ui/modern-run-dialog-ui-lv.wh.cpp|timer|for (const ULONGLONG until = GetTickCount64() + ms;; Sleep(20)) {
+mods/night/night-lv.wh.cpp|timer|for (const ULONGLONG until = GetTickCount64() + ms;; Sleep(20)) {
+mods/rgb-lights/rgb-lights-lv.wh.cpp|timer|for (const ULONGLONG until = GetTickCount64() + ms;; Sleep(20)) {
+mods/smooth-cursor/smooth-cursor-lv.wh.cpp|timer|for (const ULONGLONG until = GetTickCount64() + ms;; Sleep(20)) {
+mods/window-motion/window-motion-lv.wh.cpp|timer|for (const ULONGLONG until = GetTickCount64() + ms;; Sleep(20)) {
+mods/taskbar-smooth-motion/taskbar-smooth-motion-lv.wh.cpp|xaml|if (!queue.TryEnqueue([ran] { SetEvent(ran); }) || WaitForSingleObject(ran, 5000) == WAIT_OBJECT_0) CloseHandle(ran);
+mods/context-menu/context-menu-lv.wh.cpp|timer|for (int i = 0; i < 600 && g_inUse; i++) Sleep(10);
+mods/context-menu/context-menu-lv.wh.cpp|timer|Sleep(20);  // The last instructions after the count went down.

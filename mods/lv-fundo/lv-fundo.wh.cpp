@@ -2,7 +2,7 @@
 // @id              lv-fundo
 // @name            Fundo animado (lv)
 // @description     A sua foto atrás dos ícones, viva e devagar: estrelas cintilando, núcleo respirando, nuvens de sombra e gás ondulando, e uma deriva suave
-// @version         1.1
+// @version         1.1.1
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         windhawk.exe
@@ -63,6 +63,24 @@ Desligar o mod fecha o programa e o papel de parede de sempre volta.
 // program's hidden window (class LvFundoMsg). docs/CONEXOES.md describes the contract.
 
 #include <windows.h>
+// ==lv-shared lv-processo== (tools/shared.py copia shared/lv-processo.h; editar lá, não aqui)
+// lv: um processo só para cada mod de ferramenta (windhawk.exe -tool-mod). No Wh_ModInit, antes de tudo:
+//   if (!LvToolAlone()) ExitProcess(1);
+// Numa reinstalação espera o processo velho sair; se já há um rodando de vez, este desiste.
+// O que vale é a trava existir, não quem a segura: a linha que a cria acaba logo (EntryPoint_Hook), e uma trava de
+// linha morta deixa qualquer um passar. O objeto só some quando o processo dono termina (P-061).
+inline bool LvToolAlone(DWORD ms = 10000) {
+    static HANDLE held = nullptr;  // Aberta até o processo acabar.
+    for (const ULONGLONG until = GetTickCount64() + ms;; Sleep(20)) {
+        held = CreateMutexW(nullptr, FALSE, L"windhawk-tool-mod_" WH_MOD_ID);
+        if (!held) return false;
+        if (GetLastError() != ERROR_ALREADY_EXISTS) return true;
+        CloseHandle(held);
+        held = nullptr;
+        if (GetTickCount64() >= until) return false;
+    }
+}
+// ==/lv-shared lv-processo==
 // ==lv-shared lv-base== (tools/shared.py copia shared/lv-base.h; editar lá, não aqui)
 // lv: an exception that would reach XAML (and make it end Explorer with
 // 0xc000027b) is caught and written here instead: the Windhawk log and
@@ -133,7 +151,7 @@ constexpr wchar_t kKey[] = L"Software\\Lovama\\Fundo";
 
 enum class Role { None, Launcher, Tool };
 Role g_role = Role::None;
-HANDLE g_toolMutex, g_stop, g_watcher;
+HANDLE g_stop, g_watcher;
 
 void WriteSettings() {
     HKEY key;
@@ -279,13 +297,7 @@ BOOL Wh_ModInit() {
         return TRUE;
     }
     if (!wcsstr(toolMod, WH_MOD_ID)) return FALSE;  // Another mod's tool process.
-    g_toolMutex = CreateMutexW(nullptr, TRUE, L"windhawk-tool-mod_" WH_MOD_ID);
-    if (!g_toolMutex) ExitProcess(1);
-    if (GetLastError() == ERROR_ALREADY_EXISTS) {
-        // A reload: the previous tool process is still closing (and closes the program on its way out).
-        const DWORD wait = WaitForSingleObject(g_toolMutex, 8000);
-        if (wait != WAIT_OBJECT_0 && wait != WAIT_ABANDONED) ExitProcess(1);
-    }
+    if (!LvToolAlone()) ExitProcess(1);  // shared/lv-processo.h: waits for the old one to close.
     g_role = Role::Tool;
     WriteSettings();
     g_stop = CreateEventW(nullptr, TRUE, FALSE, nullptr);

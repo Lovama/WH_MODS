@@ -2,14 +2,14 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **Arquivo:** `mods/context-menu/context-menu-lv.wh.cpp` (5384 linhas) · versão 1.0-lv.26 · roda em `explorer.exe` · x86-64
+- **Arquivo:** `mods/context-menu/context-menu-lv.wh.cpp` (5439 linhas) · versão 1.0-lv.27 · roda em `explorer.exe` · x86-64
 - **O que faz:** Menu do botão direito em vidro desfocado ao vivo, desenhado pela GPU no Explorer, na área de trabalho e na barra de tarefas: animações suaves, itens organizados
 - **Configurações** (11): `iconRow`, `groupPrograms`, `animate`, `glass`, `askAssistants`, `terminalHere`, `quickNew`, `convert`, `tools`, `folderColor`, `powerCard`
 - **Ganchos e escutas** (3):
-  - 5329: `Wh_SetFunctionHook(reinterpret_cast<void*>(TrackPopupMenuEx), reinterpret_cast<void*>(TrackPopupMenu`
-  - 5331: `Wh_SetFunctionHook(reinterpret_cast<void*>(TrackPopupMenu), reinterpret_cast<void*>(TrackPopupMenu_H`
-  - 5335: `Wh_SetFunctionHook(exitDialog, reinterpret_cast<void*>(ExitWindowsDialog_Hook),`
-- **Mapa** (197 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/context-menu/context-menu-lv.wh.cpp`): 112 LvHandlerFailed · 145 LvThreadStart · 161 LvThread · 293 LvGfxNew · 367 LvThemeValue · 427 LvGlassUse · 482 LvGlassScreen · 495 LvGlassWatchScreen · 525 LvGlassJoinAccess · 541 LvGlassLook · 575 LvGlassProbe · 609 LvGlassDiffers · 792 LvGlassFrame · 4110 ExitWindowsDialog_Hook · 4234 RuntimeKey · 4884 RunLoop · 5082 RunMenu · 5284 TrackPopupMenuEx_Hook · 5291 TrackPopupMenu_Hook · 5314 Wh_ModInit · 5342 Wh_ModUninit · 5380 Wh_ModSettingsChanged
+  - 5381: `Wh_SetFunctionHook(reinterpret_cast<void*>(TrackPopupMenuEx), reinterpret_cast<void*>(TrackPopupMenu`
+  - 5383: `Wh_SetFunctionHook(reinterpret_cast<void*>(TrackPopupMenu), reinterpret_cast<void*>(TrackPopupMenu_H`
+  - 5387: `Wh_SetFunctionHook(exitDialog, reinterpret_cast<void*>(ExitWindowsDialog_Hook),`
+- **Mapa** (198 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/context-menu/context-menu-lv.wh.cpp`): 112 LvHandlerFailed · 145 LvThreadStart · 161 LvThread · 293 LvGfxNew · 367 LvThemeValue · 427 LvGlassUse · 482 LvGlassScreen · 495 LvGlassWatchScreen · 525 LvGlassJoinAccess · 541 LvGlassLook · 575 LvGlassProbe · 609 LvGlassDiffers · 792 LvGlassFrame · 4157 ExitWindowsDialog_Hook · 4281 RuntimeKey · 4935 RunLoop · 5133 RunMenu · 5336 TrackPopupMenuEx_Hook · 5343 TrackPopupMenu_Hook · 5366 Wh_ModInit · 5394 Wh_ModUninit · 5435 Wh_ModSettingsChanged
 - **Citado em:** `docs/CONEXOES.md`: 248 (Alt+F4 → cartão Desligar (20/12)) · `docs/TESTES.md`: 163 (Context Menu (lv) lv.19: Lixeira (2026-1) · `docs/TESTES-antigos.md`: 160 (context-menu-lv 1.0-lv.1 (substitui o Ni), 175 (context-menu-lv 1.0-lv.12 + lv-convert 1), 206 (context-menu-lv 1.0-lv.13 + explorer-gpu), 223 (Conexões (2026-12-12): Tema, Espiar com ), 248 (Ferramentas (2026-12-13): context-menu-l), 309 (Conversor: caber em um tamanho, juntar v), 550 (Context Menu (lv) 1.0-lv.18 e Bolinha su) · `docs/HISTORICO.md`: 80 (Grupo B: Conversor (lv-convert.cpp, cont)
 
 <!-- /auto -->
@@ -70,3 +70,9 @@
 - **lv.26 (23/12): devolve a placa de vídeo ao ser desligado ou trocado (P-047).** Faltava aqui o `Commit` depois de soltar os visuais: cada versão nova
   deixava uma placa viva no Explorer até ele reiniciar. Se algo ainda a segura, ela fica de propósito (P-048). Medido: 210 linhas do driver antes e
   depois de instalar.
+- **lv.27 (23/12):**
+  - Trocar o mod com um menu aberto ou sumindo, um "Novo" voando ou um terminal abrindo: o descarregamento fecha o menu e espera (`InUse`, P-062).
+  - As listas de menus e voos que estão acabando têm trava: cada janela do Explorer tem a própria linha de execução.
+  - "Novo" numa pasta que recusa (só administrador): antes não acontecia nada; agora a janela do Windows avisa ou pede (`CreateWithRequest`).
+  - **Medido (`menu.ps1`):** do nosso lado, 12 a 18 ms por abertura (a primeira depois de o Explorer nascer, ~125 ms, quase tudo os ícones do Iniciar). Do clique ao
+    menu: fundo 47 ms, pasta 62 ms, arquivo .txt ~200 ms; a diferença é o próprio Windows montando o menu.

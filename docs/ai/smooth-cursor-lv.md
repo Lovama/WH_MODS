@@ -2,13 +2,13 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **Arquivo:** `mods/smooth-cursor/smooth-cursor-lv.wh.cpp` (765 linhas) · versão 1.2 · roda em `windhawk.exe`
+- **Arquivo:** `mods/smooth-cursor/smooth-cursor-lv.wh.cpp` (778 linhas) · versão 1.2.1 · roda em `windhawk.exe`
 - **O que faz:** A bolinha de carregar dos seus ponteiros gira no ritmo do monitor (180 Hz) em vez de 10 quadros por segundo, com o mesmo desenho
 - **Configurações** (2): `wait`, `appStarting`
 - **Ganchos e escutas** (2):
-  - 629: `HWINEVENTHOOK hook = SetWinEventHook(EVENT_OBJECT_NAMECHANGE, EVENT_OBJECT_NAMECHANGE, nullptr, OnCu`
-  - 727: `Wh_SetFunctionHook(reinterpret_cast<BYTE*>(dos) + nt->OptionalHeader.AddressOfEntryPoint,`
-- **Mapa** (35 funções): 58 LvFrameClock · 105 Role · 115 LvHandlerFailed · 142 LvThreadJob · 148 LvThreadStart · 164 LvThread · 185 LvFrameMeter · 269 Spinner · 292 Saturation · 298 CursorFile · 308 ReadFileBytes · 323 U32 · 324 U16 · 326 AniFrames · 334 ReadCur · 367 WalkRiff · 390 Tangents · 401 Measure · 528 Release · 535 Hermite · 542 Mix · 552 Show · 595 OnCursorEvent · 599 LoadSettings · 606 Showing · 616 Refresh · 627 Work · 682 KeepAlive · 687 EntryPoint_Hook · 691 IsWindhawkProcess · 701 Wh_ModInit · 732 Wh_ModAfterInit · 756 Wh_ModSettingsChanged · 760 Wh_ModUninit
+  - 647: `HWINEVENTHOOK hook = SetWinEventHook(EVENT_OBJECT_NAMECHANGE, EVENT_OBJECT_NAMECHANGE, nullptr, OnCu`
+  - 740: `Wh_SetFunctionHook(reinterpret_cast<BYTE*>(dos) + nt->OptionalHeader.AddressOfEntryPoint,`
+- **Mapa** (36 funções): 52 LvToolAlone · 76 LvFrameClock · 123 Role · 133 LvHandlerFailed · 160 LvThreadJob · 166 LvThreadStart · 182 LvThread · 203 LvFrameMeter · 287 Spinner · 310 Saturation · 316 CursorFile · 326 ReadFileBytes · 341 U32 · 342 U16 · 344 AniFrames · 352 ReadCur · 385 WalkRiff · 408 Tangents · 419 Measure · 546 Release · 553 Hermite · 560 Mix · 570 Show · 613 OnCursorEvent · 617 LoadSettings · 624 Showing · 634 Refresh · 645 Work · 700 KeepAlive · 705 EntryPoint_Hook · 709 IsWindhawkProcess · 719 Wh_ModInit · 745 Wh_ModAfterInit · 769 Wh_ModSettingsChanged · 773 Wh_ModUninit
 - **Citado em:** `docs/TESTES-antigos.md`: 550 (Context Menu (lv) 1.0-lv.18 e Bolinha su) · `docs/HISTORICO.md`: 327 (15–16/12: queda ao ligar, vazamento anti)
 
 <!-- /auto -->
@@ -27,3 +27,4 @@
   processo do `windhawk.exe` o `DCompositionWaitForCompositorClock` volta na hora. Agora um quadro que volta
   em menos de 3 ms espera o vsync (`DwmFlush`). Medido: 995 quadros, ritmo 5,56 ms (180 fps), trabalho 0,5 ms.
 - **1.2 (20/12):** a espera do quadro é a peça `lv-relogio` (`LvFrameClock`); a trava de < 3 ms, que nasceu aqui, mora lá agora.
+- **1.2.1 (23/12):** a trava de um processo só passou a valer (peça `lv-processo`, P-061): antes o velho e o novo podiam ficar juntos.
