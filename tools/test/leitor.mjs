@@ -265,5 +265,7 @@ try {
   page?.close();
   if (first && first.exitCode === null) first.kill();
 }
+await sleep(800); // O motor solta os arquivos um instante depois.
+try { fs.rmSync(work, { recursive: true, force: true }); } catch { }
 console.log((bad ? `RUIM: ${bad}` : 'OK: tudo') + ` (${Math.round((performance.now() - began) / 1000)} s)`);
 process.exitCode = bad ? 1 : 0;
