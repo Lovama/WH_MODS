@@ -8,3 +8,5 @@ backups/
 release/
 __pycache__/
 desktop.ini
+# SDK do WebView2 (o tools/build-leitor.sh baixa e confere)
+leitor/sdk/

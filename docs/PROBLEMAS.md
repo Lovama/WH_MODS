@@ -10,6 +10,7 @@ Problema novo: o próximo número, no topo da tabela e no topo da lista. Status:
 
 | ID | Data | Mod | Problema | Status |
 |---|---|---|---|---|
+| P-053 | 22/12 | Leitor, Translucent Windows | O Leitor abria cinza-claro e com a barra de título clara quando havia algo branco atrás | resolvido |
 | P-052 | 22/12 | Media Island (suspeita) | O Explorer caiu uma vez ao trocar a ilha lv.24 pela lv.25 | monitorando |
 | P-051 | 22/12 | Media Island | Abrir o TIDAL pela ilha o deixava numa janela pequena e fora do centro | resolvido |
 | P-050 | 22/12 | Taskbar Smooth Motion, Avisos de vidro | TIDAL tocando sem o sinal de som na barra (e sem volume próprio) | resolvido |
@@ -64,6 +65,14 @@ Problema novo: o próximo número, no topo da tabela e no topo da lista. Status:
 | P-001 | 10–14/12 | Island, Instant Thumbnail Previews | Travamento ao ligar o PC; quedas do XAML | resolvido |
 
 ---
+
+### P-053 · O Leitor abria cinza-claro · resolvido
+- **Sintoma:** com uma janela branca atrás, ~400 ms de cinza-claro ao abrir (14% da luz do branco) e a barra de título #505050 no tema Sépia.
+- **Causa:** o Translucent Windows põe o vidro dele assim que o `CreateWindowEx` volta; a marca `LvOwnGlass` posta depois já não adianta.
+- **Solução:** a marca entra no `WM_NCCREATE`; a barra de título e a faixa da rolagem levam a cor do tema.
+- **Resultado:** a foto mais clara ao abrir tem 1,2% da luz do branco (o próprio texto); barra #1a1510, igual ao fundo.
+- **Como testar:** `python tools/test/leitor_tela.py`.
+- **Lição:** janela nova nossa com cor própria: `LvOwnGlass` no `WM_NCCREATE`, e testar com algo branco atrás.
 
 ### P-052 · Explorer caiu ao trocar a ilha · monitorando
 - **Sintoma:** 22/12 22:47:34, no instante em que a lv.25 entrou: 0xc0000409 (motivo 10: chamada para um endereço inválido) na linha da barra, vinda do

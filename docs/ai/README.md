@@ -35,3 +35,4 @@ Uma por mod. **Leia a ficha antes de abrir o código**: diz o arquivo, os gancho
 | [Window Motion (lv)](window-motion-lv.md) | `window-motion-lv` 1.0-lv.14 | Animações de janela pela GPU, travadas no monitor: abrir, minimizar, maximizar e fechar |
 | [Taskbar Styler (lv)](windows-11-taskbar-styler-lv.md) | `windows-11-taskbar-styler-lv` 1.11.2-lv.7 | Temas para a barra de tarefas do Windows 11, com o DockLike ajustado |
 | [Conversor e ferramentas](lv-convert.md) | `lv-convert` | conversões, palco, cartões das ferramentas, Espiar, cartão do Win+V |
+| [Leitor de .md](lv-leitor.md) | `lv-leitor` | programa à parte: lê .md com temas escuros (ficha toda à mão) |

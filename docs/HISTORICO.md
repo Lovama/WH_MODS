@@ -645,3 +645,14 @@ feio, pare com elas, parece um efeito vidro bugado".
 - **Media Island lv.26:** cantos de 8 px como a barra (eram 18), capa com 4, sem o brilho colorido embaixo da ilha. Instalada sem queda (mais uma troca
   limpa para o P-052).
 Ficou: nada. Push: não.
+## 22/12 (Leitor de .md; 23 h em diante)
+Pedido do dono: um app dele para ler `.md`, com foco em saúde ocular ("odeio fundos brancos"), sem pagar o Typora. Perguntas num formulário, plano, e "Pode
+construir".
+- **Leitor (lv) 1.0**, programa novo (`leitor/`): seis temas escuros (Sépia escura é o padrão), cores, fontes e medidas à escolha, temas próprios, atualiza
+  sozinho, índice, lista da pasta, Ctrl+F, volta onde parou. Ficha: `docs/ai/lv-leitor.md`.
+- Medido: 180 fps na rolagem (Sépia e Vidro), 0% de CPU parado, sem clarão ao abrir, os 49 `.md` do projeto sem defeito.
+- Instalado e registrado em "Abrir com" (cópia das chaves antigas em `backups/`).
+- **P-053:** a janela abria cinza-clara por causa do vidro do Translucent Windows.
+- **Erro meu:** o primeiro teste de fps media uma página que pulava sem animar (40 quadros em movimento de 483) e dava "180 fps". Agora o teste conta os
+  quadros em que a página andou.
+Ficou: o dono escolher o Leitor como padrão dos `.md` e dizer se o vidro do Windows serve. Push: não.

@@ -16,6 +16,7 @@ toma o PC começa por ela.
 | janelas, Explorer, atalhos | `rede.ps1`; a barra que se esconde: `barra_topo.py`; jogo em tela cheia: `foco.py --teste` |
 | vidro ao vivo | `bin/vidro.exe` e `cartao_parado.py` |
 | um laço, um timer, uma linha nova | `parado.py` (gasto com o PC parado) |
+| o Leitor de `.md` | `leitor.mjs` e depois `leitor_tela.py` |
 | algo no Explorer que abre e fecha | `janelas-fundo.ps1` (o que cada janela deixa) e `alcas.py` |
 
 ## Cartões e conversões
@@ -57,6 +58,8 @@ toma o PC começa por ela.
 | `captura.py` | A Captura instalada, do recorte ao arquivo, com mouse e teclado simulados | sim |
 | `avisos.py calar` · `avisos.py pesado [min]` | Ctrl + clique do meio; aviso de programa pesado (espera os minutos do mod) | sim · não |
 | `som_barra.py` · `risco.py` | O sinal de som ao lado do risco; o risco muda de tamanho sem passar do ponto | sim |
+| `node leitor.mjs [--exe x] [--fotos pasta]` | O Leitor inteiro: texto, segurança, busca, atualizar sozinho, temas, todos os `.md` do projeto, fps com a roda (~15 s) | sim |
+| `leitor_tela.py [--exe x] [--fotos pasta]` | O Leitor na tela: clarão ao abrir, vidro sobre branco, gasto parado (~20 s) | sim |
 | `som_fundo.py [vezes]` | O sinal de som em botões reciclados (P-049): programas minimizados e fotos da barra | não |
 | `desligar.py` | O cartão Desligar mostra quem segura (sempre em modo de teste) | sim |
 | `sobras.py [cartão]` · `sobras.py explorer` | O cartão devolve a placa de vídeo ao fechar? (P-047) | sim |

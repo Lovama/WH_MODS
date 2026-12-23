@@ -4,6 +4,14 @@ O que ainda falta olhar, **o mais novo em cima**. `[ ]` falta ver, `[x]` visto o
 `tools/test/` e não entra aqui. O dono não quer rodada guiada (DECISOES): ele marca quando quiser. As listas de cada versão até
 16/12 estão em `docs/TESTES-antigos.md` (só consulta).
 
+## 22/12, 23 h: Leitor de .md
+
+- [ ] **Padrão:** botão direito num `.md` › Abrir com › Escolher outro aplicativo › Leitor › Sempre.
+- [ ] **Sépia escura:** ler uns 20 minutos à noite: descansa? Muito fraco ou muito forte? Ajuste: Ctrl+vírgula › Escurecer mais, ou as cores.
+- [ ] **Tamanho e fonte:** 16 px, Segoe UI, ~70 letras por linha: agrada?
+- [ ] **Vidro ao vivo:** dá para ler bem por cima das suas janelas?
+- [ ] **Pausa a cada 20 minutos:** ajuda ou incomoda? (desliga no mesmo painel)
+
 ## 22/12 fim da noite: ilha, volume do app, fundo
 
 - [ ] **Fundo animado 1.1:** olhar uns 20 s: está vivo? Cansa ou dá tontura? Ajuste: Windhawk › Fundo animado › Nuvens de sombra e gás (%) e Velocidade.

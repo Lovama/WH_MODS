@@ -8,7 +8,7 @@
 - **Ganchos e escutas** (1):
   - 1783: `g_keyHook = SetWindowsHookExW(WH_KEYBOARD_LL, KeyboardProc, self, 0);`
 - **Mapa** (62 funções): 45 LvOnlyOne · 103 LvHandlerFailed · 130 LvThreadJob · 136 LvThreadStart · 152 LvThread · 165 capture · 166 directx · 167 direct3d11 · 174 LoadSettings · 206 LvFrameMeter · 306 IGraphicsCaptureItemInterop · 310 IDirect3DDxgiInterfaceAccess · 316 Gfx · 334 LvGfxNew · 339 FamilyExists · 350 EnsureGfx · 403 Rgba · 408 LvThemeValue · 416 ThemeGlass · 421 RefreshTheme · 435 LvGlassArea · 440 Capture · 468 LvGlassUse · 493 RequestBorderless · 523 LvGlassScreen · 536 LvGlassWatchScreen · 566 LvGlassJoinAccess · 580 LvLook · 582 LvGlassLook · 616 LvGlassProbe · 650 LvGlassDiffers · 673 OnFrame · 720 StopCapture · 747 StartCapture · 833 LvGlassFrame · 852 NowMs · 863 SinceMs · 874 EaseInOut · 881 Ease · 892 TargetBitmap · 901 Present · 927 Shortcut · 998 Fold · 1011 KeysOf · 1045 PressKeys · 1068 Phase · 1073 Line · 1079 Card · 1106 SetWaitable · 1112 Glass · 1115 Layout · 1167 DrawKeys · 1200 RenderContent · 1328 RenderBack · 1362 ReleaseVisuals · 1370 BuildVisuals · 1457 CurrentOpacity · 1463 AnimateOpacity · 1476 Redraw · 1482 Open · 1514 Close · 1524 Run · 1537 HitLine · 1547 CardWndProc · 1642 OnHoldTimer · 1647 OnCloseTimer · 1655 UiThread · 1720 ReleaseWinQuietly · 1731 KeyboardProc · 1779 KeysThread · 1790 Wh_ModInit · 1798 Wh_ModUninit · 1813 Wh_ModSettingsChanged
-- **Citado em:** `docs/CONEXOES.md`: 268 (Quem é o único — vários `explorer.exe` ()
+- **Citado em:** `docs/CONEXOES.md`: 269 (Quem é o único — vários `explorer.exe` ()
 
 <!-- /auto -->
 

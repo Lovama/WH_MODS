@@ -64,7 +64,7 @@
   - 2484–2491 (8): lv: the owner's curve everywhere (slow-fast-slow cubic, no o
   - 3120–3127 (8): LvNameMatches()
   - 34300–34307 (8): if (state.lvEntranceActive && !compositionFrame.Rows()) {
-- **Citado em:** `docs/CONEXOES.md`: 41 (Posição exata de um item — Explorer GPU), 91 (Vidro próprio — Translucent Windows) · `docs/TESTES.md`: 103 (Explorer GPU (lv) 1.2.3-lv.11: original ), 115 (Explorer GPU (lv) lv.10: vídeo na miniat), 135 (Explorer GPU (lv) lv.9: reabrir aba fech), 160 (Explorer GPU (lv) lv.8: pastas do mais n) · `docs/TESTES-antigos.md`: 41 (explorer-gpu-lv 1.1.1-lv.1 (curvas sem m), 57 (explorer-gpu-lv 1.1.1-lv.4 (tudo de uma ), 206 (context-menu-lv 1.0-lv.13 + explorer-gpu), 224 (Conexões (2026-12-12): Tema, Espiar com )
+- **Citado em:** `docs/CONEXOES.md`: 41 (Posição exata de um item — Explorer GPU), 91 (Vidro próprio — Translucent Windows) · `docs/TESTES.md`: 111 (Explorer GPU (lv) 1.2.3-lv.11: original ), 123 (Explorer GPU (lv) lv.10: vídeo na miniat), 143 (Explorer GPU (lv) lv.9: reabrir aba fech), 168 (Explorer GPU (lv) lv.8: pastas do mais n) · `docs/TESTES-antigos.md`: 41 (explorer-gpu-lv 1.1.1-lv.1 (curvas sem m), 57 (explorer-gpu-lv 1.1.1-lv.4 (tudo de uma ), 206 (context-menu-lv 1.0-lv.13 + explorer-gpu), 224 (Conexões (2026-12-12): Tema, Espiar com )
 
 <!-- /auto -->
 

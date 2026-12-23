@@ -316,7 +316,7 @@ def painel():
         if n:
             out.append(f'Falta o dono ver: {n} itens em docs/TESTES.md (não oferecer rodada guiada; ver DECISOES)')
     # Painel velho: um mod mudou depois da última vez que o PLANO mudou.
-    last_mod, _ = run(['git', 'log', '-1', '--format=%ct', '--', 'mods', 'converter', 'fundo'])
+    last_mod, _ = run(['git', 'log', '-1', '--format=%ct', '--', 'mods', 'converter', 'fundo', 'leitor'])
     last_plan, _ = run(['git', 'log', '-1', '--format=%ct', '--', 'docs/PLANO.md'])
     if last_mod.strip() and last_plan.strip() and int(last_mod) > int(last_plan):
         out.append('PAINEL VELHO: um mod mudou depois do último commit do docs/PLANO.md; atualize o painel')

@@ -17,7 +17,7 @@ Antes de sugerir ou investigar qualquer coisa: `python tools/jafeito.py <palavra
 
 ## Estado
 
-30 mods do Windhawk (um deles liga o fundo animado) + o conversor (`lv-convert`), todos instalados e medidos: nenhum defeito
+30 mods do Windhawk (um deles liga o fundo animado) + o conversor (`lv-convert`) + o Leitor de `.md` (`lv-leitor`), todos instalados e medidos: nenhum defeito
 conhecido nosso. A revisão geral de 21/12 mudou 18 mods e o conversor (HISTORICO; P-019 a P-033) e criou o `battle-sound-lv`. Se
 um estranhar: `python tools/versoes.py voltar <id>`.
 
@@ -39,6 +39,7 @@ Pronto. Palavras dele em `DECISOES.md` ("Lote de 22/12").
 
 ## Espera o dono
 
+- **Leitor (lv):** escolher como padrão dos `.md` (o Windows só deixa ele mesmo) e dizer se o vidro do Windows serve (DECISOES, "Leitor de .md").
 - **Reiniciar o PC uma vez (P-029):** a paginação de 4 GB só vale depois disso. Conferir a linha "Último desligamento" do `saude.py` a partir do
   segundo.
 - **Ideias 84, 85, 88 e 89** (IDEIAS.md): sugeridas em 22/12, não marcadas. Não repetir sem motivo novo.
@@ -71,6 +72,7 @@ Feito, recusado ou decidido; detalhes em `PROBLEMAS.md` e `DECISOES.md`.
 
 ## Últimas sessões (detalhes no HISTORICO)
 
+- **22/12, 23 h em diante:** programa novo, o Leitor (lv): `.md` em temas escuros, 180 fps (P-053).
 - **22/12, 23 h:** ilha lv.26: cantos de 8 px como a barra, sem o brilho colorido que vazava.
 - **22/12 fim da noite:** som do TIDAL na barra (P-050), volume do app em cima da miniatura, ilha lv.25 (clique abre o app maximizado, P-051), fundo
   animado 1.1 mais vivo. O Explorer caiu uma vez na troca da ilha (P-052, monitorando).

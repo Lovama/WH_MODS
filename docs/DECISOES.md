@@ -127,6 +127,17 @@ Escolheu 66, 67, 69, 70, 71 e 72, "faça o que achar melhor". Não marcou 68, 73
 - **Aviso da partida:** "refazer... eu perdi uma partida". Um aviso perdido custa a partida: melhor avisar demais (cedo, em todas as saídas, repetindo)
   do que de menos. Cada parte se desliga nas configurações.
 
+## Leitor de .md (22/12, formulário)
+
+- **Programa próprio, só para ler:** "editar uso VSCode". Não quer pagar o Typora.
+- **Saúde ocular em primeiro lugar:** "odeio aquele branco, meu quarto nunca fica tão claro". Sépia escura "seria o mais saudável para os meus olhos"; também
+  Preto OLED, Cinza-escuro, Azul-noite e Vidro ao vivo.
+- **Quis:** cores de cada parte, fontes, medidas, salvar temas; atualizar sozinho, índice, lista da pasta, Ctrl+F, voltar onde parou.
+- **Não marcou (não fazer sem ele pedir):** Mermaid e fórmulas, abas, busca na pasta inteira, copiar código, tarefas clicáveis, imagem de fundo, tema por
+  pasta, Espiar formatado.
+- **Prioridade:** "mostrar tudo perfeitamente... mas obviamente deixe em 180fps, vsync".
+- **À espera dele:** o vidro do Leitor é o acrílico do Windows, para a janela aparecer nas capturas (o vidro da casa a esconderia).
+
 ## Escolhas por mod
 
 - **Desktop Marquee:** atraso 50, fade 150, velocidade 100, ajustados por ele (19/12). **Não mexer.**

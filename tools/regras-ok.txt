@@ -232,3 +232,4 @@ mods/battle-sound/battle-sound-lv.wh.cpp|timer|if (g_borderless < 2) SetTimer(hw
 tools/test/src/pasta.cpp|timer|else if (what == L"digita") for (wchar_t c : arg) { PostMessageW(pane, WM_CHAR, c, 1); Sleep(40); }
 tools/test/src/pasta.cpp|timer|else if (what == L"tecla") { DWORD_PTR r; SendMessageTimeoutW(pane, WM_KEYDOWN, _wtoi(arg.c_str()), 1, SMTO_ABORTIFHUNG, 3000, &r); Sleep(40); }
 mods/night/night-lv.wh.cpp|timer|if (g_borderless < 2) SetTimer(hwnd, kAskTimer, 30, nullptr);
+leitor/lv-leitor.cpp|jogo|if (IsIconic(use->hwnd)) ShowWindow(use->hwnd, SW_RESTORE);

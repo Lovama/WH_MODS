@@ -150,6 +150,7 @@ converter/lv-convert.cpp conversor + Espiar (um arquivo, duas saídas:
                          lv-convert.exe e lv-stage.dll com LV_STAGE_DLL)
 converter/tools/*.inc    ferramentas e cartões (ui.inc é a base; ver a ficha lv-convert)
 fundo/lv-fundo.cpp       o fundo animado (programa à parte; tools/build-fundo.sh; MEDIDAS.md)
+leitor/                  o Leitor de .md (programa à parte, WebView2; tools/build-leitor.sh; ficha lv-leitor)
 tools/                   check, install, build-converter, conflicts, upstream-check,
                          seed_settings, where (índice), ficha (fichas da IA),
                          regras (fiscal), verify (depois de instalar), saude (estado),

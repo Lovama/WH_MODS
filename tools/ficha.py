@@ -263,6 +263,8 @@ def main(argv):
             stale.append('lv-convert')
         index.append('| [Conversor e ferramentas](lv-convert.md) | `lv-convert` | conversões, palco, cartões das ferramentas, Espiar, cartão do Win+V |')
     if not argv:
+        index.append('| [Leitor de .md](lv-leitor.md) | `lv-leitor` | programa à parte: lê .md com temas escuros (ficha toda à mão) |')
+    if not argv:
         readme = os.path.join(OUT, 'README.md')
         body = ('# Fichas para a IA\n\nUma por mod. **Leia a ficha antes de abrir o código**: diz o arquivo, os ganchos, '
                 'o mapa com linhas, o que mudou em relação ao original e as notas (decisões do dono, armadilhas, '

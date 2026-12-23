@@ -10,7 +10,7 @@
   - 2768: `WindhawkUtils::SetFunctionHook(wndProc, InputSiteWindowProc_Hook, &InputSiteWindowProc_Original);`
   - 2803: `WindhawkUtils::SetFunctionHook(p, CreateWindowInBand_Hook, &CreateWindowInBand_Original);`
 - **Mapa** (96 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/glass-osd/glass-osd-lv.wh.cpp`): 93 LvFullScreen · 181 LvHandlerFailed · 214 LvThreadStart · 230 LvThread · 445 LvGfxNew · 519 LvThemeValue · 579 LvGlassUse · 634 LvGlassScreen · 647 LvGlassWatchScreen · 677 LvGlassJoinAccess · 693 LvGlassLook · 727 LvGlassProbe · 761 LvGlassDiffers · 944 LvGlassFrame · 2713 InputSiteWindowProc_Hook · 2756 HookInputSite · 2773 HookExistingTaskbar · 2785 CreateWindowInBand_Hook · 2799 Wh_ModInit · 2817 Wh_ModAfterInit · 2821 Wh_ModUninit · 2837 Wh_ModSettingsChanged
-- **Citado em:** `docs/CONEXOES.md`: 266 (Quem é o único — vários `explorer.exe` ()
+- **Citado em:** `docs/CONEXOES.md`: 267 (Quem é o único — vários `explorer.exe` ()
 
 <!-- /auto -->
 

@@ -91,6 +91,7 @@ vidro: as que têm a propriedade `LvOwnGlass` e as classes que começam com
 `ContextMenuLv`, `LvConvert`, `ExplorerGpuLv`, `local@explorer-gpu-lv`,
 `WindhawkIslandMedia`, `MagicPointer`, `ModernRunLv`,
 `WindhawkModernRunFluentMenu`, `WindowMotionLv`, `WindhawkFlip3D` e `LvPeek`.
+A propriedade tem de entrar no `WM_NCCREATE`: ele age assim que o `CreateWindowEx` volta (P-053).
 
 ## Espiar com Espaço — lv-stage.dll
 

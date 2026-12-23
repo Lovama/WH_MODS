@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https: data:; base-uri 'none'; form-action 'none'">
+<meta name="color-scheme" content="dark">
+<title>Leitor</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="app.css">
+</head>
+<body tabindex="-1">
+<header id="bar">
+  <button class="icon" id="b-files" title="Arquivos da pasta (Ctrl+B)" aria-label="Arquivos da pasta">&#xE8B7;</button>
+  <button class="icon" id="b-back" title="Voltar (Alt+←)" aria-label="Voltar" hidden>&#xE72B;</button>
+  <div id="where"></div>
+  <button class="icon" id="b-open" title="Abrir arquivo (Ctrl+O)" aria-label="Abrir arquivo">&#xE8E5;</button>
+  <button class="icon" id="b-find" title="Buscar (Ctrl+F)" aria-label="Buscar">&#xE721;</button>
+  <button class="icon" id="b-look" title="Aparência (Ctrl+,)" aria-label="Aparência">&#xE790;</button>
+  <button class="icon" id="b-outline" title="Índice (Ctrl+I)" aria-label="Índice">&#xE8FD;</button>
+</header>
+<nav id="files" class="side left" aria-label="Arquivos da pasta" inert>
+  <div class="head"><span id="root"></span><button class="icon" id="b-up" title="Pasta de cima" aria-label="Pasta de cima">&#xE74A;</button></div>
+  <input id="filter" type="text" placeholder="Filtrar arquivos" aria-label="Filtrar arquivos" spellcheck="false">
+  <div id="list" class="scroll"></div>
+</nav>
+<main id="page"><article id="doc"></article></main>
+<nav id="outline" class="side right" aria-label="Índice" inert>
+  <div class="head"><span>Índice</span></div>
+  <div id="toc" class="scroll"></div>
+</nav>
+<div id="find" role="search" hidden>
+  <input id="q" type="text" placeholder="Buscar no arquivo" aria-label="Buscar no arquivo" spellcheck="false">
+  <span id="count" aria-live="polite"></span>
+  <button class="icon" id="f-prev" title="Anterior (Shift+Enter)" aria-label="Anterior">&#xE70E;</button>
+  <button class="icon" id="f-next" title="Próximo (Enter)" aria-label="Próximo">&#xE70D;</button>
+  <button class="icon" id="f-close" title="Fechar (Esc)" aria-label="Fechar a busca">&#xE8BB;</button>
+</div>
+<aside id="look" aria-label="Aparência" inert></aside>
+<div id="toasts" aria-live="polite"></div>
+<div id="dim"></div>
+<script src="lib/markdown-it.umd.min.js"></script>
+<script src="lib/purify.min.js"></script>
+<script src="lib/highlight.min.js"></script>
+<script src="lib/highlight-extra.min.js"></script>
+<script src="themes.js"></script>
+<script src="markdown.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
