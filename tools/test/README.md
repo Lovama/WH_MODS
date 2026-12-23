@@ -73,6 +73,7 @@ toma o PC começa por ela.
 | `som_fundo.py [vezes]` | O sinal de som em botões reciclados (P-049): programas minimizados e fotos da barra | não |
 | `desligar.py` | O cartão Desligar mostra quem segura (sempre em modo de teste) | sim |
 | `executar.py [voltas]` | O Executar (Win+R) abre e some no tempo certo e não deixa nada no Explorer? | sim |
+| `zip_fora.py [tar]` | Extrair aqui: um .zip malicioso não grava nem apaga nada fora da pasta (P-069) | não |
 | `sobras.py [cartão]` · `sobras.py explorer` | O cartão devolve a placa de vídeo ao fechar? (P-047) | sim |
 | `rolagem.py` | A captura com rolagem numa página de verdade no Edge: cada faixa uma vez, na ordem (~40 s) | sim |
 | `gravacao.py` | Vídeo e GIF da Captura com cores conhecidas, comuns e HDR (antes: `build.sh cores`) | sim |

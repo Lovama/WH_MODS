@@ -706,3 +706,5 @@ do PC, não me peça nada, faça tudo sozinho, audite tudo por favor". O mapa e 
 - **Conferidos sem defeito:** as peças `shared/` e o resto do Taskbar Styler.
 - **Pequenos que eu tinha anotado:** Executar lv.10, Marquee lv.11 e miniaturas lv.4 (sair limpo, P-062); Window Motion lv.18 (devolve a placa); conversor:
   "Organizar" sem pasta vazia, "Reduzir" não regrava o que já cabe, a pastilha das abas em 50 ms. Teste novo: `executar.py`.
+- **Erro meu, sério (P-069):** a troca do `tar.exe` pela biblioteca deixou, por cerca de meia hora, um .zip malicioso gravar fora da pasta. Achei relendo a noite
+  inteira, provei, consertei e instalei; teste novo `zip_fora.py`. Nenhum .zip foi extraído pelo dono nesse intervalo.

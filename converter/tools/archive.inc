@@ -31,6 +31,8 @@ struct ArcLib {
     void (*entry_copy_pathname_w)(Entry*, const wchar_t*);
     const wchar_t* (*entry_pathname_w)(Entry*);
     const char* (*entry_pathname)(Entry*);
+    const wchar_t* (*entry_hardlink_w)(Entry*);
+    void (*entry_copy_hardlink_w)(Entry*, const wchar_t*);
     void (*entry_set_size)(Entry*, long long);
     void (*entry_set_filetype)(Entry*, unsigned int);
     unsigned short (*entry_filetype)(Entry*);
@@ -84,6 +86,8 @@ private:
         LV_ARC(entry_copy_pathname_w);
         LV_ARC(entry_pathname_w);
         LV_ARC(entry_pathname);
+        LV_ARC(entry_hardlink_w);
+        LV_ARC(entry_copy_hardlink_w);
         LV_ARC(entry_set_size);
         LV_ARC(entry_set_filetype);
         LV_ARC(entry_filetype);
@@ -260,6 +264,30 @@ bool ArcZip(const ArcLib& lib, const std::vector<std::wstring>& files, const std
     return true;
 }
 
+// O nome de dentro do arquivo, sempre dentro da pasta (P-069): sem unidade, sem barra no começo e sem ":". Vazio se tem ".." ou não
+// sobra nada. A biblioteca só recusa "C:\" e "..": um nome como "/Users/fulano/foto.jpg" ela gravava por cima do arquivo de verdade.
+std::wstring ArcInside(std::wstring n) {
+    std::replace(n.begin(), n.end(), L'\\', L'/');
+    size_t at = 0;
+    while (at < n.size()) {
+        const wchar_t c = n[at], c2 = at + 1 < n.size() ? n[at + 1] : 0;
+        if (c == L'/') at++;
+        else if ((c == L'?' || c == L'.') && c2 == L'/') at += 2;
+        else if (((c >= L'a' && c <= L'z') || (c >= L'A' && c <= L'Z')) && c2 == L':') at += 2;
+        else break;
+    }
+    n.erase(0, at);
+    for (size_t i = 0; i < n.size();) {
+        const size_t end = std::min(n.find(L'/', i), n.size());
+        // O Windows ignora pontos e espaços no fim de um nome: ".. " também sobe.
+        const std::wstring part = n.substr(i, end - i);
+        if (part.starts_with(L"..") && part.find_first_not_of(L". ") == part.npos) return {};
+        i = end + 1;
+    }
+    std::replace(n.begin(), n.end(), L':', L'_');
+    return n;
+}
+
 // Extrai em `folder` (vazia, criada por quem chama). `saved` e `lost`: arquivos que saíram e que não saíram.
 bool ArcUnzip(const ArcLib& lib, const std::wstring& in, const std::wstring& folder, size_t index, size_t total, size_t& saved,
               size_t& lost, std::wstring& err) {
@@ -309,7 +337,20 @@ bool ArcUnzip(const ArcLib& lib, const std::wstring& in, const std::wstring& fol
             // Nome que nem a biblioteca entende: sai com um nome qualquer, não some.
             lib.entry_copy_pathname_w(e, (L"arquivo " + std::to_wstring(saved + lost + 1)).c_str());
         }
-        const std::wstring name = lib.entry_pathname_w(e) ? lib.entry_pathname_w(e) : L"?";
+        const std::wstring asked = lib.entry_pathname_w(e) ? lib.entry_pathname_w(e) : L"?", name = ArcInside(asked);
+        if (name.empty()) {
+            if (file || asked.find(L"..") != asked.npos) note(asked + L": o caminho sai da pasta");
+            continue;  // "/" ou "./": a própria pasta.
+        }
+        if (name != asked) lib.entry_copy_pathname_w(e, name.c_str());
+        if (const wchar_t* link = lib.entry_hardlink_w(e)) {  // O mesmo conteúdo de outro item: só de um daqui de dentro.
+            const std::wstring to = ArcInside(link);
+            if (to.empty()) {
+                note(name + L": o caminho sai da pasta");
+                continue;
+            }
+            lib.entry_copy_hardlink_w(e, to.c_str());
+        }
         if (lib.entry_is_encrypted(e)) locked = true;
         if (lib.write_header(disk.get(), e) < ArcLib::kWarn) {
             note(name + L": " + ArcError(lib, disk.get()));

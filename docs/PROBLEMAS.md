@@ -10,6 +10,7 @@ Problema novo: o próximo número, no topo da tabela e no topo da lista. Status:
 
 | ID | Data | Mod | Problema | Status |
 |---|---|---|---|---|
+| P-069 | 23/12 | lv-convert | "Extrair aqui" gravava por cima de um arquivo fora da pasta, se o .zip trouxesse um caminho completo (defeito de 2 h de vida) | resolvido |
 | P-068 | 23/12 | Fundo animado | O fundo podia cair quando o driver da placa é trocado, e sumia se um desligamento fosse cancelado | resolvido (parte só revista) |
 | P-067 | 23/12 | lv-convert | "Caber em 10 MB" dizia que coube quando não coube; e o GIF de gravação de tela saía acelerado | resolvido |
 | P-066 | 23/12 | lv-convert | Renomear: um arquivo em uso no meio de uma troca de nomes deixava os outros com um nome provisório | resolvido |
@@ -80,6 +81,16 @@ Problema novo: o próximo número, no topo da tabela e no topo da lista. Status:
 | P-001 | 10–14/12 | Island, Instant Thumbnail Previews | Travamento ao ligar o PC; quedas do XAML | resolvido |
 
 ---
+
+### P-069 · Extrair podia mexer num arquivo fora da pasta · resolvido
+- **Sintoma:** nenhum visto pelo dono; achado por mim ao reler as mudanças da noite, e provado: um .zip com um nome começando por `/` (`/Users/...`) gravava
+  por cima do arquivo verdadeiro desse caminho; estragado, o apagava. Valeu das 2h34 às 3h de 23/12, a versão que trocou o `tar.exe` pela biblioteca (P-065).
+- **Causa:** pedi à biblioteca para recusar caminhos absolutos, e no Windows ela só recusa os com unidade (`C:\`). O `tar.exe` limpava o nome antes; eu não.
+- **Solução:** `ArcInside`: todo nome perde a unidade e a barra do começo, e um com `..` é recusado com aviso; o mesmo para os elos (`hardlink`) de um .tar.
+- **Resultado:** 33 casos (.zip e .tar, bons e estragados, `/`, `C:\`, `\\?\`, `..`, atalhos de arquivo e de pasta): 7 falhavam, agora 0.
+- **Como testar:** `python tools/test/zip_fora.py` (não toma a tela).
+- **Lição:** ao trocar uma ferramenta pronta por uma biblioteca, listar o que ela fazia calada (aqui, a segurança dos nomes) e testar com um arquivo hostil
+  antes de instalar.
 
 ### P-068 · O fundo não aguentava a troca do driver nem um desligamento cancelado · resolvido (parte só revista)
 - **Sintoma:** nenhum relatado; achado lendo o código.

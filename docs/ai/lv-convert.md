@@ -3,7 +3,7 @@
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
 - **`converter/lv-convert.cpp`** (5894 linhas, 194 funções): 127 LvThemeValue · 2270 RunTar · 3654 RunLoop · 4251 RunOptions · 5313 RunStage
-- **`converter/tools/archive.inc`** (354 linhas, 5 funções): 9 ArcLib · 109 ArcError · 119 AlreadyPacked · 129 ArcItem · 137 ArcCollect · 171 ArcZip · 264 ArcUnzip
+- **`converter/tools/archive.inc`** (395 linhas, 6 funções): 9 ArcLib · 113 ArcError · 123 AlreadyPacked · 133 ArcItem · 141 ArcCollect · 175 ArcZip · 269 ArcInside · 292 ArcUnzip
 - **`converter/tools/clip.inc`** (745 linhas, 41 funções): 15 ClipItem · 22 ClipUtf8 · 30 ClipWide · 38 ClipRead · 54 ClipWrite · 69 ClipLock · 82 ClipSplit · 93 ClipLoad · 132 ClipSave · 140 ClipExt · 142 ClipStamp · 149 ClipThumbJob · 157 ClipThumbThread · 193 ClipUi · 709 ClipPasteInto · 729 RunClip
 - **`converter/tools/dupes.inc`** (837 linhas, 30 funções): 11 DupFile · 18 DupScan · 31 HashFile · 53 IsSimilarImage · 62 ListDupFiles · 123 DupWorker · 222 WicSourceTransform · 234 PhotoHash · 296 SimilarWorker · 399 DupLine · 406 DupView · 420 DupesUi · 822 RunDupes
 - **`converter/tools/locks.inc`** (968 linhas, 39 funções): 11 LockFound · 21 LockShared · 35 CollectFiles · 70 ProcessPath · 81 IsDriveRoot · 86 DriveText · 95 DosPath · 109 VetoFromLog · 149 SysHandle · 159 SysHandles · 165 PathAsker · 192 HandleCache · 202 ScanHandles · 291 Narrow · 296 Widen · 304 HandleHelper · 326 HandleFeed · 399 FileDescription · 412 DiskPoller · 537 CloseFolderWindowsOn · 570 LockPoller · 655 LockRow · 667 CloseWindowsOf · 687 LocksUi · 959 RunLocks
@@ -139,3 +139,5 @@ pelo Win+V do mod `clipboard-lv`, com `--near` (abaixo do cursor de texto) e
 - **23/12: três pequenos.** "Organizar pasta" não deixa uma pasta nova vazia quando o arquivo está preso (provado: velha deixava `Imagens` vazia); "Reduzir para
   1920 px" não regrava uma imagem que já cabe no mesmo formato (só perdia qualidade), diz "A imagem já tem até 1920 px"; a pastilha das abas de um cartão
   anda em 50 ms (eram 160), pela regra do mouse. 21 conversões e 16 cartões OK (179 fps).
+- **23/12: nomes que saem da pasta (P-069).** `ArcInside` no `archive.inc`: a opção "sem caminho absoluto" da libarchive só vale para `C:\` no Windows. Todo nome
+  de dentro de um arquivo passa por ele antes de gravar ou apagar. Teste: `tools/test/zip_fora.py`.
