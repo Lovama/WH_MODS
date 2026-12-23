@@ -2,7 +2,7 @@
 // @id              desktop-marquee-fade-lv
 // @name            Desktop Marquee (lv)
 // @description     Retângulo de seleção da área de trabalho na sua cor de destaque, com fade suave ao soltar
-// @version         1.0.0-lv.10
+// @version         1.0.0-lv.11
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
@@ -295,8 +295,10 @@ DWORD WINAPI FadeTickerProc(LPVOID) {
             continue;
         }
         if (!clock.Wait(g_fadeStop)) break;
-        if (!g_fadeTickPending.exchange(true) && g_hManagerWnd)
-            PostMessageW(g_hManagerWnd, WM_FADE_TICK, 0, 0);
+        // lv.11: a post that fails must not leave the tick pending, or the fade would stop there forever.
+        if (!g_fadeTickPending.exchange(true) &&
+            !(g_hManagerWnd && PostMessageW(g_hManagerWnd, WM_FADE_TICK, 0, 0)))
+            g_fadeTickPending.store(false);
     }
     return 0;
 }
@@ -827,7 +829,7 @@ LRESULT CALLBACK MouseHookProc(int nCode, WPARAM wParam, LPARAM lParam) {
             // Asynchronous pre-check: post the click point to the manager
             // window for desktop-ownership and icon-hit validation.
             POINT* ppt = new POINT{pMouse->pt.x, pMouse->pt.y};
-            PostMessageW(g_hManagerWnd, WM_PRECHECK_START, 0, (LPARAM)ppt);
+            if (!PostMessageW(g_hManagerWnd, WM_PRECHECK_START, 0, (LPARAM)ppt)) delete ppt;
 
         } else if (wParam == WM_LBUTTONUP && g_isDragging.load()) {
             g_isDragging.store(false);
@@ -842,8 +844,8 @@ LRESULT CALLBACK MouseHookProc(int nCode, WPARAM wParam, LPARAM lParam) {
 
                     AnimPayload* payload = new AnimPayload;
                     payload->rc = {left, top, left + w, top + h};
-                    PostMessageW(g_hManagerWnd, WM_START_ANIMATION,
-                                 0, (LPARAM)payload);
+                    if (!PostMessageW(g_hManagerWnd, WM_START_ANIMATION, 0, (LPARAM)payload))
+                        delete payload;
                 }
             }
         }
@@ -978,15 +980,19 @@ void Wh_ModUninit() {
         WaitForSingleObject(g_fadeThread, INFINITE);
         CloseHandle(g_fadeThread);
     }
-    if (g_fadeWake) CloseHandle(g_fadeWake);
-    if (g_fadeStop) CloseHandle(g_fadeStop);
-    if (g_dwThreadId)
-        PostThreadMessageW(g_dwThreadId, WM_QUIT, 0, 0);
     if (g_hThread) {
+        // lv.11: right after starting the thread may have no message queue yet; the WM_QUIT is posted again until it
+        // takes (it was sent once, and the wait below never ended).
+        while (!PostThreadMessageW(g_dwThreadId, WM_QUIT, 0, 0) &&
+               WaitForSingleObject(g_hThread, 10) == WAIT_TIMEOUT) {
+        }
         // Wait unconditionally: the teardown is quick, and a timed-out wait
         // would unload the DLL while the worker thread is still executing
         // WndProc code that lives in it — a guaranteed crash.
         WaitForSingleObject(g_hThread, INFINITE);
         CloseHandle(g_hThread);
     }
+    // The worker still wakes the fade clock until it ends: these go last.
+    if (g_fadeWake) CloseHandle(g_fadeWake);
+    if (g_fadeStop) CloseHandle(g_fadeStop);
 }

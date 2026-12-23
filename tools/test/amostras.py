@@ -3,7 +3,7 @@
   python tools/test/amostras.py          gera o que faltar (ffmpeg para vídeo, áudio e fotos)
   python tools/test/amostras.py --novo   apaga a pasta das amostras (Lixeira não: são geradas) e gera de novo
 
-Conteúdo: foto.jpg, foto.png (com EXIF de teste), video.mp4 (3 s com som), musica.mp3, texto.txt,
+Conteúdo: foto.jpg, foto.png (com EXIF de teste), grande.png, video.mp4 (3 s com som), musica.mp3, texto.txt,
 doc.pdf (1 página), pacote.zip, lote\\ (3 arquivos para renomear), bagunca\\ (para organizar) e
 duplicados\\ (dois iguais e um diferente). cartoes.ps1 usa estes caminhos.
 """
@@ -47,6 +47,8 @@ def make():
         ff('-f', 'lavfi', '-i', 'sine=frequency=330:duration=4', '-metadata', 'title=Amostra lv', p('musica.mp3'))
     if not os.path.exists(p('foto.png')):
         ff('-f', 'lavfi', '-i', 'testsrc2=size=1600x1000', '-frames:v', '1', p('foto.png'))
+    if not os.path.exists(p('grande.png')):
+        ff('-f', 'lavfi', '-i', 'testsrc2=size=2400x1500', '-frames:v', '1', p('grande.png'))
     if not os.path.exists(p('foto.jpg')):
         ff('-f', 'lavfi', '-i', 'mandelbrot=size=1600x1000', '-frames:v', '1', '-q:v', '3',
            '-metadata', 'comment=Amostra lv', p('foto.jpg'))

@@ -38,7 +38,7 @@ struct OrganizeUi : ToolUi {
     int hotRow = -1, hotBtn = 0;
     Button cancel, go;
     std::shared_ptr<FileOpJob> job;
-    std::vector<std::wstring> made;
+    std::vector<std::wstring> made, created;  // As pastas que recebem arquivos; destas, as que nós criamos.
     static constexpr float kTop = 70, kRowH = 40;
 
     void Scan() {
@@ -101,6 +101,9 @@ struct OrganizeUi : ToolUi {
         const float s = t.s;
         auto& dc = t.dc;
         if (job && job->done) {
+            // Nada foi para lá (um arquivo em uso, cancelado): a pasta nova sai. RemoveDirectory só apaga uma vazia.
+            for (const auto& dir : created)
+                if (RemoveDirectoryW(dir.c_str())) std::erase(made, dir);
             if (job->ok) SelectInOpenWindows(made);
             job.reset();
             ToolClose();
@@ -203,12 +206,14 @@ struct OrganizeUi : ToolUi {
         };
         std::vector<MoveJob> moves;
         made.clear();
+        created.clear();
         for (int c : shown) {
             if (!groups[c].on) continue;
             const std::wstring dest = folder + L"\\" + kOrgCategories[c].folder;
             const DWORD a = GetFileAttributesW(dest.c_str());
-            if (a == INVALID_FILE_ATTRIBUTES) CreateDirectoryW(dest.c_str(), nullptr);
-            else if (!(a & FILE_ATTRIBUTE_DIRECTORY)) continue;  // Um arquivo com esse nome: pula.
+            if (a == INVALID_FILE_ATTRIBUTES) {
+                if (CreateDirectoryW(dest.c_str(), nullptr)) created.push_back(dest);
+            } else if (!(a & FILE_ATTRIBUTE_DIRECTORY)) continue;  // Um arquivo com esse nome: pula.
             made.push_back(dest);
             for (const auto& f : groups[c].files) moves.push_back({f, dest});
         }

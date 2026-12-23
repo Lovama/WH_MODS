@@ -2,7 +2,7 @@
 // @id              window-motion-lv
 // @name            Window Motion (lv)
 // @description     Animações de janela pela GPU, travadas no monitor: abrir, minimizar, maximizar e fechar
-// @version         1.0-lv.17
+// @version         1.0-lv.18
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         *
@@ -2041,6 +2041,9 @@ void ReleaseGraphics() {
         item->snapshot.Reset();
         item->snapshotBrush.Reset();
     }
+    // lv.18: without this Commit the compositor keeps the whole device alive (P-047).
+    if (g_gfx.target) g_gfx.target->SetRoot(nullptr);
+    if (g_gfx.dcomp) g_gfx.dcomp->Commit();
     g_gfx = Graphics{.failed = g_gfx.failed};
 }
 

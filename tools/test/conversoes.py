@@ -78,7 +78,8 @@ CASES = [
     ('heic', [s('foto.jpg')], '.heic', magic(b'ftyp', offset=4)),
     ('pdf', [s('foto.jpg')], '.pdf', magic(b'%PDF')),
     ('fit1280', [s('foto.jpg')], '.jpg', image(lambda z: max(z) == 1280)),
-    ('fit1920', [s('foto.png')], '.png', image(lambda z: max(z) <= 1920)),
+    ('fit1920', [s('grande.png')], '.png', image(lambda z: z == (1920, 1200))),
+    ('fit1920', [s('foto.png')], 'recusa', None, 'já cabe'),  # 1600 px: nada é gravado
     ('strip', [s('foto.jpg')], '.jpg', image()),
     ('png', [s('doc.pdf')], '.png', both(magic(b'\x89PNG'), image()), 'pdf→png'),
     # Compactar precisa de um PDF pesado: o da foto, feito pelo caso 'pdf' acima (a amostra tem 585 bytes
@@ -130,6 +131,8 @@ def run(case, i):
     made = []
     for root, _, files in os.walk(out):
         made += [os.path.join(root, f) for f in files]
+    if ext == 'recusa':
+        return label, code != 0 and not made, f'saiu com {code}, {len(made)} arquivo(s) gravado(s)'
     if code != 0:
         return label, False, f'saiu com {code} em {secs:.1f} s'
     if target == 'unzip':
@@ -150,7 +153,7 @@ def main(argv):
     if not os.path.exists(EXE):
         print(f'sem o conversor em {EXE} (tools/build-converter.sh)')
         return 2
-    if not os.path.isdir(SAMPLES):
+    if not os.path.exists(s('grande.png')):
         subprocess.run([sys.executable, os.path.join(os.path.dirname(__file__), 'amostras.py')])
     if os.path.isdir(OUT):
         to_recycle_bin(OUT)  # a rodada anterior, se sobrou

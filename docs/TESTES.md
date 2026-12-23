@@ -9,6 +9,7 @@ O que ainda falta olhar, **o mais novo em cima**. `[ ]` falta ver, `[x]` visto o
 - [ ] **Compactar em .zip / Extrair aqui** com um nome com emoji (antes falhava).
 - [ ] **Caber em 10 MB** com um vídeo de mais de 10 minutos: o aviso diz "Ficou com X MB".
 - [ ] **Pasta com vídeos em ícones grandes:** passar o mouse num vídeo e sair: não engasga mais?
+- [ ] **Conversor:** nos cartões com abas (Opções, Desenhar), a escolha responde na hora?
 - [ ] **Ilha:** a luz do mouse acende e apaga na hora; clicar e soltar fora não a faz crescer; os textos em português.
 
 ## 22/12, 23 h: Leitor de .md

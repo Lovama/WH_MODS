@@ -2,15 +2,15 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **Arquivo:** `mods/modern-run-dialog-ui/modern-run-dialog-ui-lv.wh.cpp` (18743 linhas) · versão 7.0.1.0-lv.9 · roda em `explorer.exe`
+- **Arquivo:** `mods/modern-run-dialog-ui/modern-run-dialog-ui-lv.wh.cpp` (18748 linhas) · versão 7.0.1.0-lv.10 · roda em `explorer.exe`
 - **O que faz:** Executar (Win+R) moderno e opaco, desenhado pela GPU, com histórico, sugestões e comandos próprios
 - **Configurações** (43): `appearanceGroup`, `themePreset`, `colorMode`, `customBgColor`, `customCornerRadius`, `innerCornerRadius`, `customBackgroundPath`, `backgroundOpacityPercent`, `language`, `windowBordersGroup`, `customBorderColor`, `windowBorderMode`, `layoutGroup`, `dialogPosition`, `rememberPosition`, `dialogLayout`, `dialogWidthPreset`, `customDialogWidth`, `customBarHeight`, `customFontSize`, `uiScalePercent`, `actionButtonsGroup`, `hideBrowse`, `hideRun`, `hideClose`, `hideSettings`, `historyBehaviorGroup`, `maxHistoryItems`, `visibleHistoryRows`, `showTimestamp`, `clearInitialInput`, `clearStoredHistory`, `taskbarClickAction`, `closeOnClickOutside`, `runAsAdmin`, `adminIndicatorPlacement`, `ctrlEnterSwitchesPrivileges`, `customAliases`, `experimentalGroup`, `macOsUi`, `macOsTheme`, `macOsGlassTint`, `uiFontFamily`
 - **Ganchos e escutas** (4):
-  - 18478: `WindhawkUtils::SetFunctionHook(ShowWindow, ShowWindow_Hook, &ShowWindow_Orig);`
-  - 18479: `WindhawkUtils::SetFunctionHook(SetForegroundWindow, SetForegroundWindow_Hook, &SetForegroundWindow_O`
-  - 18480: `WindhawkUtils::SetFunctionHook(SwitchToThisWindow, SwitchToThisWindow_Hook, &SwitchToThisWindow_Orig`
-  - 18641: `Wh_SetFunctionHook(entryPoint, (void*)EntryPoint_Hook, nullptr);`
-- **Mapa** (411 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/modern-run-dialog-ui/modern-run-dialog-ui-lv.wh.cpp`): 377 LvToolAlone · 3105 LvGpuFor · 3110 LvGpuDetach · 3122 LvGpuShow · 3126 LvGpuAttach · 11149 RunWindowsFluentMenu · 11228 RunFluentPopupMenu · 15570 LvDrawIconCached · 17035 RunDlgSubclassProc · 18287 ShowWindow_Hook · 18311 SwitchToThisWindow_Hook · 18335 SetForegroundWindow_Hook · 18454 RunDialogModInit · 18485 RunDialogAfterInitEnumProc · 18495 RunDialogModAfterInit · 18499 RunDialogModSettingsChanged · 18506 RunDialogModBeforeUninit · 18512 RunDialogModUninit · 18552 Wh_ModBeforeUninit · 18574 EntryPoint_Hook · 18579 Wh_ModInit · 18653 Wh_ModAfterInit · 18718 Wh_ModSettingsChanged · 18731 Wh_ModUninit
+  - 18483: `WindhawkUtils::SetFunctionHook(ShowWindow, ShowWindow_Hook, &ShowWindow_Orig);`
+  - 18484: `WindhawkUtils::SetFunctionHook(SetForegroundWindow, SetForegroundWindow_Hook, &SetForegroundWindow_O`
+  - 18485: `WindhawkUtils::SetFunctionHook(SwitchToThisWindow, SwitchToThisWindow_Hook, &SwitchToThisWindow_Orig`
+  - 18646: `Wh_SetFunctionHook(entryPoint, (void*)EntryPoint_Hook, nullptr);`
+- **Mapa** (411 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/modern-run-dialog-ui/modern-run-dialog-ui-lv.wh.cpp`): 377 LvToolAlone · 3112 LvGpuFor · 3117 LvGpuDetach · 3128 LvGpuShow · 3132 LvGpuAttach · 11154 RunWindowsFluentMenu · 11233 RunFluentPopupMenu · 15575 LvDrawIconCached · 17040 RunDlgSubclassProc · 18292 ShowWindow_Hook · 18316 SwitchToThisWindow_Hook · 18340 SetForegroundWindow_Hook · 18459 RunDialogModInit · 18490 RunDialogAfterInitEnumProc · 18500 RunDialogModAfterInit · 18504 RunDialogModSettingsChanged · 18511 RunDialogModBeforeUninit · 18517 RunDialogModUninit · 18557 Wh_ModBeforeUninit · 18579 EntryPoint_Hook · 18584 Wh_ModInit · 18658 Wh_ModAfterInit · 18723 Wh_ModSettingsChanged · 18736 Wh_ModUninit
 - **Citado em:** `docs/TESTES-antigos.md`: 81 (modern-run-dialog-ui-lv 7.0.1.0-lv.5 (op)
 
 <!-- /auto -->
@@ -30,3 +30,6 @@
   - O processo de ferramenta espera o velho sair ao reinstalar (P-016).
 - **lv.8 (23/12):** a trava de um processo só passou a valer (peça `lv-processo`, P-061).
 - **lv.9 (23/12):** o descarregamento espera o pedido de permissão da captura, que era uma linha solta (P-062).
+- **lv.10 (23/12):** se a linha do vidro não parasse em 3 s, o objeto era apagado com ela ainda desenhando; agora ele e o código ficam (P-062).
+  Teste novo: `python tools/test/executar.py` (abre em ~120 ms, some em ~255 ms, nada sobra). O diálogo do próprio Windows deixa 3 objetos GDI por
+  abertura, medido num processo sem o mod: não é nosso. Conhecido: com fundo opaco a captura ainda roda, só para medir a claridade.

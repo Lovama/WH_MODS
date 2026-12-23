@@ -186,7 +186,7 @@ struct Segmented {
         sel = i;
         moveT0 = t.now;
     }
-    float K() const { return float(EaseInOut((t.now - moveT0) / 160.0)); }
+    float K() const { return float(EaseInOut((t.now - moveT0) / 50.0)); }  // Escolher é do mouse: na hora (regra do dono).
     float CurrentX() const {
         const float k = K();
         return k >= 1 ? rects[sel].left : fromX + (rects[sel].left - fromX) * k;

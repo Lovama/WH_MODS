@@ -149,6 +149,8 @@ Problema novo: o próximo número, no topo da tabela e no topo da lista. Status:
 - **Como testar:** `menu.ps1 -Segura 90` e, com o menu aberto, `tools/install.sh` do Context Menu.
 - **Lição:** linha solta (`CloseHandle` logo depois de criar), `TryEnqueue`, timer e janela numa linha do Explorer: cada um precisa de quem o espere no
   `Wh_ModUninit`. `DestroyWindow` e `KillTimer` de outra linha não fazem nada.
+- **23/12, segunda volta (P-062):** mais três do mesmo tipo: Executar lv.10 (apagava o motor do vidro com a linha ainda nele), Marquee lv.11 (o desligar podia
+  esperar para sempre logo depois do ligar) e miniaturas lv.4 (não esperava o "fechar todas"). Nenhum tinha sido visto acontecer; achados lendo.
 
 ### P-061 · Dois processos do mesmo mod de ferramenta · resolvido
 - **Sintoma:** nenhum relatado; o teste novo pôs um segundo processo do Tema de pé ao lado do primeiro, e os dois ficaram.

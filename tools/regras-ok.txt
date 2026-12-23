@@ -248,3 +248,4 @@ mods/window-motion/window-motion-lv.wh.cpp|timer|for (const ULONGLONG until = Ge
 mods/taskbar-smooth-motion/taskbar-smooth-motion-lv.wh.cpp|xaml|if (!queue.TryEnqueue([ran] { SetEvent(ran); }) || WaitForSingleObject(ran, 5000) == WAIT_OBJECT_0) CloseHandle(ran);
 mods/context-menu/context-menu-lv.wh.cpp|timer|for (int i = 0; i < 600 && g_inUse; i++) Sleep(10);
 mods/context-menu/context-menu-lv.wh.cpp|timer|Sleep(20);  // The last instructions after the count went down.
+mods/instant-taskbar-thumbnail-previews/instant-taskbar-thumbnail-previews-lv.wh.cpp|timer|for (int i = 0; i < 300 && g_lvCloseAllRunning; i++) Sleep(10);

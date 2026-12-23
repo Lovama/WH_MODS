@@ -704,3 +704,5 @@ do PC, não me peça nada, faça tudo sozinho, audite tudo por favor". O mapa e 
 - **Aviso de "possível vazamento" do Explorer:** investigado; é uso e teste, não vazamento (em dias normais: 332 → 351 MB em 8,5 h). O `saude.py` agora
   só acusa quando continua subindo na última meia hora.
 - **Conferidos sem defeito:** as peças `shared/` e o resto do Taskbar Styler.
+- **Pequenos que eu tinha anotado:** Executar lv.10, Marquee lv.11 e miniaturas lv.4 (sair limpo, P-062); Window Motion lv.18 (devolve a placa); conversor:
+  "Organizar" sem pasta vazia, "Reduzir" não regrava o que já cabe, a pastilha das abas em 50 ms. Teste novo: `executar.py`.

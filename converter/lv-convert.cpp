@@ -1987,6 +1987,11 @@ bool FitImage(Gpu& gpu, const std::wstring& in, int maxSide, std::vector<std::ws
     else if (e == L".bmp" || e == L".dib") c = GUID_ContainerFormatBmp, ext = L".bmp";
     else if (e == L".tif" || e == L".tiff") c = GUID_ContainerFormatTiff, ext = L".tiff";
     else if (e == L".heic" || e == L".heif") c = GUID_ContainerFormatHeif, ext = L".heic";
+    // Já cabe e o formato é o mesmo: gravar de novo só perderia qualidade.
+    if (int(std::max(s.ow(), s.oh())) <= maxSide && (ext == e || (ext == L".jpg" && e == L".jpeg") || (ext == L".tiff" && e == L".tif"))) {
+        err = L"A imagem já tem até " + std::to_wstring(maxSide) + L" px";
+        return false;
+    }
     const int keep = g_opt.maxSide;
     g_opt.maxSide = maxSide;
     UINT ow, oh;

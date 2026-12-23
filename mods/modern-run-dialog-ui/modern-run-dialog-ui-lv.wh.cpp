@@ -2,7 +2,7 @@
 // @id              modern-run-dialog-ui-lv
 // @name            Run Dialog (lv)
 // @description     Executar (Win+R) moderno e opaco, desenhado pela GPU, com histórico, sugestões e comandos próprios
-// @version         7.0.1.0-lv.9
+// @version         7.0.1.0-lv.10
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
@@ -1778,7 +1778,7 @@ public:
     std::atomic<bool> failed{false};
 
     bool Start(HWND dialog);
-    void Stop();
+    bool Stop();  // false: the render thread is still in here, the object must stay.
 
     // UI thread.
     ID2D1DeviceContext* BeginContent(int w, int h);
@@ -1990,12 +1990,18 @@ bool Engine::Start(HWND dialog) {
     return true;
 }
 
-void Engine::Stop() {
+bool Engine::Stop() {
     stop = true;
     if (wake) SetEvent(wake);
     if (thread) {
         if (WaitForSingleObject(thread, 3000) != WAIT_OBJECT_0) {
+            // lv.10: it was deleted anyway, under a thread still drawing with it. The object and the code stay.
             Wh_Log(L"GPU renderer: the render thread didn't stop");
+            HMODULE self;
+            GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
+                               reinterpret_cast<LPCWSTR>(&AccessProc), &self);
+            if (host) ShowWindowAsync(host, SW_HIDE);
+            return false;
         }
         CloseHandle(thread);
         thread = nullptr;
@@ -2016,6 +2022,7 @@ void Engine::Stop() {
     std::lock_guard<std::mutex> lock(contentLock);
     content.Reset();
     uiDc.Reset();
+    return true;
 }
 
 ID2D1DeviceContext* Engine::BeginContent(int width, int height) {
@@ -3111,8 +3118,7 @@ void LvGpuDetach(HWND hWnd) {
     lvgpu::Engine* e = lvgpu::g_engine;
     if (!e || (hWnd && e->dlg != hWnd)) return;
     lvgpu::g_engine = nullptr;
-    e->Stop();
-    delete e;
+    if (e->Stop()) delete e;
     lvgpu::g_mask.Free();
     lvgpu::g_motion.Reset();
     lvgpu::g_icons.Clear();
@@ -3128,8 +3134,7 @@ bool LvGpuAttach(HWND hWnd) {
     LvGpuDetach(nullptr);
     auto* e = new lvgpu::Engine();
     if (!e->Start(hWnd)) {
-        e->Stop();
-        delete e;
+        if (e->Stop()) delete e;
         Wh_Log(L"GPU renderer unavailable, the CPU renderer is used");
         return false;
     }

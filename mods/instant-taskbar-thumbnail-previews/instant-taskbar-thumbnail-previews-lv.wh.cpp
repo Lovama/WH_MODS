@@ -2,7 +2,7 @@
 // @id              instant-taskbar-thumbnail-previews-lv
 // @name            Miniaturas da barra (lv)
 // @description     Miniaturas da barra de tarefas sem atraso, com movimento sem mola e vidro do Tema
-// @version         1.2.1-lv.3
+// @version         1.2.1-lv.4
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @license         MIT
@@ -2543,7 +2543,13 @@ HWND LvWindowTitled(const std::wstring& title) {
     return ctx.found;
 }
 
+std::atomic<int> g_lvCloseAllRunning{0};  // lv.4: the unload waits for one that already started (it took the timer).
+
 VOID CALLBACK LvCloseAllFallback(PVOID, BOOLEAN) {
+    struct Running {
+        Running() { g_lvCloseAllRunning++; }
+        ~Running() { g_lvCloseAllRunning--; }
+    } running;
     if (HANDLE timer = g_lvCloseAllTimer.exchange(nullptr)) DeleteTimerQueueTimer(nullptr, timer, nullptr);
     if (!g_lvCloseAllUntil.exchange(0)) return;  // The close message already did it.
     std::wstring id;
@@ -3300,5 +3306,6 @@ void Wh_ModBeforeUninit() {
 void Wh_ModUninit() {
     // lv: a Shift + X fallback still pending must not run after the code is gone.
     if (HANDLE timer = g_lvCloseAllTimer.exchange(nullptr)) DeleteTimerQueueTimer(nullptr, timer, INVALID_HANDLE_VALUE);
+    for (int i = 0; i < 300 && g_lvCloseAllRunning; i++) Sleep(10);
     Wh_Log(L"Uninitialized");
 }

@@ -2,25 +2,26 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **Arquivo:** `mods/desktop-marquee-fade/desktop-marquee-fade-lv.wh.cpp` (992 linhas) · versão 1.0.0-lv.10 · roda em `explorer.exe`
+- **Arquivo:** `mods/desktop-marquee-fade/desktop-marquee-fade-lv.wh.cpp` (998 linhas) · versão 1.0.0-lv.11 · roda em `explorer.exe`
 - **O que faz:** Retângulo de seleção da área de trabalho na sua cor de destaque, com fade suave ao soltar
 - **Configurações** (10): `speed`, `duration`, `delay`, `initial_alpha`, `auto_calc_opacity`, `accelerate_if_covered`, `single_instance`, `use_custom_color`, `custom_fill_color`, `custom_border_color`
 - **Ganchos e escutas** (3):
-  - 855: `g_hMouseHook = SetWindowsHookExW(WH_MOUSE_LL, MouseHookProc,`
-  - 948: `WindhawkUtils::SetFunctionHook(GetSysColor, GetSysColor_hook,`
-  - 950: `WindhawkUtils::SetFunctionHook(GetSysColorBrush, GetSysColorBrush_hook,`
-- **Mapa** (38 funções): 79 LvFrameClock · 137 LvFrameMeter · 214 AnimPayload · 263 AnimState · 274 FadeNowMs · 281 EaseInOutCubic · 289 FadeTickerProc · 307 StepFades · 369 LvThemeValue · 377 ReadAccentColor · 394 IsComctlCaller · 426 IsComctlCallStack · 439 IsSelectionColor · 443 GetSysColor_hook · 451 GetSysColorBrush_hook · 463 RefreshListViewColors · 474 UpdateAccentColor · 487 GetTargetFillColor · 495 GetTargetBorderColor · 507 CalculateSmartAlpha · 523 ParseHexColor · 532 ParseHexColorOrDefault · 539 LoadSettings · 572 PaintMarqueeDIB · 640 OverlayWndProc · 649 GetRealDesktopListView · 676 ManagerWndProc · 818 MouseHookProc · 854 HookThreadProc · 870 WorkerThreadProc · 929 Wh_ModInit · 960 Wh_ModAfterInit · 966 Wh_ModBeforeUninit · 971 Wh_ModSettingsChanged · 975 Wh_ModUninit
-- **Mudanças em relação ao original** (`upstream/desktop-marquee-fade`): 464 linhas novas ou trocadas, em 10 trechos. Os maiores:
-  - 56–500 (445): struct LvFrameClock
+  - 857: `g_hMouseHook = SetWindowsHookExW(WH_MOUSE_LL, MouseHookProc,`
+  - 950: `WindhawkUtils::SetFunctionHook(GetSysColor, GetSysColor_hook,`
+  - 952: `WindhawkUtils::SetFunctionHook(GetSysColorBrush, GetSysColorBrush_hook,`
+- **Mapa** (38 funções): 79 LvFrameClock · 137 LvFrameMeter · 214 AnimPayload · 263 AnimState · 274 FadeNowMs · 281 EaseInOutCubic · 289 FadeTickerProc · 309 StepFades · 371 LvThemeValue · 379 ReadAccentColor · 396 IsComctlCaller · 428 IsComctlCallStack · 441 IsSelectionColor · 445 GetSysColor_hook · 453 GetSysColorBrush_hook · 465 RefreshListViewColors · 476 UpdateAccentColor · 489 GetTargetFillColor · 497 GetTargetBorderColor · 509 CalculateSmartAlpha · 525 ParseHexColor · 534 ParseHexColorOrDefault · 541 LoadSettings · 574 PaintMarqueeDIB · 642 OverlayWndProc · 651 GetRealDesktopListView · 678 ManagerWndProc · 820 MouseHookProc · 856 HookThreadProc · 872 WorkerThreadProc · 931 Wh_ModInit · 962 Wh_ModAfterInit · 968 Wh_ModBeforeUninit · 973 Wh_ModSettingsChanged · 977 Wh_ModUninit
+- **Mudanças em relação ao original** (`upstream/desktop-marquee-fade`): 475 linhas novas ou trocadas, em 11 trechos. Os maiores:
+  - 56–502 (447): struct LvFrameClock
+  - 949–997 (49): Wh_ModAfterInit()
   - 2–41 (40): @id              desktop-marquee-fade-lv
-  - 947–982 (36): Wh_ModAfterInit()
-  - 882–902 (21): WaitForSingleObject()
-  - 735–750 (16): if (msg == WM_FADE_TICK) {
-  - 802–815 (14): 
-  - 854–865 (12): HookThreadProc()
-  - 782–784 (3): lv.6: the fade starts after the delay (until then the time i
-  - 680–681 (2): lv: a changed accent is taken before this drag draws anythin
-  - 546–546 (1): g_settingDelay.store(std::max(0, std::min(2000, Wh_GetIntSet
+  - 847–867 (21): HookThreadProc()
+  - 884–904 (21): WaitForSingleObject()
+  - 737–752 (16): if (msg == WM_FADE_TICK) {
+  - 804–817 (14): 
+  - 784–786 (3): lv.6: the fade starts after the delay (until then the time i
+  - 682–683 (2): lv: a changed accent is taken before this drag draws anythin
+  - 548–548 (1): g_settingDelay.store(std::max(0, std::min(2000, Wh_GetIntSet
+  - 832–832 (1): if (!PostMessageW(g_hManagerWnd, WM_PRECHECK_START, 0, (LPAR
 - **Citado em:** `docs/TESTES-antigos.md`: 107 (desktop-marquee-fade-lv 1.0.0-lv.1 (cor ), 226 (Conexões (2026-12-12): Tema, Espiar com )
 
 <!-- /auto -->
@@ -51,3 +52,5 @@
   do Smooth Cursor: um tique do relógio do compositor que volta em menos de 3 ms espera o vsync. As
   configurações que o dono ajustou (velocidade 100, fade 150 ms, atraso 50 ms) não mudaram.
 - **lv.10 (20/12):** a espera do `FadeTickerProc` é a peça `lv-relogio` (`LvFrameClock`), a mesma dos outros laços.
+- **lv.11 (23/12):** o desligar podia esperar para sempre se viesse logo depois do ligar (o aviso de saída ia uma vez só, antes de a linha ter fila); um passo do
+  fade que não chegasse deixava o retângulo parado na tela. Atraso, fade e velocidade iguais. Trocado 4 vezes seguidas, sem quedas (P-062).
