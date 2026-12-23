@@ -22,13 +22,15 @@ Marcas: `[x]` feito · `[~]` no meio · `[ ]` em aberto · `[-]` visto, não val
 |---|---|
 | Quedas e travamentos de 10 dias (eventos do Windows) | A1. As 6 do XAML são de 21/12 (P-020, já resolvido); `userinit` "travado" é o Explorer reiniciando |
 | Analisador estático do Clang nos 30 mods | nada sério; o resto é ruído dos cabeçalhos do WinRT |
-| Bateria de `tools/test` | [~] |
+| Bateria de `tools/test` | [~] rodando desde 0h36; a saída fica no scratchpad da sessão, pasta `bat`. Fora dela: o que toca som (`partida`, `sons`, `voltar`, `som_barra`, `avisos app`, `ilha --abre`) e o que reinicia o Explorer (`clique-barra`) |
+| Medidor de quadros (6 mil animações) | a conferir: painel da ilha (10,6% de quadros atrasados), barra da Captura (13%), avisos de vidro (15%), cartão de Segurar Win (23%, só 7 vezes) |
 
 ## 3. Leitura do código, mod por mod
 
-Lidos inteiros, sem defeito: `smooth-scroll`, `in-use`, `center-new-windows`.
+Lidos inteiros, sem defeito: `smooth-scroll`, `in-use`, `center-new-windows`, `space-peek`, `clock-meter-click`. `night`: som, monitor e tela apagada lidos;
+falta o painel (linha 1980 em diante).
 
-Falta ler: `translucent-windows` (o que é nosso), `window-motion`, `night`, `battle-sound`, `clipboard`, `win-hold-shortcuts`, `copy-card`,
-`taskbar-progress`, `clock-meter-click`, `space-peek`, `rgb-lights`, `smooth-cursor`, `lv-theme`, `lv-fundo`, `glass-osd`, `capture-bar`,
+Falta ler: `translucent-windows` (o que é nosso), `window-motion`, `battle-sound`, `clipboard`, `win-hold-shortcuts`, `copy-card`,
+`taskbar-progress`, `rgb-lights`, `smooth-cursor`, `lv-theme`, `lv-fundo`, `glass-osd`, `capture-bar`,
 `taskbar-smooth-motion`, `taskbar-autohide`, `instant-thumbnails`, `context-menu`, `desktop-marquee`; as mudanças nossas (contra `upstream/`) em
 `explorer-gpu`, `island`, `magic-pointer`, `modern-run`, `flip-3d`, `taskbar-styler`; o conversor, o fundo e o Leitor; `shared/`.
