@@ -10,6 +10,9 @@ Problema novo: o próximo número, no topo da tabela e no topo da lista. Status:
 
 | ID | Data | Mod | Problema | Status |
 |---|---|---|---|---|
+| P-067 | 23/12 | lv-convert | "Caber em 10 MB" dizia que coube quando não coube; e o GIF de gravação de tela saía acelerado | resolvido |
+| P-066 | 23/12 | lv-convert | Renomear: um arquivo em uso no meio de uma troca de nomes deixava os outros com um nome provisório | resolvido |
+| P-065 | 23/12 | lv-convert | Compactar e Extrair aqui falhavam com emoji, japonês ou muitos arquivos, e travavam num .zip com senha | resolvido |
 | P-064 | 23/12 | Media Island, Taskbar Styler | 16 tratadores da barra sem rede: um erro neles derrubaria o Explorer inteiro | resolvido |
 | P-063 | 23/12 | Explorer GPU | Tirar o mouse de um vídeo travava a janela 40 a 270 ms | resolvido |
 | P-062 | 23/12 | Barra de captura, Context Menu, Smooth Motion, Executar, relógio | Trocar ou desligar o mod no meio de algo deixava o Explorer com código que já não existe | resolvido |
@@ -76,6 +79,32 @@ Problema novo: o próximo número, no topo da tabela e no topo da lista. Status:
 | P-001 | 10–14/12 | Island, Instant Thumbnail Previews | Travamento ao ligar o PC; quedas do XAML | resolvido |
 
 ---
+
+### P-067 · "Caber em 10 MB" não dizia a verdade, e o GIF mudava de velocidade · resolvido
+- **Sintoma:** um vídeo de 12 minutos "Comprimido para 10 MB" ficava com 22 MB. Um GIF de 6 s com quadros irregulares durava 2,4 s.
+- **Causa:** a taxa tinha um piso de 150 kbps em 360p, e o aviso do fim nunca olhava o tamanho. No GIF, todo quadro ganhava 0,08 s, mesmo quando no vídeo
+  ele ficava mais (gravação de tela só grava quando algo muda).
+- **Solução:** desce até 240p e 80 kbps; se mesmo assim não couber (no Explorer, 10 MB são 10 × 1024 × 1024), o aviso diz "Ficou com 17 MB · Vídeo longo demais
+  para 10 MB". Cada quadro do GIF fica o tempo que ficou no vídeo.
+- **Resultado:** 12 min: 22,1 → 17,4 MB, em 17 s em vez de 33 s, com o aviso certo. 2 min: igual ao de antes (9,6 MB). GIFs de 6, 6 e 8 s: 2,4, 5,8 e 7,7 → 6,0, 6,0 e 8,0 s.
+- **Lição:** quem promete um resultado no nome do botão confere o resultado antes de dizer que conseguiu.
+
+### P-066 · Renomear deixava nomes provisórios · resolvido
+- **Sintoma:** nenhum relatado. No teste, "foto 01 a 06" numeradas a partir do 2, com uma presa por outro programa: três ficavam com o nome `~lv-14902140-0`.
+- **Causa:** quando um nome novo é o nome atual de outro arquivo, tudo passa por um nome provisório; se a primeira volta parava no meio, ninguém desfazia.
+- **Solução:** se não terminou, cada um volta ao nome de antes. Também: as comparações eram de cada arquivo com todos, a cada tecla.
+- **Resultado:** os 6 com o nome original; 3000 arquivos: 568 → 72 ms por tecla.
+- **Como testar:** `python tools/test/renomear.py` (toma o primeiro plano).
+
+### P-065 · Compactar e Extrair aqui falhavam com nomes difíceis · resolvido
+- **Sintoma:** nenhum relatado; achado testando. O `tar.exe` do Windows cai (0xc0000005) ao compactar um nome com emoji ou japonês e, ao extrair, para com erro.
+  Com centenas de itens, a linha de comando estourava. Num .zip com senha, ele ficava esperando a senha para sempre, sem janela.
+- **Causa:** o `tar.exe` converte os nomes para a página de código do PC. A biblioteca por baixo dele (`archiveint.dll`, do próprio Windows) aceita qualquer nome.
+- **Solução:** `converter/tools/archive.inc` usa a biblioteca direto; o `tar.exe` fica de reserva se ela faltar. Falhou sem salvar nada: a pasta vazia é apagada;
+  salvou uma parte: a pasta fica, e o aviso diz quantos saíram.
+- **Resultado:** `arquivos.py`: versão velha 3 de 10, nova 10 de 10, igual byte a byte. 600 arquivos em 0,5 s.
+- **Como testar:** `python tools/test/arquivos.py` (não abre janela).
+- **Lição:** um programa de terceiros no meio do caminho precisa ser testado com os nomes que as pessoas usam, e com o que faz ele esperar uma resposta.
 
 ### P-064 · Tratadores da barra sem rede contra erro · resolvido
 - **Sintoma:** nenhum relatado; achado lendo o código. É a mesma porta das quedas 0xc000027b de antes.

@@ -249,7 +249,10 @@ struct ClipUi : ToolUi {
     void Reload() {
         {
             ClipLock lock;
-            items = ClipLoad(dir, &header);
+            bool ok = false;
+            auto disk = ClipLoad(dir, &header, &ok);
+            if (!ok) return;  // Preso por outro programa: fica como está e tenta de novo na próxima volta.
+            items = std::move(disk);
         }
         stamp = ClipStamp(dir);
         Filter();

@@ -91,6 +91,15 @@ std::wstring StampText(const FILETIME& utc) {
     return b;
 }
 
+// Nomes numa pasta, comparados como o Windows compara (sem diferença de maiúscula). Com milhares de arquivos, procurar
+// cada um na lista inteira a cada tecla levava segundos.
+struct NameLess {
+    bool operator()(const std::wstring& a, const std::wstring& b) const {
+        return CompareStringOrdinal(a.c_str(), int(a.size()), b.c_str(), int(b.size()), TRUE) == CSTR_LESS_THAN;
+    }
+};
+using NameCount = std::map<std::wstring, int, NameLess>;
+
 struct RenameStep {
     std::wstring from, to;
 };
@@ -210,7 +219,7 @@ struct RenameUi : ToolUi {
                              (letters.sel == 1 ? CaseText(it.ext, 1) : it.ext);  // "abc": a extensão também.
         } else {
             const std::wstring tail = TrimName(suffix.text);
-            std::vector<std::pair<std::wstring, int>> used;
+            NameCount used;
             for (size_t k = 0; k < n; k++) {
                 RenameItem& it = items[order[k]];
                 if (when.size() != n) {
@@ -220,14 +229,17 @@ struct RenameUi : ToolUi {
                 std::wstring stem = StampText(when[order[k]]);
                 if (!tail.empty()) stem += L" " + tail;
                 // Duas no mesmo segundo: "(2)", "(3)".
-                auto u = std::find_if(used.begin(), used.end(), [&](auto& x) { return x.first == it.dir + stem + it.ext; });
-                if (u == used.end()) used.push_back({it.dir + stem + it.ext, 1});
-                else stem += L" (" + std::to_wstring(++u->second) + L")";
+                if (const int same = ++used[it.dir + L"\\" + stem + it.ext]; same > 1) stem += L" (" + std::to_wstring(same) + L")";
                 it.newName = stem + it.ext;
             }
         }
         // Problemas.
         changed = problems = 0;
+        NameCount now, next;
+        for (const auto& it : items) {
+            now[it.dir + L"\\" + it.name]++;
+            next[it.dir + L"\\" + it.newName]++;
+        }
         for (size_t i = 0; i < n; i++) {
             RenameItem& it = items[i];
             it.problem = 0;
@@ -237,15 +249,11 @@ struct RenameUi : ToolUi {
             if (TrimName(stem).empty()) it.problem = 3;
             else if (it.dir.size() + 1 + it.newName.size() >= MAX_PATH) it.problem = 4;
             else {
-                for (size_t j = 0; j < n && !it.problem; j++)
-                    if (j != i && items[j].dir == it.dir && SameText(items[j].newName, it.newName)) it.problem = 2;
-                if (!it.problem && !SameText(it.newName, it.name)) {
-                    const std::wstring target = it.dir + L"\\" + it.newName;
-                    const bool inSet = std::any_of(items.begin(), items.end(), [&](const RenameItem& x) {
-                        return x.dir == it.dir && SameText(x.name, it.newName);
-                    });
-                    if (!inSet && GetFileAttributesW(target.c_str()) != INVALID_FILE_ATTRIBUTES) it.problem = 1;
-                }
+                const std::wstring target = it.dir + L"\\" + it.newName;
+                if (next[target] > 1) it.problem = 2;
+                else if (!SameText(it.newName, it.name) && !now.count(target) &&
+                         GetFileAttributesW(target.c_str()) != INVALID_FILE_ATTRIBUTES)
+                    it.problem = 1;
             }
             problems += it.problem != 0;
         }
@@ -535,12 +543,13 @@ struct RenameUi : ToolUi {
         if (problems || !changed) return;
         std::vector<RenameStep> steps;
         bool twoPhase = false;
+        NameCount leaving;  // Nomes que outro item ainda usa e vai largar.
+        for (auto& it : items)
+            if (it.newName != it.name) leaving[it.dir + L"\\" + it.name]++;
         for (auto& it : items) {
             if (it.newName == it.name) continue;
             steps.push_back({it.path, it.newName});
-            for (auto& other : items)
-                if (&other != &it && other.dir == it.dir && other.newName != other.name && SameText(other.name, it.newName))
-                    twoPhase = true;
+            twoPhase |= !SameText(it.newName, it.name) && leaving.count(it.dir + L"\\" + it.newName);
         }
         std::vector<std::wstring> results;
         for (auto& it : items) results.push_back(it.dir + L"\\" + it.newName);
@@ -554,12 +563,14 @@ struct RenameUi : ToolUi {
         std::vector<RenameStep> steps;
         bool twoPhase = false;
         std::vector<std::wstring> results;
+        NameCount leaving;
+        for (auto& it : items)
+            if (!it.before.empty()) leaving[it.dir + L"\\" + it.name]++;
         for (auto& it : items) {
             results.push_back(it.dir + L"\\" + (it.before.empty() ? it.name : it.before));
             if (it.before.empty()) continue;
             steps.push_back({it.path, it.before});
-            for (auto& other : items)
-                if (&other != &it && other.dir == it.dir && !other.before.empty() && SameText(other.name, it.before)) twoPhase = true;
+            twoPhase |= !SameText(it.before, it.name) && leaving.count(it.dir + L"\\" + it.before);
         }
         Log(L"renomear: desfazendo %zu itens, duas fases %d", steps.size(), twoPhase);
         undoing = true;
@@ -597,6 +608,15 @@ struct RenameUi : ToolUi {
                     second.push_back({DirOf(steps[i].from) + L"\\" + temp, steps[i].to});
                 }
                 ok = run(first) && run(second);
+                // Um arquivo em uso ou um Cancelar no meio: ninguém fica com o nome provisório.
+                size_t back = 0;
+                for (size_t i = 0; !ok && i < steps.size(); i++) {
+                    const std::wstring& temp = second[i].from;
+                    if (GetFileAttributesW(temp.c_str()) == INVALID_FILE_ATTRIBUTES) continue;
+                    back += MoveFileW(temp.c_str(), steps[i].from.c_str()) ||
+                            MoveFileW(temp.c_str(), (DirOf(steps[i].from) + L"\\" + steps[i].to).c_str());
+                }
+                if (!ok) Log(L"renomear: não terminou; %zu voltaram do nome provisório", back);
             } else {
                 ok = run(steps);
             }

@@ -12,6 +12,8 @@ toma o PC começa por ela.
 |---|---|
 | um cartão do conversor | `card.ps1 -Tool <destino> -Files <arq>`; a base deles (`ui.inc`) ou antes de uma release: `cartoes.ps1` |
 | uma conversão | `conversoes.py [destino...]` |
+| compactar, extrair | `arquivos.py` |
+| Renomear | `renomear.py` |
 | uma animação | o `lv-quadros.log` (o `saude.py` resume); a curva na tela: `animacao.py` |
 | janelas, Explorer, atalhos | `rede.ps1`; a barra que se esconde: `barra_topo.py`; jogo em tela cheia: `foco.py --teste` |
 | vidro ao vivo | `bin/vidro.exe` e `cartao_parado.py` |
@@ -26,6 +28,8 @@ toma o PC começa por ela.
 | `card.ps1` | Abre um cartão pelo hospedeiro, faz as ações (padrão: espera e Esc) e responde numa linha: fps, lentos, saída, erros, OK/RUIM | sim |
 | `cartoes.ps1 [-Only peek,trim]` | Todos os cartões, uma linha cada | sim |
 | `cartao_parado.py [--acorda]` | Quanto gasta um cartão aberto e parado, e se acorda na hora | sim |
+| `arquivos.py [lv-convert.exe]` | Compactar e extrair com emoji, japonês, 600 arquivos, um preso, senha, `..`, .7z e .tar.gz, igual byte a byte | não |
+| `renomear.py` | Renomear com um arquivo preso no meio de uma troca: ninguém fica com nome provisório | sim |
 | `conversoes.py [destino...] [--office]` | Cada destino com as amostras, conferindo a saída (formato, tamanho); saídas para a Lixeira | não |
 | `amostras.py [--novo]` | Gera foto, vídeo, áudio, pdf, zip em `%LOCALAPPDATA%\lv-amostras` | não |
 | `bin/stagehost.exe "<flags> <destino> @lista" fg` | Roda o `lv-stage.dll` como o Explorer faz; um erro não derruba o Explorer | sim |

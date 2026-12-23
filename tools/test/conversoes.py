@@ -4,6 +4,7 @@ sem palco), conferindo que a saída existe, abre e tem o formato e o tamanho esp
   python tools/test/conversoes.py              todos (menos os que abrem o Office)
   python tools/test/conversoes.py png mp4      só esses destinos
   python tools/test/conversoes.py --office     inclui PDF → Word/texto (abre o Word escondido)
+  LV_EXE=<caminho> python ...                  um lv-convert.exe ainda não instalado
 
 As amostras vêm de tools/test/amostras.py (%LOCALAPPDATA%\\lv-amostras, nada do dono). As saídas vão para
 %TEMP%\\lv-conversoes\\<caso> (--out do conversor) e a pasta vai para a Lixeira no fim. Usa a GPU (vídeo pela
@@ -19,7 +20,7 @@ import time
 import zipfile
 
 LOCAL = os.environ['LOCALAPPDATA']
-EXE = os.path.join(LOCAL, 'Programs', 'lv-convert', 'lv-convert.exe')
+EXE = os.environ.get('LV_EXE') or os.path.join(LOCAL, 'Programs', 'lv-convert', 'lv-convert.exe')
 SAMPLES = os.path.join(LOCAL, 'lv-amostras')
 OUT = os.path.join(os.environ['TEMP'], 'lv-conversoes')
 

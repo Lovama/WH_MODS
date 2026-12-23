@@ -312,8 +312,12 @@ HANDLE g_workerProcess = nullptr;  // Palco: o processo que converte (para notar
 
 struct WireLock {
     Wire* w;
+    // Um conversor encerrado com a trava na mão não prende o palco (que roda no Explorer) para sempre.
     explicit WireLock(Wire* w) : w(w) {
-        while (InterlockedCompareExchange(&w->lock, 1, 0)) Sleep(0);
+        for (int i = 1; InterlockedCompareExchange(&w->lock, 1, 0); i++) {
+            Sleep(i < 50 ? 0 : 1);
+            if (i % 50 == 0 && g_workerProcess && WaitForSingleObject(g_workerProcess, 0) == WAIT_OBJECT_0) break;
+        }
     }
     ~WireLock() { InterlockedExchange(&w->lock, 0); }
 };
@@ -339,7 +343,8 @@ void PushWire() {
         w->state = LONG(g.state);
         for (const auto& x : g.select) sel += x + L"\n";
     }
-    const size_t n = std::min(sel.size(), std::size(w->select) - 1);
+    size_t n = std::min(sel.size(), std::size(w->select) - 1);
+    if (n < sel.size()) n = sel.rfind(L'\n', n) + 1;  // Não coube tudo: só caminhos inteiros.
     wmemcpy(w->select, sel.data(), n);
     w->select[n] = 0;
     w->selectChars = LONG(n);
@@ -1492,10 +1497,17 @@ enum class Media { Ok, Fail, Retry };
 struct SizeGoal {
     UINT64 bytes = 0;
     double squeeze = 1.0;  // A segunda tentativa, se passou do alvo: 85%.
+    bool least = false;    // Sai: a taxa já é a menor que ainda mostra alguma coisa; tentar de novo não diminui.
 };
+// Menos que isso não é mais um vídeo (240p). Vídeo longo demais: passa do alvo, e o aviso diz.
+constexpr double kLeastVideoBps = 80000;
+UINT32 GoalAudioBps(const SizeGoal& goal, double seconds) {  // Em bytes/s, do codificador: 96 ou 128 kbps.
+    const double all = seconds > 0 ? double(goal.bytes) * 8 * 0.96 / seconds : 0;
+    return goal.bytes <= 12000000 || all < 600000 ? 12000u : 16000u;
+}
 Media Transcode(const std::wstring& in, const std::wstring& target, const std::wstring& out, bool hardware,
                 size_t index, size_t total, std::wstring& err, const TrimEdit* edit = nullptr,
-                const SizeGoal* goal = nullptr) {
+                SizeGoal* goal = nullptr) {
     const bool wantVideo = target == L"mp4";
     const Media soft = hardware ? Media::Retry : Media::Fail;
     HRESULT hr;
@@ -1633,15 +1645,18 @@ Media Transcode(const std::wstring& in, const std::wstring& target, const std::w
             h = g_opt.videoHeight;
         }
         // Caber num tamanho: a taxa do vídeo é o que sobra do áudio; com pouca taxa para a imagem (menos de
-        // 0,06 bit por pixel por quadro), a resolução cai até 360p.
+        // 0,06 bit por pixel por quadro), a resolução cai até 360p; com quase nenhuma, até 240p.
         double goalRate = 0;
         if (goal && goal->bytes && duration > 0) {
             const double sec = double(duration) / 1e7, fpsG = fd ? double(fn) / fd : 30.0;
-            const double audioBits = aIdx != kNone ? (goal->bytes <= 12000000 ? 96000.0 : 128000.0) : 0.0;
-            goalRate = std::max(150000.0, double(goal->bytes) * 8 * 0.96 * goal->squeeze / sec - audioBits);
+            const double audioBits = aIdx != kNone ? GoalAudioBps(*goal, sec) * 8.0 : 0.0;
+            goalRate = double(goal->bytes) * 8 * 0.96 * goal->squeeze / sec - audioBits;
+            goal->least = goalRate <= kLeastVideoBps;
+            goalRate = std::max(kLeastVideoBps, goalRate);
             const UINT32 baseW = w, baseH = h, baseShort = std::min(w, h);
-            for (const UINT32 side : {1080u, 720u, 480u, 360u}) {
-                if (goalRate / (double(w) * h * fpsG) >= 0.06 || std::min(w, h) <= 360) break;
+            for (const UINT32 side : {1080u, 720u, 480u, 360u, 240u}) {
+                const double perPixel = goalRate / (double(w) * h * fpsG);
+                if (perPixel >= (std::min(w, h) > 360 ? 0.06 : 0.025) || std::min(w, h) <= 240) break;
                 if (baseShort <= side) continue;
                 const double k = double(side) / baseShort;
                 w = std::max<UINT32>(2, UINT32(std::lround(baseW * k / 2)) * 2);
@@ -1769,7 +1784,7 @@ Media Transcode(const std::wstring& in, const std::wstring& target, const std::w
         if (target == L"wav") {
             ot = PcmType(rate, ch);
         } else if (!PickAudio(target == L"mp3" ? MFAudioFormat_MP3 : MFAudioFormat_AAC, rate, ch, ot,
-                              goal && goal->bytes ? (goal->bytes <= 12000000 ? 12000u : 16000u) : g_opt.audioBps)) {
+                              goal && goal->bytes ? GoalAudioBps(*goal, double(duration) / 1e7) : g_opt.audioBps)) {
             err = L"Codificador de áudio indisponível";
             return fail(Media::Fail, E_FAIL);
         }
@@ -2161,10 +2176,12 @@ bool VideoToGif(Gpu& gpu, const std::wstring& in, const std::wstring& out, size_
             meta->SetMetadataByName(L"/appext/Data", &v);
         }
     }
+    // Até ~12 quadros por segundo. Cada quadro fica o tempo que ficou no vídeo (gravação de tela tem quadros irregulares;
+    // com o tempo fixo, saía acelerado): ele só é gravado quando o próximo chega e diz até quando.
     constexpr LONGLONG kStep = 10000000 / 12;
-    LONGLONG next = from;
+    LONGLONG next = from, shownAt = from, lastEnd = from;
     int frames = 0;
-    std::vector<BYTE> pix;
+    std::vector<BYTE> pix, incoming;
     auto fail = [&](HRESULT why) {
         enc.Reset();
         stream.Reset();
@@ -2172,16 +2189,9 @@ bool VideoToGif(Gpu& gpu, const std::wstring& in, const std::wstring& out, size_
         if (err.empty()) err = HrText(why);
         return false;
     };
-    for (;;) {
-        if (g.cancel) return fail(E_ABORT);
-        DWORD si = 0, flags = 0;
-        LONGLONG ts = 0;
-        ComPtr<IMFSample> sample;
-        if (FAILED(hr = reader->ReadSample(vs, 0, &si, &flags, &ts, &sample))) return fail(hr);
-        if ((flags & MF_SOURCE_READERF_ENDOFSTREAM) || ts > until) break;
-        if (!sample || ts < next) continue;
-        next += kStep;
-        if (!CopyFrame(sample.Get(), fw, fh, pix)) continue;
+    auto write = [&](LONGLONG to) -> HRESULT {  // O quadro guardado em `pix`, de shownAt até `to`.
+        auto cs = [&](LONGLONG t) { return (t - from + 50000) / 100000; };
+        const USHORT delay = USHORT(std::clamp<LONGLONG>(cs(to) - cs(shownAt), 2, 65535));
         ComPtr<IWICBitmap> bmp;
         ComPtr<IWICBitmapClipper> clip;
         ComPtr<IWICBitmapFlipRotator> turn;
@@ -2200,19 +2210,46 @@ bool VideoToGif(Gpu& gpu, const std::wstring& in, const std::wstring& out, size_
             FAILED(hr = enc->CreateNewFrame(&frame, nullptr)) || FAILED(hr = frame->Initialize(nullptr)) ||
             FAILED(hr = frame->SetSize(ow, oh)) || FAILED(hr = frame->SetPixelFormat(&pf)) ||
             FAILED(hr = frame->SetPalette(pal.Get())))
-            return fail(hr);
+            return hr;
         ComPtr<IWICMetadataQueryWriter> meta;
         if (SUCCEEDED(frame->GetMetadataQueryWriter(&meta))) {
             PROPVARIANT v;
             PropVariantInit(&v);
             v.vt = VT_UI2;
-            v.uiVal = 8;  // 1/100 s: ~12 quadros por segundo.
+            v.uiVal = delay;  // Em 1/100 s.
             meta->SetMetadataByName(L"/grctlext/Delay", &v);
         }
-        if (FAILED(hr = frame->WriteSource(conv.Get(), nullptr)) || FAILED(hr = frame->Commit())) return fail(hr);
+        if (FAILED(hr = frame->WriteSource(conv.Get(), nullptr)) || FAILED(hr = frame->Commit())) return hr;
         frames++;
+        return S_OK;
+    };
+    for (;;) {
+        if (g.cancel) return fail(E_ABORT);
+        DWORD si = 0, flags = 0;
+        LONGLONG ts = 0, dur = 0;
+        ComPtr<IMFSample> sample;
+        if (FAILED(hr = reader->ReadSample(vs, 0, &si, &flags, &ts, &sample))) return fail(hr);
+        if (flags & MF_SOURCE_READERF_ENDOFSTREAM) break;
+        if (ts >= until) {
+            lastEnd = until;
+            break;
+        }
+        if (!sample) continue;
+        sample->GetSampleDuration(&dur);
+        lastEnd = std::min(until, ts + std::max<LONGLONG>(dur, 0));
+        if (ts < next || !CopyFrame(sample.Get(), fw, fh, incoming)) continue;
+        next += kStep;
+        if (next <= ts) next = ts + kStep;
+        if (!pix.empty()) {
+            if (FAILED(hr = write(ts))) return fail(hr);
+            shownAt = ts;
+        } else if (from <= 0) {
+            shownAt = ts;  // O vídeo todo: o primeiro quadro pode não estar no tempo zero.
+        }
+        pix.swap(incoming);
         g.progress = (double(index) + std::clamp(double(ts - from) / double(until - from), 0.0, 1.0)) / double(total);
     }
+    if (!pix.empty() && FAILED(hr = write(std::max(lastEnd, shownAt)))) return fail(hr);
     if (!frames) {
         err = L"Nenhum quadro lido";
         return fail(E_FAIL);
@@ -2223,7 +2260,7 @@ bool VideoToGif(Gpu& gpu, const std::wstring& in, const std::wstring& out, size_
     return true;
 }
 
-// tar.exe (bsdtar, já vem no Windows): lê .zip, .7z, .rar, .tar.*, .cab e .iso, e grava .zip. O progresso
+// Reserva do archive.inc (archiveint.dll): tar.exe (bsdtar, já vem no Windows) lê .zip, .7z, .rar, .tar.*, .cab e .iso, e grava .zip. O progresso
 // vem da lista de itens que ele escreve (-v), comparada ao total.
 bool RunTar(const std::wstring& args, const std::wstring& cwd, size_t expected, size_t index, size_t total,
             std::vector<std::string>* listing, std::wstring& err) {
@@ -2292,10 +2329,13 @@ bool RunTar(const std::wstring& args, const std::wstring& cwd, size_t expected, 
     return true;
 }
 
+#include "tools/archive.inc"
+
 // "Extrair aqui": numa pasta com o nome do arquivo; se dentro houver uma pasta só, ela sobe no lugar.
 bool Unzip(const std::wstring& in, size_t index, size_t total, std::vector<std::wstring>& select, std::wstring& err) {
+    const ArcLib& lib = ArcLib::Get();
     std::vector<std::string> entries;
-    if (!RunTar(L"-tf \"" + in + L"\"", L"", 0, index, total, &entries, err)) return false;
+    if (!lib.ok && !RunTar(L"-tf \"" + in + L"\"", L"", 0, index, total, &entries, err)) return false;
     std::wstring stem = StemOf(in);
     if (Lower(ExtOf(stem)) == L".tar") stem = StemOf(stem);  // nome.tar.gz
     const std::wstring folder = Unique(OutDir(in), stem, L"");
@@ -2303,8 +2343,16 @@ bool Unzip(const std::wstring& in, size_t index, size_t total, std::vector<std::
         err = L"Não deu para criar a pasta";
         return false;
     }
-    if (!RunTar(L"-xvf \"" + in + L"\" -C \"" + folder + L"\"", L"", entries.size(), index, total, nullptr, err)) {
-        if (g.cancel) RemoveTree(folder);
+    g.creep = false;
+    size_t saved = 0, lost = 0;
+    if (!(lib.ok ? ArcUnzip(lib, in, folder, index, total, saved, lost, err)
+                 : RunTar(L"-xvf \"" + in + L"\" -C \"" + folder + L"\"", L"", entries.size(), index, total, nullptr, err))) {
+        if (g.cancel || (lib.ok && !saved)) {
+            RemoveTree(folder);  // Nada saiu: não deixa uma pasta vazia para trás.
+        } else if (saved) {
+            err = L"Saíram " + std::to_wstring(saved) + L" de " + std::to_wstring(saved + lost) + L" arquivos: " + err;
+            select.push_back(folder);
+        }
         return false;
     }
     // Uma pasta só lá dentro (o caso comum): ela vira o resultado, sem pasta dentro de pasta.
@@ -2361,19 +2409,29 @@ bool ZipFiles(const std::vector<std::wstring>& files, std::vector<std::wstring>&
     } else {
         name = NameOf(dir).empty() ? L"Arquivos" : NameOf(dir);
     }
-    const std::wstring out = Unique(OutDir(files[0]), name, L".zip");
-    std::wstring args = L"-a -cvf \"" + out + L"\"";
-    size_t expected = 0;
-    for (const auto& f : files) {
+    for (const auto& f : files)
         if (DirOf(f) != dir) {
             err = L"Os itens precisam estar na mesma pasta";
             return false;
         }
-        args += L" \"" + NameOf(f) + L"\"";
-        expected += CountFiles(f);
-    }
+    const std::wstring out = Unique(OutDir(files[0]), name, L".zip");
     SetText(L"", files.size() == 1 ? NameOf(files[0]) : std::to_wstring(files.size()) + L" itens");
-    if (!RunTar(args, dir, expected, 0, 1, nullptr, err)) {
+    const ArcLib& lib = ArcLib::Get();
+    bool ok = false;
+    if (lib.ok) {
+        g.creep = false;
+        ok = ArcZip(lib, files, out, err);
+    } else {
+        std::wstring args = L"-a -cvf \"" + out + L"\"";
+        size_t expected = 0;
+        for (const auto& f : files) {
+            args += L" \"./" + NameOf(f) + L"\"";  // "./": um nome com @ ou - no começo não vira opção.
+            expected += CountFiles(f);
+        }
+        if (args.size() > 32000) err = L"Arquivos demais de uma vez";
+        else ok = RunTar(args, dir, expected, 0, 1, nullptr, err);
+    }
+    if (!ok) {
         DeleteFileW(out.c_str());
         return false;
     }
@@ -2401,6 +2459,9 @@ const wchar_t* ExtFor(const std::wstring& t) {
     if (t == L"wav") return L".wav";
     return nullptr;
 }
+
+std::vector<UINT64> g_overGoal;  // "Caber em 10 MB": os que não couberam (vídeos longos demais), com o tamanho que ficou.
+std::wstring SizeText(ULONGLONG bytes);
 
 bool ConvertOne(Gpu& gpu, const std::wstring& in, const std::wstring& target, size_t index, size_t total,
                 std::vector<std::wstring>& select, std::wstring& err) {
@@ -2542,7 +2603,12 @@ bool ConvertOne(Gpu& gpu, const std::wstring& in, const std::wstring& target, si
             const UINT64 size = GetFileAttributesExW(out.c_str(), GetFileExInfoStandard, &fa)
                                     ? (UINT64(fa.nFileSizeHigh) << 32 | fa.nFileSizeLow) : 0;
             Log(L"tamanho: %.2f MB (alvo %.0f MB)", size / 1e6, goal.bytes / 1e6);
-            if (size <= goal.bytes || pass == 1) break;
+            if (size <= goal.bytes) break;
+            if (pass == 1 || goal.least) {
+                // O Explorer conta 10 MB como 10 × 1024 × 1024: só é "passou" quando ele também diz.
+                if (size > goal.bytes / 1000000 * (1 << 20)) g_overGoal.push_back(size);
+                break;
+            }
             goal.squeeze = 0.85;
             DeleteFileW(out.c_str());
         }
@@ -2568,6 +2634,19 @@ bool ConvertOne(Gpu& gpu, const std::wstring& in, const std::wstring& target, si
     return false;
 }
 
+// Uma exceção num arquivo (falta de memória, um arquivo estragado) vira o erro dele: o resto do lote continua.
+template <class F>
+bool Guarded(std::wstring& err, F f) {
+    try {
+        return f();
+    } catch (...) {
+        const HRESULT hr = winrt::to_hresult();
+        err = hr == E_OUTOFMEMORY ? L"Faltou memória" : L"Erro inesperado: " + HrText(hr);
+        Log(L"trabalho: exceção 0x%08lX", static_cast<unsigned long>(hr));
+        return false;
+    }
+}
+
 void Work(std::wstring target, std::vector<std::wstring> files) {
     winrt::init_apartment(winrt::apartment_type::multi_threaded);
     MFStartup(MF_VERSION);
@@ -2588,14 +2667,14 @@ void Work(std::wstring target, std::vector<std::wstring> files) {
     if (target == L"zip") {
         std::wstring err;
         g.creep = true;
-        if (ZipFiles(files, select, err)) okCount = 1;
+        if (Guarded(err, [&] { return ZipFiles(files, select, err); })) okCount = 1;
         else if (!g.cancel) {
             failed = 1;
             firstErr = err;
         }
     } else if (merge) {
         std::wstring err, out;
-        if (MergeVideos(files, out, err)) {
+        if (Guarded(err, [&] { return MergeVideos(files, out, err); })) {
             okCount = 1;
             select.push_back(out);
         } else if (!g.cancel) {
@@ -2618,7 +2697,7 @@ void Work(std::wstring target, std::vector<std::wstring> files) {
             g.progress = double(i) / n;
             g.stepEnd = double(i + 1) / n;
             g.creep = true;
-            ok = AddImagePage(gpu, pdf, kids, pages, files[i], err);
+            ok = Guarded(err, [&] { return AddImagePage(gpu, pdf, kids, pages, files[i], err); });
             if (!ok) err = NameOf(files[i]) + L": " + err;
         }
         if (ok) {
@@ -2640,7 +2719,7 @@ void Work(std::wstring target, std::vector<std::wstring> files) {
                                : NameOf(files[i]));
             std::wstring err;
             DWORD t0 = GetTickCount();
-            bool ok = ConvertOne(gpu, files[i], target, i, n, select, err);
+            const bool ok = Guarded(err, [&] { return ConvertOne(gpu, files[i], target, i, n, select, err); });
             Log(L"%ls -> %ls: %ls (%lu ms) %ls", files[i].c_str(), target.c_str(), ok ? L"ok" : L"falhou",
                 GetTickCount() - t0, err.c_str());
             if (ok) okCount++;
@@ -2668,6 +2747,15 @@ void Work(std::wstring target, std::vector<std::wstring> files) {
                                                                       : L"Convertido para " + label;
             g.detail = (select.size() == 1 ? NameOf(select[0]) : std::to_wstring(select.size()) + L" arquivos") +
                        L" · clique para mostrar";
+            if (!g_overGoal.empty()) {
+                // Não diz que coube quando não coube.
+                if (n == 1) {
+                    g.title = L"Ficou com " + SizeText(g_overGoal[0]);
+                    g.detail = L"Vídeo longo demais para " + label + L" · clique para mostrar";
+                } else {
+                    g.detail = std::to_wstring(g_overGoal.size()) + L" de " + std::to_wstring(n) + L" longos demais: passaram de " + label;
+                }
+            }
         } else if (okCount) {
             g.state = State::Done;
             g.title = std::to_wstring(okCount) + L" de " + std::to_wstring(okCount + failed) + L" convertidos";
@@ -2746,7 +2834,12 @@ struct DetachedCall {
     static DWORD WINAPI Run(void* a) {
         auto* c = static_cast<DetachedCall*>(a);
         HMODULE m = c->m;
-        c->f();
+        try {
+            c->f();
+        } catch (...) {
+            // Dentro do Explorer, uma exceção solta numa linha destas derrubaria a barra e as pastas.
+            Log(L"linha solta: exceção 0x%08lX", static_cast<unsigned long>(winrt::to_hresult()));
+        }
         delete c;
         if (HWND h = g_cardWnd) PostMessageW(h, WM_NULL, 0, 0);
         if (m) FreeLibraryAndExitThread(m, 0);
@@ -5216,7 +5309,13 @@ void RunStage(HINSTANCE inst, const std::vector<std::wstring>& files) {
     const double t0 = NowMs();
     std::thread prepThread;
     Prep prep;
-    prepThread = std::thread([&] { prep = PrepareInputs(files); });
+    prepThread = std::thread([&] {
+        try {
+            prep = PrepareInputs(files);
+        } catch (...) {
+            Log(L"entradas: exceção 0x%08lX", static_cast<unsigned long>(winrt::to_hresult()));
+        }
+    });
     t.now = NowMs();
     const bool ok = InitWin(inst, 360, 72, 72, false, StageProc, kStageClass, true);
     const double tWin = NowMs() - t0;

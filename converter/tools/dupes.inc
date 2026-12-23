@@ -325,7 +325,14 @@ void SimilarWorker(std::shared_ptr<DupScan> sc, std::vector<std::wstring> inputs
     };
     const unsigned threads = std::clamp(std::thread::hardware_concurrency(), 2u, 8u) - 1;
     std::vector<std::thread> pool;
-    for (unsigned k = 0; k < threads; k++) pool.emplace_back(work);
+    for (unsigned k = 0; k < threads; k++)
+        pool.emplace_back([&] {
+            try {
+                work();
+            } catch (...) {
+                Log(L"parecidas: exceção 0x%08lX", static_cast<unsigned long>(winrt::to_hresult()));
+            }
+        });
     for (auto& th : pool) th.join();
     // Grupos com um líder: da maior resolução para a menor, cada foto entra no primeiro grupo cuja primeira
     // foto está a até 6 bits; senão abre um grupo. Sem encadear (A~B~C não junta A e C se A e C diferem).

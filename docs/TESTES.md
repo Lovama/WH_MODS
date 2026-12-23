@@ -4,6 +4,13 @@ O que ainda falta olhar, **o mais novo em cima**. `[ ]` falta ver, `[x]` visto o
 `tools/test/` e não entra aqui. O dono não quer rodada guiada (DECISOES): ele marca quando quiser. As listas de cada versão até
 16/12 estão em `docs/TESTES-antigos.md` (só consulta).
 
+## 23/12, de madrugada: a revisão geral
+
+- [ ] **Compactar em .zip / Extrair aqui** com um nome com emoji (antes falhava).
+- [ ] **Caber em 10 MB** com um vídeo de mais de 10 minutos: o aviso diz "Ficou com X MB".
+- [ ] **Pasta com vídeos em ícones grandes:** passar o mouse num vídeo e sair: não engasga mais?
+- [ ] **Ilha:** a luz do mouse acende e apaga na hora; clicar e soltar fora não a faz crescer; os textos em português.
+
 ## 22/12, 23 h: Leitor de .md
 
 - [ ] **Padrão:** botão direito num `.md` › Abrir com › Escolher outro aplicativo › Leitor › Sempre.

@@ -694,3 +694,8 @@ do PC, não me peça nada, faça tudo sozinho, audite tudo por favor". O mapa e 
 - **Conferidos sem defeito:** Window Motion inteiro, taskbar-styler (nossas linhas), Explorer GPU (nossas linhas, ~2300).
 - **Media Island lv.27 e Taskbar Styler lv.8 (P-064):** 16 tratadores sem rede contra erro, que o fiscal dizia protegidos. Na ilha também: a luz do mouse acende e
   apaga na hora (era um fade de ~0,2 s), o clique solto fora não passa do tamanho, e os textos que sobravam em inglês.
+- **Conversor (P-065 a P-067):** compactar e extrair com emoji ou japonês no nome (o `tar.exe` do Windows caía; `archive.inc` usa a biblioteca dele direto), .zip com
+  senha não trava mais; Renomear não deixa nomes provisórios e aguenta 3000 arquivos; "Caber em 10 MB" diz quando não coube; o GIF respeita o tempo do vídeo.
+- **Conversor, rede contra erro:** um arquivo estragado no meio de um lote vira erro só dele; as linhas soltas do palco (dentro do Explorer) e o som têm `catch`; um
+  conversor encerrado com a trava na mão não prende mais o palco; o índice do Win+V que não abre não esvazia o cartão; "Já dá para ejetar" ~1,3 s mais cedo.
+- **Testes novos:** `arquivos.py` e `renomear.py`; `LV_EXE` e `LV_STAGE` testam uma versão ainda não instalada. 20 conversões e 16 cartões OK (179 fps).

@@ -190,7 +190,14 @@ struct AudioOut {
         stop = false;
         done = false;
         position = -1;
-        th = std::thread([this, path, from, until] { Run(path, from, until); });
+        th = std::thread([this, path, from, until] {
+            try {
+                Run(path, from, until);
+            } catch (...) {
+                Log(L"som: exceção 0x%08lX", static_cast<unsigned long>(winrt::to_hresult()));
+                done = true;
+            }
+        });
     }
     void Halt() {
         stop = true;

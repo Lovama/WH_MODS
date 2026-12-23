@@ -125,7 +125,7 @@ bool ReadZipListing(const std::wstring& path, PeekLoad& load, std::vector<PeekEn
             for (size_t e = 0; e + 4 <= extraLen;) {
                 const BYTE* x = h + 46 + nameLen + e;
                 const UINT16 id = ZipU16(x), len = ZipU16(x + 2);
-                if (id == 1 && usize == 0xFFFFFFFF && len >= 8) usize = ZipU64(x + 4);
+                if (id == 1 && usize == 0xFFFFFFFF && len >= 8 && e + 12 <= extraLen) usize = ZipU64(x + 4);
                 e += 4u + len;
             }
             PeekEntry entry;

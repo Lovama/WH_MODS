@@ -29,6 +29,7 @@ static int DriverThreads() {
 }
 int wmain(int argc, wchar_t** argv) {
   wchar_t src[MAX_PATH]; ExpandEnvironmentStringsW(L"%LOCALAPPDATA%\\Programs\\lv-convert\\lv-stage.dll", src, MAX_PATH);
+  GetEnvironmentVariableW(L"LV_STAGE", src, MAX_PATH);  // Uma DLL ainda não instalada (cartoes.ps1, card.ps1).
   wchar_t tmp[MAX_PATH]; GetTempPathW(MAX_PATH, tmp);
   std::wstring copy = std::wstring(tmp) + L"lv-stage-host-" + std::to_wstring(GetTickCount64()) + L".dll";
   CopyFileW(src, copy.c_str(), FALSE);

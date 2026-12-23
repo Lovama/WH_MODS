@@ -314,7 +314,7 @@ int HandleHelper(wchar_t letter) {
         ScanHandles(cache, letter, stop, uses);
         std::wstring text;
         for (auto& [pid, u] : uses) text += std::to_wstring(pid) + L"\t" + std::to_wstring(u.first) + L"\t" + u.second + L"\n";
-        text += cache.off ? L"-\n\n" : L"\n";
+        text += cache.off ? L"-\n\n" : text.empty() ? L"\n\n" : L"\n";  // Ninguém: o bloco vazio também termina agora.
         const std::string utf8 = Narrow(text);
         DWORD wrote = 0;
         if (!WriteFile(out, utf8.data(), DWORD(utf8.size()), &wrote, nullptr)) return 0;
@@ -763,6 +763,7 @@ struct LocksUi : ToolUi {
             auto it = std::find_if(rows.begin(), rows.end(), [&](auto& r) { return same(r.f, f); });
             if (it != rows.end()) {
                 it->f.app = f.app;
+                it->f.detail = f.detail;  // "3 arquivos abertos" muda enquanto o cartão está aberto.
                 if (it->outT0 >= 0) it->outT0 = -1, it->inT0 = t.now;  // Voltou.
                 continue;
             }
