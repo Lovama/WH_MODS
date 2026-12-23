@@ -8,6 +8,7 @@ O que ainda falta olhar, **o mais novo em cima**. `[ ]` falta ver, `[x]` visto o
 
 - [ ] **Fundo animado 1.1:** olhar uns 20 s: está vivo? Cansa ou dá tontura? Ajuste: Windhawk › Fundo animado › Nuvens de sombra e gás (%) e Velocidade.
 - [ ] **Ilha:** clicar em qualquer lugar do cartão (fora dos botões) abre o app maximizado. (conferido por teste no TIDAL; falta Opera e outros)
+- [ ] **Ilha lv.26:** os cantos combinam com a barra? Sumiu a cor que vazava embaixo?
 - [ ] **Ctrl + roda num app:** o cartão aparece centrado em cima da miniatura; o lugar agrada?
 
 ## 22/12 à noite: captura, som na barra, desligar

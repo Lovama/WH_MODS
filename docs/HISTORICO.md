@@ -639,3 +639,9 @@ TIDAL abre pequeno e fora do centro; fundo mais vivo sem dar tontura. "Pode fica
 - Testes: `ilha.py --abre <app>` (novo); `avisos.py app` confere também o centro do cartão.
 - **Erro meu:** cortei um teste da ilha com um limite de tempo curto: por ~1 min ficaram a DLL de teste, o cartão aberto e a música pausada. Desfeito.
 Ficou: o dono ver o fundo. Push: não.
+## 22/12 (ilha: cantos e brilho; 23 h)
+Pedido do dono: "não gosto do arredondamento das bordas da ilha, faça combinar com o da própria taskbar"; "essas cores vazando da ilha para a taskbar, achei
+feio, pare com elas, parece um efeito vidro bugado".
+- **Media Island lv.26:** cantos de 8 px como a barra (eram 18), capa com 4, sem o brilho colorido embaixo da ilha. Instalada sem queda (mais uma troca
+  limpa para o P-052).
+Ficou: nada. Push: não.

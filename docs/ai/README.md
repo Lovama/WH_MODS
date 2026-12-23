@@ -17,7 +17,7 @@ Uma por mod. **Leia a ficha antes de abrir o código**: diz o arquivo, os gancho
 | [Avisos de vidro (lv)](glass-osd-lv.md) | `glass-osd-lv` 1.5.1 | Volume e brilho num cartão de vidro ao vivo embaixo da tela: teclas de volume, roda do mouse na barra (volume), Ctrl + roda sobre um app (volume só dele), Ctrl + clique do meio (cala só ele) e Shift + roda na barra (brilho, passo de 1%); bateria dos fones sem fio ao conectar e quando acaba; disco quase cheio, GPU quente e programa pesado esquecido |
 | [Em uso (lv)](in-use-lv.md) | `in-use-lv` 1.0.1 | Quando o Windows não deixa ejetar um pendrive ou apagar um arquivo, mostra quem está usando e deixa fechar |
 | [Miniaturas da barra (lv)](instant-taskbar-thumbnail-previews-lv.md) | `instant-taskbar-thumbnail-previews-lv` 1.2.1-lv.3 | Miniaturas da barra de tarefas sem atraso, com movimento sem mola e vidro do Tema |
-| [Media Island (lv)](island-media-controls-lv.md) | `island-media-controls-lv` 1.0.15-lv.25 | Ilha de mídia na barra de tarefas: capa, título e controles, com cartão de vidro ao vivo |
+| [Media Island (lv)](island-media-controls-lv.md) | `island-media-controls-lv` 1.0.15-lv.26 | Ilha de mídia na barra de tarefas: capa, título e controles, com cartão de vidro ao vivo |
 | [Fundo animado (lv)](lv-fundo.md) | `lv-fundo` 1.1 | A sua foto atrás dos ícones, viva e devagar: estrelas cintilando, núcleo respirando, nuvens de sombra e gás ondulando, e uma deriva suave |
 | [Tema (lv)](lv-theme.md) | `lv-theme` 1.1.1 | Uma cor de destaque e um vidro para todos os mods (lv), ajustados num lugar só |
 | [Magic Pointer (lv)](magic-pointer-lv.md) | `magic-pointer-lv` 1.0.6-lv.11 | Chacoalhe o mouse, selecione qualquer coisa na tela e mande para o app do Claude ou do Gemini |

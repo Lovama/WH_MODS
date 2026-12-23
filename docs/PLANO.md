@@ -71,6 +71,7 @@ Feito, recusado ou decidido; detalhes em `PROBLEMAS.md` e `DECISOES.md`.
 
 ## Últimas sessões (detalhes no HISTORICO)
 
+- **22/12, 23 h:** ilha lv.26: cantos de 8 px como a barra, sem o brilho colorido que vazava.
 - **22/12 fim da noite:** som do TIDAL na barra (P-050), volume do app em cima da miniatura, ilha lv.25 (clique abre o app maximizado, P-051), fundo
   animado 1.1 mais vivo. O Explorer caiu uma vez na troca da ilha (P-052, monitorando).
 - **22/12 noite:** Barra de captura 2.1 (HDR, rolagem), Avisos de vidro 1.5 (calar, programa pesado), som ao lado do risco da barra, quem segura o

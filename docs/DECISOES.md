@@ -147,3 +147,4 @@ Escolheu 66, 67, 69, 70, 71 e 72, "faça o que achar melhor". Não marcou 68, 73
 - **Cartão Desligar (21/12):** "não quero que tenha o X para fechar e não quero que possa ser mexido na tela": sem X, fixo; Esc fecha.
 - **Cartão Desligar, visual (21/12):** "não gosto do vermelho... desligar em roxo e os outros em branco, elegante e moderno", menos opaco; e "a tela inteira aplicar um efeito, escolha qual para cada botão" (escolhas da IA: ver a ficha do lv-convert). Os efeitos são no **monitor inteiro**, "como se fosse um organismo vivo", ficando preto ao desligar.
 - **Ideias de 14/12 (IDEIAS.md):** ele escolhe; a lista de 50 ainda tem itens não escolhidos.
+- **Ilha na barra (22/12):** cantos iguais aos da barra (8 px), não pílula; nenhuma cor vazando da ilha para a barra ("feio, parece um efeito vidro bugado").

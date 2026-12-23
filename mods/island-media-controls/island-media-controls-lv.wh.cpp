@@ -2,7 +2,7 @@
 // @id              island-media-controls-lv
 // @name            Media Island (lv)
 // @description     Ilha de mídia na barra de tarefas: capa, título e controles, com cartão de vidro ao vivo
-// @version         1.0.15-lv.25
+// @version         1.0.15-lv.26
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @license         MIT
@@ -23178,7 +23178,10 @@ void UpdateRuntimeLayout(HWND hwnd,
     g_layout.artImageSize = g_layout.artSize + (UseCircularSideArtwork() ? 0.0 : 2.0);
     g_layout.artCornerRadius = UseCircularSideArtwork() ? g_layout.artSize * 0.5
         : Clamp(g_layout.artSize * 0.29, 5.0, 10.0);
-    g_layout.cornerRadius = Clamp(compactHeight * 0.50, 12.0, 23.0);
+    // lv: na barra horizontal, o mesmo canto das placas da barra (tema DockLike,
+    // 8 px); a capa, por dentro, com metade.
+    if (!UseCircularSideArtwork()) g_layout.artCornerRadius = 4.0;
+    g_layout.cornerRadius = IsVerticalTaskbar() ? Clamp(compactHeight * 0.50, 12.0, 23.0) : 8.0;
     g_layout.contentMarginX = Clamp(10.0 * scale, 6.0, 12.0);
     g_layout.contentMarginY = Clamp(4.0 * scale, 2.0, 5.0);
     g_layout.artColumnWidth = g_layout.artImageSize;
@@ -24641,22 +24644,8 @@ Grid BuildIslandGrid() {
     if (IsDynamicCompactMode()) {
         mainIsland.Children().Append(mainOcclusion);
     }
-    g_compactGlassProjection = CreateGlassProjection(UseRingProjection());
-    g_compactGlassProjection.Opacity((0.0) * MainTrackGlowEnvelope());
-    g_compactGlassProjection.RenderTransformOrigin({0.5, 0.0});
-    g_compactGlassProjection.RenderTransform(ScaleTransform());
-    g_compactGlassProjection.VerticalAlignment(VerticalAlignment::Bottom);
-    g_compactGlassProjection.Margin(UseRingProjection() ? Thickness{-3, -3, -3, -3} : Thickness{4.0, 0.0, 4.0, -12.0});
-    if (UseRingProjection()) {
-        g_compactGlassProjection.Width(g_layout.compactHeight + 6.0);
-        g_compactGlassProjection.Height(g_layout.compactHeight + 6.0);
-        g_compactGlassProjection.HorizontalAlignment(HorizontalAlignment::Center);
-        g_compactGlassProjection.VerticalAlignment(VerticalAlignment::Center);
-        g_compactGlassProjection.RenderTransformOrigin({0.5, 0.5});
-    }
-    controls::Canvas::SetZIndex(g_compactGlassProjection, UseRingProjection() ? 3 : -2);
-    UpdateGlassProjection(g_compactGlassProjection, DynamicTransportAccentColor());
-    mainIsland.Children().Append(g_compactGlassProjection);
+    // lv: sem o brilho com a cor da capa que vazava da ilha para a barra (o dono,
+    // 22/12). g_compactGlassProjection fica nulo e todo o resto dele se cala.
     mainIsland.Children().Append(mainTintLayer);
     mainIsland.Children().Append(background);
     if (IsDynamicCompactMode()) {
