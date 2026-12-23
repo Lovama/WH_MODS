@@ -8,6 +8,7 @@ Usa um perfil próprio. O que é da página está em leitor.mjs.
 import ctypes
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -182,6 +183,8 @@ for theme in ('sepia', 'vidro'):
     except subprocess.TimeoutExpired:
         check('fecha', False, 'preso')
         p.kill()
+    time.sleep(.8)  # O motor solta os arquivos um instante depois.
+    shutil.rmtree(profile, ignore_errors=True)
 tkroot.destroy()
 print(f'RUIM: {bad}' if bad else 'OK: tudo')
 sys.exit(bool(bad))
