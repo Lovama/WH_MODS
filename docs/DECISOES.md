@@ -138,6 +138,12 @@ Escolheu 66, 67, 69, 70, 71 e 72, "faça o que achar melhor". Não marcou 68, 73
 - **Prioridade:** "mostrar tudo perfeitamente... mas obviamente deixe em 180fps, vsync".
 - **À espera dele:** o vidro do Leitor é o acrílico do Windows, para a janela aparecer nas capturas (o vidro da casa a esconderia).
 
+## Cópia de segurança (22/12)
+
+- "Criar, em outro disco": o E: (HDD de 1 TB, separado do C:). O D: tem pouco espaço. Fora da cópia, por escolha minha: segredos e o histórico da Área de
+  transferência.
+- **Leitor, vidro:** "Não pedi nenhum fundo transparente de vidro". É só um dos temas (marcado no formulário); ofereci tirar, ele não respondeu ainda.
+
 ## Escolhas por mod
 
 - **Desktop Marquee:** atraso 50, fade 150, velocidade 100, ajustados por ele (19/12). **Não mexer.**

@@ -60,6 +60,7 @@ toma o PC começa por ela.
 | `som_barra.py` · `risco.py` | O sinal de som ao lado do risco; o risco muda de tamanho sem passar do ponto | sim |
 | `node leitor.mjs [--exe x] [--fotos pasta]` | O Leitor inteiro: texto, segurança, busca, atualizar sozinho, temas, todos os `.md` do projeto, fps com a roda (~15 s) | sim |
 | `leitor_tela.py [--exe x] [--fotos pasta]` | O Leitor na tela: clarão ao abrir, vidro sobre branco, gasto parado (~20 s) | sim |
+| `Restaurar.cmd -SoConferir` (em `E:\Backup WH_MODS`) | O que a cópia mudaria neste PC, sem mudar. A prova inteira é no Windows Sandbox (`wsb start`, `share`, `exec -r System`: sem janela) | não |
 | `som_fundo.py [vezes]` | O sinal de som em botões reciclados (P-049): programas minimizados e fotos da barra | não |
 | `desligar.py` | O cartão Desligar mostra quem segura (sempre em modo de teste) | sim |
 | `sobras.py [cartão]` · `sobras.py explorer` | O cartão devolve a placa de vídeo ao fechar? (P-047) | sim |

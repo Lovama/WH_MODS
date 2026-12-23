@@ -82,7 +82,8 @@ arquivos; o que não estiver neles se perde.
 - Rede de segurança: o `install.sh` guarda cada versão (`python tools/versoes.py
   voltar <id>` reinstala a anterior). A tarefa `lv-vigia` (`tools/vigia.py`)
   volta sozinha o mod suspeito num laço de quedas do Explorer, mede o Explorer
-  (vazamentos) e tira retratos das configurações (`tools/config.py mudou`).
+  (vazamentos) e tira retratos das configurações (`tools/config.py mudou`). Uma vez por dia copia tudo para outro disco
+  (`tools/copia.py`; ao lado, o `Restaurar.cmd`). Pasta ou chave nova de um mod ou programa: pôr no `files()` ou `regs` dele.
 - **Teste que toma o mouse, o teclado, a tela ou a janela da frente: avisar o dono e esperar o ok**, e dizer quando
   acabou. Se ele disse que saiu, vale até ele voltar. Os testes têm trava (`livre.ps1`, `tela.py`); com o ok, `LV_TESTE_JA=1`.
 - **Desligar um mod (até o oficial, até por um minuto) ou mudar o Windows: só com o ok dele.** Para isolar um defeito,

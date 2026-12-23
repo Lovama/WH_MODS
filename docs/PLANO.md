@@ -39,6 +39,7 @@ Pronto. Palavras dele em `DECISOES.md` ("Lote de 22/12").
 
 ## Espera o dono
 
+- **PDF → Markdown no conversor:** só se ele converte PDF toda semana (perguntado em 22/12).
 - **Leitor (lv):** escolher como padrão dos `.md` (o Windows só deixa ele mesmo) e dizer se o vidro do Windows serve (DECISOES, "Leitor de .md").
 - **Reiniciar o PC uma vez (P-029):** a paginação de 4 GB só vale depois disso. Conferir a linha "Último desligamento" do `saude.py` a partir do
   segundo.
@@ -72,6 +73,7 @@ Feito, recusado ou decidido; detalhes em `PROBLEMAS.md` e `DECISOES.md`.
 
 ## Últimas sessões (detalhes no HISTORICO)
 
+- **23/12, meia-noite:** cópia diária de tudo no E: e `Restaurar.cmd`, provado num Windows limpo.
 - **22/12, 23 h em diante:** programa novo, o Leitor (lv): `.md` em temas escuros, 180 fps (P-053).
 - **22/12, 23 h:** ilha lv.26: cantos de 8 px como a barra, sem o brilho colorido que vazava.
 - **22/12 fim da noite:** som do TIDAL na barra (P-050), volume do app em cima da miniatura, ilha lv.25 (clique abre o app maximizado, P-051), fundo

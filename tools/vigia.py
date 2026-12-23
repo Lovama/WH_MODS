@@ -6,6 +6,7 @@ a cada queda de programa (evento 1000), no logon e a cada 30 min.
 Cada vez:
   1. guarda um retrato das configurações se mudaram (tools/config.py) e uma amostra do Explorer (memória, alças, objetos GDI/USER) em %LOCALAPPDATA%\\lv-saude.csv
      (python tools/saude.py mostra a tendência: um vazamento aparece como subida constante);
+  Uma vez por dia, também uma cópia de tudo para outro disco (tools/copia.py).
   2. se o Explorer caiu 2+ vezes nos últimos 3 min (um laço), escolhe um suspeito:
        a) um mod (local@...) na pilha do dump mais novo, ignorando ganchos que só repassam (PASSA);
        b) senão, um mod instalado há menos de 30 min (tools/versoes.py): "instalei e quebrou";
@@ -361,6 +362,11 @@ def main(argv):
         log(f'retrato falhou: {e}')
     try:
         check_loop()
+    except Exception as e:  # noqa: BLE001
+        log(f'checagem falhou: {e}')
+    try:
+        import copia
+        copia.daily()  # tudo para outro disco, uma vez por dia (tools/copia.py)
     except Exception as e:  # noqa: BLE001
         log(f'checagem falhou: {e}')
     return 0

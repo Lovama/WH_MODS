@@ -656,3 +656,13 @@ construir".
 - **Erro meu:** o primeiro teste de fps media uma página que pulava sem animar (40 quadros em movimento de 483) e dava "180 fps". Agora o teste conta os
   quadros em que a página andou.
 Ficou: o dono escolher o Leitor como padrão dos `.md` e dizer se o vidro do Windows serve. Push: não.
+## 22 e 23/12 (cópia de segurança e restaurar; meia-noite)
+O dono: "Posso criar mais alguma coisa útil? Pense bem". Respondi que mod novo não; o que faltava era poder remontar tudo. "Criar, em outro disco".
+- **`tools/copia.py`:** tudo num zip de ~37 MB em `E:\Backup WH_MODS` (5 s), conferido arquivo por arquivo; o vigia faz uma vez por dia, só se algo mudou.
+- **`Restaurar.cmd`**, ao lado das cópias: funciona num Windows limpo, sem depender de Python nem Git.
+- **Provado no Windows Sandbox** (sem rede, outro nome de usuário): 12 s, 46 mods, 998 valores do registro iguais, mods carregando nos programas,
+  repositório com os commits que não estão no GitHub. Não provado: a instalação dos programas que faltam pelo winget (o Sandbox não tem).
+- **Defeitos meus achados no teste:** o script procurava o grupo "Administrators" pelo nome (em português é outro) e não restauraria nada; a cópia falhava se
+  algo segurasse o arquivo novo por um instante.
+- Pergunta dele: PDF → `.md` no conversor ou no Claude? Expliquei os dois; espera ele dizer com que frequência usa.
+Ficou: nada. Push: não.

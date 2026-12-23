@@ -320,6 +320,11 @@ def painel():
     last_plan, _ = run(['git', 'log', '-1', '--format=%ct', '--', 'docs/PLANO.md'])
     if last_mod.strip() and last_plan.strip() and int(last_mod) > int(last_plan):
         out.append('PAINEL VELHO: um mod mudou depois do último commit do docs/PLANO.md; atualize o painel')
+    try:
+        import copia
+        out.append(copia.summary())
+    except Exception as e:  # noqa: BLE001
+        out.append(f'Cópia de segurança: não deu para ler ({e})')
     out.append('Antes de sugerir: python tools/jafeito.py <palavras> · decisões do dono: docs/DECISOES.md')
     return out
 

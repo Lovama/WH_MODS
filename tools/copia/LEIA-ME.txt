@@ -1,0 +1,15 @@
+﻿CÓPIA DOS MODS (WH_MODS)
+
+Cada arquivo wh-mods-<data>.zip tem tudo: mods, configurações, conversor, fundo, Leitor e o repositório.
+
+PARA RESTAURAR (Windows novo ou formatado)
+1. Tenha internet: ele instala o Windhawk, o Git e o Python se faltarem.
+2. Dois cliques em Restaurar.cmd e "Sim" para o pedido de administrador.
+3. No fim ele diz o que voltou e o que faltou.
+
+Usa a cópia mais nova. Outra: Restaurar.cmd -Zip "E:\Backup WH_MODS\wh-mods-....zip"
+Só conferir, sem mudar nada: Restaurar.cmd -SoConferir
+O que havia no registro antes fica em %LOCALAPPDATA%\lv-antes-de-restaurar.
+
+Não vêm na cópia: chaves e senhas, e o histórico da Área de transferência.
+O Windows pede que você mesmo escolha o Leitor como padrão dos .md (Abrir com > Sempre).
