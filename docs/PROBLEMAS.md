@@ -10,6 +10,7 @@ Problema novo: o próximo número, no topo da tabela e no topo da lista. Status:
 
 | ID | Data | Mod | Problema | Status |
 |---|---|---|---|---|
+| P-054 | 23/12 | Window Motion | Programas de console caíam ao abrir num terminal moderno (pseudoterminal do Windows) | resolvido |
 | P-053 | 22/12 | Leitor, Translucent Windows | O Leitor abria cinza-claro e com a barra de título clara quando havia algo branco atrás | resolvido |
 | P-052 | 22/12 | Media Island (suspeita) | O Explorer caiu uma vez ao trocar a ilha lv.24 pela lv.25 | monitorando |
 | P-051 | 22/12 | Media Island | Abrir o TIDAL pela ilha o deixava numa janela pequena e fora do centro | resolvido |
@@ -65,6 +66,18 @@ Problema novo: o próximo número, no topo da tabela e no topo da lista. Status:
 | P-001 | 10–14/12 | Island, Instant Thumbnail Previews | Travamento ao ligar o PC; quedas do XAML | resolvido |
 
 ---
+
+### P-054 · Programa de console caía ao abrir · resolvido
+- **Sintoma:** ninguém tinha notado: 21 quedas do `pwsh.exe` nos eventos do Windows entre 20 e 23/12 (o `saude.py` só olhava o Explorer). Repetido
+  em teste: **33 de 33** programas (pwsh, powershell, cmd) caíam ao abrir num pseudoterminal (`CreatePseudoConsole`).
+- **Causa:** a janela do terminal (`PseudoConsoleWindow`) é do `conhost.exe`, mas o Windows a dá como do programa de console, até na linha de execução.
+  O Window Motion a prendia de dentro do programa: o `SetWindowSubclass` seguia um ponteiro da memória do conhost (0xc0000005 em
+  `comctl32.dll+0x26f34`, ou 0xc0000409). A `ConsoleWindowClass`, com o mesmo truque, já era pulada. Vem da lv.8 (19/12).
+- **Solução:** Window Motion lv.15 pula a `PseudoConsoleWindow`.
+- **Resultado:** 36 de 36 abrem e fecham sem cair.
+- **Como testar:** `python tools/test/console.py 15` (não toma a tela). Pelo Git Bash, um `/c` vira `C:/`: usar `MSYS_NO_PATHCONV=1`.
+- **Lição:** "a janela é deste processo" (`GetWindowThreadProcessId`) mente para janelas de console. E mod que entra em todo programa (`*`) se confere
+  pelas quedas de **todos** os programas, não só do Explorer.
 
 ### P-053 · O Leitor abria cinza-claro · resolvido
 - **Sintoma:** com uma janela branca atrás, ~400 ms de cinza-claro ao abrir (14% da luz do branco) e a barra de título #505050 no tema Sépia.

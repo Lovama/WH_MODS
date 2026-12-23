@@ -54,6 +54,7 @@ toma o PC começa por ela.
 | `brilho.py` | O brilho dos Avisos com um monitor falso que apaga, volta, mente e fica surdo | não |
 | `avisos.py brilho` | O brilho de verdade: +1, +1, −2 e o que o monitor responde | não |
 | `avisos.py app [nome]` | Ctrl + roda sobre o Opera e sobre um programa calado; o cartão fica acima da miniatura, no meio do botão? | sim |
+| `console.py [vezes] [programa]` | Um programa de console cai ao abrir num pseudoterminal? (P-054) Pelo Git Bash, com `MSYS_NO_PATHCONV=1` | não |
 | `fecha_app.py [voltas] [exe] [s aberto] [--perfil]` | Quanto um programa demora a fechar (padrão: Gerenciador de Tarefas) | sim |
 | `captura.py` | A Captura instalada, do recorte ao arquivo, com mouse e teclado simulados | sim |
 | `avisos.py calar` · `avisos.py pesado [min]` | Ctrl + clique do meio; aviso de programa pesado (espera os minutos do mod) | sim · não |

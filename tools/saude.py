@@ -36,10 +36,10 @@ def windhawk():
 
 def crashes(days):
     ps = (f"$s=(Get-Date).AddDays(-{days}); Get-WinEvent -FilterHashtable @{{LogName='Application';Id=1000;StartTime=$s}} "
-          "-ErrorAction SilentlyContinue | Where-Object { $_.Message -match 'explorer.exe' } | ForEach-Object { $m=$_.Message; "
+          "-ErrorAction SilentlyContinue | ForEach-Object { $m=$_.Message; "
           "$mod = if ($m -match '(?:Faulting module name|Nome do m\\S+dulo com falha): ([^,\\r\\n]+)') { $Matches[1] } else { '?' }; "
           "$c = if ($m -match '(?:Exception code|C\\S+digo de exce\\S+o): (0x[0-9a-f]+)') { $Matches[1] } else { '?' }; "
-          "$p=$_.Properties; [pscustomobject]@{t=$_.TimeCreated.ToString('s'); c=$c; m=$mod; "
+          "$p=$_.Properties; [pscustomobject]@{exe=[string]$p[0].Value; t=$_.TimeCreated.ToString('s'); c=$c; m=$mod; "
           "ts=[string]$p[5].Value; off=[string]$p[7].Value} } | ConvertTo-Json -Compress")
     out, _ = run(['powershell', '-NoProfile', '-Command', '[Console]::OutputEncoding=[Text.Encoding]::UTF8;' + ps], 60)
     out = out.strip()
@@ -50,12 +50,21 @@ def crashes(days):
     except ValueError:
         return []
     data = data if isinstance(data, list) else [data]
-    global STAGE_FAULTS
+    global STAGE_FAULTS, OTHERS
+    # Mods com "@include *" entram em todo programa: 21 quedas do pwsh passaram sem ninguém ver (P-054).
+    OTHERS = {}
+    for d in data:
+        if d['exe'].lower() != 'explorer.exe' and d['exe'].lower() not in NOT_OURS:
+            OTHERS[d['exe']] = OTHERS.get(d['exe'], 0) + 1
+    data = [d for d in data if d['exe'].lower() == 'explorer.exe']
     STAGE_FAULTS = [(d['t'], d.get('ts', ''), d.get('off', '')) for d in data if d['m'].lower().startswith('lv-stage')]
     return sorted((datetime.datetime.fromisoformat(d['t']), d['c'], d['m']) for d in data)
 
 
 STAGE_FAULTS = []
+OTHERS = {}
+# Cai sem nenhum mod nosso: o serviço da conta Samsung (exceção .NET ao ligar, FileNotFound no diário dele).
+NOT_OURS = {'saservice.exe'}
 
 
 def loops(events):
@@ -248,6 +257,9 @@ def main(argv):
                          + (fn or 'sem o mapa desse build (só os builds depois de 14/12 têm)'))
     else:
         lines.append(f'Quedas do Explorer em {days} dias: nenhuma')
+    if OTHERS:
+        lines.append('Quedas de outros programas (ver a pilha com tools/test/dumpstack.py): '
+                     + ', '.join(f'{n}× {e}' for e, n in sorted(OTHERS.items(), key=lambda x: -x[1])))
     lines += vigia_actions(days)
     if not task_ok():
         lines.append('Vigia: a tarefa lv-vigia não existe (python tools/vigia.py --instalar)')

@@ -2,7 +2,7 @@
 // @id              window-motion-lv
 // @name            Window Motion (lv)
 // @description     Animações de janela pela GPU, travadas no monitor: abrir, minimizar, maximizar e fechar
-// @version         1.0-lv.14
+// @version         1.0-lv.15
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         *
@@ -842,6 +842,9 @@ bool IsExcludedClass(HWND hwnd) {
         L"IME",
         L"MSCTFIME UI",
         L"ConsoleWindowClass",  // Animated by its host (conhost) instead.
+        // lv.15: same owner trick in a modern terminal (ConPTY): the window is conhost's, but the system reports the
+        // console program as its owner. Subclassing it from there read conhost's memory and crashed the program (P-054).
+        L"PseudoConsoleWindow",
     };
     for (PCWSTR excluded : kExcluded) {
         if (_wcsicmp(name, excluded) == 0) {

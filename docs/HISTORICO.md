@@ -666,3 +666,9 @@ O dono: "Posso criar mais alguma coisa útil? Pense bem". Respondi que mod novo 
   algo segurasse o arquivo novo por um instante.
 - Pergunta dele: PDF → `.md` no conversor ou no Claude? Expliquei os dois; espera ele dizer com que frequência usa.
 Ficou: nada. Push: não.
+## 23/12 (revisão geral; de madrugada)
+Pedido do dono: "Quero achar tudo de bug... rode cada coisinha e veja o que podemos melhorar... monte um mapa do que melhorar e rode tudo". E: "Vou ficar longe
+do PC, não me peça nada, faça tudo sozinho, audite tudo por favor". O mapa e o andamento: `docs/REVISAO.md`.
+- **Window Motion lv.15:** programas de console caíam ao abrir num pseudoterminal: 0 de 33 sobreviviam, agora 36 de 36 (P-054). Teste novo: `console.py`.
+- **`saude.py`:** passa a contar também as quedas dos outros programas; as 21 do pwsh estavam nos eventos do Windows e ninguém via.
+- **Erro meu:** na primeira resposta da noite pus as quedas do Explorer como o problema mais grave; 6 das 7 eram de 21/12, já resolvidas (P-020).
