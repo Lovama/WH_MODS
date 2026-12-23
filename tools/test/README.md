@@ -50,6 +50,7 @@ toma o PC começa por ela.
 | `janelas-fundo.ps1 [-N] [-Folder]` | O mesmo fora da tela, com a memória de vídeo; para sozinho se alguém voltar | não (PC parado) |
 | `filtro.ps1 [-Colar] [-Pasta <caminho> [-Durante <script>]] [-Voltas <n>]` | Digitar filtra a pasta; Ctrl+V cria o PNG (guarda e devolve a área de transferência): janela fora da tela. `-Voltas`: limpar o filtro com a pasta mudando (P-058); `-Pasta` só abre e fotografa uma pasta | não (PC parado) |
 | `menu.ps1 [-Vezes n] [-Segura s] [-Protegida]` | O menu de contexto por mensagens: quanto demora a abrir; `-Segura` deixa um aberto para trocar o mod (P-062); `-Protegida`: "Novo" numa pasta que recusa | não (PC parado; o menu aparece na beira da tela) |
+| `abas.ps1 [-Segura s]` | A pergunta "Fechar N abas?" fora da tela; `-Segura 100` para trocar o mod com ela aberta (P-062) | não (PC parado) |
 | `dobro.py <id>...` | Mod de ferramenta: um segundo processo tem de desistir em 10 s (P-061) | não |
 | `bin/janela-some.exe` | Window Motion: a janela fechada no meio de um aviso não faz o mod escrever em memória alheia (P-057) | não |
 | `pilula.py` | A pílula da Barra de downloads ao lado do Cartão de cópia | não |

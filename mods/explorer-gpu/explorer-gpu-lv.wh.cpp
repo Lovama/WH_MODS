@@ -2,7 +2,7 @@
 // @id              explorer-gpu-lv
 // @name            Explorer GPU (lv)
 // @description     Explorador de Arquivos desenhado pela GPU: listas fluidas, transições de pasta e aba, cores sólidas em camadas
-// @version         1.2.3-lv.19
+// @version         1.2.3-lv.20
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
@@ -45010,6 +45010,15 @@ struct LvVideoPlayer {
 };
 LvVideoPlayer g_lvVideo;  // Só tocado pelas linhas de execução das listas (uma por vez segura o vídeo).
 SRWLOCK g_lvVideoLock = SRWLOCK_INIT;
+std::vector<HANDLE> g_lvVideoEnding;  // Linhas mandadas parar que ainda soltam o vídeo (sob g_lvVideoLock).
+
+// Algo deste mod ainda roda depois de toda a espera: a DLL fica na memória, em vez de sair de baixo dele (P-062).
+void LvKeepLoaded(const wchar_t* why) {
+    HMODULE self = nullptr;
+    GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
+                       reinterpret_cast<LPCWSTR>(&LvKeepLoaded), &self);
+    Wh_Log(L"[lv] %s ainda roda: a DLL fica na memória", why);
+}
 
 bool LvIsVideoPath(const std::wstring& path) {
     const size_t dot = path.find_last_of(L'.');
@@ -45247,7 +45256,7 @@ void LvVideoRun(LvVideoJob job) {
                     tick();
                     if (stopped()) return;
                 }
-                if (!present(sample.Get())) return;
+                if (!present(sample.Get()) || stopped()) return;
                 if (!shown) {
                     shown = true;
                     if (auto a = LvVideoFade(dcomp.Get(), 120.0)) fx->SetOpacity(a.Get());
@@ -45267,21 +45276,31 @@ void LvVideoRun(LvVideoJob job) {
 void LvVideoStop() {
     AcquireSRWLockExclusive(&g_lvVideoLock);
     LvVideoPlayer old = std::exchange(g_lvVideo, {});
-    ReleaseSRWLockExclusive(&g_lvVideoLock);
     if (old.stop) SetEvent(old.stop);
+    // Abrir ou soltar um vídeo leva 40 a 270 ms e não se interrompe: esta linha é a da janela e não pode esperar (P-063).
+    std::erase_if(g_lvVideoEnding, [](HANDLE t) { return WaitForSingleObject(t, 0) == WAIT_OBJECT_0 && CloseHandle(t); });
+    if (old.thread) g_lvVideoEnding.push_back(old.thread);
+    ReleaseSRWLockExclusive(&g_lvVideoLock);
     const bool mine = old.hwnd && GetWindowThreadProcessId(old.hwnd, nullptr) == GetCurrentThreadId();
     if (old.hwnd && IsWindow(old.hwnd))  // Some no mesmo quadro (o ponteiro saiu): nada de fade na saída.
         SetWindowPos(old.hwnd, nullptr, 0, 0, 0, 0, SWP_HIDEWINDOW | SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE |
                                                        SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_ASYNCWINDOWPOS);
-    if (old.thread) {
-        WaitForSingleObject(old.thread, 3000);
-        CloseHandle(old.thread);
-    }
-    if (old.stop) CloseHandle(old.stop);
+    if (old.stop) CloseHandle(old.stop);  // A linha tem a sua cópia.
     // Criada por outra janela do Explorer (outra linha de execução): ela mesma fecha (WM_CLOSE do DefWindowProc).
     if (old.hwnd && IsWindow(old.hwnd)) {
         if (mine) DestroyWindow(old.hwnd);
         else PostMessageW(old.hwnd, WM_CLOSE, 0, 0);
+    }
+}
+
+void LvVideoShutdown() {
+    LvVideoStop();
+    AcquireSRWLockExclusive(&g_lvVideoLock);
+    const std::vector<HANDLE> ending = std::exchange(g_lvVideoEnding, {});
+    ReleaseSRWLockExclusive(&g_lvVideoLock);
+    for (HANDLE thread : ending) {
+        if (WaitForSingleObject(thread, 5000) != WAIT_OBJECT_0) LvKeepLoaded(L"a prévia de vídeo");
+        CloseHandle(thread);
     }
 }
 
@@ -60279,7 +60298,7 @@ int LvRunCloseSheet(HWND frame, int tabs) {
             DispatchMessageW(&msg);
         }
         if (s.done) break;
-        if (!IsWindow(frame) || !IsWindow(s.hwnd)) { s.result = 0; break; }
+        if (!IsWindow(frame) || !IsWindow(s.hwnd) || g_unloading.load()) { s.result = 0; break; }
         // GPU list overlays may raise themselves; the sheet stays on top.
         if (GetWindow(frame, GW_CHILD) != s.hwnd)
             SetWindowPos(s.hwnd, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
@@ -61151,6 +61170,7 @@ LRESULT CALLBACK LvConfirmCloseSubclass(HWND hwnd, UINT msg, WPARAM wp, LPARAM l
         if (t_lvSheetFrame) return 0; // Already asking: a second Alt+F4 does nothing.
         const int tabs = LvCountExplorerTabs(hwnd);
         if (tabs >= g_lvConfirmThreshold.load(std::memory_order_relaxed) && tabs >= 2) {
+            WindowCallbackGuard callback;  // The unload waits for the question to close.
             const int answer = LvRunCloseSheet(hwnd, tabs);
             if (answer == 0) return 0;
             if (answer < 0 && !LvConfirmCloseFallback(hwnd, tabs)) return 0;
@@ -61426,15 +61446,14 @@ void Wh_ModBeforeUninit() {
 }
 void Wh_ModUninit() {
     g_unloading.store(true);
-    LvVideoStop();  // lv
+    LvVideoShutdown();  // lv
     if (g_lvVideoClassRegistered) UnregisterClassW(kLvVideoClass, OverlayModuleInstance());
     EnumWindows(LvConfirmEnumFrames, 0);
     LvReopenShutdown();  // lv
-    for (int i = 0; i < 100 && g_lvPastes.load(); ++i) Sleep(50);  // lv
+    for (int i = 0; i < 120 && g_lvPastes.load(); ++i) Sleep(50);  // lv
+    if (g_lvPastes.load()) LvKeepLoaded(L"uma imagem sendo colada");  // Uma pergunta do Windows espera o dono.
     LvFilterShutdown();  // lv
     LvSpareDeviceShutdown();  // lv
-    if (g_lvSheetClassRegistered && UnregisterClassW(kLvSheetClass, g_lvSheetModule))
-        g_lvSheetClassRegistered = false;
     StopColdAttachObserver();
     StopTabVisibilityObserver();
     RemoveAllOverlays();
@@ -61444,6 +61463,8 @@ void Wh_ModUninit() {
     RemoveAllOverlays(); // Recheck after callbacks admitted before quiescing have drained.
     ClearFrameShellViewHooks();
     DrainApiCallbacks(); // Also settle a WinEvent already running at Unhook.
+    if (g_lvSheetClassRegistered && UnregisterClassW(kLvSheetClass, g_lvSheetModule))  // lv: no question is open now.
+        g_lvSheetClassRegistered = false;
     {
         std::lock_guard lock(g_dispatchStateMutex);
         if (g_perf.load(std::memory_order_relaxed))

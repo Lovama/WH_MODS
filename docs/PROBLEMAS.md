@@ -10,6 +10,7 @@ Problema novo: o próximo número, no topo da tabela e no topo da lista. Status:
 
 | ID | Data | Mod | Problema | Status |
 |---|---|---|---|---|
+| P-063 | 23/12 | Explorer GPU | Tirar o mouse de um vídeo travava a janela 40 a 270 ms | resolvido |
 | P-062 | 23/12 | Barra de captura, Context Menu, Smooth Motion, Executar, relógio | Trocar ou desligar o mod no meio de algo deixava o Explorer com código que já não existe | resolvido |
 | P-061 | 23/12 | os 10 mods de ferramenta | A trava "um processo só" não segurava nada: o processo velho e o novo ficavam juntos | resolvido |
 | P-060 | 23/12 | Cartão de cópia | Dizia "Movido para a Lixeira" ao apagar num pendrive; Cancelar podia pegar a cópia errada | resolvido |
@@ -75,6 +76,14 @@ Problema novo: o próximo número, no topo da tabela e no topo da lista. Status:
 
 ---
 
+### P-063 · Tirar o mouse de um vídeo travava a janela da pasta · resolvido
+- **Sintoma:** nenhum relatado; achado lendo o código. Ícones grandes, mouse meio segundo sobre um vídeo e depois fora: a janela parava.
+- **Causa:** ao sair, a linha da janela esperava a linha da prévia terminar (até 3 s). Abrir um vídeo não se interrompe.
+- **Medido (o código do mod num programa à parte):** sair na hora em que o vídeo abria custava 270 a 130 ms; já tocando, 25 a 40 ms.
+- **Solução:** Explorer GPU lv.20: a janela só avisa e segue; a linha termina sozinha e só o descarregamento a espera.
+- **Resultado:** 24 saídas, a pior 2,7 ms.
+- **Lição:** `WaitForSingleObject` numa linha de janela é uma trava, mesmo com limite; medir quanto o outro lado demora de verdade.
+
 ### P-062 · Código que ficava para trás ao trocar um mod · resolvido
 - **Sintoma:** nenhum provado; achado lendo o código. Pode ser a causa do P-052 (o Smooth Motion foi trocado 53 s antes daquela queda), mas é só hipótese.
 - **Causa:** o Windhawk tira a DLL quando o `Wh_ModUninit` volta. O que ainda ia rodar dela derruba o Explorer:
@@ -85,6 +94,8 @@ Problema novo: o próximo número, no topo da tabela e no topo da lista. Status:
   - Executar e relógio: o pedido de permissão da captura e o abrir da Luz noturna.
 - **Solução:** Captura 2.1.3, Context Menu lv.27, Smooth Motion lv.10, Executar lv.9, relógio 1.3.2: o descarregamento espera tudo isso acabar. O menu
   conta o que está em uso (`InUse`); se algo ainda espera o dono (o pedido de administrador do Windows), a DLL fica na memória em vez de sair.
+- **Mais dois, Explorer GPU lv.20:** a pergunta "Fechar N abas?" aberta (fecha sozinha e o mod espera) e uma imagem sendo colada com uma pergunta do Windows na
+  tela (a DLL fica). Testado: mod trocado com a pergunta aberta 72 s, mesmo Explorer (`abas.ps1`).
 - **Resultado:** mod trocado com um menu aberto na tela: o menu fecha, o Explorer é o mesmo, e o menu abre de novo.
 - **Como testar:** `menu.ps1 -Segura 90` e, com o menu aberto, `tools/install.sh` do Context Menu.
 - **Lição:** linha solta (`CloseHandle` logo depois de criar), `TryEnqueue`, timer e janela numa linha do Explorer: cada um precisa de quem o espere no

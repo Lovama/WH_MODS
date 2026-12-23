@@ -690,3 +690,5 @@ do PC, não me peça nada, faça tudo sozinho, audite tudo por favor". O mapa e 
 - **Captura 2.1.3:** teto de memória no GIF; gravação que não começa não deixa arquivo vazio. **Context Menu lv.27:** "Novo" numa pasta que recusa agora avisa.
 - **Testes novos:** `menu.ps1` (o menu de contexto por mensagens) e `dobro.py`. O `som_fundo.py` acusava o fundo animado ao lado da barra: conserto no teste.
 - **Erro meu:** o conserto do P-016 (21/12) foi dado como provado porque o processo voltou 4 vezes; nunca medi se ele esperava.
+- **Explorer GPU lv.20 (P-063):** tirar o mouse de um vídeo travava a janela até 270 ms; agora 2,7 ms no pior caso. Sair limpo também com "Fechar N abas?" aberto.
+- **Conferidos sem defeito:** Window Motion inteiro, taskbar-styler (nossas linhas), Explorer GPU (nossas linhas, ~2300).
