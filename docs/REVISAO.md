@@ -12,7 +12,7 @@ no HISTORICO; cada defeito, no PROBLEMAS.
 |---|---|---|---|
 | 054 | Window Motion | Programas de console caíam ao abrir num pseudoterminal | 0 de 33 → 36 de 36 abrem |
 | 055 | Barra de captura | Captura com rolagem saía cortada ou repetida | 1 de 3 com defeito → 4 de 4 certas |
-| 056 | Noite | Cada tela apagada deixava uma placa de vídeo viva | 82 linhas do driver → 0. **Instalar: ver a seção 4** |
+| 056 | Noite | Cada tela apagada deixava uma placa de vídeo viva | 82 linhas do driver → 0 |
 | 057 | Window Motion | Escrevia na memória de outro quando a janela sumia no meio de um aviso | 40 de 60 → 0 de 60 |
 | 058 | Explorer GPU | Arquivo fantasma ou dobrado depois de filtrar digitando | 5 de 12 → 0 de 12 |
 | 059 | Área de transferência | Os itens fixados podiam se perder; Win+V colava o item errado | quem não lê o índice não grava |
@@ -56,5 +56,4 @@ Também: o `saude.py` conta as quedas dos outros programas e só acusa vazamento
 
 ## 4. Espera o dono
 
-- **Noite 1.0.4:** a tela estava apagada pelo próprio Noite a noite inteira; instalar a acenderia. Depois: `tools/install.sh mods/night/night-lv.wh.cpp`.
 - **Extrair aqui:** passar aos arquivos extraídos a marca "veio da internet", como o Windows faz? Mais seguro, com um aviso a mais ao abrir programas.

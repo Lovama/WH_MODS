@@ -17,13 +17,11 @@ Antes de sugerir ou investigar qualquer coisa: `python tools/jafeito.py <palavra
 
 ## Estado
 
-30 mods do Windhawk (um deles liga o fundo animado) + o conversor (`lv-convert`) + o Leitor de `.md` (`lv-leitor`), instalados e medidos (só o Noite 1.0.4
-espera, abaixo). A revisão geral de 23/12 achou e consertou 19 defeitos (P-054 a P-072) em 23 mods, no conversor, no fundo e no Leitor; o mapa, com o que ficou
+30 mods do Windhawk (um deles liga o fundo animado) + o conversor (`lv-convert`) + o Leitor de `.md` (`lv-leitor`), todos instalados e medidos. A revisão geral de 23/12 achou e consertou 19 defeitos (P-054 a P-072) em 23 mods, no conversor, no fundo e no Leitor; o mapa, com o que ficou
 como está, em `docs/REVISAO.md`. Se um estranhar: `python tools/versoes.py voltar <id>`.
 
 ## Espera o dono
 
-- **Noite 1.0.4 (P-056):** está no repositório; instalar com a tela acesa: `tools/install.sh mods/night/night-lv.wh.cpp`.
 - **Extrair aqui e a marca "veio da internet":** passar aos arquivos extraídos? (REVISAO, seção 4)
 - **Publicar:** os commits da revisão de 23/12 estão só no PC; push e release do conversor (o P-065 e o P-067 valem uma) só com o sim dele.
 - **PDF → Markdown no conversor:** só se ele converte PDF toda semana (perguntado em 22/12).

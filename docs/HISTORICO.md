@@ -712,3 +712,5 @@ do PC, não me peça nada, faça tudo sozinho, audite tudo por favor". O mapa e 
 - **Flip 3D vsync.14 e Window Motion lv.19 (P-071):** o Alt+Tab morreu no meio dos testes: o serviço de captura do Windows travou e segurou o mod. Agora o fechamento das
   capturas roda à parte e o processo se troca sozinho. Peça nova `lv-captura`; testes novos `captura_presa.py` e `bin/captura.exe`.
 - **Explorer GPU lv.21 (P-072):** voltando a uma pasta por Alt+Tab, Ctrl+A e Ctrl+Z não funcionavam até clicar na lista. Teste novo `foco_pasta.py`.
+- **Noite 1.0.4 instalado às 6h39, com o ok do dono** (a tela estava acesa): o processo antigo tinha 257 linhas de execução e acordava 579 vezes por segundo; o novo nasce com 4.
+  `noite.py escuro` OK. Falta ver depois de algumas noites de uso (P-056).
