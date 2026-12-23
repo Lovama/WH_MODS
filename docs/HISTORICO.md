@@ -714,3 +714,4 @@ do PC, não me peça nada, faça tudo sozinho, audite tudo por favor". O mapa e 
 - **Explorer GPU lv.21 (P-072):** voltando a uma pasta por Alt+Tab, Ctrl+A e Ctrl+Z não funcionavam até clicar na lista. Teste novo `foco_pasta.py`.
 - **Noite 1.0.4 instalado às 6h39, com o ok do dono** (a tela estava acesa): o processo antigo tinha 257 linhas de execução e acordava 579 vezes por segundo; o novo nasce com 4.
   `noite.py escuro` OK. Falta ver depois de algumas noites de uso (P-056).
+- **Enviado ao GitHub em 23/12**, com o "Publicar no GitHub" do dono (antes, conferido: nenhum e-mail, segredo ou arquivo proibido nos commits). Push: sim.

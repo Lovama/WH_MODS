@@ -23,7 +23,7 @@ como está, em `docs/REVISAO.md`. Se um estranhar: `python tools/versoes.py volt
 ## Espera o dono
 
 - **Extrair aqui e a marca "veio da internet":** passar aos arquivos extraídos? (REVISAO, seção 4)
-- **Publicar:** os commits da revisão de 23/12 estão só no PC; push e release do conversor (o P-065 e o P-067 valem uma) só com o sim dele.
+- **Release v1.8 do conversor** (P-065, P-066, P-067, P-069): o código foi enviado em 23/12 ("Publicar no GitHub"); falta o sim dele para a release.
 - **PDF → Markdown no conversor:** só se ele converte PDF toda semana (perguntado em 22/12).
 - **Leitor (lv):** escolher como padrão dos `.md` (o Windows só deixa ele mesmo) e dizer se o vidro do Windows serve (DECISOES, "Leitor de .md").
 - **Reiniciar o PC uma vez (P-029):** a paginação de 4 GB só vale depois disso, e limpa os 3 GB de vídeo que os testes de 23/12 deixaram no Explorer (P-033). Conferir a linha "Último desligamento" do `saude.py` a partir do
