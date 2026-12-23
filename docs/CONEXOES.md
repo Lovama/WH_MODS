@@ -336,3 +336,6 @@ e o Som da partida (24 px a mais, para não cobrir o volume) a leem para pôr o 
 - Calar pelos Avisos de vidro muda o mudo da sessão no Windows; o sinal da barra percebe pelo aviso do próprio Windows, sem os mods se falarem.
 - Quem solta uma placa com DirectComposition dá um `Commit` depois de soltar os visuais e antes de soltar o dispositivo (P-043, P-047).
 - E solta o que é da GPU antes de a DLL descarregar: nunca num destrutor de global (P-048).
+- Quem captura **janelas** (Flip 3D, Window Motion) fecha a captura com a peça `lv-captura`, nunca na linha que desenha: o serviço do Windows pode não responder nunca mais (P-071).
+  Mod de ferramenta: se `LvCaptureStuck()`, trocar o próprio processo (`LvToolReborn`) quando nada estiver na tela; o novo espera o velho pela peça `lv-processo`.
+- O Cartão de cópia desfaz mandando o comando 0x701B à vista da aba da frente, não com Ctrl+Z: o teclado iria para a janela que estiver na frente (P-070).

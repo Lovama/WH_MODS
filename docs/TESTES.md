@@ -6,6 +6,8 @@ O que ainda falta olhar, **o mais novo em cima**. `[ ]` falta ver, `[x]` visto o
 
 ## 23/12, de madrugada: a revisão geral
 
+- [ ] **Alt+Tab para uma pasta:** Ctrl+A e Ctrl+Z funcionam na hora, sem clicar na lista antes. (conferido por teste)
+- [ ] **Desfazer do cartão de cópia** com outra janela na frente: os arquivos voltam. (conferido por teste)
 - [ ] **Compactar em .zip / Extrair aqui** com um nome com emoji (antes falhava).
 - [ ] **Caber em 10 MB** com um vídeo de mais de 10 minutos: o aviso diz "Ficou com X MB".
 - [ ] **Pasta com vídeos em ícones grandes:** passar o mouse num vídeo e sair: não engasga mais?

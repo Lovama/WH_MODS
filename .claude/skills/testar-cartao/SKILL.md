@@ -28,6 +28,9 @@ description: Testar um cartão ou o palco do lv-convert/lv-stage (ferramentas, E
    (o trim precisa do trecho nos dois últimos campos, em 100 ns). Conferir vídeo com o ffmpeg do WinGet
    (só para conferir; o produto não usa ffmpeg).
 
+7. Uma versão ainda não instalada: `LV_EXE` e `LV_STAGE` apontam os testes para outro `lv-convert.exe` e `lv-stage.dll`.
+   Mexeu em zip ou extrair: `arquivos.py` e `zip_fora.py` (um .zip malicioso não pode gravar fora da pasta, P-069). Renomear: `renomear.py`.
+
 Armadilhas:
 - **Toma a tela e o teclado:** com o dono no PC, avisar e esperar o ok (a trava recusa; com o ok, `LV_TESTE_JA=1`).
 - **`power` desliga o PC de verdade:** só no hospedeiro, com `LVCONVERT_POWER_DRY=1` e `-Files 'C:\Windows'` (P-018).

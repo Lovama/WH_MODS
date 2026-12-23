@@ -27,6 +27,7 @@ instantâneo, tamanhos nativos, vidro ao vivo). **Coisa nova entra no mod que j�
 - Arquivo `mods/<pasta>/<id>-lv.wh.cpp`, versão `1.0`, `@license MIT`.
 - Tool mod (`@include windhawk.exe`): **sem** `@architecture x86-64` (o windhawk.exe é 32 bits), com uma
   linha de execução própria que segura o processo, e a peça `lv-processo` (`if (!LvToolAlone()) ExitProcess(1);`): espera o processo velho sair e não deixa dois (P-016, P-061).
+  Provar depois de instalar: `python tools/test/dobro.py`. Fecha capturas de janelas? Peça `lv-captura` (P-071).
   O mais novo e curto para copiar o esqueleto: `mods/battle-sound/`.
 - Mod do `explorer.exe`: ele carrega em **todo** Explorer (pastas em processo separado). O que deve existir uma vez só usa a peça
   `lv-um-so`.

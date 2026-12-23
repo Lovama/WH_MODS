@@ -469,6 +469,8 @@ Problema novo: o próximo número, no topo da tabela e no topo da lista. Status:
   do Windows ou do File Explorer Styler, que a pinta. Só desligando o Styler por um minuto para saber qual.
 - **23/12:** umas 13 das ~39 alças de cada janela são do Explorer para ele mesmo (`Process`, acesso 0x1410). Nenhum mod carregado, nosso ou oficial, pede
   essa alça: essa parte é do Windows. Win+V e menu de contexto repetidos não somam nada.
+- **23/12, fim da revisão:** igual a 21/12 (4,4 MB de vídeo; 32 a 57 alças; o mesmo em Rede). Mas uma noite de testes abriu centenas de pastas e deixou o Explorer com
+  3,1 GB de vídeo: depois de uma bateria dessas, reiniciar o PC (ou o Explorer, com o ok do dono).
 - **Peso real:** 50 janelas num dia são ~220 MB de 12 GB. Não vale mexer.
 - **Como testar:** `powershell -File tools/test/janelas-fundo.ps1 [-Folder "shell:NetworkPlacesFolder"]` (fora da tela).
 - **Lição:** para saber se um mod é o culpado sem desligá-lo, repetir num lugar onde ele não age.

@@ -1,6 +1,6 @@
 # Painel do projeto
 
-Atualizado em 22/12/2026. **Primeiro arquivo de toda sessão.** Mostra só o que está vivo; cabe numa
+Atualizado em 23/12/2026. **Primeiro arquivo de toda sessão.** Mostra só o que está vivo; cabe numa
 tela. Quem mantém é a IA, ao terminar cada coisa (regras no `CLAUDE.md`, "Gerente do projeto").
 
 | Arquivo | Para quê |
@@ -17,31 +17,18 @@ Antes de sugerir ou investigar qualquer coisa: `python tools/jafeito.py <palavra
 
 ## Estado
 
-30 mods do Windhawk (um deles liga o fundo animado) + o conversor (`lv-convert`) + o Leitor de `.md` (`lv-leitor`), todos instalados e medidos: nenhum defeito
-conhecido nosso. A revisão geral de 21/12 mudou 18 mods e o conversor (HISTORICO; P-019 a P-033) e criou o `battle-sound-lv`. Se
-um estranhar: `python tools/versoes.py voltar <id>`.
-
-## Lote de 22/12 (o dono escolheu; "faça o que achar melhor")
-
-Pronto. Palavras dele em `DECISOES.md` ("Lote de 22/12").
-- [x] A. **Dois popups na cópia:** a pílula da Barra de downloads em cima do Cartão de cópia. "O menor é inútil": tirar das cópias.
-- [x] B. **Ilha fechando com a barra:** a barra encolhe antes de o painel fechar e ele fica sem lugar para ir (defeito visual).
-- [x] C. **66 Voltar para a partida** (cartão de vidro com a contagem) e **67 Som ao terminar**: no Som da partida.
-- [x] D. **70 Colar imagem como arquivo** (Ctrl+V numa pasta).
-- [x] E1. **69 Filtrar digitando** (antes só pulava para o nome).
-- [x] E2. **71 Cor das pastas.**
-- [x] F. **72 Captura recriada:** desenho, formas (círculo, quadrado), cores, tintas, texto; "deixe cheia de funcionalidades".
-- [x] G. **Noite, tela apagada** e H. **Noite, filme com volume máximo:** mod novo `night-lv` (Win+Alt+N). O desligar em 5 min do
-  Windows não precisou mudar.
-- [x] I. **Testes na tela** (22/12, com o ok dele): apagar a tela, a captura inteira, Voltar para a partida e a ilha fechando com a
-  barra: OK. Dois consertos: a opção de desligar o monitor saiu do Noite (P-036) e o Esc da captura (2.0.1).
-- [x] J. **Medido de novo com o monitor ligado:** painel da ilha a 177 e 168 fps. A queda para ~70 era só o monitor fora do cabo.
+30 mods do Windhawk (um deles liga o fundo animado) + o conversor (`lv-convert`) + o Leitor de `.md` (`lv-leitor`), instalados e medidos (só o Noite 1.0.4
+espera, abaixo). A revisão geral de 23/12 achou e consertou 19 defeitos (P-054 a P-072) em 23 mods, no conversor, no fundo e no Leitor; o mapa, com o que ficou
+como está, em `docs/REVISAO.md`. Se um estranhar: `python tools/versoes.py voltar <id>`.
 
 ## Espera o dono
 
+- **Noite 1.0.4 (P-056):** está no repositório; instalar com a tela acesa: `tools/install.sh mods/night/night-lv.wh.cpp`.
+- **Extrair aqui e a marca "veio da internet":** passar aos arquivos extraídos? (REVISAO, seção 4)
+- **Publicar:** os commits da revisão de 23/12 estão só no PC; push e release do conversor (o P-065 e o P-067 valem uma) só com o sim dele.
 - **PDF → Markdown no conversor:** só se ele converte PDF toda semana (perguntado em 22/12).
 - **Leitor (lv):** escolher como padrão dos `.md` (o Windows só deixa ele mesmo) e dizer se o vidro do Windows serve (DECISOES, "Leitor de .md").
-- **Reiniciar o PC uma vez (P-029):** a paginação de 4 GB só vale depois disso. Conferir a linha "Último desligamento" do `saude.py` a partir do
+- **Reiniciar o PC uma vez (P-029):** a paginação de 4 GB só vale depois disso, e limpa os 3 GB de vídeo que os testes de 23/12 deixaram no Explorer (P-033). Conferir a linha "Último desligamento" do `saude.py` a partir do
   segundo.
 - **Ideias 84, 85, 88 e 89** (IDEIAS.md): sugeridas em 22/12, não marcadas. Não repetir sem motivo novo.
 
@@ -73,6 +60,7 @@ Feito, recusado ou decidido; detalhes em `PROBLEMAS.md` e `DECISOES.md`.
 
 ## Últimas sessões (detalhes no HISTORICO)
 
+- **23/12, madrugada: revisão geral** (P-054 a P-072): consoles que caíam, captura com rolagem, zip com emoji, Desfazer, Alt+Tab, foco das pastas; 13 testes novos.
 - **23/12, meia-noite:** cópia diária de tudo no E: e `Restaurar.cmd`, provado num Windows limpo.
 - **22/12, 23 h em diante:** programa novo, o Leitor (lv): `.md` em temas escuros, 180 fps (P-053).
 - **22/12, 23 h:** ilha lv.26: cantos de 8 px como a barra, sem o brilho colorido que vazava.

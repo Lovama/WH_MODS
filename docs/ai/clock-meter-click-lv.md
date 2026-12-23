@@ -12,7 +12,7 @@
   - 446: `Wh_Log(L"HookSymbols falhou (o cantinho continua)");`
   - 479: `if (!load || !Wh_SetFunctionHook(reinterpret_cast<void*>(load), reinterpret_cast<void*>(LoadLibraryE`
 - **Mapa** (25 funções): 52 LvFullScreen · 70 LvHandlerFailed · 97 LvThreadJob · 103 LvThreadStart · 119 LvThread · 155 TmSettingsPath · 162 ReadAll · 180 WriteAll · 197 SetStartPage · 225 RestoreStartPage · 237 FindTaskManager · 242 WaitAndRestore · 257 OpenTaskManager · 297 FindByName · 309 PressIsOnMeter · 322 HandlePointerPressed_Hook · 335 IconView_OnClicked_Hook · 360 InCorner · 368 CornerMouseProc · 412 StartCornerHook · 425 StopCornerHook · 438 HookTray · 455 LoadLibraryExW_Hook · 468 Wh_ModInit · 485 Wh_ModAfterInit · 504 Wh_ModUninit
-- **Citado em:** `docs/CONEXOES.md`: 226 (Medidor na barra — relógio oficial + Sty) · `docs/TESTES.md`: 207 (Clique no medidor (lv) 1.3 (2026-12-19)) · `docs/TESTES-antigos.md`: 461 (Medidor na barra (2026-12-14): Taskbar C), 531 (Clique no medidor (lv) 1.1 (2026-12-15):) · `docs/HISTORICO.md`: 296 (Ideia 1: Medidor do sistema na barra (20)
+- **Citado em:** `docs/CONEXOES.md`: 226 (Medidor na barra — relógio oficial + Sty) · `docs/TESTES.md`: 209 (Clique no medidor (lv) 1.3 (2026-12-19)) · `docs/TESTES-antigos.md`: 461 (Medidor na barra (2026-12-14): Taskbar C), 531 (Clique no medidor (lv) 1.1 (2026-12-15):) · `docs/HISTORICO.md`: 296 (Ideia 1: Medidor do sistema na barra (20)
 
 <!-- /auto -->
 

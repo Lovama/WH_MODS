@@ -10,7 +10,7 @@
   - 1494: `if (g_listener && !AddClipboardFormatListener(g_listener)) Wh_Log(L"AddClipboardFormatListener falho`
   - 2609: `Wh_SetFunctionHook(doDragDrop, reinterpret_cast<void*>(DoDragDrop_Hook),`
 - **Mapa** (101 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/clipboard/clipboard-lv.wh.cpp`): 73 LvFullScreen · 133 LvHandlerFailed · 166 LvThreadStart · 182 LvThread · 244 LvGfxNew · 318 LvThemeValue · 378 LvGlassUse · 433 LvGlassScreen · 446 LvGlassWatchScreen · 476 LvGlassJoinAccess · 492 LvGlassLook · 526 LvGlassProbe · 560 LvGlassDiffers · 743 LvGlassFrame · 1269 RunCard · 1380 KeyHook · 1433 UpdateKeyHook · 1586 DoDragDrop_Hook · 2593 Wh_ModInit · 2614 Wh_ModAfterInit · 2618 Wh_ModUninit · 2632 Wh_ModSettingsChanged
-- **Citado em:** `docs/CONEXOES.md`: 188 (Área de transferência — o mod guarda, o ), 243 (Prateleira — arrasto do Explorador), 266 (Quem é o único — vários `explorer.exe` () · `docs/TESTES.md`: 142 (Área de transferência (lv) 1.1: pratelei) · `docs/TESTES-antigos.md`: 412 (Área de transferência (lv) 1.0 + cartão ) · `docs/HISTORICO.md`: 225 (Grupo H: Área de transferência em vidro )
+- **Citado em:** `docs/CONEXOES.md`: 188 (Área de transferência — o mod guarda, o ), 243 (Prateleira — arrasto do Explorador), 266 (Quem é o único — vários `explorer.exe` () · `docs/TESTES.md`: 144 (Área de transferência (lv) 1.1: pratelei) · `docs/TESTES-antigos.md`: 412 (Área de transferência (lv) 1.0 + cartão ) · `docs/HISTORICO.md`: 225 (Grupo H: Área de transferência em vidro )
 
 <!-- /auto -->
 

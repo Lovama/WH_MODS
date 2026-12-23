@@ -12,7 +12,7 @@
   - 1695: `!WindhawkUtils::SetFunctionHook(CreateWindowExA, CreateWindowExA_Hook, &g_createWindowExAOriginal)) `
   - 3707: `Wh_SetFunctionHook(entryPoint, (void*)EntryPoint_Hook, nullptr);`
 - **Mapa** (126 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/window-motion/window-motion-lv.wh.cpp`): 109 LvToolAlone · 127 LvIsGameWindow · 310 LvHandlerFailed · 343 LvThreadStart · 359 LvThread · 394 LvCaptureClose · 406 LvCaptureStuck · 410 LvToolReborn · 1595 TrackHookProc · 1674 CreateWindowExW_Hook · 1682 CreateWindowExA_Hook · 1989 LvTickProc · 2001 LvTickStart · 2010 LvTickStop · 2018 LvWaitForTick · 3653 EntryPoint_Hook · 3667 Wh_ModInit · 3792 Wh_ModAfterInit · 3807 Wh_ModSettingsChanged · 3818 Wh_ModUninit
-- **Citado em:** `docs/TESTES.md`: 157 (Window Motion (lv) lv.8: fechar programa) · `docs/TESTES-antigos.md`: 225 (Conexões (2026-12-12): Tema, Espiar com ), 248 (Ferramentas (2026-12-13): context-menu-l)
+- **Citado em:** `docs/TESTES.md`: 159 (Window Motion (lv) lv.8: fechar programa) · `docs/TESTES-antigos.md`: 225 (Conexões (2026-12-12): Tema, Espiar com ), 248 (Ferramentas (2026-12-13): context-menu-l)
 
 <!-- /auto -->
 
