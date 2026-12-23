@@ -2,14 +2,14 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **Arquivo:** `mods/clipboard/clipboard-lv.wh.cpp` (2618 linhas) · versão 1.2 · roda em `explorer.exe` · x86-64
+- **Arquivo:** `mods/clipboard/clipboard-lv.wh.cpp` (2637 linhas) · versão 1.2.2 · roda em `explorer.exe` · x86-64
 - **O que faz:** Histórico da área de transferência em vidro: Win+V abre perto do cursor de texto, com busca, imagens, arquivos e itens fixados
 - **Configurações** (5): `winV`, `maxItems`, `images`, `files`, `shelf`
 - **Ganchos e escutas** (3):
-  - 1395: `HHOOK hook = SetWindowsHookExW(WH_KEYBOARD_LL, KeyHook, self, 0);`
-  - 1481: `if (g_listener && !AddClipboardFormatListener(g_listener)) Wh_Log(L"AddClipboardFormatListener falho`
-  - 2590: `Wh_SetFunctionHook(doDragDrop, reinterpret_cast<void*>(DoDragDrop_Hook),`
-- **Mapa** (101 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/clipboard/clipboard-lv.wh.cpp`): 73 LvFullScreen · 133 LvHandlerFailed · 166 LvThreadStart · 182 LvThread · 244 LvGfxNew · 318 LvThemeValue · 378 LvGlassUse · 433 LvGlassScreen · 446 LvGlassWatchScreen · 476 LvGlassJoinAccess · 492 LvGlassLook · 526 LvGlassProbe · 560 LvGlassDiffers · 743 LvGlassFrame · 1256 RunCard · 1367 KeyHook · 1420 UpdateKeyHook · 1573 DoDragDrop_Hook · 2574 Wh_ModInit · 2595 Wh_ModAfterInit · 2599 Wh_ModUninit · 2613 Wh_ModSettingsChanged
+  - 1408: `HHOOK hook = SetWindowsHookExW(WH_KEYBOARD_LL, KeyHook, self, 0);`
+  - 1494: `if (g_listener && !AddClipboardFormatListener(g_listener)) Wh_Log(L"AddClipboardFormatListener falho`
+  - 2609: `Wh_SetFunctionHook(doDragDrop, reinterpret_cast<void*>(DoDragDrop_Hook),`
+- **Mapa** (101 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/clipboard/clipboard-lv.wh.cpp`): 73 LvFullScreen · 133 LvHandlerFailed · 166 LvThreadStart · 182 LvThread · 244 LvGfxNew · 318 LvThemeValue · 378 LvGlassUse · 433 LvGlassScreen · 446 LvGlassWatchScreen · 476 LvGlassJoinAccess · 492 LvGlassLook · 526 LvGlassProbe · 560 LvGlassDiffers · 743 LvGlassFrame · 1269 RunCard · 1380 KeyHook · 1433 UpdateKeyHook · 1586 DoDragDrop_Hook · 2593 Wh_ModInit · 2614 Wh_ModAfterInit · 2618 Wh_ModUninit · 2632 Wh_ModSettingsChanged
 - **Citado em:** `docs/CONEXOES.md`: 188 (Área de transferência — o mod guarda, o ), 243 (Prateleira — arrasto do Explorador), 266 (Quem é o único — vários `explorer.exe` () · `docs/TESTES.md`: 134 (Área de transferência (lv) 1.1: pratelei) · `docs/TESTES-antigos.md`: 412 (Área de transferência (lv) 1.0 + cartão ) · `docs/HISTORICO.md`: 225 (Grupo H: Área de transferência em vidro )
 
 <!-- /auto -->
@@ -53,3 +53,9 @@
     (`GetAsyncKeyState`).
   - O relógio de 1 s da prateleira só anda com itens nela ou com ela à mostra.
   - Tela cheia: a regra que era só daqui (não usar `QUNS_BUSY`) virou a peça `lv-tela-cheia`, usada por todos.
+- **1.2.1 (23/12): devolve a placa de vídeo ao ser desligado ou trocado (P-047).** Faltava aqui o `Commit` depois de soltar os visuais: cada versão nova
+  deixava uma placa viva no Explorer até ele reiniciar. Se algo ainda a segura, ela fica de propósito (P-048). Medido: 210 linhas do driver antes e
+  depois de instalar.
+- **1.2.2 (23/12): os fixados não se perdem se o índice estiver preso (P-059).** `LoadIndex` devolvia uma lista vazia quando o `index.txt` existia e não abria
+  (um antivírus, o disco ocupado ao ligar), e quem gravava depois gravava o vazio por cima. Agora tenta por 0,5 s e, se não der, não grava nada. O
+  índice também vai ao disco (`FlushFileBuffers`) antes de trocar de nome: uma queda de luz deixaria zeros. O cartão do conversor (`clip.inc`) faz igual.

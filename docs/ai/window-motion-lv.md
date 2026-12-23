@@ -2,16 +2,16 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **Arquivo:** `mods/window-motion/window-motion-lv.wh.cpp` (3700 linhas) · versão 1.0-lv.15 · roda em `*`
+- **Arquivo:** `mods/window-motion/window-motion-lv.wh.cpp` (3716 linhas) · versão 1.0-lv.16 · roda em `*`
 - **O que faz:** Animações de janela pela GPU, travadas no monitor: abrir, minimizar, maximizar e fechar
 - **Configurações** (14): `open`, `dialog`, `minimize`, `swellMs`, `maximize`, `maximizeMs`, `close`, `closeMs`, `showDesktopCascade`, `cascadeStepMs`, `shadow`, `excludedApps`, `killHung`, `debugLog`
 - **Ganchos e escutas** (5):
   - 606: `g_eventHook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_OBJECT_HIDE, nullptr, OnEvent, 0, 0,`
-  - 1464: `HHOOK hook = SetWindowsHookExW(WH_CALLWNDPROC, TrackHookProc, nullptr,`
-  - 1543: `if (!WindhawkUtils::SetFunctionHook(CreateWindowExW, CreateWindowExW_Hook, &g_createWindowExWOrigina`
-  - 1544: `!WindhawkUtils::SetFunctionHook(CreateWindowExA, CreateWindowExA_Hook, &g_createWindowExAOriginal)) `
-  - 3567: `Wh_SetFunctionHook(entryPoint, (void*)EntryPoint_Hook, nullptr);`
-- **Mapa** (117 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/window-motion/window-motion-lv.wh.cpp`): 109 LvIsGameWindow · 1444 TrackHookProc · 1523 CreateWindowExW_Hook · 1531 CreateWindowExA_Hook · 1838 LvTickProc · 1850 LvTickStart · 1859 LvTickStop · 1867 LvWaitForTick · 3499 EntryPoint_Hook · 3513 Wh_ModInit · 3652 Wh_ModAfterInit · 3667 Wh_ModSettingsChanged · 3678 Wh_ModUninit
+  - 1480: `HHOOK hook = SetWindowsHookExW(WH_CALLWNDPROC, TrackHookProc, nullptr,`
+  - 1559: `if (!WindhawkUtils::SetFunctionHook(CreateWindowExW, CreateWindowExW_Hook, &g_createWindowExWOrigina`
+  - 1560: `!WindhawkUtils::SetFunctionHook(CreateWindowExA, CreateWindowExA_Hook, &g_createWindowExAOriginal)) `
+  - 3583: `Wh_SetFunctionHook(entryPoint, (void*)EntryPoint_Hook, nullptr);`
+- **Mapa** (119 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/window-motion/window-motion-lv.wh.cpp`): 109 LvIsGameWindow · 1460 TrackHookProc · 1539 CreateWindowExW_Hook · 1547 CreateWindowExA_Hook · 1854 LvTickProc · 1866 LvTickStart · 1875 LvTickStop · 1883 LvWaitForTick · 3515 EntryPoint_Hook · 3529 Wh_ModInit · 3668 Wh_ModAfterInit · 3683 Wh_ModSettingsChanged · 3694 Wh_ModUninit
 - **Citado em:** `docs/TESTES.md`: 149 (Window Motion (lv) lv.8: fechar programa) · `docs/TESTES-antigos.md`: 225 (Conexões (2026-12-12): Tema, Espiar com ), 248 (Ferramentas (2026-12-13): context-menu-l)
 
 <!-- /auto -->
@@ -107,3 +107,7 @@
 - **lv.15 (23/12): programas de console caíam ao abrir num pseudoterminal (P-054).** A `PseudoConsoleWindow` é do `conhost`, mas o Windows
   a dá como do programa: a subclasse posta de dentro dele lia memória de outro processo. Entrou na lista de classes puladas. Antes: 0 de 33
   sobreviviam; depois: 36 de 36 (`tools/test/console.py`).
+- **lv.16 (23/12): escrevia em memória de outro quando a janela morria no meio de um aviso (P-057).** Depois do `DefSubclassProc` o mod seguia mexendo no
+  `WinState`, que o `WM_NCDESTROY` já tinha apagado (um diálogo que se fecha ao ser mostrado, um programa que destrói a janela ao mudar de tamanho).
+  Agora quem está no meio de uma chamada marca (`inside`), o `Forget` só avisa (`gone`) e quem está mais por fora apaga. Teste: `janela-some.exe`
+  (não toma a tela): 40 de 60 escreviam em memória alheia, agora 0 de 60.

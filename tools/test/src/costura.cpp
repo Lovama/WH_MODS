@@ -87,5 +87,22 @@ int wmain() {
     const int lost = s.Add(Page(900, 700, 2, false), 300);
     bad += lost != -1;
     printf("%s sem emenda possível: %d\n", lost == -1 ? "ok  " : "RUIM", lost);
+    // Um salto maior que a foto numa página de linhas parecidas (P-055): avisa, em vez de emendar no lugar errado.
+    {
+        const int w = 900, h = 700, row = 60;
+        Pixels page(size_t(w) * 3000 * 4, 30);
+        for (int i = 0; i < 50; i++) {
+            std::mt19937 text(i % 4), number(1000 + i);
+            for (int x = 10; x < 130; x++) for (int k = 10; k < 50; k++) Put(page, w, x, i * row + k, BYTE(x % 16 ? 60 + ((1000 + i) >> (x / 16) & 1) * 150 : 30));
+            for (int x = 200; x < 760; x += 3) for (int k = 20; k < 40; k++) if (text() % 2) Put(page, w, x, i * row + k, 200);
+        }
+        auto shot = [&](int y) { return Pixels(page.begin() + size_t(y) * w * 4, page.begin() + size_t(y + h) * w * 4); };
+        LvStitch p;
+        p.Begin(w, h, shot(0));
+        const int step = p.Add(shot(360), 360), jump = p.Add(shot(360 + 720), 360), back = p.Add(shot(360 + 420), 90);
+        const bool ok = step == 360 && jump == -1 && back == 420;
+        bad += !ok;
+        printf("%s salto maior que a foto: %d, %d, %d (certo 360, -1, 420)\n", ok ? "ok  " : "RUIM", step, jump, back);
+    }
     return bad > 0;
 }

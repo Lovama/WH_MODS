@@ -38,12 +38,21 @@ std::wstring DateText(const FILETIME& utc, bool withTime = true) {
     return b;
 }
 
+// Outro programa pode estar com ela por um instante (quem guarda o histórico lê a cada cópia).
+bool ClipboardOpen(HWND owner) {
+    for (int i = 0; i < 30; i++) {
+        if (OpenClipboard(owner)) return true;
+        Sleep(10);
+    }
+    return false;
+}
+
 std::wstring ClipboardText(HWND owner) {
     std::wstring out;
-    for (int i = 0; i < 5 && !OpenClipboard(owner); i++) Sleep(10);
+    if (!ClipboardOpen(owner)) return out;
     if (HANDLE h = GetClipboardData(CF_UNICODETEXT)) {
         if (auto* p = static_cast<const wchar_t*>(GlobalLock(h))) {
-            out = p;
+            out.assign(p, wcsnlen(p, GlobalSize(h) / sizeof(wchar_t)));
             GlobalUnlock(h);
         }
     }
@@ -52,7 +61,7 @@ std::wstring ClipboardText(HWND owner) {
 }
 
 void SetClipboard(HWND owner, const std::wstring& text) {
-    for (int i = 0; i < 5 && !OpenClipboard(owner); i++) Sleep(10);
+    if (!ClipboardOpen(owner)) return;
     EmptyClipboard();
     if (HGLOBAL h = GlobalAlloc(GMEM_MOVEABLE, (text.size() + 1) * sizeof(wchar_t))) {
         memcpy(GlobalLock(h), text.c_str(), (text.size() + 1) * sizeof(wchar_t));

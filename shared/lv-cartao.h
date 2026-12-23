@@ -455,6 +455,7 @@ private:
                 open = false;
                 ShowWindow(hwnd, SW_HIDE);
                 Free();
+                SetTimer(hwnd, kFreeTimer, 5000, nullptr);
                 return 0;
         }
         return other ? other(msg, wParam, lParam) : DefWindowProcW(hwnd, msg, wParam, lParam);

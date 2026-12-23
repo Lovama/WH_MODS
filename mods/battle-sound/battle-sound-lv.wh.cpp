@@ -2,7 +2,7 @@
 // @id              battle-sound-lv
 // @name            Som da partida (lv)
 // @description     Um som curto e um cartão para voltar quando a partida do World of Tanks vai começar e você está fora do jogo; e um som ao terminar uma conversão, cópia ou download longo
-// @version         1.2.1
+// @version         1.2.2
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         windhawk.exe
@@ -1356,6 +1356,7 @@ private:
                 open = false;
                 ShowWindow(hwnd, SW_HIDE);
                 Free();
+                SetTimer(hwnd, kFreeTimer, 5000, nullptr);
                 return 0;
         }
         return other ? other(msg, wParam, lParam) : DefWindowProcW(hwnd, msg, wParam, lParam);

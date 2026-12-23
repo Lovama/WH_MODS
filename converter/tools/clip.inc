@@ -56,7 +56,8 @@ bool ClipWrite(const std::wstring& path, const std::string& data) {
     HANDLE h = CreateFileW(tmp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (h == INVALID_HANDLE_VALUE) return false;
     DWORD wrote = 0;
-    const bool ok = data.empty() || (WriteFile(h, data.data(), DWORD(data.size()), &wrote, nullptr) && wrote == data.size());
+    const bool ok = data.empty() || (WriteFile(h, data.data(), DWORD(data.size()), &wrote, nullptr) && wrote == data.size() &&
+                                     FlushFileBuffers(h));  // No disco antes de trocar de nome: uma queda de luz deixaria zeros.
     CloseHandle(h);
     if (!ok || !MoveFileExW(tmp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING)) {
         DeleteFileW(tmp.c_str());
@@ -87,10 +88,21 @@ std::vector<std::wstring> ClipSplit(const std::wstring& line, wchar_t sep) {
 }
 
 // Lê o índice; `header` fica com a primeira linha (o mod a confere ao iniciar).
-std::vector<ClipItem> ClipLoad(const std::wstring& dir, std::wstring* header = nullptr) {
+// ok = false: o índice existe e não deu para ler. Quem ia gravar desiste: gravaria uma lista vazia por cima, e os
+// fixados se perderiam (o mod faz igual).
+std::vector<ClipItem> ClipLoad(const std::wstring& dir, std::wstring* header = nullptr, bool* ok = nullptr) {
     std::vector<ClipItem> out;
     std::string raw;
-    if (!ClipRead(dir + L"index.txt", raw)) return out;
+    const std::wstring path = dir + L"index.txt";
+    if (ok) *ok = true;
+    for (int i = 0; !ClipRead(path, raw); i++) {
+        if (GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES && GetLastError() == ERROR_FILE_NOT_FOUND) return out;
+        if (i == 10) {
+            if (ok) *ok = false;
+            return out;
+        }
+        Sleep(50);
+    }
     const std::wstring text = ClipWide(raw);
     bool first = true;
     for (const auto& line0 : ClipSplit(text, L'\n')) {
@@ -531,7 +543,9 @@ struct ClipUi : ToolUi {
         bool pinned = false;
         {
             ClipLock lock;
-            auto disk = ClipLoad(dir, &header);
+            bool ok = false;
+            auto disk = ClipLoad(dir, &header, &ok);
+            if (!ok) return;
             for (auto& d : disk)
                 if (d.id == id) pinned = d.pinned = !d.pinned;
             ClipSave(dir, header, disk);
@@ -551,7 +565,9 @@ struct ClipUi : ToolUi {
         const std::wstring id = it->id;
         {
             ClipLock lock;
-            auto disk = ClipLoad(dir, &header);
+            bool ok = false;
+            auto disk = ClipLoad(dir, &header, &ok);
+            if (!ok) return;
             for (size_t i = 0; i < disk.size(); i++) {
                 if (disk[i].id != id) continue;
                 const std::wstring ext = ClipExt(disk[i].kind);
@@ -573,11 +589,13 @@ struct ClipUi : ToolUi {
     void Undo() {
         if (removed.empty()) return;
         Removed r = removed.back();
-        removed.pop_back();
         const std::wstring ext = ClipExt(r.item.kind);
         {
             ClipLock lock;
-            auto disk = ClipLoad(dir, &header);
+            bool ok = false;
+            auto disk = ClipLoad(dir, &header, &ok);
+            if (!ok) return;
+            removed.pop_back();
             MoveFileExW((dir + r.item.id + L".del" + ext).c_str(), (dir + r.item.id + ext).c_str(), MOVEFILE_REPLACE_EXISTING);
             disk.insert(disk.begin() + std::ptrdiff_t(std::min(r.at, disk.size())), r.item);
             ClipSave(dir, header, disk);
@@ -599,7 +617,10 @@ struct ClipUi : ToolUi {
             Log(L"área de transferência: %ls sumiu", it->id.c_str());
             return;
         }
-        for (int i = 0; i < 10 && !OpenClipboard(t.hwnd); i++) Sleep(10);
+        if (!ClipboardOpen(t.hwnd)) {  // Outro programa a segura: seguir em frente colaria o que já estava nela.
+            Log(L"área de transferência: ocupada, nada foi colado");
+            return;
+        }
         EmptyClipboard();
         auto put = [](UINT format, const void* p, size_t n) {
             if (HGLOBAL h = GlobalAlloc(GMEM_MOVEABLE, std::max<size_t>(n, 1))) {

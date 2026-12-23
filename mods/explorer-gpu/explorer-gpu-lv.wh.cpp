@@ -2,7 +2,7 @@
 // @id              explorer-gpu-lv
 // @name            Explorer GPU (lv)
 // @description     Explorador de Arquivos desenhado pela GPU: listas fluidas, transições de pasta e aba, cores sólidas em camadas
-// @version         1.2.3-lv.18
+// @version         1.2.3-lv.19
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
@@ -17753,7 +17753,7 @@ bool LvFilterFresh(const ViewState& state);  // Still typing: Space is a letter,
 bool LvFilterType(ViewState& state, wchar_t ch);
 bool LvFilterClear(ViewState& state);
 void LvFilterGone(ViewState& state);  // The folder was left.
-void LvFilterAgain(ViewState& state);  // The folder is listed again (F5, back to the window): the filter stays.
+void LvFilterAgain(ViewState& state, bool check = false);  // The folder is listed again (F5, back to the window): the filter stays.
 void ForceRefresh(ViewState& state, bool expandedFolders = true) {
     LvFilterAgain(state);  // lv
     InvalidateDetailJobs(state);
@@ -60383,6 +60383,9 @@ struct LvFilter {
     ComPtr<LvFolderRows> rows;
     ComPtr<IShellFolder> shell;
     std::unordered_map<std::wstring, Row> all;  // Every item of the folder, by file name.
+    std::vector<OwnedPidl> extra;  // In the view a second time: Explorer listed the folder again while items were out.
+    bool ending = false;  // Cleared: stays a moment, until Explorer's view has each item once.
+    int checks = 0;
     bool busy = false;
     int matches = 0, selected = -1;
     ULONGLONG typed = 0;
@@ -60511,6 +60514,7 @@ bool LvFilterRead(LvFilter& f) {
     if (FAILED(f.view->Items(SVGIO_ALLVIEW, IID_PPV_ARGS(&ids))) && (FAILED(f.view->ItemCount(SVGIO_ALLVIEW, &count)) || count))
         return false;
     for (auto& row : f.all) row.second.shown = false;
+    f.extra.clear();
     PITEMID_CHILD batch[256];
     bool named = true;
     for (ULONG got = 0; ids && SUCCEEDED(ids->Next(ARRAYSIZE(batch), batch, &got)) && got;) {
@@ -60527,6 +60531,10 @@ bool LvFilterRead(LvFilter& f) {
                 }
             }
             auto& row = f.all[data.cFileName];
+            if (row.shown) {
+                f.extra.push_back(std::move(id));
+                continue;
+            }
             row.id = std::move(id);
             row.shown = true;
         }
@@ -60535,7 +60543,8 @@ bool LvFilterRead(LvFilter& f) {
 }
 
 // The items whose name has the text stay in Explorer's view, the others leave it. True: something changed.
-bool LvFilterRows(LvFilter& f) {
+// check: also what is no longer on the disk and Explorer still has. Only a while after the change: it may just be late.
+bool LvFilterRows(LvFilter& f, bool check = false) {
     if (f.busy || !LvFilterRead(f)) return false;  // Explorer tells of each item: that comes back here.
     f.busy = true;
     struct Free { bool& busy; ~Free() { busy = false; } } release{f.busy};
@@ -60546,35 +60555,47 @@ bool LvFilterRows(LvFilter& f) {
         f.matches += wanted;
         if (wanted != row.shown) (wanted ? in : out).push_back(&row);
     }
-    if (!in.empty()) {
+    if (!in.empty() || check) {
         // Deleted while they were out: they stay out. One listing, not one question per file.
+        bool listed = false;
         std::unordered_set<std::wstring> here;
         WIN32_FIND_DATAW data;
         const HANDLE find = FindFirstFileExW(LongPathForm(JoinPath(f.folder, L"*")).c_str(), FindExInfoBasic, &data,
             FindExSearchNameMatch, nullptr, FIND_FIRST_EX_LARGE_FETCH);
         if (find != INVALID_HANDLE_VALUE) {
             do here.insert(data.cFileName); while (FindNextFileW(find, &data));
+            listed = GetLastError() == ERROR_NO_MORE_FILES;
             FindClose(find);
         }
+        const auto gone = [&](const std::wstring& name, const LvFilter::Row& row) {
+            if (!listed || here.contains(name)) return false;
+            if (!row.shown) return true;
+            return check && GetFileAttributesW(LongPathForm(JoinPath(f.folder, name)).c_str()) == INVALID_FILE_ATTRIBUTES &&
+                GetLastError() == ERROR_FILE_NOT_FOUND;
+        };
         for (auto it = f.all.begin(); it != f.all.end();) {
-            const bool gone = !it->second.shown && !here.contains(it->first);
-            if (gone) {
+            if (gone(it->first, it->second)) {
                 f.matches -= f.text.empty() || LvNameMatches(it->first.c_str(), f.text);
                 std::erase(in, &it->second);
+                std::erase(out, &it->second);
+                if (it->second.shown) f.extra.push_back(std::move(it->second.id));
                 it = f.all.erase(it);
             } else {
                 ++it;
             }
         }
     }
-    if (in.empty() && out.empty()) return false;
+    if (in.empty() && out.empty() && f.extra.empty()) return false;
     UINT at = 0;
     f.rows->SetRedraw(FALSE);
+    for (auto& id : f.extra) f.rows->RemoveObject(id.get(), &at);
     for (auto* row : out) f.rows->RemoveObject(row->id.get(), &at);
     for (auto* row : in) f.rows->AddObject(row->id.get(), &at);
     f.rows->SetRedraw(TRUE);
     return true;
 }
+
+void LvFilterEnd(HWND overlay);
 
 LRESULT CALLBACK LvFilterPaneProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR id, DWORD_PTR) {
     if (msg == WM_DESTROY) {
@@ -60590,8 +60611,17 @@ LRESULT CALLBACK LvFilterPaneProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp, UIN
     }
     if (msg == WM_TIMER && (wp == kLvFilterTimer || wp == kLvFilterTimer + 1)) {
         KillTimer(hwnd, wp);
+        const bool last = wp == kLvFilterTimer + 1;
         try {
-            if (ViewState* state = State(hwnd)) LvFilterAgain(*state);
+            ViewState* state = State(hwnd);
+            LvFilter* f = LvFilterOf(hwnd);
+            if (f && f->ending) {
+                const bool same = state && f->view.Get() == state->folderView.Get();
+                if (same && LvFilterRows(*f, last) && last && ++f->checks < 4) SetTimer(hwnd, wp, 1000, nullptr);
+                else if (last || !same) LvFilterEnd(hwnd);
+            } else if (state) {
+                LvFilterAgain(*state, last);
+            }
         } catch (...) {
             Wh_Log(L"[lv filter] checking the view failed");
         }
@@ -60619,7 +60649,7 @@ namespace {
 bool LvFiltering(const ViewState& state) { return state.visibility.lvFilter != nullptr; }
 bool LvFilterFresh(const ViewState& state) {
     const LvFilter* f = LvFilterOf(state.hwnd);
-    return f && GetTickCount64() - f->typed < 1500 && f->selected == state.selected;
+    return f && !f->ending && GetTickCount64() - f->typed < 1500 && f->selected == state.selected;
 }
 
 void LvFilterApply(ViewState& state, LvFilter& f) {
@@ -60648,6 +60678,11 @@ bool LvFilterType(ViewState& state, wchar_t ch) {
             return false;
         const DWORD attributes = GetFileAttributesW(LongPathForm(state.folderPath).c_str());
         if (attributes == INVALID_FILE_ATTRIBUTES || !(attributes & FILE_ATTRIBUTE_DIRECTORY)) return false;
+        f = LvFilterOf(state.hwnd);
+        if (f && f->ending && f->view.Get() == state.folderView.Get() && f->folder == state.folderPath) {
+            f->ending = false;  // Cleared a moment ago: it still knows every item.
+            ClearTypeSearch(state);
+        } else {
         LvFilterEnd(state.hwnd);
         auto made = std::make_unique<LvFilter>();
         made->view = state.folderView;
@@ -60658,6 +60693,7 @@ bool LvFilterType(ViewState& state, wchar_t ch) {
         if (made->all.empty() || !SetWindowSubclass(state.hwnd, LvFilterPaneProc, 1, 0)) return false;
         ClearTypeSearch(state);
         f = (t_lvFilters[state.hwnd] = std::move(made)).get();
+        }
     }
     if (ch == L'\b') {
         const size_t n = f->text.size();
@@ -60680,17 +60716,22 @@ bool LvFilterClear(ViewState& state) {
     if (LvFilter* f = LvFilterOf(state.hwnd)) {
         f->text.clear();
         LvFilterApply(state, *f);
+        if (f->card) DestroyWindow(f->card->hwnd);
+        f->card.reset();
+        f->ending = true;
+        f->checks = 0;
+        SetTimer(state.hwnd, kLvFilterTimer, 300, nullptr);
+        SetTimer(state.hwnd, kLvFilterTimer + 1, 2000, nullptr);
     } else {
         state.visibility.lvFilter.reset();
         QueueDirectoryRefresh(state, true, false);
     }
-    LvFilterEnd(state.hwnd);
     return true;
 }
 
-void LvFilterAgain(ViewState& state) {
+void LvFilterAgain(ViewState& state, bool check) {
     LvFilter* f = LvFiltering(state) ? LvFilterOf(state.hwnd) : nullptr;
-    if (f && LvFilterRows(*f)) LvFilterCard(state, *f);
+    if (f && LvFilterRows(*f, check)) LvFilterCard(state, *f);
 }
 
 void LvFilterGone(ViewState& state) {

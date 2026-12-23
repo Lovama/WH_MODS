@@ -2,7 +2,7 @@
 // @id              night-lv
 // @name            Noite (lv)
 // @description     Win+Alt+N: apaga a tela com o PC ligado e trabalhando, e um volume máximo que nenhum filme passa, com um botão para ouvi-lo
-// @version         1.0.3
+// @version         1.0.4
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         windhawk.exe
@@ -1263,6 +1263,7 @@ private:
                 open = false;
                 ShowWindow(hwnd, SW_HIDE);
                 Free();
+                SetTimer(hwnd, kFreeTimer, 5000, nullptr);
                 return 0;
         }
         return other ? other(msg, wParam, lParam) : DefWindowProcW(hwnd, msg, wParam, lParam);
@@ -1832,6 +1833,8 @@ HANDLE Monitor(bool dark) {
 
 struct Dark {
     HWND hwnd = nullptr;
+    RECT r{};
+    ComPtr<IDCompositionDesktopDevice> dcomp;  // The one that made it: the panel's card may have let go of the mod's since.
     ComPtr<IDCompositionTarget> target;
     ComPtr<IDCompositionVisual2> root;
     ComPtr<IDCompositionEffectGroup> fx;
@@ -1849,20 +1852,34 @@ enum : UINT_PTR { kAgainTimer = 1, kDrawTimer };
 [[clang::no_destroy]] LvCard g_panel;
 bool g_dirty = false;
 
-void CloseDarks() {
-    for (auto& d : g_darks) {
-        d.target.Reset();
-        if (d.hwnd) DestroyWindow(d.hwnd);
+// Without the Commit the compositor keeps the removals waiting, and with them the whole graphics device: each night left
+// one behind, 41 threads of the driver (P-056).
+void CloseDarks(std::vector<Dark> darks = std::exchange(g_darks, {})) {
+    for (auto& d : darks) {
+        const auto dcomp = d.dcomp;
+        const HWND hwnd = d.hwnd;
+        d = Dark{};
+        if (dcomp) dcomp->Commit();
+        if (hwnd) DestroyWindow(hwnd);
     }
-    g_darks.clear();
 }
 
 void OpenDarks(bool fade) {
-    CloseDarks();
+    const std::vector<Screen> screens = Screens();
+    // The same screens in the same places (a game changed the mode and gave it back): the black that is there stays.
+    if (!g_darks.empty() && std::equal(g_darks.begin(), g_darks.end(), screens.begin(), screens.end(),
+                                       [](const Dark& d, const Screen& s) { return EqualRect(&d.r, &s.r); })) {
+        for (auto& d : g_darks) SetWindowPos(d.hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        return;
+    }
+    const bool shared = g_gfx.ok;
     if (!EnsureGfx()) return;
+    std::vector<Dark> old = std::exchange(g_darks, {});  // Gone only when the new ones are on the screen: no flash of light.
     auto& dcomp = g_gfx.dcomp;
-    for (const auto& [monitor, r] : Screens()) {
+    for (const auto& [monitor, r] : screens) {
         Dark d;
+        d.r = r;
+        d.dcomp = dcomp;
         d.hwnd = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED | WS_EX_TRANSPARENT |
                                      WS_EX_NOREDIRECTIONBITMAP,
                                  kDarkClass, L"", WS_POPUP, r.left, r.top, r.right - r.left, r.bottom - r.top, nullptr, nullptr,
@@ -1899,6 +1916,13 @@ void OpenDarks(bool fade) {
         g_darks.push_back(std::move(d));
     }
     dcomp->Commit();
+    if (g_darks.empty()) {
+        g_darks = std::move(old);  // Better the black of before than none.
+    } else if (!old.empty()) {
+        dcomp->WaitForCommitCompletion();
+        CloseDarks(std::move(old));
+    }
+    if (!shared) g_gfx = Gfx{};  // Made only for this; what the black still needs, it holds.
 }
 
 // The real mouse and keyboard, seen from the background: only while the screen is dark, just lit, or with the panel open.

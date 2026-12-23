@@ -2,7 +2,7 @@
 // @id              clipboard-lv
 // @name            Área de transferência (lv)
 // @description     Histórico da área de transferência em vidro: Win+V abre perto do cursor de texto, com busca, imagens, arquivos e itens fixados
-// @version         1.2
+// @version         1.2.2
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
@@ -884,7 +884,8 @@ bool WriteAll(const std::wstring& path, const void* data, size_t size) {
     HANDLE h = CreateFileW(tmp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (h == INVALID_HANDLE_VALUE) return false;
     DWORD wrote = 0;
-    const bool ok = !size || (WriteFile(h, data, DWORD(size), &wrote, nullptr) && wrote == size);
+    // No disco antes de trocar de nome: uma queda de luz logo depois deixaria o arquivo novo cheio de zeros.
+    const bool ok = !size || (WriteFile(h, data, DWORD(size), &wrote, nullptr) && wrote == size && FlushFileBuffers(h));
     CloseHandle(h);
     if (!ok || !MoveFileExW(tmp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING)) {
         DeleteFileW(tmp.c_str());
@@ -914,10 +915,19 @@ std::vector<std::wstring> Split(const std::wstring& line, wchar_t sep) {
     return out;
 }
 
-std::vector<Item> LoadIndex(std::wstring* header) {
-    std::vector<Item> out;
+// Falso: o índice existe e não deu para ler (preso por um antivírus, por exemplo). Quem ia gravar desiste: gravaria uma
+// lista vazia por cima, e os fixados se perderiam.
+bool LoadIndex(std::vector<Item>& out, std::wstring* header) {
     std::string raw;
-    if (!ReadAll(g_dir + L"index.txt", raw)) return out;
+    const std::wstring path = g_dir + L"index.txt";
+    for (int i = 0; !ReadAll(path, raw); i++) {
+        if (GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES && GetLastError() == ERROR_FILE_NOT_FOUND) return true;
+        if (i == 10) {
+            Wh_Log(L"o índice existe e não abre: nada foi gravado");
+            return false;
+        }
+        Sleep(50);
+    }
     bool first = true;
     for (auto line : Split(Wide(raw), L'\n')) {
         if (!line.empty() && line.back() == L'\r') line.pop_back();
@@ -938,7 +948,7 @@ std::vector<Item> LoadIndex(std::wstring* header) {
         it.preview = f[6];
         out.push_back(std::move(it));
     }
-    return out;
+    return true;
 }
 
 void SaveIndex(const std::wstring& header, const std::vector<Item>& items) {
@@ -978,7 +988,8 @@ bool SameBoot(const std::wstring& header) {
 void StartupCleanup() {
     IndexLock lock;
     std::wstring header;
-    auto items = LoadIndex(&header);
+    std::vector<Item> items;
+    if (!LoadIndex(items, &header)) return;
     const std::wstring mine = MyHeader();
     if (!SameBoot(header)) {
         size_t dropped = 0;
@@ -1169,7 +1180,8 @@ void Store(ClipCapture& c) {
         // O cartão colou um item: ele só sobe.
         IndexLock lock;
         std::wstring header;
-        auto items = LoadIndex(&header);
+        std::vector<Item> items;
+        if (!LoadIndex(items, &header)) return;
         auto it = std::find_if(items.begin(), items.end(), [&](const Item& i) { return i.id == c.ownId; });
         if (it != items.end()) {
             Item moved = *it;
@@ -1211,7 +1223,8 @@ void Store(ClipCapture& c) {
     item.hash = HashOf(payload.data(), payload.size());
     IndexLock lock;
     std::wstring header;
-    auto items = LoadIndex(&header);
+    std::vector<Item> items;
+    if (!LoadIndex(items, &header)) return;
     if (header.empty()) header = MyHeader();
     // O mesmo conteúdo de novo: o item sobe (fixado continua fixado).
     auto same = std::find_if(items.begin(), items.end(), [&](const Item& i) { return i.kind == item.kind && i.hash == item.hash; });
@@ -2522,7 +2535,13 @@ void ShelfThread() {
     StopCapture();
     g_shelf.items.clear();
     ReleaseShelfVisuals();
+    // Without the Commit the removals wait in the compositor, and the whole graphics device stays alive (P-047). If something
+    // still holds the device it stays, on purpose: dying inside FreeLibrary would hang Explorer (P-048).
+    if (g_gfx.dcomp) g_gfx.dcomp->Commit();
+    ID3D11Device* gpu = g_gfx.d3d.Get();
+    if (gpu) gpu->AddRef();
     g_gfx = Gfx{};
+    if (gpu && (gpu->AddRef(), gpu->Release()) == 1) gpu->Release();
     DestroyWindow(hwnd);
     CloseHandle(g_shelf.timer);
     CloseHandle(g_shelf.tick);

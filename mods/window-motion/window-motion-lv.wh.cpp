@@ -2,7 +2,7 @@
 // @id              window-motion-lv
 // @name            Window Motion (lv)
 // @description     Animações de janela pela GPU, travadas no monitor: abrir, minimizar, maximizar e fechar
-// @version         1.0-lv.15
+// @version         1.0-lv.16
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         *
@@ -682,6 +682,8 @@ struct WinState {
     bool sizing = false;
     bool zoomed = false;  // Maximized, as of the last change.
     bool maximizePending = false;
+    int inside = 0;     // Calls to the app's own code that still need this state when they return.
+    bool gone = false;  // The window was destroyed inside one of them: the outermost deletes.
 };
 
 std::atomic<bool> g_unloading;
@@ -1295,6 +1297,12 @@ void Untrack(HWND hwnd) {
     g_tracked.erase(hwnd);
 }
 
+// An app may destroy its window while it answers one of our messages (a dialog that closes itself as it is shown).
+void Forget(WinState* s) {
+    if (s->inside) s->gone = true;
+    else delete s;
+}
+
 // Undoes everything on the window's own thread.
 void CleanupWindow(HWND hwnd, WinState* s) {
     KillTimer(hwnd, kOpenTimer);
@@ -1305,7 +1313,17 @@ void CleanupWindow(HWND hwnd, WinState* s) {
     SetTransitionsOff(hwnd, s, false);
     RemoveWindowSubclass(hwnd, SubclassProc, kSubclassId);
     Untrack(hwnd);
-    delete s;
+    Forget(s);
+}
+
+// The app first; false when the window is gone, and the state with it.
+bool AppFirst(HWND hwnd, WinState* s, UINT msg, WPARAM wParam, LPARAM lParam, LRESULT* result) {
+    s->inside++;
+    *result = DefSubclassProc(hwnd, msg, wParam, lParam);
+    s->inside--;
+    if (!s->gone) return true;
+    if (!s->inside) delete s;
+    return false;
 }
 
 LRESULT CALLBACK SubclassProc(HWND hwnd,
@@ -1315,6 +1333,7 @@ LRESULT CALLBACK SubclassProc(HWND hwnd,
                               UINT_PTR id,
                               DWORD_PTR refData) {
     WinState* s = (WinState*)refData;
+    LRESULT result = 0;
 
     if (msg == g_msgUncloak && g_msgUncloak) {
         if (wParam == kUncloakMagic) {
@@ -1337,20 +1356,17 @@ LRESULT CALLBACK SubclassProc(HWND hwnd,
     switch (msg) {
         case WM_WINDOWPOSCHANGING: {
             // After the app: it may still change the position or size.
-            LRESULT result = DefSubclassProc(hwnd, msg, wParam, lParam);
-            OnChanging(hwnd, s, (const WINDOWPOS*)lParam);
+            if (AppFirst(hwnd, s, msg, wParam, lParam, &result)) OnChanging(hwnd, s, (const WINDOWPOS*)lParam);
             return result;
         }
 
         case WM_WINDOWPOSCHANGED: {
-            LRESULT result = DefSubclassProc(hwnd, msg, wParam, lParam);
-            OnChanged(hwnd, s, (const WINDOWPOS*)lParam);
+            if (AppFirst(hwnd, s, msg, wParam, lParam, &result)) OnChanged(hwnd, s, (const WINDOWPOS*)lParam);
             return result;
         }
 
         case WM_PAINT: {
-            LRESULT result = DefSubclassProc(hwnd, msg, wParam, lParam);
-            if (s->openPending && IsWindowVisible(hwnd)) {
+            if (AppFirst(hwnd, s, msg, wParam, lParam, &result) && s->openPending && IsWindowVisible(hwnd)) {
                 SendOpen(hwnd, s);
             }
             return result;
@@ -1391,7 +1407,7 @@ LRESULT CALLBACK SubclassProc(HWND hwnd,
             break;
 
         case WM_EXITSIZEMOVE: {
-            LRESULT result = DefSubclassProc(hwnd, msg, wParam, lParam);
+            if (!AppFirst(hwnd, s, msg, wParam, lParam, &result)) return result;
             bool lifted = s->liftSent;
             s->inMoveLoop = false;
             s->sizing = false;
@@ -1409,8 +1425,8 @@ LRESULT CALLBACK SubclassProc(HWND hwnd,
             }
             RemoveWindowSubclass(hwnd, SubclassProc, kSubclassId);
             Untrack(hwnd);
-            LRESULT result = DefSubclassProc(hwnd, msg, wParam, lParam);
-            delete s;
+            result = DefSubclassProc(hwnd, msg, wParam, lParam);
+            Forget(s);
             return result;
         }
     }

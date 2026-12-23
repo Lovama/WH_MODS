@@ -2,7 +2,8 @@
 som do botão no máximo de 1%), medindo o que sai com uma escuta (loopback).
 
   python tools/test/noite.py           o limite de volume, ~20 s
-  python tools/test/noite.py escuro    apagar e acender, com um monitor falso e um preto de 200x150 no canto, ~10 s
+  python tools/test/noite.py escuro    apagar e acender, com um monitor falso e um preto de 200x150 no canto, ~25 s; conta
+                                       também as placas de vídeo que ficam para trás (P-056)
 
 Em segundo plano. Não muda o volume do Windows. As contas: o limite com números; o tom segurado no máximo e solto
 depois; quanto tempo passa até segurar; um programa que fechou enquanto era segurado volta ao normal; o som do botão sai
@@ -216,6 +217,29 @@ int main(int argc, char** argv) {
 
 
 DARK = r'''
+#include <tlhelp32.h>
+// As linhas do driver da NVIDIA neste processo: cada placa viva tem de 20 a 42 (P-043, P-047, P-056).
+int DriverThreads() {
+    using Query = LONG(WINAPI*)(HANDLE, int, void*, ULONG, ULONG*);
+    static auto query = reinterpret_cast<Query>(GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtQueryInformationThread"));
+    int n = 0;
+    THREADENTRY32 t{sizeof(t)};
+    HANDLE all = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+    for (BOOL more = Thread32First(all, &t); more; more = Thread32Next(all, &t)) {
+        if (t.th32OwnerProcessID != GetCurrentProcessId()) continue;
+        HANDLE h = OpenThread(THREAD_QUERY_INFORMATION, FALSE, t.th32ThreadID);
+        void* start = nullptr;
+        HMODULE of = nullptr;
+        wchar_t name[MAX_PATH] = L"";
+        if (h && !query(h, 9, &start, sizeof(start), nullptr) &&
+            GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, static_cast<PCWSTR>(start), &of))
+            GetModuleFileNameW(of, name, MAX_PATH);
+        n += wcsstr(name, L"nvwgf2um") != nullptr;
+        if (h) CloseHandle(h);
+    }
+    CloseHandle(all);
+    return n;
+}
 int main() {
     setvbuf(stdout, nullptr, _IONBF, 0);
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
@@ -259,6 +283,36 @@ int main() {
     Check(!g_dark && !g_night, "usar o PC encerra a noite");
     run(2500);
     Check(!g_dark, "e a tela fica acesa");
+    // Dark again, the screen changes in the middle, and light: no graphics device stays behind, and the black never opens.
+    // (The panel is open first: its card lets the device go 5 s after closing, with the black still up.)
+    g_again = 0;
+    OpenPanel();
+    run(500);
+    GoDark();
+    run(5800);
+    const HWND black = g_darks.empty() ? nullptr : g_darks[0].hwnd;
+    SendMessageW(g_host, WM_DISPLAYCHANGE, 32, 0);
+    Check(!g_darks.empty() && g_darks[0].hwnd == black && IsWindowVisible(black), "a tela muda e nada muda de lugar: o preto e o mesmo");
+    // Another size: the new black is on the screen before the old one goes.
+    std::atomic<int> looks{0}, lit{0};
+    std::atomic<bool> look{true};
+    const HANDLE eye = LvThread(L"olho", [&] { while (look) { looks++; lit += pixel(100, 75) != 0; Sleep(1); } });
+    Sleep(50);
+    for (int wide : {260, 200, 260, 200}) {
+        g_fakeScreen.right = wide;
+        SendMessageW(g_host, WM_DISPLAYCHANGE, 32, 0);
+        run(150);
+    }
+    look = false;
+    WaitForSingleObject(eye, 1000);
+    printf("     %d olhadas, %d com luz\n", int(looks), int(lit));
+    Check(looks > 50 && !lit && g_darks[0].hwnd != black, "outro tamanho de tela: sem clarao na troca");
+    const int during = DriverThreads();
+    Light(false);
+    run(1500);
+    const int left = DriverThreads();
+    printf("     linhas do driver: %d no escuro, %d depois de acender\n", during, left);
+    Check(left == 0, "nenhuma placa fica para tras");
     // Stopped in the dark (a crash, the power button): the next start gives the brightness back.
     g_values[L"brightness0"] = 55; g_vcp[0x10] = 0;
     MonitorBack();
@@ -278,6 +332,7 @@ int main() {
 FAKE = r'''
 std::map<int, DWORD> g_vcp{{0x10, 70}, {0xD6, 1}};
 std::atomic<int> g_deaf{0};
+RECT g_fakeScreen{0, 0, 200, 150};
 BOOL TestVcp(HANDLE, BYTE code, DWORD value) { if (g_deaf > 0) { g_deaf--; return FALSE; } g_vcp[code] = value; return TRUE; }
 BOOL TestVcpRead(HANDLE, BYTE code, MC_VCP_CODE_TYPE*, DWORD* now, DWORD* most) { *now = g_vcp[code]; *most = 100; return TRUE; }
 BOOL TestCount(HMONITOR, DWORD* n) { *n = 1; return TRUE; }
@@ -290,8 +345,11 @@ def escuro(text):
     """O mod com o monitor, o ponteiro e o tamanho da tela trocados."""
     for old, new in (('SetVCPFeature(', 'TestVcp('), ('GetVCPFeatureAndVCPFeatureReply(', 'TestVcpRead('), ('SetCursorPos(', 'TestCursor('),
                      ('GetNumberOfPhysicalMonitorsFromHMONITOR(', 'TestCount('), ('GetPhysicalMonitorsFromHMONITOR(', 'TestGet('),
-                     ('    return all;\n}\n\n// Every monitor', '    all.resize(1);\n    all[0].r = {0, 0, 200, 150};\n    return all;\n}\n\n// Every monitor'),
+                     ('    return all;\n}\n\n// Every monitor', '    all.resize(1);\n    all[0].r = g_fakeScreen;\n    return all;\n}\n\n// Every monitor'),
                      ('SetWindowDisplayAffinity(d.hwnd, WDA_EXCLUDEFROMCAPTURE);', ''),
+                     # Sem vidro ao vivo: este programa não tem o primeiro plano nem a exceção do windhawk.exe, cada quadro do
+                     # vidro levaria 33 ms, e a fila cheia atrasava os timers (o painel parecia travado, 23/12).
+                     ('if ((kLvCaptureWithFrame ? g_borderless < 2 : g_borderless != 2) ||', 'if (true ||'),
                      ('enum class Role {', FAKE + 'enum class Role {')):
         assert old in text, old
         text = text.replace(old, new)

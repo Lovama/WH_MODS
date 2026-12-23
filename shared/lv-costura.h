@@ -84,11 +84,18 @@ struct LvStitch {
             best = std::max(best, score[d]);
         }
         if (best < 0.6) return -1;
+        // Empate (linhas repetidas de uma tabela): a mais perto do passo de antes. Quanto melhor o casamento, menor a folga: linhas que
+        // só mudam no número perdem por menos de 1% para as certas (P-055).
+        const double slack = std::clamp(2 * (1 - best), 0.002, 0.02);
         int found = 0;
-        for (int d = 1; d <= longest; d++) {  // Empate (linhas repetidas de uma tabela): a mais perto do passo de antes.
-            if (score[d] < best - 0.02) continue;
+        for (int d = 1; d <= longest; d++) {
+            if (score[d] < best - slack) continue;
             if (!found || std::abs(d - expected) < std::abs(found - expected)) found = d;
         }
+        // Longe do passo esperado, só um casamento bom: num salto maior que a foto, linhas parecidas casam no lugar errado (nota
+        // 0,75 na página do teste), e um pedaço some sem aviso (P-055). Um passo certo com um vídeo no meio tem 0,87. Quem chama
+        // volta um pouco e tenta passos menores.
+        if (score[found] < 0.82 && std::abs(found - expected) > std::max(24, expected / 4)) return -1;
         // Até onde vai o cabeçalho preso: a divisa que melhor explica as linhas, paradas acima dela e andando abaixo. (Uma barra de
         // título que só mudou de cor não casa com nenhuma das duas, e fica do lado das vizinhas.)
         head = 0;

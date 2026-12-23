@@ -2,7 +2,7 @@
 // @id              win-hold-shortcuts-lv
 // @name            Atalhos ao segurar Win (lv)
 // @description     Segurar a tecla Windows mostra um cartão de vidro ao vivo com os atalhos do Windows, do Explorador e dos mods; soltando o Win, dá para pesquisar e usar um atalho
-// @version         1.0.4
+// @version         1.0.5
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
@@ -1697,7 +1697,13 @@ void UiThread() {
     g_cardOpen = false;
     StopCapture();
     ReleaseVisuals();
+    // Without the Commit the removals wait in the compositor, and the whole graphics device stays alive (P-047). If something
+    // still holds the device it stays, on purpose: dying inside FreeLibrary would hang Explorer (P-048).
+    if (g_gfx.dcomp) g_gfx.dcomp->Commit();
+    ID3D11Device* gpu = g_gfx.d3d.Get();
+    if (gpu) gpu->AddRef();
     g_gfx = Gfx{};
+    if (gpu && (gpu->AddRef(), gpu->Release()) == 1) gpu->Release();
     DestroyWindow(hwnd);
     CloseHandle(g_card.holdTimer);
     CloseHandle(g_card.closeTimer);

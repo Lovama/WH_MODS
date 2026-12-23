@@ -2,8 +2,9 @@
 # principal, fora do monitor (-4200, 200), com arquivos de teste. Mesma regra do janelas-fundo.ps1: a janela pega a frente por
 # ~0,3 s ao abrir (devolvida logo), então só começa com o PC parado há 1 min.
 #   powershell -NoProfile -File tools/test/filtro.ps1 [-Colar]     fotos em %TEMP%\lv-filtro-*.bmp
+#   ... -Voltas <n>   só o "nada com esse texto" → apagar → Esc, com pressa, n vezes: um item não pode aparecer dobrado
 #   ... -Pasta <caminho> [-Durante <script>]   só abre essa pasta fora da tela e fotografa (antes e depois do script)
-param([switch]$Colar, [string]$Pasta, [string]$Durante)
+param([switch]$Colar, [int]$Voltas, [string]$Pasta, [string]$Durante)
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 Add-Type -TypeDefinition (((Get-Content "$PSScriptRoot\janelas-fundo.ps1" -Raw -Encoding UTF8) -split 'Add-Type @"\r?\n')[1] -split '\r?\n"@')[0]
 if ([JF]::Idle() -lt 60 -and -not $env:LV_TESTE_JA) { 'filtro: o PC está em uso; tente com ele parado há 1 min'; exit 1 }
@@ -26,6 +27,25 @@ try {
   if ($Pasta) {
     & $tool $h conta "foto:$env:TEMP\lv-pasta-0.bmp"
     if ($Durante) { & $Durante; & $tool $h espera:1500 "foto:$env:TEMP\lv-pasta-1.bmp" }
+  } elseif ($Voltas) {
+    $bad = 0
+    Add-Type -Namespace LvT -Name Shell -MemberDefinition '[DllImport("shell32.dll", CharSet = CharSet.Unicode)] public static extern void SHChangeNotify(int e, uint f, string a, IntPtr b);'
+    # O Explorer relista a pasta inteira (é o que ele faz quando muita coisa muda de uma vez).
+    function Relista { [LvT.Shell]::SHChangeNotify(0x1000, 0x1005, $dir, [IntPtr]::Zero) }
+    foreach ($i in 1..$Voltas) {
+      # Um arquivo chega e outro sai no meio, em momentos diferentes a cada volta.
+      $new = "$dir\relatorio 1 volta $i.txt"; $late = 150 * ($i % 6)
+      & $tool $h 'digita:relatorio 1' "espera:$late" | Out-Null; [IO.File]::WriteAllText($new, 'x'); if ($i % 2) { Relista }
+      $n = @(& $tool $h "espera:$late" digita:xyz "espera:$late" tecla:8 tecla:8 tecla:8 espera:900 conta)
+      Remove-Item $new; if ($i % 3) { Relista }
+      $n = @($n + @(& $tool $h "espera:$late" tecla:27 espera:900 conta confere) | ForEach-Object { if ("$_" -match 'dobrado|fantasma') { Write-Host "$_" }; if ("$_" -match 'na vista (\d+)') { [int]$Matches[1] } })
+      if ($n[1] -ne 321) {  # Com a janela atrás, o Explorer demora a saber do arquivo que saiu.
+        $n += @(& $tool $h espera:2500 conta confere) | ForEach-Object { if ("$_" -match 'dobrado|fantasma') { Write-Host "$_ (2,5 s depois)" }; if ("$_" -match 'na vista (\d+)') { [int]$Matches[1] } }
+      }
+      if ($n[0] -ne 12 -or $n[-1] -ne 321) { $bad++ }
+      "volta ${i}: $($n -join ', ') (12, 321)"
+    }
+    if ($bad) { "filtro com pressa -> RUIM ($bad de $Voltas)" } else { 'filtro com pressa -> OK' }
   } elseif (-not $Colar) {
     'aberta (321):'; & $tool $h conta "foto:$env:TEMP\lv-filtro-0.bmp"
     'relat (21):'; & $tool $h digita:relat espera:600 conta "foto:$env:TEMP\lv-filtro-1.bmp"

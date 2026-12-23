@@ -2,12 +2,12 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **Arquivo:** `mods/win-hold-shortcuts/win-hold-shortcuts-lv.wh.cpp` (1815 linhas) · versão 1.0.4 · roda em `explorer.exe` · x86-64
+- **Arquivo:** `mods/win-hold-shortcuts/win-hold-shortcuts-lv.wh.cpp` (1821 linhas) · versão 1.0.5 · roda em `explorer.exe` · x86-64
 - **O que faz:** Segurar a tecla Windows mostra um cartão de vidro ao vivo com os atalhos do Windows, do Explorador e dos mods; soltando o Win, dá para pesquisar e usar um atalho
 - **Configurações** (1): `holdMs`
 - **Ganchos e escutas** (1):
-  - 1783: `g_keyHook = SetWindowsHookExW(WH_KEYBOARD_LL, KeyboardProc, self, 0);`
-- **Mapa** (62 funções): 45 LvOnlyOne · 103 LvHandlerFailed · 130 LvThreadJob · 136 LvThreadStart · 152 LvThread · 165 capture · 166 directx · 167 direct3d11 · 174 LoadSettings · 206 LvFrameMeter · 306 IGraphicsCaptureItemInterop · 310 IDirect3DDxgiInterfaceAccess · 316 Gfx · 334 LvGfxNew · 339 FamilyExists · 350 EnsureGfx · 403 Rgba · 408 LvThemeValue · 416 ThemeGlass · 421 RefreshTheme · 435 LvGlassArea · 440 Capture · 468 LvGlassUse · 493 RequestBorderless · 523 LvGlassScreen · 536 LvGlassWatchScreen · 566 LvGlassJoinAccess · 580 LvLook · 582 LvGlassLook · 616 LvGlassProbe · 650 LvGlassDiffers · 673 OnFrame · 720 StopCapture · 747 StartCapture · 833 LvGlassFrame · 852 NowMs · 863 SinceMs · 874 EaseInOut · 881 Ease · 892 TargetBitmap · 901 Present · 927 Shortcut · 998 Fold · 1011 KeysOf · 1045 PressKeys · 1068 Phase · 1073 Line · 1079 Card · 1106 SetWaitable · 1112 Glass · 1115 Layout · 1167 DrawKeys · 1200 RenderContent · 1328 RenderBack · 1362 ReleaseVisuals · 1370 BuildVisuals · 1457 CurrentOpacity · 1463 AnimateOpacity · 1476 Redraw · 1482 Open · 1514 Close · 1524 Run · 1537 HitLine · 1547 CardWndProc · 1642 OnHoldTimer · 1647 OnCloseTimer · 1655 UiThread · 1720 ReleaseWinQuietly · 1731 KeyboardProc · 1779 KeysThread · 1790 Wh_ModInit · 1798 Wh_ModUninit · 1813 Wh_ModSettingsChanged
+  - 1789: `g_keyHook = SetWindowsHookExW(WH_KEYBOARD_LL, KeyboardProc, self, 0);`
+- **Mapa** (62 funções): 45 LvOnlyOne · 103 LvHandlerFailed · 130 LvThreadJob · 136 LvThreadStart · 152 LvThread · 165 capture · 166 directx · 167 direct3d11 · 174 LoadSettings · 206 LvFrameMeter · 306 IGraphicsCaptureItemInterop · 310 IDirect3DDxgiInterfaceAccess · 316 Gfx · 334 LvGfxNew · 339 FamilyExists · 350 EnsureGfx · 403 Rgba · 408 LvThemeValue · 416 ThemeGlass · 421 RefreshTheme · 435 LvGlassArea · 440 Capture · 468 LvGlassUse · 493 RequestBorderless · 523 LvGlassScreen · 536 LvGlassWatchScreen · 566 LvGlassJoinAccess · 580 LvLook · 582 LvGlassLook · 616 LvGlassProbe · 650 LvGlassDiffers · 673 OnFrame · 720 StopCapture · 747 StartCapture · 833 LvGlassFrame · 852 NowMs · 863 SinceMs · 874 EaseInOut · 881 Ease · 892 TargetBitmap · 901 Present · 927 Shortcut · 998 Fold · 1011 KeysOf · 1045 PressKeys · 1068 Phase · 1073 Line · 1079 Card · 1106 SetWaitable · 1112 Glass · 1115 Layout · 1167 DrawKeys · 1200 RenderContent · 1328 RenderBack · 1362 ReleaseVisuals · 1370 BuildVisuals · 1457 CurrentOpacity · 1463 AnimateOpacity · 1476 Redraw · 1482 Open · 1514 Close · 1524 Run · 1537 HitLine · 1547 CardWndProc · 1642 OnHoldTimer · 1647 OnCloseTimer · 1655 UiThread · 1726 ReleaseWinQuietly · 1737 KeyboardProc · 1785 KeysThread · 1796 Wh_ModInit · 1804 Wh_ModUninit · 1819 Wh_ModSettingsChanged
 - **Citado em:** `docs/CONEXOES.md`: 269 (Quem é o único — vários `explorer.exe` ()
 
 <!-- /auto -->
@@ -49,3 +49,6 @@
     próxima descida parecia repetição. Só é repetição se a última descida foi há menos de 1,5 s.
   - Só um Explorer tem o cartão (`LvOnlyOne`, `Local\lv-win-hold-shortcuts`).
 - **1.0.4 (22/12):** a linha do Win+Alt+N (Noite) e "desenhar, editar" na busca da Barra de captura.
+- **1.0.5 (23/12): devolve a placa de vídeo ao ser desligado ou trocado (P-047).** Faltava aqui o `Commit` depois de soltar os visuais: cada versão nova
+  deixava uma placa viva no Explorer até ele reiniciar. Se algo ainda a segura, ela fica de propósito (P-048). Medido: 210 linhas do driver antes e
+  depois de instalar.

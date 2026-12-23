@@ -10,6 +10,12 @@ Problema novo: o próximo número, no topo da tabela e no topo da lista. Status:
 
 | ID | Data | Mod | Problema | Status |
 |---|---|---|---|---|
+| P-060 | 23/12 | Cartão de cópia | Dizia "Movido para a Lixeira" ao apagar num pendrive; Cancelar podia pegar a cópia errada | resolvido |
+| P-059 | 23/12 | Área de transferência, conversor | Os itens fixados podiam se perder; e com ela ocupada, o Win+V colava o item errado | resolvido |
+| P-058 | 23/12 | Explorer GPU | Depois de filtrar a pasta digitando, o Explorer podia ficar com itens dobrados ou já apagados na lista interna | resolvido |
+| P-057 | 23/12 | Window Motion | Escrevia em memória de outro quando um programa fechava a janela no meio de um aviso (todo programa) | resolvido |
+| P-056 | 23/12 | Noite | Cada tela apagada deixava uma placa de vídeo viva no processo | monitorando |
+| P-055 | 23/12 | Barra de captura | A captura com rolagem às vezes saía sem um pedaço da página | resolvido |
 | P-054 | 23/12 | Window Motion | Programas de console caíam ao abrir num terminal moderno (pseudoterminal do Windows) | resolvido |
 | P-053 | 22/12 | Leitor, Translucent Windows | O Leitor abria cinza-claro e com a barra de título clara quando havia algo branco atrás | resolvido |
 | P-052 | 22/12 | Media Island (suspeita) | O Explorer caiu uma vez ao trocar a ilha lv.24 pela lv.25 | monitorando |
@@ -66,6 +72,59 @@ Problema novo: o próximo número, no topo da tabela e no topo da lista. Status:
 | P-001 | 10–14/12 | Island, Instant Thumbnail Previews | Travamento ao ligar o PC; quedas do XAML | resolvido |
 
 ---
+
+### P-060 · Aviso falso de Lixeira e Cancelar na cópia errada · resolvido
+- **Sintoma:** nenhum relatado; achado lendo o código.
+- **Causa:** o aviso confiava no pedido (`FOF_ALLOWUNDO`), mas pendrive e rede não têm Lixeira: o Windows pergunta e apaga de vez. E os botões iam pelo número da
+  linha, que muda quando outra cópia termina entre o clique e a próxima leitura (até 0,25 s).
+- **Solução:** Cartão de cópia 1.4.2: conta pelo resultado de cada item (`PostDeleteItem` sem item novo = apagado de vez) e acha a cópia pelo título.
+- **Resultado:** num programa à parte: para a Lixeira 0, de vez 1, pasta para a Lixeira 0.
+- **Lição:** o que se diz ao dono sai do que aconteceu, não do que foi pedido.
+
+### P-059 · Fixados que podiam se perder e colagem do item errado · resolvido
+- **Sintoma:** nenhum relatado; achado lendo o código.
+- **Causa:** (1) índice que existe e não abre por um instante era tratado como vazio, e a próxima cópia (ou a limpeza ao ligar o PC) gravava o vazio por cima;
+  (2) com a Área de transferência presa por outro programa por mais de 0,1 s, o cartão seguia em frente e o Ctrl+V colava o que já estava nela.
+- **Solução:** Área de transferência 1.2.2 e conversor: "não deu para ler" é diferente de "não existe", e quem não leu não grava; quem não abriu não cola.
+- **Resultado:** com o índice preso por 0,2 s, lê os itens; por 0,9 s, desiste sem gravar; o fixado continua lá.
+- **Lição:** leitura que falha nunca vira "lista vazia" quando depois se grava por cima.
+
+### P-058 · Itens dobrados e fantasmas depois do filtro da pasta · resolvido
+- **Sintoma:** na bateria, `filtro.ps1` contou 24 itens onde havia 12, e 656 onde havia 322. Na tela não se via (quem desenha é a nossa lista), mas a
+  lista do Explorer é a que o Ctrl+A e o copiar usam.
+- **Causa:** o filtro tira da lista do Explorer o que não casa e devolve depois. Se nesse meio tempo o Explorer relista a pasta sozinho (muita coisa mudou de
+  uma vez), as duas mãos mexem juntas: sobra um arquivo já apagado. Repetido com o aviso `SHCNE_UPDATEDIR`: 5 de 12 voltas com um fantasma, para sempre.
+  O dobro visto na bateria não se repetiu sozinho; a mesma conferência o cobre.
+- **Solução:** Explorer GPU lv.19: ao limpar o filtro, ele ainda confere a lista por ~2 s (300 ms e 2 s): tira os repetidos, põe o que falta e tira
+  o que já não está no disco. E se a listagem do disco falhar, ninguém é dado como apagado.
+- **Como testar:** `$env:LV_TESTE_JA=1; powershell -NoProfile -File tools/test/filtro.ps1 -Voltas 12`.
+- **Lição:** um teste que imprime o esperado e o achado sem comparar passa por bom; este agora dá OK ou RUIM.
+
+### P-057 · Window Motion escrevia em memória de outro · resolvido
+- **Sintoma:** nenhum visível; achado lendo o código. Pode dar queda sem explicação em qualquer programa (o mod entra em todos).
+- **Causa:** a função que vigia a janela chamava o programa (`DefSubclassProc`) e depois usava o seu estado (`WinState`). Se o programa destruía a janela
+  nessa chamada, o `WM_NCDESTROY` já tinha apagado o estado, e o mod escrevia num pedaço de memória que já era de outro. Provado: 40 de 60.
+- **Solução:** lv.16: quem está no meio de uma chamada marca o estado; apagado, só quem está mais por fora o solta, e ninguém mais mexe nele.
+- **Resultado:** 0 de 60.
+- **Como testar:** `tools/test/bin/janela-some.exe` (não toma a tela; enche a memória solta com uma marca e vê se alguém mexeu).
+- **Lição:** depois de `DefSubclassProc`, a janela pode já não existir: nada do estado dela vale sem conferir. Os outros mods foram conferidos.
+
+### P-056 · Noite deixava uma placa de vídeo a cada tela apagada · monitorando
+- **Sintoma:** o processo do Noite tinha 257 linhas de execução e 1400 alças depois de seis noites; os parecidos têm 42 a 49 linhas.
+- **Causa:** a mesma do P-043 e do P-047: `CloseDarks` soltava os visuais sem `Commit`, e o compositor guardava a placa inteira (41 linhas do driver).
+- **Solução:** Noite 1.0.4: cada janela preta guarda o aparelho que a fez, faz o `Commit` nele e só então o solta. A troca de tela não tem mais clarão.
+- **Resultado:** no teste, 82 linhas no fim → 0; troca de tela: 147 olhadas, 0 com luz.
+- **Como testar:** `python tools/test/noite.py escuro`; no uso, `python tools/test/alcas.py --pid <do Noite> --linhas` depois de algumas noites.
+
+### P-055 · A captura com rolagem perdia pedaços · resolvido
+- **Sintoma:** 6 de 11 capturas compridas do teste saíam sem 240 a 480 px, sem aviso.
+- **Causa:** a página demorava a andar depois do giro da roda; o laço a achava parada, girava de novo, o salto dobrava, e numa página de linhas
+  parecidas a emenda casava no lugar errado (nota 0,75 aceita).
+- **Solução:** Barra de captura 2.1.1: espera a página sair do lugar antes de dizer que parou; giros de 42% da janela; a emenda recusa um lugar longe
+  do esperado com nota abaixo de 0,82 (os certos, com um vídeo no meio, ficam entre 0,84 e 0,87).
+- **Resultado:** 4 de 4 voltas de `rolagem.py` e 3 de 3 capturas compridas inteiras. 7200 px: 7,4 → 8,4 s.
+- **Como testar:** `python tools/test/rolagem.py` (toma a tela) e `tools/test/bin/costura.exe` (só contas).
+- **Lição:** "parado" depois de um pedido não prova que o pedido foi atendido: esperar primeiro a mudança, depois o repouso.
 
 ### P-054 · Programa de console caía ao abrir · resolvido
 - **Sintoma:** ninguém tinha notado: 21 quedas do `pwsh.exe` nos eventos do Windows entre 20 e 23/12 (o `saude.py` só olhava o Explorer). Repetido
@@ -139,7 +198,8 @@ Problema novo: o próximo número, no topo da tabela e no topo da lista. Status:
 - **Resultado:** no hospedeiro, ~20 linhas por cartão → 0; Win+V 3 vezes no Explorer: 566 antes e depois; reinstalar os dois mods depois de usados:
   607 → 566. As 566 antigas só saem quando o Explorer reiniciar.
 - **Não explicado:** no hospedeiro a versão velha deixava só uma placa pendente, sem somar; no Explorer somava.
-- **Falta:** os outros mods de vidro ainda deixam uma placa ao reinstalar (não no uso). Pôr o `Commit` quando cada um for mexido.
+- **23/12:** os cinco que faltavam (Cartão de cópia, Área de transferência, Barra de downloads, Segurar Win, Context Menu) também devolvem: 210 linhas antes e
+  depois de reinstalar todos.
 - **Lição:** um defeito de uma peça se procura em todos os lugares com o mesmo código, no mesmo dia.
 
 ### P-046 · O risco do app esticava antes de encolher · resolvido

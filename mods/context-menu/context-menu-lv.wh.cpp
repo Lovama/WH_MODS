@@ -2,7 +2,7 @@
 // @id              context-menu-lv
 // @name            Context Menu (lv)
 // @description     Menu do botão direito em vidro desfocado ao vivo, desenhado pela GPU no Explorer, na área de trabalho e na barra de tarefas: animações suaves, itens organizados
-// @version         1.0-lv.25
+// @version         1.0-lv.26
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
@@ -5368,7 +5368,13 @@ void Wh_ModUninit() {
     g_flights.clear();
     UnregisterClassW(kPopupClass, GetModuleHandleW(nullptr));
     UnregisterClassW(kFlightClass, GetModuleHandleW(nullptr));
+    // Without the Commit the removals wait in the compositor, and the whole graphics device stays alive (P-047). If something
+    // still holds the device it stays, on purpose: dying inside FreeLibrary would hang Explorer (P-048).
+    if (g_gfx.dcomp) g_gfx.dcomp->Commit();
+    ID3D11Device* gpu = g_gfx.d3d.Get();
+    if (gpu) gpu->AddRef();
     g_gfx = Gfx{};
+    if (gpu && (gpu->AddRef(), gpu->Release()) == 1) gpu->Release();
 }
 
 void Wh_ModSettingsChanged() {

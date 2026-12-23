@@ -2,7 +2,7 @@
 // @id              capture-bar-lv
 // @name            Barra de captura (lv)
 // @description     Win+Shift+S abre uma barra de vidro: recorte, janela, tela inteira e um editor na própria tela (setas, formas, caneta, texto, números, desfoque, cores, fixar), atraso de 3 s, conta-gotas, régua, captura com rolagem, gravar vídeo (H.264 pela GPU, com o som do PC) e GIF; salva em Capturas e copia
-// @version         2.1
+// @version         2.1.2
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
@@ -1362,11 +1362,18 @@ struct LvStitch {
             best = std::max(best, score[d]);
         }
         if (best < 0.6) return -1;
+        // Empate (linhas repetidas de uma tabela): a mais perto do passo de antes. Quanto melhor o casamento, menor a folga: linhas que
+        // só mudam no número perdem por menos de 1% para as certas (P-055).
+        const double slack = std::clamp(2 * (1 - best), 0.002, 0.02);
         int found = 0;
-        for (int d = 1; d <= longest; d++) {  // Empate (linhas repetidas de uma tabela): a mais perto do passo de antes.
-            if (score[d] < best - 0.02) continue;
+        for (int d = 1; d <= longest; d++) {
+            if (score[d] < best - slack) continue;
             if (!found || std::abs(d - expected) < std::abs(found - expected)) found = d;
         }
+        // Longe do passo esperado, só um casamento bom: num salto maior que a foto, linhas parecidas casam no lugar errado (nota
+        // 0,75 na página do teste), e um pedaço some sem aviso (P-055). Um passo certo com um vídeo no meio tem 0,87. Quem chama
+        // volta um pouco e tenta passos menores.
+        if (score[found] < 0.82 && std::abs(found - expected) > std::max(24, expected / 4)) return -1;
         // Até onde vai o cabeçalho preso: a divisa que melhor explica as linhas, paradas acima dela e andando abaixo. (Uma barra de
         // título que só mudou de cor não casa com nenhuma das duas, e fica do lado das vizinhas.)
         head = 0;
@@ -1436,7 +1443,11 @@ struct Saved {
 };
 
 bool PutOnClipboard(HWND owner, const Saved& saved) {
-    if (!OpenClipboard(owner)) return false;
+    // Another app may have it for a moment (a clipboard history reads it at every copy).
+    for (int i = 0; !OpenClipboard(owner); i++) {
+        if (i == 20) return false;
+        Sleep(15);
+    }
     EmptyClipboard();
     auto put = [](UINT format, const void* data, size_t size) {
         HGLOBAL mem = GlobalAlloc(GMEM_MOVEABLE, size);
@@ -4851,11 +4862,15 @@ void ScrollLoop(HMONITOR monitor, RECT mon, RECT screen) {
     OffsetRect(&part, -mon.left, -mon.top);
     LvStitch page;
     std::vector<BYTE> shot;
-    std::vector<int> cells, last;
+    std::vector<int> cells, last, rest;
     AreaReader reader;
-    // The page at rest: three looks in a row with nothing moving (or 1.2 s: a video on the page never rests).
+    // The page at rest: three looks in a row with nothing moving (or 1.2 s: a video on the page never rests). After a turn of
+    // the wheel it first has to leave the place of before: a page that starts late looked still, the wheel turned again, and
+    // the double jump lost a piece of the page (P-055). Nothing in 0.45 s: it did not move.
     auto settle = [&](DWORD first) {
         last.clear();
+        const ULONGLONG turned = GetTickCount64();
+        bool left = rest.empty();
         if (stopped(first)) return false;
         for (int i = 0, still = 0; i < 40 && still < 3; i++) {
             if (!reader.Read(shot)) {
@@ -4863,10 +4878,12 @@ void ScrollLoop(HMONITOR monitor, RECT mon, RECT screen) {
                 continue;
             }
             cells = page.CellsOf(shot);
-            still = !last.empty() && LvStitch::Changed(last, cells) < 0.004 ? still + 1 : 0;
+            left = left || LvStitch::Changed(rest, cells) >= 0.004 || GetTickCount64() - turned > 450;
+            still = left && !last.empty() && LvStitch::Changed(last, cells) < 0.004 ? still + 1 : 0;
             last.swap(cells);
             if (still < 3 && stopped(30)) return false;
         }
+        rest = last;
         return true;
     };
     bool any = false, lost = false;
@@ -4901,9 +4918,9 @@ void ScrollLoop(HMONITOR monitor, RECT mon, RECT screen) {
                 continue;
             }
             idle = 0;
-            // As many notches as leave half of the area to match.
+            // As many notches as leave more than half of the area to match: even two turns at once still share a piece.
             const double each = double(moved) / notches;
-            notches = std::clamp(int(page.h * 0.5 / each), 1, 8);
+            notches = std::clamp(int(page.h * 0.42 / each), 1, 8);
             expected = int(each * notches);
             if (HWND h = g_osdWnd) PostMessageW(h, WM_CB_SCROLL, 0, page.Height());
         }

@@ -2,12 +2,12 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **Arquivo:** `mods/capture-bar/capture-bar-lv.wh.cpp` (5573 linhas) · versão 2.1 · roda em `explorer.exe` · x86-64
+- **Arquivo:** `mods/capture-bar/capture-bar-lv.wh.cpp` (5590 linhas) · versão 2.1.2 · roda em `explorer.exe` · x86-64
 - **O que faz:** Win+Shift+S abre uma barra de vidro: recorte, janela, tela inteira e um editor na própria tela (setas, formas, caneta, texto, números, desfoque, cores, fixar), atraso de 3 s, conta-gotas, régua, captura com rolagem, gravar vídeo (H.264 pela GPU, com o som do PC) e GIF; salva em Capturas e copia
 - **Configurações** (9): `hotkey`, `winShiftS`, `ctrlShiftS`, `editor`, `audio`, `videoFps`, `gifFps`, `gifMaxSeconds`, `gifMaxWidth`
 - **Ganchos e escutas** (1):
-  - 5527: `g_keyHook = SetWindowsHookExW(WH_KEYBOARD_LL, KeyProc, GetModuleHandleW(nullptr), 0);`
-- **Mapa** (178 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/capture-bar/capture-bar-lv.wh.cpp`): 169 LvHandlerFailed · 202 LvThreadStart · 218 LvThread · 434 LvGfxNew · 508 LvThemeValue · 568 LvGlassUse · 623 LvGlassScreen · 636 LvGlassWatchScreen · 666 LvGlassJoinAccess · 682 LvGlassLook · 716 LvGlassProbe · 750 LvGlassDiffers · 933 LvGlassFrame · 1028 LvHdrMonitor · 1199 LvHdrShot · 5537 Wh_ModInit · 5548 Wh_ModUninit · 5571 Wh_ModSettingsChanged
+  - 5544: `g_keyHook = SetWindowsHookExW(WH_KEYBOARD_LL, KeyProc, GetModuleHandleW(nullptr), 0);`
+- **Mapa** (178 funções) (só Wh_*, ganchos e Run*/Lv*; o resto: `python tools/where.py -f mods/capture-bar/capture-bar-lv.wh.cpp`): 169 LvHandlerFailed · 202 LvThreadStart · 218 LvThread · 434 LvGfxNew · 508 LvThemeValue · 568 LvGlassUse · 623 LvGlassScreen · 636 LvGlassWatchScreen · 666 LvGlassJoinAccess · 682 LvGlassLook · 716 LvGlassProbe · 750 LvGlassDiffers · 933 LvGlassFrame · 1028 LvHdrMonitor · 1199 LvHdrShot · 5554 Wh_ModInit · 5565 Wh_ModUninit · 5588 Wh_ModSettingsChanged
 
 <!-- /auto -->
 
@@ -78,7 +78,7 @@
   dispositivo D3D próprios (`AreaReader`): roda com `SendInput` no meio da área, espera a página parar (3 olhadas iguais), emenda com
   `LvStitch` (`shared/lv-costura.h`), passo de meia altura. Para: fim da página, Esc, ■, o atalho de novo, o mouse do dono mexido, 32000
   px. Sai direto salva e copiada, sem editor. A barra de rolagem da janela aparece repetida na borda: recortar sem ela. Teste:
-  `rolagem.py` (Edge de verdade: 120 faixas, nenhuma repetida nem faltando; ~7 s para 7200 px).
+  `rolagem.py` (Edge de verdade: 120 faixas, nenhuma repetida nem faltando; ~8,4 s para 7200 px).
 - **Armadilha (rolagem):** a barra de título muda de cor no primeiro passo; comparar linha igual não basta para saber o que está preso.
   A divisa do cabeçalho é a que melhor explica as linhas (parada acima, andando abaixo).
 - **Botão novo na barra:** o `captura.py`, o `rolagem.py`, o `gravacao.py` e o `ritmo_video.py` calculam o clique pela posição do botão.
@@ -120,3 +120,9 @@
   a tecla chegava à janela e era ignorada, com a barra aberta por cima de tudo. Achado no primeiro teste com teclas de verdade.
   `python tools/test/captura.py` passa inteiro na tela: recorte, retângulo e texto no lugar certo, Enter (arquivo e área de transferência
   iguais), fixar, arrastar, roda, Ctrl ao soltar, Esc.
+- **2.1.1 (23/12): a captura com rolagem não perde mais pedaços (P-055).** Se a página demorava a andar, o laço a achava parada e girava a roda outra
+  vez: o salto dobrava e linhas parecidas casavam no lugar errado (6 de 11 capturas compridas saíam sem 240 a 480 px). Agora ele espera a página sair do
+  lugar (até 0,45 s) antes de dizer que ela parou, cada giro anda 42% da janela (dois juntos ainda têm um pedaço em comum), e a peça `lv-costura`
+  recusa um casamento longe do esperado com nota abaixo de 0,82. Custo: 7200 px em ~8,4 s (eram 7,4).
+- **2.1.2 (23/12):** a captura tentava pôr a imagem na Área de transferência uma vez só; com outro programa lendo nela naquele instante, a cópia se perdia.
+  Agora insiste por até 0,3 s.

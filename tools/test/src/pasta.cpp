@@ -9,6 +9,7 @@
 #include <shlwapi.h>
 #include <wrl/client.h>
 #include <cstdio>
+#include <map>
 #include <string>
 #include <vector>
 using Microsoft::WRL::ComPtr;
@@ -63,6 +64,31 @@ static void Count(HWND frame) {
         item->GetDisplayName(SIGDN_NORMALDISPLAY, &name);
     printf("na vista %d, selecionados %d, foco %ls\n", all, selected, name ? name : L"-");
     CoTaskMemFree(name);
+}
+
+// Os itens que a vista do Explorer tem a mais (dobrados) e os que já não estão no disco.
+static void Check(HWND frame) {
+    ComPtr<IFolderView2> fv = View(frame);
+    ComPtr<IShellItemArray> items;
+    if (!fv) return;
+    DWORD n = 0;
+    if (SUCCEEDED(fv->Items(SVGIO_ALLVIEW, IID_PPV_ARGS(&items)))) items->GetCount(&n);
+    std::map<std::wstring, int> seen;
+    int ghosts = 0;
+    for (DWORD i = 0; i < n; i++) {
+        ComPtr<IShellItem> item;
+        wchar_t* path = nullptr;
+        if (FAILED(items->GetItemAt(i, &item)) || FAILED(item->GetDisplayName(SIGDN_FILESYSPATH, &path))) continue;
+        seen[path]++;
+        if (GetFileAttributesW(path) == INVALID_FILE_ATTRIBUTES) {
+            if (!ghosts++) printf("     fantasma: %ls\n", PathFindFileNameW(path));
+        }
+        CoTaskMemFree(path);
+    }
+    int twice = 0;
+    for (const auto& [path, times] : seen)
+        if (times > 1 && !twice++) printf("     dobrado: %ls (%d vezes)\n", PathFindFileNameW(path.c_str()), times);
+    printf("confere: %d dobrados, %d fantasmas\n", twice, ghosts);
 }
 
 static void Photo(HWND w, const wchar_t* path) {
@@ -180,6 +206,7 @@ int wmain(int argc, wchar_t** argv) {
         else if (what == L"digita") for (wchar_t c : arg) { PostMessageW(pane, WM_CHAR, c, 1); Sleep(40); }
         else if (what == L"tecla") { DWORD_PTR r; SendMessageTimeoutW(pane, WM_KEYDOWN, _wtoi(arg.c_str()), 1, SMTO_ABORTIFHUNG, 3000, &r); Sleep(40); }
         else if (what == L"conta") Count(frame);
+        else if (what == L"confere") Check(frame);
         else if (what == L"foto") Photo(frame, arg.c_str());
         else if (what == L"colar") Control(pane, 'V');
         else if (what == L"desfazer") Control(pane, 'Z');

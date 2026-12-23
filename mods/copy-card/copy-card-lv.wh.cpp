@@ -2,7 +2,7 @@
 // @id              copy-card-lv
 // @name            Cartão de cópia (lv)
 // @description     As cópias e movimentações do Explorador aparecem num cartão de vidro ao vivo (velocidade, tempo que falta, pausar e cancelar) no lugar da janela do Windows, que continua fazendo o trabalho; depois de apagar, mover ou renomear, um aviso de desfazer
-// @version         1.4
+// @version         1.4.2
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
@@ -1039,9 +1039,53 @@ bool IsFolderWindow(HWND hwnd) {
            (!_wcsicmp(name, L"CabinetWClass") || !_wcsicmp(name, L"Progman") || !_wcsicmp(name, L"WorkerW"));
 }
 
+// Counts what was deleted for good: a USB stick or a network folder has no Recycle Bin, whatever the flags say.
+struct GoneSink final : IFileOperationProgressSink {
+    int gone = 0;
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** out) override {
+        if (riid != IID_IUnknown && riid != __uuidof(IFileOperationProgressSink)) {
+            *out = nullptr;
+            return E_NOINTERFACE;
+        }
+        *out = this;
+        return S_OK;
+    }
+    ULONG STDMETHODCALLTYPE AddRef() override { return 2; }  // On the stack: outlives the operation it watches.
+    ULONG STDMETHODCALLTYPE Release() override { return 1; }
+    HRESULT STDMETHODCALLTYPE StartOperations() override { return S_OK; }
+    HRESULT STDMETHODCALLTYPE FinishOperations(HRESULT) override { return S_OK; }
+    HRESULT STDMETHODCALLTYPE PreRenameItem(DWORD, IShellItem*, LPCWSTR) override { return S_OK; }
+    HRESULT STDMETHODCALLTYPE PostRenameItem(DWORD, IShellItem*, LPCWSTR, HRESULT, IShellItem*) override { return S_OK; }
+    HRESULT STDMETHODCALLTYPE PreMoveItem(DWORD, IShellItem*, IShellItem*, LPCWSTR) override { return S_OK; }
+    HRESULT STDMETHODCALLTYPE PostMoveItem(DWORD, IShellItem*, IShellItem*, LPCWSTR, HRESULT, IShellItem*) override { return S_OK; }
+    HRESULT STDMETHODCALLTYPE PreCopyItem(DWORD, IShellItem*, IShellItem*, LPCWSTR) override { return S_OK; }
+    HRESULT STDMETHODCALLTYPE PostCopyItem(DWORD, IShellItem*, IShellItem*, LPCWSTR, HRESULT, IShellItem*) override { return S_OK; }
+    HRESULT STDMETHODCALLTYPE PreDeleteItem(DWORD, IShellItem*) override { return S_OK; }
+    HRESULT STDMETHODCALLTYPE PostDeleteItem(DWORD, IShellItem*, HRESULT hr, IShellItem* inBin) override {
+        if (SUCCEEDED(hr) && !inBin) gone++;
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE PreNewItem(DWORD, IShellItem*, LPCWSTR) override { return S_OK; }
+    HRESULT STDMETHODCALLTYPE PostNewItem(DWORD, IShellItem*, LPCWSTR, LPCWSTR, DWORD, HRESULT, IShellItem*) override { return S_OK; }
+    HRESULT STDMETHODCALLTYPE UpdateProgress(UINT, UINT) override { return S_OK; }
+    HRESULT STDMETHODCALLTYPE ResetTimer() override { return S_OK; }
+    HRESULT STDMETHODCALLTYPE PauseTimer() override { return S_OK; }
+    HRESULT STDMETHODCALLTYPE ResumeTimer() override { return S_OK; }
+};
+
 HRESULT STDMETHODCALLTYPE PerformOperations_Hook(IFileOperation* self) {
     const HWND origin = GetForegroundWindow();
+    bool deletes = false;
+    if (g_settings.undoToast) {
+        std::lock_guard lock(g_undoMutex);
+        const auto it = g_undoNotes.find(self);
+        deletes = it != g_undoNotes.end() && it->second.kind == 1 && (it->second.flags & FOF_ALLOWUNDO);
+    }
+    GoneSink sink;
+    DWORD cookie = 0;
+    const bool watching = deletes && SUCCEEDED(self->Advise(&sink, &cookie));
     HRESULT hr = PerformOperations_Original(self);
+    if (watching) self->Unadvise(cookie);
     UndoNote note;
     {
         std::lock_guard lock(g_undoMutex);
@@ -1054,6 +1098,7 @@ HRESULT STDMETHODCALLTYPE PerformOperations_Hook(IFileOperation* self) {
     Wh_Log(L"Desfazer: PerformOperations hr=%08X tipo=%d itens=%d flags=%08X", static_cast<unsigned>(hr), note.kind,
            note.count, note.flags);
     BOOL aborted = FALSE;
+    if (sink.gone) return hr;  // Windows has asked "delete permanently?"; there is nothing to undo.
     if (FAILED(hr) || note.kind <= 0 || !note.count || !(note.flags & FOF_ALLOWUNDO) || !g_settings.undoToast ||
         (SUCCEEDED(self->GetAnyOperationsAborted(&aborted)) && aborted)) {
         return hr;
@@ -1123,6 +1168,8 @@ std::mutex g_dataMutex;
 struct Command {
     HWND hwnd;
     int op;
+    std::wstring title;  // Another copy may end between the click and the next look: the rows move up.
+    size_t total;        // Rows this window had: the same number, the same row (a title still being counted changes).
     int action;  // 0 pause/resume, 1 cancel, 2 show the Windows window.
 };
 [[clang::no_destroy]] std::vector<Command> g_commands;
@@ -1361,8 +1408,16 @@ void ReaderThread() {
                 if (c.hwnd != hwnd) continue;
                 if (c.action == 2) {
                     needsUser = true;
-                } else if (c.op >= 0 && c.op < static_cast<int>(buttons.size())) {
-                    auto& b = c.action == 0 ? buttons[c.op].first : buttons[c.op].second;
+                } else {
+                    size_t at = static_cast<size_t>(std::max(c.op, 0));
+                    if (at >= ops.size() || ops[at].title != c.title) {
+                        size_t same = 0;
+                        while (same < ops.size() && ops[same].title != c.title) same++;
+                        if (same < ops.size()) at = same;
+                        else if (ops.size() != c.total) continue;  // It ended: nothing of another one is touched.
+                    }
+                    if (at >= buttons.size()) continue;
+                    auto& b = c.action == 0 ? buttons[at].first : buttons[at].second;
                     if (b) Invoke(b.Get());
                 }
             }
@@ -1977,6 +2032,7 @@ LRESULT CALLBACK CardWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) 
                     }
                     if (IsWindow(origin)) {
                         SetForegroundWindow(origin);
+                        if (GetForegroundWindow() != origin) return 0;  // Ctrl+Z must not go to another app.
                         INPUT in[4]{};
                         for (auto& k : in) k.type = INPUT_KEYBOARD;
                         in[0].ki.wVk = VK_CONTROL;
@@ -1991,7 +2047,9 @@ LRESULT CALLBACK CardWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) 
                     const Section& sec = g_card.sections[hit / 3];
                     {
                         std::lock_guard lock(g_dataMutex);
-                        g_commands.push_back({sec.hwnd, sec.op, hit % 3});
+                        const size_t total = std::count_if(g_card.sections.begin(), g_card.sections.end(),
+                        [&](const Section& s) { return s.hwnd == sec.hwnd && !s.info.undo; });
+                    g_commands.push_back({sec.hwnd, sec.op, sec.info.title, total, hit % 3});
                     }
                     SetEvent(g_readerWake);
                 }
@@ -2059,7 +2117,13 @@ void UiThread() {
     g_osdWnd = nullptr;
     StopCapture();
     ReleaseVisuals();
+    // Without the Commit the removals wait in the compositor, and the whole graphics device stays alive (P-047). If something
+    // still holds the device it stays, on purpose: dying inside FreeLibrary would hang Explorer (P-048).
+    if (g_gfx.dcomp) g_gfx.dcomp->Commit();
+    ID3D11Device* gpu = g_gfx.d3d.Get();
+    if (gpu) gpu->AddRef();
     g_gfx = Gfx{};
+    if (gpu && (gpu->AddRef(), gpu->Release()) == 1) gpu->Release();
     DestroyWindow(hwnd);
     CloseHandle(g_card.closeTimer);
     CloseHandle(g_card.undoTimer);

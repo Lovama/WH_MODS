@@ -672,3 +672,14 @@ do PC, não me peça nada, faça tudo sozinho, audite tudo por favor". O mapa e 
 - **Window Motion lv.15:** programas de console caíam ao abrir num pseudoterminal: 0 de 33 sobreviviam, agora 36 de 36 (P-054). Teste novo: `console.py`.
 - **`saude.py`:** passa a contar também as quedas dos outros programas; as 21 do pwsh estavam nos eventos do Windows e ninguém via.
 - **Erro meu:** na primeira resposta da noite pus as quedas do Explorer como o problema mais grave; 6 das 7 eram de 21/12, já resolvidas (P-020).
+- **Barra de captura 2.1.1 e 2.1.2:** a captura com rolagem saía cortada ou repetida em 1 de cada 3 (P-055); agora 4 de 4. Copiar insiste até 0,3 s se a Área de
+  transferência estiver ocupada.
+- **Noite 1.0.4:** cada "apagar a tela" deixava uma placa de vídeo viva (82 linhas do driver → 0) e a tela clareava ao trocar o tamanho dela (P-056).
+- **Window Motion lv.16:** escrevia em memória de outro quando um programa fechava a janela no meio de um aviso: 40 de 60 → 0 de 60 (P-057).
+- **Explorer GPU lv.19:** limpar o filtro logo depois de a pasta mudar deixava um arquivo fantasma: 5 de 12 → 0 de 12 (P-058).
+- **Área de transferência 1.2.2 e o cartão do Win+V:** se outro programa segurasse o índice, os fixados podiam sumir (P-059). Agora quem não lê não grava.
+- **Cartão de cópia 1.4.2:** "Movido para a Lixeira" aparecia também no pendrive, onde não há Lixeira; Cancelar podia pegar a cópia errada (P-060).
+- **Fecho da placa de vídeo ao descarregar** (P-047): Som da partida 1.2.2, Barra de downloads 1.4.1, Segurar Win 1.0.5, Context Menu lv.26, Cartão de cópia.
+- Bateria de 31 testes: os dois que falhavam (rolagem e noite) eram defeitos de verdade, já consertados. Os 16 cartões do conversor: OK.
+- **Erros meus:** a primeira versão do teste `janela-some` dava OK sem testar nada (marcava a memória da biblioteca errada); escrevi na ficha da captura uma causa
+  que não existia e tirei.

@@ -2,7 +2,7 @@
 // @id              taskbar-progress-lv
 // @name            Barra de downloads (lv)
 // @description     Downloads do navegador, cópias do Explorer e conversões numa pílula de vidro flutuando acima da barra de tarefas: porcentagem, velocidade e tempo que falta
-// @version         1.4
+// @version         1.4.1
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
@@ -2046,7 +2046,13 @@ void BarThread() {
     g_osdWnd = nullptr;
     StopCapture();
     ReleaseVisuals();
+    // Without the Commit the removals wait in the compositor, and the whole graphics device stays alive (P-047). If something
+    // still holds the device it stays, on purpose: dying inside FreeLibrary would hang Explorer (P-048).
+    if (g_gfx.dcomp) g_gfx.dcomp->Commit();
+    ID3D11Device* gpu = g_gfx.d3d.Get();
+    if (gpu) gpu->AddRef();
     g_gfx = Gfx{};
+    if (gpu && (gpu->AddRef(), gpu->Release()) == 1) gpu->Release();
     DestroyWindow(hwnd);
     CloseHandle(g_bar.timer);
     CloseHandle(g_bar.poll);
