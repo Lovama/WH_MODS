@@ -1,8 +1,8 @@
 // ==WindhawkMod==
 // @id              lv-fundo
 // @name            Fundo animado (lv)
-// @description     A sua foto atrás dos ícones, viva e devagar: estrelas cintilando, núcleo respirando, ondas de sombra e uma deriva suave
-// @version         1.0
+// @description     A sua foto atrás dos ícones, viva e devagar: estrelas cintilando, núcleo respirando, nuvens de sombra e gás ondulando, e uma deriva suave
+// @version         1.1
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         windhawk.exe
@@ -14,8 +14,9 @@
 # Fundo animado (lv)
 
 Um papel de parede animado a partir de uma foto (feito para uma foto do céu,
-como a Via Láctea): as estrelas cintilam, o centro claro respira, faixas de
-sombra passam pela galáxia e a foto passeia bem devagar. Só o núcleo clareia;
+como a Via Láctea): as estrelas cintilam, a luz do centro respira e
+corre pela faixa, nuvens de sombra passam pela galáxia, o gás ondula e a foto
+passeia bem devagar. Só o núcleo clareia;
 o resto só escurece, e o preto continua preto (bom para OLED). A 180 Hz.
 
 - Desenhado na GPU por um programa à parte, o `lv-fundo.exe`
@@ -36,10 +37,10 @@ Desligar o mod fecha o programa e o papel de parede de sempre volta.
   $description: O caminho de uma foto (JPG, PNG…). Vazio usa o papel de parede do Windows. Ela cobre a tela, centrada; o ideal é do tamanho da tela ou maior (4K numa tela 1080p fica mais nítida)
 - twinkle: 100
   $name: Estrelas cintilando (%)
-  $description: As estrelas perdem brilho e voltam, devagar, cada uma no seu ritmo (100 = até 70%); 0 desliga
+  $description: As estrelas perdem brilho e voltam, devagar, cada uma no seu ritmo (100 = até 75%); 0 desliga
 - breath: 100
   $name: Respiração do núcleo (%)
-  $description: O centro da galáxia clareia e volta (100 = até 15% mais claro, 300 = até 45%); 0 desliga
+  $description: O centro da galáxia clareia e volta, e a luz corre dele até as pontas da faixa (100 = até 15% mais claro, 300 = até 45%); 0 desliga
 - breathSeconds: 12
   $name: Segundos de uma respiração
   $description: Quanto leva o núcleo para clarear e voltar (de 2 a 600)
@@ -47,11 +48,11 @@ Desligar o mod fecha o programa e o papel de parede de sempre volta.
   $name: Deriva da foto (%)
   $description: A foto passeia bem devagar (menos de 1 px por segundo), com um zoom pequeno para não aparecer borda; 0 deixa parada
 - waves: 100
-  $name: Ondas de sombra (%)
-  $description: Faixas largas de sombra passam devagar pela Via Láctea (100 = até 10% mais escuro); 0 desliga
+  $name: Nuvens de sombra e gás (%)
+  $description: Nuvens de sombra passam pela Via Láctea (100 = até 60% mais escuro) e as faixas de poeira ondulam. As estrelas não saem do lugar; 0 desliga
 - speed: 100
   $name: Velocidade (%)
-  $description: Do cintilar, das ondas e da deriva (50 = metade, 1000 = dez vezes); a respiração segue os segundos acima
+  $description: Do cintilar, das nuvens, do gás e da deriva (50 = metade, 1000 = dez vezes); a respiração segue os segundos acima
 */
 // ==/WindhawkModSettings==
 

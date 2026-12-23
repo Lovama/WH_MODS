@@ -73,7 +73,7 @@ def volumes(pid=None, name=None):
     out = []
     for line in powershell('sons.ps1').splitlines():
         m = re.match(r'saida \d+ estado \d pid (\d+) (.*) (\d+) mudo \d$', line)
-        if m and (int(m[1]) == pid or name and m[2].lower() == name.lower()):
+        if m and (int(m[1]) == pid or name and m[2].lower().startswith(name.lower())):
             out.append(int(m[3]))
     return out
 
@@ -229,6 +229,13 @@ def app(name):
         u.GetWindowRect(card(), ctypes.byref(r))
         edge = r.bottom - 28 * u.GetDpiForWindow(card()) // 96
         check(bool(u.IsWindowVisible(card())) and top - 80 < edge <= top, f'o cartão acaba em y={edge}, a miniatura começa em y={top}')
+        middle, button = (r.left + r.right) // 2, point & 0xffff
+        gap = 14 * u.GetDpiForWindow(card()) // 96 + (r.right - r.left - 56 * u.GetDpiForWindow(card()) // 96) // 2  # Perto da borda da tela ele para nela.
+        want = min(max(button, gap), u.GetSystemMetrics(0) - gap)
+        check(abs(middle - want) <= 3, f'e fica em cima do botão: o meio em x={middle}, o do botão em x={button}')
+        if '--foto' in sys.argv:
+            from PIL import ImageGrab
+            ImageGrab.grab((max(0, button - 400), top - 90, button + 400, u.GetSystemMetrics(1))).save(os.path.join(tempfile.gettempdir(), 'lv-volume-app.png'))
         after = volumes(name=name)
         if before:
             check(after == [max(0, v - 2) for v in before], f'{name}: {before} → {after}')

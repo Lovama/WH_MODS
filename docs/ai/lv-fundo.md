@@ -2,12 +2,12 @@
 
 <!-- auto: python tools/ficha.py refaz este bloco; não editar à mão -->
 
-- **Arquivo:** `mods/lv-fundo/lv-fundo.wh.cpp` (335 linhas) · versão 1.0 · roda em `windhawk.exe`
-- **O que faz:** A sua foto atrás dos ícones, viva e devagar: estrelas cintilando, núcleo respirando, ondas de sombra e uma deriva suave
+- **Arquivo:** `mods/lv-fundo/lv-fundo.wh.cpp` (336 linhas) · versão 1.1 · roda em `windhawk.exe`
+- **O que faz:** A sua foto atrás dos ícones, viva e devagar: estrelas cintilando, núcleo respirando, nuvens de sombra e gás ondulando, e uma deriva suave
 - **Configurações** (7): `image`, `twinkle`, `breath`, `breathSeconds`, `drift`, `waves`, `speed`
 - **Ganchos e escutas** (1):
-  - 297: `Wh_SetFunctionHook(reinterpret_cast<BYTE*>(dos) + nt->OptionalHeader.AddressOfEntryPoint,`
-- **Mapa** (15 funções): 69 LvHandlerFailed · 96 LvThreadJob · 102 LvThreadStart · 118 LvThread · 133 Role · 137 WriteSettings · 172 ExePath · 179 Stopping · 183 CloseProgram · 193 Watch · 250 KeepAlive · 255 EntryPoint_Hook · 259 IsWindhawkProcess · 269 Wh_ModInit · 302 Wh_ModAfterInit · 326 Wh_ModSettingsChanged · 330 Wh_ModUninit
+  - 298: `Wh_SetFunctionHook(reinterpret_cast<BYTE*>(dos) + nt->OptionalHeader.AddressOfEntryPoint,`
+- **Mapa** (15 funções): 70 LvHandlerFailed · 97 LvThreadJob · 103 LvThreadStart · 119 LvThread · 134 Role · 138 WriteSettings · 173 ExePath · 180 Stopping · 184 CloseProgram · 194 Watch · 251 KeepAlive · 256 EntryPoint_Hook · 260 IsWindhawkProcess · 270 Wh_ModInit · 303 Wh_ModAfterInit · 327 Wh_ModSettingsChanged · 331 Wh_ModUninit
 - **Citado em:** `docs/CONEXOES.md`: 230 (Fundo animado — o mod grava, o `lv-fundo) · `docs/TESTES-antigos.md`: 499 (Fundo animado (lv) 1.0 (2026-12-15): `lv)
 
 <!-- /auto -->
@@ -84,3 +84,12 @@
   mods (o mesmo com o lv-theme), mas a DLL está no processo `-tool-mod` (conferido pela lista de módulos).
 - **Vidro por cima:** o Aviso de vidro sobre o fundo animado: trabalho 0,60 ms por quadro (0,59 sobre o
   fundo parado). O vidro ao vivo segue o fundo.
+- **1.1 (22/12): mais vivo sem balançar.** O dono: "parece estático... não quero que seja muito rápido para não me dar tontura". As ondas já andavam
+  ~30 px/s; o que faltava era contraste (10%). A foto e as estrelas não saem do lugar (a deriva dele segue em 0). Mudou:
+  - Nuvens de sombra: até 60% (eram 10%), tortas por outro ruído, e mudam de forma mais depressa. Ainda só escurecem.
+  - Gás: a claridade da vizinhança lida até ~40 px ao lado num campo que muda; as faixas de poeira avançam e recuam. Só escurece; usa a opção Ondas.
+  - Respiração: a luz sai do centro e corre até as pontas (meia volta de atraso na borda); o máximo de claridade é o mesmo.
+  - Cintilar: até 75% (era 70%), um pouco mais depressa.
+  - **Medido** com as configurações dele, dois quadros com 1 s entre eles: pixels que mudam mais de 4/255 0,17% → 2,1%; média 0,11 → 0,45. Nenhum
+    pixel preto levantado. GPU 0,21 → 0,38 ms; na tela 180,4 fps, 0 batidas sem quadro novo, CPU 19% de um núcleo.
+  - `--tempo` agora conta segundos de verdade (a Velocidade vale). Mais ou menos vida: Nuvens de sombra e gás (%) e Velocidade.

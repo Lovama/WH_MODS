@@ -96,6 +96,13 @@ Da segunda lista (84 a 91) escolheu 86, 87, 90 e 91; não marcou 84, 85, 88 e 89
   o app está na frente, "faça animações também para o tamanho mudando".
 - **Testes:** "Estou longe do PC, pode assumir o controle".
 
+## Cinco pontos de 22/12 (fim da noite)
+
+- **Ilha:** "ao clicar em qualquer lugar eu quero que abra o app respectivo e não a capa... abrir capa é inútil". A capa ampliada saiu; não sugerir de volta.
+- **App aberto pela ilha:** "quero tela cheia (não F11)" = maximizado, sempre.
+- **Volume de um app:** o cartão fica em cima da miniatura do app, não no meio da tela.
+- **Fundo animado:** mais vivo, "não quero que seja muito rápido para não me dar tontura, mas parece estático". Vida pela luz e sombra, nunca balançando a foto.
+
 ## Lote de 22/12 (do widget das ideias 66 a 74)
 
 Escolheu 66, 67, 69, 70, 71 e 72, "faça o que achar melhor". Não marcou 68, 73 (**"já tenho iCAT nvidia para isso"**: não sugerir), 74 e 15.

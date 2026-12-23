@@ -4,6 +4,12 @@ O que ainda falta olhar, **o mais novo em cima**. `[ ]` falta ver, `[x]` visto o
 `tools/test/` e não entra aqui. O dono não quer rodada guiada (DECISOES): ele marca quando quiser. As listas de cada versão até
 16/12 estão em `docs/TESTES-antigos.md` (só consulta).
 
+## 22/12 fim da noite: ilha, volume do app, fundo
+
+- [ ] **Fundo animado 1.1:** olhar uns 20 s: está vivo? Cansa ou dá tontura? Ajuste: Windhawk › Fundo animado › Nuvens de sombra e gás (%) e Velocidade.
+- [ ] **Ilha:** clicar em qualquer lugar do cartão (fora dos botões) abre o app maximizado. (conferido por teste no TIDAL; falta Opera e outros)
+- [ ] **Ctrl + roda num app:** o cartão aparece centrado em cima da miniatura; o lugar agrada?
+
 ## 22/12 à noite: captura, som na barra, desligar
 
 - [ ] **Captura em HDR:** foto e vídeo de um jogo com Auto HDR: a cor parece a da tela, sem ficar esbranquiçada?

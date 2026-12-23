@@ -10,6 +10,9 @@ Problema novo: o próximo número, no topo da tabela e no topo da lista. Status:
 
 | ID | Data | Mod | Problema | Status |
 |---|---|---|---|---|
+| P-052 | 22/12 | Media Island (suspeita) | O Explorer caiu uma vez ao trocar a ilha lv.24 pela lv.25 | monitorando |
+| P-051 | 22/12 | Media Island | Abrir o TIDAL pela ilha o deixava numa janela pequena e fora do centro | resolvido |
+| P-050 | 22/12 | Taskbar Smooth Motion, Avisos de vidro | TIDAL tocando sem o sinal de som na barra (e sem volume próprio) | resolvido |
 | P-049 | 22/12 | Taskbar Smooth Motion | Do 5º app aberto e fechado em diante, o mod animava peças que já não estavam na tela | resolvido |
 | P-048 | 22/12 | lv-convert | O conserto do P-047 travava a DLL do palco ao descarregar (pego no teste, antes de o dono usar) | resolvido |
 | P-047 | 22/12 | lv-convert, mods de vidro | Cada cartão aberto deixava uma placa de vídeo viva no Explorer | resolvido |
@@ -61,6 +64,28 @@ Problema novo: o próximo número, no topo da tabela e no topo da lista. Status:
 | P-001 | 10–14/12 | Island, Instant Thumbnail Previews | Travamento ao ligar o PC; quedas do XAML | resolvido |
 
 ---
+
+### P-052 · Explorer caiu ao trocar a ilha · monitorando
+- **Sintoma:** 22/12 22:47:34, no instante em que a lv.25 entrou: 0xc0000409 (motivo 10: chamada para um endereço inválido) na linha da barra, vinda do
+  layout de `Windows.UI.Xaml.dll` (+0x1af39e, +0x1a80d6). Voltou sozinho.
+- **Causa:** não provada. Nenhum mod na pilha. Naquela sessão a lv.24 tinha sido usada e outros dois mods tinham acabado de ser trocados.
+- **O que se testou depois:** 9 trocas com a barra escondida e 6 depois de abrir e clicar no cartão (lv.25 e cópias de teste): nenhuma queda.
+- **Se voltar:** `dumpstack.py`; ver se a versão que saía era a lv.24 (então não há o que consertar) ou a lv.25.
+
+### P-051 · O TIDAL abria pequeno pela ilha · resolvido
+- **Sintoma:** o dono: "abre o Tidal em janela reduzida toda descentralizada".
+- **Causa:** o nome do TIDAL (`com.squirrel.TIDAL.TIDAL`) só existe no atalho dele; nem a janela nem o processo o dizem. A ilha não achava a janela
+  aberta e mandava iniciar o app outra vez; o TIDAL então se mostrava no tamanho "normal" guardado (164, −23). E a ilha nunca maximizava ninguém.
+- **Solução:** ilha lv.25: a janela é achada também pelo atalho, e abre maximizada, inclusive se o app estava na bandeja.
+- **Resultado:** `ilha.py --abre TIDAL`: minimizado, pequeno e na bandeja → maximizado e na frente.
+- **Lição:** é o P-040 em outro mod: quem procura "a janela deste app" usa a peça `lv-som-app`, não uma comparação própria.
+
+### P-050 · TIDAL sem o sinal de som · resolvido
+- **Sintoma:** tocando, nenhuma barrinha ao lado do risco. O Ctrl + roda também não achava o som dele.
+- **Causa:** quem toca é `TIDALPlayer.exe`, filho do `TIDAL.exe`. A peça `lv-som-app` só subia para um pai com o mesmo nome (Chrome, Discord).
+- **Solução:** sobe também de um ajudante: mora na pasta do pai e não tem janela (`IsHelperOf`). Um jogo na pasta da Steam tem janela: não vira Steam.
+- **Resultado:** o sinal aparece; Ctrl + roda: 100 → 98 → 100 na sessão do TIDALPlayer.
+- **Como testar:** `avisos.py app tidal --foto`, com o TIDAL aberto.
 
 ### P-049 · Botões reciclados da barra: o mod olhava para as peças velhas · resolvido
 - **Sintoma:** o sinal de som novo aparecia nas primeiras vezes e depois não aparecia mais. O teste passou várias vezes antes de falhar.

@@ -22,7 +22,7 @@
   - 353–353 (1): fresh.maximizeResizable = Wh_GetIntSetting(L"maximizeResizab
   - 769–769 (1): } else if (!(uFlags & SWP_NOMOVE) && !IsFrameMaximized(hWnd)
   - 930–930 (1): bool lateNew = false;  // lv: see the visible-window case be
-- **Citado em:** `docs/TESTES.md`: 176 (Centralizar Novas Janelas (lv) 1.0.1.1-l)
+- **Citado em:** `docs/TESTES.md`: 182 (Centralizar Novas Janelas (lv) 1.0.1.1-l)
 
 <!-- /auto -->
 

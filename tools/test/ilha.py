@@ -11,6 +11,9 @@
                                          qualquer das outras: é assim que ela fica quase o tempo todo
   python tools/test/ilha.py --fecha      com a barra escondida: mostra a barra, abre o painel e clica fora dele; a barra só pode
                                          começar a descer depois de o painel sumir (P-035)
+  python tools/test/ilha.py --abre Tidal abre o painel e clica nele com o mouse de verdade: na capa, na borda, ao lado dos botões e no título. O app que
+                                         toca (o nome do .exe) tem de vir para a frente maximizado e o painel fechar; o botão do meio
+                                         (pausa e volta) não pode abrir o app. No fim o app volta a ficar como estava. ~70 s; não cortar no meio
   python tools/test/ilha.py --desmonta   depois do painel, desmonta e monta a ilha sem descarregar a DLL, com os
                                          filhos da barra antes e depois
   python tools/test/ilha.py --troca 8    descarrega e carrega a ilha 8 vezes com a barra escondida, com a música
@@ -158,8 +161,10 @@ def library(value=None):
         return old
 
 
-def build(log, names=False):
+def build(log, names=False, photo=False):
     text = open(SRC, encoding='utf-8').read()
+    if photo:  # O painel aparece nas fotos do teste.
+        text = re.sub(r'SetWindowDisplayAffinity\(([^,;]+),[^;]+?\)(?=[; )])', r'SetWindowDisplayAffinity(\1, 0)', text)
     assert text.count(WAIT) == 1, 'a espera da linha de mídia mudou: acertar WAIT'
     one = lambda code: ' '.join(re.sub(r'//.*', '', line).strip() for line in code.splitlines())  # noqa: E731
     head = '\nvoid MediaThreadProc('
@@ -397,7 +402,7 @@ def main(argv):
     log = os.path.join(os.environ['LOCALAPPDATA'], 'lv-quadros.log')
     start = os.path.getsize(log)
     pid, dwm = explorer(), pid_of('dwm.exe')
-    dll = build('--log' in argv or '--larguras' in argv, '--perfil' in argv)
+    dll = build('--log' in argv or '--larguras' in argv, '--perfil' in argv, '--abre' in argv)
     if os.path.exists(LOGFILE):
         os.remove(LOGFILE)
     music = cover = profile = None
@@ -412,6 +417,8 @@ def main(argv):
         else:
             print('a versão de teste não carregou')
             return 1
+        if '--abre' in argv:
+            return click_card(pid, k.CreateEventW(None, False, False, 'Local\\lv-ilha-teste'), argv[argv.index('--abre') + 1])
         if '--som' not in argv:
             music = play()
         cover = Cover('--escondida' in argv or '--fecha' in argv)
@@ -492,6 +499,72 @@ def close_outside(pid, event):
         say = lambda v: f'{v * 1000:.0f} ms' if v else 'nunca'  # noqa: E731
         print(f'fecha {turn + 1}: o painel some em {say(gone)}, a barra começa a descer em {say(down)} → {"OK" if ok else "RUIM"}')
         time.sleep(.8)
+    return bad
+
+
+def click_card(pid, event, app):
+    """Cada clique no painel, e como ficou a janela do app."""
+    from PIL import ImageGrab
+    out = subprocess.run(['tasklist', '/fi', f'imagename eq {app}.exe', '/fo', 'csv', '/nh'], capture_output=True).stdout.decode('cp850', 'replace')
+    pids = {int(line.split('","')[1]) for line in out.splitlines() if line.startswith('"')}
+    found, sh, bad = [], u.GetSystemMetrics(1), 0
+
+    def each(h, _):
+        owner = w.DWORD()
+        u.GetWindowThreadProcessId(w.HWND(h), ctypes.byref(owner))
+        if owner.value in pids and u.IsWindowVisible(w.HWND(h)) and u.GetWindowTextLengthW(w.HWND(h)):
+            found.append(h)
+        return True
+    u.EnumWindows(WNDENUM(each), 0)
+    if not found:
+        print(f'{app} sem janela: abra antes')
+        return 1
+    window, old = w.HWND(found[0]), w.POINT()
+    was, front = u.IsIconic(window), u.GetForegroundWindow()
+    u.GetCursorPos(ctypes.byref(old))
+    for what, fx, fy, state in (('capa', .5, .25, 6), ('capa, app na bandeja', .5, .25, 0), ('borda do vidro', .085, .6, 9), ('ao lado dos botões', .2, .79, 9), ('título', .3, .63, 9), ('botão do meio', .5, .788, 6), ('botão do meio', .5, .788, 6)):
+        u.ShowWindow(window, 9) if state == 9 else None  # Pequena (restaurada) ou minimizada.
+        if state == 9 and u.IsZoomed(window):
+            u.ShowWindow(window, 9)
+        elif state != 9:
+            u.ShowWindow(window, 9) if state == 0 else None
+            u.ShowWindow(window, state)
+        time.sleep(.6)
+        before = 'escondida' if not u.IsWindowVisible(window) else 'minimizada' if u.IsIconic(window) else 'maximizada' if u.IsZoomed(window) else 'pequena'
+        u.SetCursorPos(300, sh - 1)
+        for d in (1, -1):
+            u.mouse_event(1, ctypes.c_ulong(d), 0, 0, 0)
+        time.sleep(1)
+        k.SetEvent(event)
+        time.sleep(1.3)
+        open_now = panel(pid)
+        if not open_now:
+            print(f'{what}: o painel não abriu')
+            bad += 1
+            continue
+        l, t, r, b = max((x[1] for x in open_now), key=lambda q: (q[2] - q[0]) * (q[3] - q[1]))
+        if what == 'capa':
+            ImageGrab.grab((l, t, r, b)).save(os.path.join(os.environ['TEMP'], 'lv-ilha-painel.png'))
+            print('painel', (l, t, r, b), 'foto em %TEMP%\\lv-ilha-painel.png')
+        x, y = int(l + (r - l) * fx), int(t + (b - t) * fy)
+        u.SetCursorPos(x - 2, y)
+        u.mouse_event(1, 2, 0, 0, 0)
+        time.sleep(.25)
+        u.mouse_event(2, 0, 0, 0, 0)
+        time.sleep(.09)
+        u.mouse_event(4, 0, 0, 0, 0)
+        time.sleep(4 if state == 0 else 1.4)
+        after = 'minimizada' if u.IsIconic(window) else 'maximizada' if u.IsZoomed(window) else 'pequena'
+        opens = 'botão' not in what
+        ok = (after == 'maximizada' and u.GetForegroundWindow() == window.value and not panel(pid)) if opens else after == before and bool(panel(pid))
+        bad += not ok
+        print(f'{what}: {before} → {after}, na frente: {u.GetForegroundWindow() == window.value}, painel {"aberto" if panel(pid) else "fechado"} → {"OK" if ok else "RUIM"}')
+        if panel(pid):
+            k.SetEvent(event)
+            time.sleep(.7)
+    u.ShowWindow(window, 6 if was else 3)
+    u.SetForegroundWindow(w.HWND(front))
+    u.SetCursorPos(old.x, old.y)
     return bad
 
 

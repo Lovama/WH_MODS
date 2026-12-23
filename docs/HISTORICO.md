@@ -628,3 +628,14 @@ PC, pode assumir o controle".
 - **Erro meu, pego no teste (P-048):** a primeira versão do conserto do P-047 travava ao fim de uma conversão. Instalada ~15 minutos, sem uso.
 - **P-049:** o sinal de som sumia do 5º app em diante (botões reciclados). A versão do commit e6cce9c tinha o defeito; corrigido na mesma noite. O dono voltou
   ao PC no meio: dali em diante só testes em segundo plano (`som_fundo.py`, novo).
+## 22/12 (cinco pontos: TIDAL, volume do app, ilha, fundo; fim da noite)
+Pedido do dono: nenhum símbolo de som no TIDAL; o volume de um app em cima da miniatura dele; clicar em qualquer lugar da ilha abre o app, não a capa; o
+TIDAL abre pequeno e fora do centro; fundo mais vivo sem dar tontura. "Pode ficar mexendo no mouse se precisar".
+- **Taskbar Smooth Motion lv.9 e Avisos de vidro 1.5.1:** o som de um ajudante (TIDALPlayer) é do programa (P-050); o cartão centrado no botão.
+- **Media Island lv.25:** um alvo de clique no cartão inteiro, sem a capa ampliada; app maximizado, também vindo da bandeja (P-051). 7 cliques de
+  verdade, todos certos.
+- **Fundo animado 1.1:** nuvens de sombra, gás ondulando, luz correndo do centro: 12 vezes mais pixels mudando em 1 s; 180,4 fps, 0,38 ms de GPU.
+- **Explorer caiu uma vez** ao trocar a ilha, com o dono no PC (P-052): causa não provada, não se repetiu em 15 trocas.
+- Testes: `ilha.py --abre <app>` (novo); `avisos.py app` confere também o centro do cartão.
+- **Erro meu:** cortei um teste da ilha com um limite de tempo curto: por ~1 min ficaram a DLL de teste, o cartão aberto e a música pausada. Desfeito.
+Ficou: o dono ver o fundo. Push: não.

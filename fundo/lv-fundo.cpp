@@ -193,7 +193,7 @@ cbuffer Frame : register(b0) {
     float2 fullSize; float time; float frameNo;
     float4 fit;                         // uv da foto = px * fit.xy + fit.zw (cobre a tela, centrada)
     float imgLod; float twinkle; float breath; float marker;
-    float fadeIn; float breathK; float waves; float pad0;
+    float fadeIn; float breathK; float waves; float breathPhase;
 };
 cbuffer PassParams : register(b2) { float2 srcTexel; float2 dstSize; float karis; float3 pad2; };
 Texture2D T0 : register(t0);
@@ -237,22 +237,32 @@ float4 psScene(float4 pos : SV_Position) : SV_Target {
     float3 local = T0.SampleLevel(Lin, uv, imgLod + 3.0).rgb;  // a vizinhança (para achar as estrelas)
     float L = Luma(T0.SampleLevel(Lin, uv, imgLod + 6.0).rgb);  // onde a galáxia é clara
     float3 photo = c;
-    // O núcleo respira (o único que clareia, a pedido do dono): até +15% onde a galáxia é clara, num ciclo
-    // de "segundos da respiração" (breathK já vem com a fase, devagar-rápido-devagar). O preto fica 0.
-    float core = smoothstep(0.015, 0.09, L);
-    c *= 1.0 + breathK * core;
-    // Ondas de sombra: faixas largas e suaves que passam devagar ao longo da Via Láctea, até 10% mais
-    // escuro, só onde ela está. Ruído grande (nada de granulado).
     float2 q = (px - sceneOrigin) / sceneSize.y;
-    float w = Noise(float3(q.x * 1.3 - time * 0.012, q.y * 3.2, time * 0.006)) * 0.65 +
-              Noise(float3(q.x * 2.6 - time * 0.02, q.y * 6.0, time * 0.01 + 5.0)) * 0.35;
-    c *= 1.0 - waves * 0.10 * smoothstep(0.45, 0.8, w) * saturate(L * 12.0) * fadeIn;
-    // Estrelas cintilando: a parte que passa da vizinhança perde até 70% e volta, com um ruído lento
-    // (cada estrela no seu ritmo, uns 4-5 s; nunca pisca). Só escurece.
+    float2 mid = sceneSize / sceneSize.y * 0.5;
+    // O núcleo respira (o único que clareia, a pedido do dono): até +15% onde a galáxia é clara, num ciclo
+    // de "segundos da respiração". A luz sai do centro e corre pela faixa até as pontas (meia volta de atraso
+    // na borda), devagar-rápido-devagar. O preto fica 0.
+    float core = smoothstep(0.015, 0.09, L);
+    float wave = 0.5 - 0.5 * cos(6.2831853 * (breathPhase - abs(q.x - mid.x) * 0.55));
+    c *= 1.0 + breathK * wave * core;
+    // A galáxia se mexe: só escurece, e só onde ela está. A foto fica parada (nada de balançar a tela).
+    float galaxy = saturate(L * 12.0) * waves * fadeIn;
+    // 1. Nuvens de sombra: manchas grandes, tortas por outro ruído, passando pela faixa.
+    float bend = Noise(float3(q * 2.2 + 11.0, time * 0.05)) - 0.5;
+    float w = Noise(float3(q.x * 2.0 - time * 0.036 + bend * 1.1, q.y * 4.0 + bend * 1.6, time * 0.045)) * 0.65 +
+              Noise(float3(q.x * 4.2 - time * 0.065, q.y * 8.0 + bend * 2.4, time * 0.07 + 5.0)) * 0.35;
+    c *= 1.0 - min(galaxy * 0.60, 0.80) * smoothstep(0.38, 0.66, w);
+    // 2. O gás ondula: a claridade da vizinhança, lida uns pixels ao lado num campo que muda devagar, faz as
+    // faixas de poeira avançarem e recuarem. As estrelas não saem do lugar.
+    float2 flow = float2(Noise(float3(q * 5.0, time * 0.13)), Noise(float3(q * 5.0 + 31.0, time * 0.13 + 7.0))) - 0.5;
+    float moved = Luma(T0.SampleLevel(Lin, PhotoUV(px + flow * sceneSize.y * 0.075), imgLod + 3.0).rgb);
+    c *= 1.0 - min(galaxy, 1.0) * (1.0 - clamp((moved + 0.004) / (Luma(local) + 0.004), 0.45, 1.0));
+    // Estrelas cintilando: a parte que passa da vizinhança perde até 75% e volta, com um ruído lento
+    // (cada estrela no seu ritmo; nunca pisca). Só escurece.
     float star = saturate((Luma(photo) - Luma(local) * 1.1 - 0.004) * 14.0);
-    float3 starPart = max(photo - local, 0) * star;
-    float n = smoothstep(0.25, 0.85, Noise(float3(px * 0.11, time * 0.22)));
-    c -= starPart * n * min(twinkle * 0.7, 1.0) * fadeIn;
+    float3 starPart = min(max(photo - local, 0) * star, c);
+    float n = smoothstep(0.30, 0.72, Noise(float3(px * 0.11, time * 0.26)));
+    c -= starPart * n * min(twinkle * 0.75, 1.0) * fadeIn;
     // Só para medir (marcador): o número do quadro (mod 256) em 8 quadrados de 10 px, preto ou branco,
     // embaixo no meio. Binário: não depende da curva de cor entre o quadro e a gravação.
     float2 mq = px - (sceneOrigin + float2(sceneSize.x * 0.5 - 40.0, sceneSize.y - 95.0));
@@ -269,7 +279,7 @@ struct FrameCb {
     float fullSize[2], time, frameNo;
     float fit[4];
     float imgLod, twinkle, breath, marker;
-    float fadeIn, breathK, waves, pad0;
+    float fadeIn, breathK, waves, breathPhase;
 };
 struct PassCb {
     float srcTexel[2], dstSize[2];
@@ -549,8 +559,8 @@ void Render(Gpu& g, const Params& p, const View& view, const Anim& a) {
     f.fit[1] = 1.0f / (ih * scale);
     f.fit[2] = -(view.originX + (view.w - iw * scale) * 0.5f + panX) * f.fit[0];
     f.fit[3] = -(view.originY + (view.h - ih * scale) * 0.5f + panY) * f.fit[1];
-    const float breathWave = float(0.5 - 0.5 * std::cos(a.breath * 2 * kPi));
-    f.breathK = 0.15f * p.breath * breathWave;
+    f.breathK = 0.15f * p.breath;
+    f.breathPhase = float(a.breath);
     f.waves = p.waves;
     f.imgLod = std::max(0.0f, std::log2(1.0f / scale));
     f.twinkle = p.twinkle;
@@ -901,9 +911,10 @@ int Headless(const wchar_t* png, double at, int w, int h, bool bench) {
     }
     const View view{0, 0, float(w), float(h)};
     if (png) {
-        Anim a{at, at < 0 ? 0.0f : 1.0f, at < 0 ? 0.0 : at / p.breathSeconds, at < 0 ? 0.0 : at};
+        // Segundos de verdade: a Velocidade conta como na tela.
+        Anim a{at * p.speed, at < 0 ? 0.0f : 1.0f, at < 0 ? 0.0 : at / p.breathSeconds, at < 0 ? 0.0 : at * p.speed};
         Params q = p;
-        if (at < 0) q.drift = q.breath = 0;  // --tempo negativo: a foto sem os efeitos
+        if (at < 0) q.drift = q.breath = q.waves = 0;  // --tempo negativo: a foto sem os efeitos
         Render(g, q, view, a);
         if (!SavePng(g, png)) {
             Log(L"não gravei %ls", png);

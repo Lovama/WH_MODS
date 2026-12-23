@@ -327,10 +327,11 @@ escuro a tela continua "ligada" para o Windows: capturas, animações e testes f
 Motion). Convivem: Taskbar Auto-Hide When Maximized (decide quando esconder; o Autohide anima), Taskbar Clock
 Customization (escreve o medidor que o Clique no medidor lê).
 ## A miniatura e o cartão do volume de um app (22/12)
+Na horizontal o cartão fica em cima do botão do app (Avisos 1.5.1).
 As Miniaturas (lv) põem na barra (`Shell_TrayWnd`) a propriedade `LvThumbTop` = y do topo da última miniatura + 0x10000. Os Avisos de vidro
 e o Som da partida (24 px a mais, para não cobrir o volume) a leem para pôr o cartão acima dela; sem a propriedade, usam 176 px a 100%. É a última posição conhecida, não "há uma aberta".
 - **De quem é este som?** A peça `lv-som-app` (`ProcessOfApp`, `ShortcutTarget`) liga um processo com som ao botão da barra ("Appid: ..."). Usada pelos
-  Avisos de vidro (Ctrl + roda, Ctrl + clique do meio) e pela Taskbar Smooth Motion (o sinal de som): corrigir em `shared/`.
+  Avisos de vidro (Ctrl + roda, Ctrl + clique do meio), pela Taskbar Smooth Motion (o sinal de som) e pela Media Island (achar a janela do app que toca): corrigir em `shared/`.
 - Calar pelos Avisos de vidro muda o mudo da sessão no Windows; o sinal da barra percebe pelo aviso do próprio Windows, sem os mods se falarem.
 - Quem solta uma placa com DirectComposition dá um `Commit` depois de soltar os visuais e antes de soltar o dispositivo (P-043, P-047).
 - E solta o que é da GPU antes de a DLL descarregar: nunca num destrutor de global (P-048).

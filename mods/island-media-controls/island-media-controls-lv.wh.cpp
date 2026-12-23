@@ -2,7 +2,7 @@
 // @id              island-media-controls-lv
 // @name            Media Island (lv)
 // @description     Ilha de mídia na barra de tarefas: capa, título e controles, com cartão de vidro ao vivo
-// @version         1.0.15-lv.24
+// @version         1.0.15-lv.25
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @license         MIT
@@ -24,7 +24,8 @@ O que esta versão (lv) acrescenta:
 - **Encaixa na bandeja** mesmo com o tema DockLike: a ilha fica no espaço
   reservado ao lado dos ícones da bandeja, nunca por cima dos apps.
 - O vidro do cartão acompanha a tela ao vivo, inclusive ao abrir e fechar.
-- Hover com brilho em vez de crescer; clicar na capa ou no título abre o app
+- Hover com brilho em vez de crescer; clicar em qualquer lugar do cartão (menos nos
+  botões e na barra de progresso) abre o app, maximizado
   que está tocando.
 - Abertura mais rápida e fechamento mais leve, sem molas.
 - Sem mídia tocando, a ilha some e a bandeja volta ao tamanho normal.
@@ -256,6 +257,31 @@ Baseado no Island Media Controls, de usho.
 // ==/WindhawkModSettings==
 
 #include <windows.h>
+// ==lv-shared lv-jogo== (tools/shared.py copia shared/lv-jogo.h; editar lá, não aqui)
+// lv: esta janela é de um jogo (ou de um vídeo) em tela cheia? Vale também minimizada e voltando. A janela dele não se
+// esconde (cloak) nem se restaura com ShowWindowAsync: ele toma a tela exclusiva, perde na hora e se minimiza de novo
+// (World of Tanks: "Unexpectedly lost exclusive fullscreen: minimising!", P-028). Fora da tela, o D3D apaga a marca e
+// devolve o título à janela: o que sobra é o lugar para onde ela volta, o monitor inteiro sem ser maximizada.
+// where: o lugar novo, quando a janela está mudando agora (em coordenadas da tela).
+bool LvIsGameWindow(HWND hwnd, const RECT* where = nullptr) {
+    if (GetPropW(hwnd, L"_D3DFullscreenWindowProp_")) return true;
+    WINDOWPLACEMENT place{sizeof(place)};
+    if (IsZoomed(hwnd) || !GetWindowPlacement(hwnd, &place) || place.showCmd == SW_SHOWMAXIMIZED ||
+        (place.flags & WPF_RESTORETOMAXIMIZED))
+        return false;
+    RECT rect = place.rcNormalPosition;
+    const bool away = !where && IsIconic(hwnd);
+    if (where) rect = *where;
+    else if (!away && !GetWindowRect(hwnd, &rect)) return false;
+    MONITORINFO info{sizeof(info)};
+    const HMONITOR monitor = MonitorFromRect(&rect, MONITOR_DEFAULTTONULL);
+    if (!monitor || !GetMonitorInfoW(monitor, &info)) return false;
+    // O lugar guardado é contado a partir da área de trabalho, não do monitor.
+    if (away) OffsetRect(&rect, info.rcWork.left - info.rcMonitor.left, info.rcWork.top - info.rcMonitor.top);
+    return rect.left <= info.rcMonitor.left && rect.top <= info.rcMonitor.top &&
+           rect.right >= info.rcMonitor.right && rect.bottom >= info.rcMonitor.bottom;
+}
+// ==/lv-shared lv-jogo==
 // ==lv-shared lv-na-linha== (tools/shared.py copia shared/lv-na-linha.h; editar lá, não aqui)
 // lv: roda uma função na linha de execução de uma janela, a partir do LAÇO DE MENSAGENS dela, e espera acabar.
 //   LvOnWindowThread(janela, [](void* p) { ... }, p, &rodou, 200)
@@ -521,6 +547,8 @@ struct LvFrameMeter {
 #include <wincodec.h>
 #include <commctrl.h>
 #include <shobjidl.h>
+#include <shlobj.h>
+#include <wrl/client.h>
 #include <shellapi.h>
 #include <propsys.h>
 #include <appmodel.h>
@@ -1740,9 +1768,8 @@ bool g_popupXamlChildSubclassed = false;
 [[clang::no_destroy]] Grid g_popupXamlRoot = nullptr;
 [[clang::no_destroy]] ScaleTransform g_popupXamlJellyScale = nullptr;
 [[clang::no_destroy]] controls::Canvas g_popupXamlCanvas = nullptr;
-// lv: open-app click targets over the cover and the title (see LvCreateOpenAppTargets).
-[[clang::no_destroy]] Border g_lvOpenArtTarget{nullptr};
-[[clang::no_destroy]] Border g_lvOpenTextTarget{nullptr};
+// lv: the open-app click target, the whole card under its controls (see LvCreateOpenAppTarget).
+[[clang::no_destroy]] Border g_lvOpenAppTarget{nullptr};
 // lv: media selector state (see LvCreateSessionSelector).
 struct LvAppIcon {
     imaging::WriteableBitmap bitmap{nullptr};
@@ -10893,8 +10920,7 @@ void ResetPopupXamlElementState() {
     g_popupXamlJellyScale = nullptr;
     g_popupXamlCanvas = nullptr;
     g_lvSelector = nullptr;
-    g_lvOpenArtTarget = nullptr;
-    g_lvOpenTextTarget = nullptr;
+    g_lvOpenAppTarget = nullptr;
     g_lvSelectorPanel = nullptr;
     g_lvSelectorBuiltKey.clear();
     g_lvAppIcons.clear();
@@ -11033,6 +11059,172 @@ std::wstring LvLower(std::wstring s) {
     return s;
 }
 
+using Microsoft::WRL::ComPtr;
+// ==lv-shared lv-som-app== (tools/shared.py copia shared/lv-som-app.h; editar lá, não aqui)
+// lv: de qual botão da barra é este processo? O botão se chama "Appid: <AppUserModelID>"; um som é dele quando o processo que toca (ou um
+// pai com o mesmo programa: Chrome, Discord; ou o dono de um ajudante sem janela: TIDALPlayer) tem esse nome: o do pacote, o de uma janela, o caminho do programa (também na forma
+// "{pasta conhecida}\\resto") ou o do atalho fixado. Precisa de ComPtr, <vector>, <string>, <shlobj.h>, <propsys.h>, <appmodel.h> e -lshell32.
+#include <tlhelp32.h>
+struct KnownFolder { std::wstring path, guid; };
+const std::vector<KnownFolder>& KnownFolders() {
+    static const std::vector<KnownFolder> list = [] {
+        static const GUID ids[] = {
+            {0x6D809377, 0x6AF0, 0x444B, {0x89, 0x57, 0xA3, 0x77, 0x3F, 0x02, 0x20, 0x0E}},  // ProgramFilesX64
+            {0x7C5A40EF, 0xA0FB, 0x4BFC, {0x87, 0x4A, 0xC0, 0xF2, 0xE0, 0xB9, 0xFA, 0x8E}},  // ProgramFilesX86
+            {0x1AC14E77, 0x02E7, 0x4E5D, {0xB7, 0x44, 0x2E, 0xB1, 0xAE, 0x51, 0x98, 0xB7}},  // System
+            {0xF38BF404, 0x1D43, 0x42F2, {0x93, 0x05, 0x67, 0xDE, 0x0B, 0x28, 0xFC, 0x23}},  // Windows
+            {0x5CD7AEE2, 0x2219, 0x4A67, {0xB8, 0x5D, 0x6C, 0x9C, 0xE1, 0x56, 0x60, 0xCB}},  // UserProgramFiles
+            {0xF1B32785, 0x6FBA, 0x4FCF, {0x9D, 0x55, 0x7B, 0x8E, 0x7F, 0x15, 0x70, 0x91}},  // LocalAppData
+            {0x3EB685DB, 0x65F9, 0x4CF6, {0xA0, 0x3A, 0xE3, 0xEF, 0x65, 0x72, 0x9F, 0x3D}},  // RoamingAppData
+        };
+        std::vector<KnownFolder> out;
+        for (const GUID& id : ids) {
+            PWSTR path = nullptr;
+            if (SUCCEEDED(SHGetKnownFolderPath(id, 0, nullptr, &path)) && path) {
+                wchar_t guid[64];
+                StringFromGUID2(id, guid, ARRAYSIZE(guid));
+                out.push_back({path, guid});
+            }
+            CoTaskMemFree(path);
+        }
+        return out;
+    }();
+    return list;
+}
+
+bool SameId(const std::wstring& a, const std::wstring& b) { return !a.empty() && _wcsicmp(a.c_str(), b.c_str()) == 0; }
+
+std::wstring ProcessPath(DWORD pid) {
+    std::wstring out;
+    if (HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid)) {
+        wchar_t path[MAX_PATH * 2];
+        DWORD n = ARRAYSIZE(path);
+        if (QueryFullProcessImageNameW(h, 0, path, &n)) out.assign(path, n);
+        CloseHandle(h);
+    }
+    return out;
+}
+
+bool ProcessHasId(DWORD pid, const std::wstring& aumid) {
+    if (HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid)) {
+        wchar_t id[130];  // APPLICATION_USER_MODEL_ID_MAX_LENGTH
+        UINT32 len = ARRAYSIZE(id);
+        const bool packaged = GetApplicationUserModelId(h, &len, id) == ERROR_SUCCESS;
+        CloseHandle(h);
+        if (packaged && SameId(id, aumid)) return true;
+    }
+    const std::wstring path = ProcessPath(pid);
+    if (SameId(path, aumid)) return true;
+    for (const auto& kf : KnownFolders()) {
+        if (path.size() > kf.path.size() && _wcsnicmp(path.c_str(), kf.path.c_str(), kf.path.size()) == 0 &&
+            SameId(kf.guid + path.substr(kf.path.size()), aumid)) {
+            return true;
+        }
+    }
+    struct Find { DWORD pid; const std::wstring* aumid; bool found; } find{pid, &aumid, false};
+    EnumWindows([](HWND hwnd, LPARAM param) -> BOOL {
+        auto& f = *reinterpret_cast<Find*>(param);
+        DWORD owner = 0;
+        GetWindowThreadProcessId(hwnd, &owner);
+        if (owner != f.pid) return TRUE;
+        ComPtr<IPropertyStore> store;
+        if (FAILED(SHGetPropertyStoreForWindow(hwnd, IID_PPV_ARGS(&store)))) return TRUE;
+        static const PROPERTYKEY kAppUserModelId = {
+            {0x9F4C2855, 0x9F79, 0x4B39, {0xA8, 0xD0, 0xE1, 0xD4, 0x2D, 0xE1, 0xD5, 0xF3}}, 5};
+        PROPVARIANT value;
+        PropVariantInit(&value);
+        if (SUCCEEDED(store->GetValue(kAppUserModelId, &value)) && value.vt == VT_LPWSTR && value.pwszVal &&
+            SameId(value.pwszVal, *f.aumid)) {
+            f.found = true;
+        }
+        PropVariantClear(&value);
+        return f.found ? FALSE : TRUE;
+    }, reinterpret_cast<LPARAM>(&find));
+    return find.found;
+}
+
+// The program behind a button whose name comes from its shortcut: Opera's window says nothing about itself, and the
+// taskbar calls it "OperaSoftware.OperaWebBrowser.…", as its pinned shortcut does.
+std::wstring ShortcutTarget(const std::wstring& aumid) {
+    ComPtr<IShellItem2> item;
+    static const PROPERTYKEY kLinkTarget = {{0xB9B4B3FC, 0x2B51, 0x4A42, {0xB5, 0xD8, 0x32, 0x41, 0x46, 0xAF, 0xCF, 0x25}}, 2};
+    PWSTR path = nullptr;
+    std::wstring out;
+    if (SUCCEEDED(SHCreateItemFromParsingName((L"shell:AppsFolder\\" + aumid).c_str(), nullptr, IID_PPV_ARGS(&item))) &&
+        SUCCEEDED(item->GetString(kLinkTarget, &path)) && path && path[1] == L':')
+        out = path;
+    CoTaskMemFree(path);
+    return out;
+}
+
+// The shortcut's own program, or the one its launcher keeps in a folder of its own (Discord, Claude: Update.exe or a
+// small claude.exe above app-1.2.3\\claude.exe).
+bool FromShortcut(const std::wstring& target, const std::wstring& exe) {
+    if (target.empty() || exe.empty()) return false;
+    if (SameId(target, exe)) return true;
+    const size_t dir = target.rfind(L'\\') + 1, name = exe.rfind(L'\\') + 1;
+    if (exe.size() <= dir || _wcsnicmp(target.c_str(), exe.c_str(), dir) != 0) return false;
+    return SameId(target.substr(dir), exe.substr(name)) || SameId(target.substr(dir), L"Update.exe");
+}
+
+// Os processos de agora, com os pais.
+struct LvProcesses {
+    struct Proc { DWORD parent; std::wstring name; };
+    std::vector<std::pair<DWORD, Proc>> list;
+
+    LvProcesses() {
+        const HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if (snap == INVALID_HANDLE_VALUE) return;
+        PROCESSENTRY32W pe{sizeof(pe)};
+        for (BOOL ok = Process32FirstW(snap, &pe); ok; ok = Process32NextW(snap, &pe))
+            list.push_back({pe.th32ProcessID, {pe.th32ParentProcessID, pe.szExeFile}});
+        CloseHandle(snap);
+    }
+    const Proc* Find(DWORD pid) const {
+        for (auto& p : list) if (p.first == pid) return &p.second;
+        return nullptr;
+    }
+};
+
+// A helper with a name of its own (TIDAL's sound comes from resources\\...\\TIDALPlayer.exe): it lives under its parent's folder
+// and shows no window. A game under Steam's folder has a window, so it is never Steam's; what Windows' own folder holds is not Explorer's.
+bool IsHelperOf(DWORD pid, DWORD parent) {
+    const std::wstring exe = ProcessPath(pid), owner = ProcessPath(parent);
+    const size_t dir = owner.rfind(L'\\') + 1;
+    if (exe.empty() || !dir || exe.size() <= dir || _wcsnicmp(exe.c_str(), owner.c_str(), dir) != 0) return false;
+    wchar_t windows[MAX_PATH];
+    const UINT n = GetWindowsDirectoryW(windows, ARRAYSIZE(windows));
+    if (n && n < ARRAYSIZE(windows) && _wcsnicmp(owner.c_str(), windows, n) == 0) return false;
+    struct Find { DWORD pid; bool found; } find{pid, false};
+    EnumWindows([](HWND hwnd, LPARAM param) -> BOOL {
+        auto& f = *reinterpret_cast<Find*>(param);
+        DWORD of = 0;
+        GetWindowThreadProcessId(hwnd, &of);
+        f.found = of == f.pid && IsWindowVisible(hwnd);
+        return !f.found;
+    }, reinterpret_cast<LPARAM>(&find));
+    return !find.found;
+}
+
+// `target`: ShortcutTarget(aumid), guardado por quem chama.
+bool ProcessOfApp(const LvProcesses& procs, DWORD pid, const std::wstring& aumid, const std::wstring& target) {
+    const LvProcesses::Proc* self = procs.Find(pid);
+    for (int depth = 0; depth < 4 && pid; depth++) {
+        if (ProcessHasId(pid, aumid) || FromShortcut(target, ProcessPath(pid))) return true;
+        const LvProcesses::Proc* info = procs.Find(pid);
+        const LvProcesses::Proc* parent = info ? procs.Find(info->parent) : nullptr;
+        // Only up through the same program (its helper processes), never to its launcher. A WebView2's sound is of the
+        // program that shows it.
+        const bool web = info && _wcsicmp(info->name.c_str(), L"msedgewebview2.exe") == 0;
+        const bool same = parent && self && _wcsicmp(parent->name.c_str(), self->name.c_str()) == 0;
+        const bool helper = parent && !web && !same && IsHelperOf(pid, info->parent);
+        pid = parent && (web || same || helper) ? info->parent : 0;
+        if (web || helper) self = parent;
+    }
+    return false;
+}
+// ==/lv-shared lv-som-app==
+
 // "C:\x\Spotify.exe" or "Spotify.exe" -> "spotify"
 std::wstring LvExeStem(std::wstring s) {
     s = LvLower(std::move(s));
@@ -11147,7 +11339,9 @@ LvAppIcon& LvAppIconFor(std::wstring const& aumid) {
     return icon;
 }
 
-bool LvWindowBelongsToAumid(HWND window, std::wstring const& aumid) {
+// `target`: ShortcutTarget(aumid). A player whose name comes only from its Start shortcut (TIDAL, "com.squirrel.TIDAL.TIDAL")
+// says it neither in its window nor in its process.
+bool LvWindowBelongsToAumid(HWND window, std::wstring const& aumid, std::wstring const& target) {
     winrt::com_ptr<IPropertyStore> store;
     if (SUCCEEDED(SHGetPropertyStoreForWindow(window, IID_PPV_ARGS(store.put()))) && store) {
         PROPVARIANT value;
@@ -11168,34 +11362,89 @@ bool LvWindowBelongsToAumid(HWND window, std::wstring const& aumid) {
         CloseHandle(process);
         if (match) return true;
     }
-    return LvExeMatchesAumid(LvProcessPath(pid), aumid);
+    const std::wstring path = LvProcessPath(pid);
+    return LvExeMatchesAumid(path, aumid) || FromShortcut(target, path);
 }
 
-// Brings the app's most recent window to the front, or starts the app.
-void LvActivateApp(std::wstring const& aumid) {
-    struct Search { std::wstring const* aumid; HWND found; } search{&aumid, nullptr};
+// The app's most recent window, or null.
+HWND LvFindAppWindow(std::wstring const& aumid, std::wstring const& target) {
+    struct Search { std::wstring const *aumid, *target; HWND found; } search{&aumid, &target, nullptr};
     EnumWindows([](HWND window, LPARAM param) -> BOOL {
         auto& s = *reinterpret_cast<Search*>(param);
-        if (!IsWindowVisible(window) || GetWindow(window, GW_OWNER) ||
+        // Explorer's own windows are never a player's; asking their titles from another thread could wait on the taskbar's.
+        DWORD owner = 0;
+        GetWindowThreadProcessId(window, &owner);
+        if (owner == GetCurrentProcessId() || !IsWindowVisible(window) || GetWindow(window, GW_OWNER) ||
             (GetWindowLongPtrW(window, GWL_EXSTYLE) & WS_EX_TOOLWINDOW) ||
             !GetWindowTextLengthW(window)) return TRUE;
         DWORD cloaked = 0;
         if (SUCCEEDED(DwmGetWindowAttribute(window, DWMWA_CLOAKED, &cloaked, sizeof(cloaked))) && cloaked)
             return TRUE;
-        if (!LvWindowBelongsToAumid(window, *s.aumid)) return TRUE;
+        if (!LvWindowBelongsToAumid(window, *s.aumid, *s.target)) return TRUE;
         s.found = window;
         return FALSE;
     }, reinterpret_cast<LPARAM>(&search));
-    if (search.found) {
-        if (IsIconic(search.found)) ShowWindow(search.found, SW_RESTORE);
-        if (!SetForegroundWindow(search.found)) SwitchToThisWindow(search.found, TRUE);
-        Wh_Log(L"Media selector: brought %s to the front", aumid.c_str());
+    return search.found;
+}
+
+// Maximized, however it was: the owner wants the app filling the screen, never the small window it was left with. One
+// that covers the monitor by itself (F11, a video, a game) stays as it is; one that can't be maximized is only restored.
+// Asynchronous: a hung app doesn't hold the taskbar.
+bool LvMaximize(HWND window) {
+    if (LvIsGameWindow(window) || !(GetWindowLongPtrW(window, GWL_STYLE) & WS_MAXIMIZEBOX)) return false;
+    if (IsIconic(window) || !IsZoomed(window)) ShowWindowAsync(window, SW_SHOWMAXIMIZED);
+    return true;
+}
+
+HANDLE g_lvLaunch = nullptr, g_lvLaunchStop = nullptr;
+
+void LvStopLaunch() {
+    if (!g_lvLaunch) return;
+    SetEvent(g_lvLaunchStop);
+    WaitForSingleObject(g_lvLaunch, INFINITE);
+    CloseHandle(std::exchange(g_lvLaunch, nullptr));
+    CloseHandle(std::exchange(g_lvLaunchStop, nullptr));
+}
+
+// An app that starts (or comes back from the tray: TIDAL, Spotify) opens with the size it likes, whatever it is asked.
+// Its window is maximized when it shows up, and once more if the app then puts its own size back. 15 s at most.
+void LvMaximizeWhenShown(std::wstring const& aumid, std::wstring const& shortcut) {
+    LvStopLaunch();
+    g_lvLaunchStop = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    if (!g_lvLaunchStop) return;
+    g_lvLaunch = LvThread(L"Ilha: abrir o app", [aumid, shortcut, stop = g_lvLaunchStop] {
+        winrt::init_apartment(winrt::apartment_type::multi_threaded);
+        const ULONGLONG end = GetTickCount64() + 15000;
+        while (GetTickCount64() < end) {
+            if (WaitForSingleObject(stop, 100) == WAIT_OBJECT_0) return;
+            const HWND window = LvFindAppWindow(aumid, shortcut);
+            if (!window || !LvMaximize(window)) continue;
+            for (int i = 0; i < 2; i++) {
+                if (WaitForSingleObject(stop, 600) == WAIT_OBJECT_0) return;
+                if (IsWindow(window) && !IsIconic(window)) LvMaximize(window);
+            }
+            Wh_Log(L"Media selector: %s opened, maximized=%d", aumid.c_str(), IsZoomed(window));
+            return;
+        }
+    });
+    if (!g_lvLaunch) CloseHandle(std::exchange(g_lvLaunchStop, nullptr));
+}
+
+// Brings the app's most recent window to the front, or starts the app; maximized either way.
+void LvActivateApp(std::wstring const& aumid) {
+    const std::wstring shortcut = ShortcutTarget(aumid);
+    if (HWND window = LvFindAppWindow(aumid, shortcut)) {
+        const bool maximized = LvMaximize(window);
+        // SwitchToThisWindow also restores a minimized window that isn't to be maximized.
+        if ((!maximized && IsIconic(window)) || !SetForegroundWindow(window)) SwitchToThisWindow(window, TRUE);
+        Wh_Log(L"Media selector: brought %s to the front, maximized=%d", aumid.c_str(), maximized);
         return;
     }
     auto const& icon = LvAppIconFor(aumid);
     std::wstring target = icon.launchPath.empty() ? L"shell:AppsFolder\\" + aumid : icon.launchPath;
     auto result = reinterpret_cast<INT_PTR>(
-        ShellExecuteW(nullptr, L"open", target.c_str(), nullptr, nullptr, SW_SHOWNORMAL));
+        ShellExecuteW(nullptr, L"open", target.c_str(), nullptr, nullptr, SW_SHOWMAXIMIZED));
+    LvMaximizeWhenShown(aumid, shortcut);
     Wh_Log(L"Media selector: no window for %s, started %s (%d)", aumid.c_str(), target.c_str(),
            static_cast<int>(result));
 }
@@ -11364,350 +11613,11 @@ void LvUpdateSessionSelector(RECT const& anchor, RECT const& popupScreen, double
     }
 }
 
-// lv: capa ampliada. Clicar na capa do cartão abre a capa grande por cima: a imagem decodificada no tamanho
-// dela, saindo do lugar da capa devagar-rápido-devagar (EaseInOut cúbico, sem mola), com a sombra entrando num
-// fade; um clique em qualquer lugar ou Esc devolve à capa. Janela própria (DirectComposition + Direct2D, presa
-// ao vsync pelo objeto de espera da cadeia de troca) numa linha de execução própria: o desenho do cartão não
-// muda. Fechar o cartão fecha a capa grande também.
-EXTERN_C IMAGE_DOS_HEADER __ImageBase;
-double PopupDpiScale(HWND hwnd);
-
-struct LvArtZoom {
-    HANDLE thread = nullptr;
-    std::atomic<bool> running{false}, close{false}, quick{false};
-    RECT window{};  // A área de trabalho que a janela cobre (px).
-};
-LvArtZoom g_lvZoom;
-RECT g_lvArtScreen{};  // A capa no cartão, de LvUpdateOpenAppTargets (px).
-
-struct LvZoomJob {
-    std::vector<uint8_t> bytes;
-    RECT from{};          // A capa no cartão (px).
-    RECT work{};          // A área de trabalho do monitor (px).
-    double radius = 0;    // Raio dos cantos da capa (px).
-    double scale = 1;     // Pixels por DIP.
-};
-
-bool LvArtZoomOpen() {
-    return g_lvZoom.running.load();
-}
-
-void LvCloseArtZoom(bool quick) {
-    if (!g_lvZoom.running) return;
-    if (quick) g_lvZoom.quick = true;
-    g_lvZoom.close = true;
-}
-
-double LvZoomEase(double t) {
-    t = Clamp(t, 0.0, 1.0);
-    return t < 0.5 ? 4 * t * t * t : 1 - std::pow(-2 * t + 2, 3) / 2;
-}
-
-// A capa no tamanho original (até 2048 px), BGRA pré-multiplicado.
-bool LvDecodeCover(std::vector<uint8_t> const& bytes, UINT& w, UINT& h, std::vector<uint8_t>& px) {
-    winrt::com_ptr<IWICImagingFactory> wic;
-    winrt::com_ptr<IWICStream> stream;
-    winrt::com_ptr<IWICBitmapDecoder> decoder;
-    winrt::com_ptr<IWICBitmapFrameDecode> frame;
-    winrt::com_ptr<IWICFormatConverter> converter;
-    if (bytes.empty() || bytes.size() > MAXDWORD ||
-        FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(wic.put()))) ||
-        FAILED(wic->CreateStream(stream.put())) ||
-        FAILED(stream->InitializeFromMemory(const_cast<BYTE*>(bytes.data()), static_cast<DWORD>(bytes.size()))) ||
-        FAILED(wic->CreateDecoderFromStream(stream.get(), nullptr, WICDecodeMetadataCacheOnDemand, decoder.put())) ||
-        FAILED(decoder->GetFrame(0, frame.put())) || FAILED(frame->GetSize(&w, &h)) || !w || !h)
-        return false;
-    winrt::com_ptr<IWICBitmapSource> source = frame;
-    constexpr UINT kCap = 2048;
-    if (w > kCap || h > kCap) {
-        const double k = static_cast<double>(kCap) / std::max(w, h);
-        UINT sw = std::max(1u, static_cast<UINT>(std::lround(w * k))), sh = std::max(1u, static_cast<UINT>(std::lround(h * k)));
-        winrt::com_ptr<IWICBitmapScaler> scaler;
-        if (FAILED(wic->CreateBitmapScaler(scaler.put())) ||
-            FAILED(scaler->Initialize(frame.get(), sw, sh, WICBitmapInterpolationMode(4) /* HighQualityCubic */)))
-            return false;
-        source = scaler;
-        w = sw;
-        h = sh;
-    }
-    if (FAILED(wic->CreateFormatConverter(converter.put())) ||
-        FAILED(converter->Initialize(source.get(), GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, nullptr, 0,
-                                     WICBitmapPaletteTypeCustom)))
-        return false;
-    px.resize(static_cast<size_t>(w) * h * 4);
-    return SUCCEEDED(converter->CopyPixels(nullptr, w * 4, static_cast<UINT>(px.size()), px.data()));
-}
-
-LRESULT CALLBACK LvArtZoomProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
-    switch (msg) {
-        case WM_MOUSEACTIVATE:
-            return MA_NOACTIVATE;
-        case WM_LBUTTONDOWN:
-        case WM_RBUTTONDOWN:
-        case WM_MBUTTONDOWN:
-            g_lvZoom.close = true;
-            return 0;
-        case WM_SETCURSOR:
-            SetCursor(LoadCursorW(nullptr, IDC_ARROW));
-            return TRUE;
-    }
-    return DefWindowProcW(hwnd, msg, wp, lp);
-}
-
-void LvRunArtZoom(LvZoomJob const& job) {
-    UINT iw = 0, ih = 0;
-    std::vector<uint8_t> pixels;
-    if (!LvDecodeCover(job.bytes, iw, ih, pixels)) return;
-    const RECT work = job.work;
-    const double workW = work.right - work.left, workH = work.bottom - work.top;
-    const double srcW = std::max<LONG>(1, job.from.right - job.from.left), srcH = std::max<LONG>(1, job.from.bottom - job.from.top);
-    // Do tamanho dela, e pelo menos 1,6 vez a capa do cartão; sem passar de 86% da tela.
-    const double want = std::max<double>({static_cast<double>(std::max(iw, ih)), std::max(srcW, srcH) * 1.6});
-    double k = std::min({want / std::max(iw, ih), workW * 0.86 / iw, workH * 0.86 / ih});
-    const double dstW = std::round(iw * k), dstH = std::round(ih * k);
-    const double dstL = std::round(work.left + (workW - dstW) / 2), dstT = std::round(work.top + (workH - dstH) / 2);
-    const double srcRadius = job.radius, dstRadius = job.radius * dstW / srcW;
-
-    static const ATOM cls = [] {
-        WNDCLASSEXW wc{sizeof(wc)};
-        wc.lpfnWndProc = LvArtZoomProc;
-        wc.hInstance = reinterpret_cast<HINSTANCE>(&__ImageBase);
-        wc.lpszClassName = L"LvIslandArtZoom";
-        return RegisterClassExW(&wc);
-    }();
-    if (!cls) return;
-    const int winW = static_cast<int>(workW), winH = static_cast<int>(workH);
-    HWND hwnd = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOREDIRECTIONBITMAP | WS_EX_NOACTIVATE,
-                                L"LvIslandArtZoom", L"", WS_POPUP, work.left, work.top, winW, winH, nullptr, nullptr,
-                                reinterpret_cast<HINSTANCE>(&__ImageBase), nullptr);
-    if (!hwnd) return;
-    SetPropW(hwnd, L"LvMotionSkip", reinterpret_cast<HANDLE>(1));  // O Window Motion não anima de novo.
-
-    winrt::com_ptr<ID3D11Device> d3d;
-    winrt::com_ptr<IDXGIDevice> dxgiDevice;
-    winrt::com_ptr<IDXGIAdapter> adapter;
-    winrt::com_ptr<IDXGIFactory2> factory;
-    winrt::com_ptr<IDXGISwapChain1> swap;
-    winrt::com_ptr<IDXGISwapChain2> swap2;
-    winrt::com_ptr<IDCompositionDevice> dcomp;
-    winrt::com_ptr<IDCompositionTarget> target;
-    winrt::com_ptr<IDCompositionVisual> visual;
-    winrt::com_ptr<ID2D1Factory1> d2f;
-    winrt::com_ptr<ID2D1Device> d2dev;
-    winrt::com_ptr<ID2D1DeviceContext> dc;
-    winrt::com_ptr<ID2D1Bitmap1> image, shadow;
-    winrt::com_ptr<ID2D1BitmapBrush1> brush;
-    HANDLE waitable = nullptr;
-    bool ok = false;
-    [&] {
-        if (FAILED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT, nullptr, 0,
-                                     D3D11_SDK_VERSION, d3d.put(), nullptr, nullptr)))
-            return;
-        dxgiDevice = d3d.as<IDXGIDevice>();
-        if (FAILED(dxgiDevice->GetAdapter(adapter.put())) || FAILED(adapter->GetParent(IID_PPV_ARGS(factory.put())))) return;
-        DXGI_SWAP_CHAIN_DESC1 desc{};
-        desc.Width = static_cast<UINT>(winW);
-        desc.Height = static_cast<UINT>(winH);
-        desc.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
-        desc.SampleDesc.Count = 1;
-        desc.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
-        desc.BufferCount = 2;
-        desc.SwapEffect = DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL;
-        desc.AlphaMode = DXGI_ALPHA_MODE_PREMULTIPLIED;
-        desc.Flags = DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT;
-        if (FAILED(factory->CreateSwapChainForComposition(d3d.get(), &desc, nullptr, swap.put()))) return;
-        swap2 = swap.try_as<IDXGISwapChain2>();
-        if (swap2) {
-            swap2->SetMaximumFrameLatency(1);
-            waitable = swap2->GetFrameLatencyWaitableObject();
-        }
-        if (FAILED(DCompositionCreateDevice(dxgiDevice.get(), IID_PPV_ARGS(dcomp.put()))) ||
-            FAILED(dcomp->CreateTargetForHwnd(hwnd, TRUE, target.put())) || FAILED(dcomp->CreateVisual(visual.put())) ||
-            FAILED(visual->SetContent(swap.get())) || FAILED(target->SetRoot(visual.get())) || FAILED(dcomp->Commit()))
-            return;
-        D2D1_FACTORY_OPTIONS fo{};
-        if (FAILED(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, __uuidof(ID2D1Factory1), &fo, d2f.put_void())) ||
-            FAILED(d2f->CreateDevice(dxgiDevice.get(), d2dev.put())) ||
-            FAILED(d2dev->CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE, dc.put())))
-            return;
-        const auto pf = D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED);
-        if (FAILED(dc->CreateBitmap(D2D1::SizeU(iw, ih), pixels.data(), iw * 4,
-                                    D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_NONE, pf), image.put())))
-            return;
-        D2D1_BITMAP_BRUSH_PROPERTIES1 bp{D2D1_EXTEND_MODE_CLAMP, D2D1_EXTEND_MODE_CLAMP,
-                                         D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC};
-        if (FAILED(dc->CreateBitmapBrush(image.get(), &bp, nullptr, brush.put()))) return;
-        // A sombra: o contorno final borrado uma vez; cada quadro só a escala.
-        const float pad = static_cast<float>(std::round(48 * job.scale));
-        const D2D1_SIZE_U shadowSize = D2D1::SizeU(static_cast<UINT32>(dstW + 2 * pad), static_cast<UINT32>(dstH + 2 * pad));
-        winrt::com_ptr<ID2D1Bitmap1> shape;
-        winrt::com_ptr<ID2D1SolidColorBrush> black;
-        winrt::com_ptr<ID2D1Effect> blur;
-        const auto targetProps = D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_TARGET, pf);
-        if (SUCCEEDED(dc->CreateBitmap(shadowSize, nullptr, 0, targetProps, shape.put())) &&
-            SUCCEEDED(dc->CreateBitmap(shadowSize, nullptr, 0, targetProps, shadow.put())) &&
-            SUCCEEDED(dc->CreateSolidColorBrush(D2D1::ColorF(0, 0, 0, 1), black.put())) &&
-            SUCCEEDED(dc->CreateEffect(CLSID_D2D1GaussianBlur, blur.put()))) {
-            dc->SetTarget(shape.get());
-            dc->BeginDraw();
-            dc->Clear(D2D1::ColorF(0, 0, 0, 0));
-            dc->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(pad, pad, pad + static_cast<float>(dstW), pad + static_cast<float>(dstH)),
-                                                       static_cast<float>(dstRadius), static_cast<float>(dstRadius)),
-                                     black.get());
-            dc->EndDraw();
-            blur->SetInput(0, shape.get());
-            blur->SetValue(D2D1_GAUSSIANBLUR_PROP_STANDARD_DEVIATION, static_cast<float>(16 * job.scale));
-            blur->SetValue(D2D1_GAUSSIANBLUR_PROP_OPTIMIZATION, static_cast<UINT32>(2));  // QUALITY
-            dc->SetTarget(shadow.get());
-            dc->BeginDraw();
-            dc->Clear(D2D1::ColorF(0, 0, 0, 0));
-            dc->DrawImage(blur.get());
-            dc->EndDraw();
-            dc->SetTarget(nullptr);
-        } else {
-            shadow = nullptr;
-        }
-        ok = true;
-    }();
-
-    if (ok) {
-        constexpr double kOpenMs = 280, kCloseMs = 240, kQuickMs = 120;
-        const float pad = static_cast<float>(std::round(48 * job.scale));
-        LARGE_INTEGER freq, tick;
-        QueryPerformanceFrequency(&freq);
-        auto nowMs = [&] {
-            QueryPerformanceCounter(&tick);
-            return tick.QuadPart * 1000.0 / freq.QuadPart;
-        };
-        double pos = 0, last = nowMs(), fade = 1;  // pos: 0 = na capa, 1 = grande.
-        const double start = last;
-        int frames = 0, slow = 0;
-        bool shown = false;
-        for (;;) {
-            MSG msg;
-            while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) DispatchMessageW(&msg);
-            if (GetAsyncKeyState(VK_ESCAPE) & 0x8000) g_lvZoom.close = true;
-            if (!g_expanded) g_lvZoom.close = g_lvZoom.quick = true;
-            const double t = nowMs(), dt = std::min(50.0, t - last);
-            if (frames && t - last > 1.5 * 1000.0 / 180) slow++;
-            last = t;
-            frames++;
-            if (g_lvZoom.quick) {
-                fade -= dt / kQuickMs;  // O cartão fechou: some ali mesmo.
-                if (fade <= 0) break;
-            } else if (g_lvZoom.close) {
-                pos -= dt / kCloseMs;
-                if (pos <= 0) break;
-            } else {
-                pos = std::min(1.0, pos + dt / kOpenMs);
-            }
-            const double p = LvZoomEase(pos);
-            const double l = job.from.left + (dstL - job.from.left) * p, tp = job.from.top + (dstT - job.from.top) * p;
-            const double w = srcW + (dstW - srcW) * p, h = srcH + (dstH - srcH) * p;
-            const double r = srcRadius + (dstRadius - srcRadius) * p;
-            const float x = static_cast<float>(l - work.left), y = static_cast<float>(tp - work.top);
-            winrt::com_ptr<IDXGISurface> surface;
-            winrt::com_ptr<ID2D1Bitmap1> back;
-            if (FAILED(swap->GetBuffer(0, IID_PPV_ARGS(surface.put()))) ||
-                FAILED(dc->CreateBitmapFromDxgiSurface(surface.get(),
-                                                       D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_TARGET | D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
-                                                                               D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED)),
-                                                       back.put())))
-                break;
-            dc->SetTarget(back.get());
-            dc->BeginDraw();
-            dc->Clear(D2D1::ColorF(0, 0, 0, 0));
-            const float ks = static_cast<float>(w / dstW);
-            if (shadow) {
-                const float sp = pad * ks, drop = static_cast<float>(10 * job.scale) * ks;
-                dc->DrawBitmap(shadow.get(), D2D1::RectF(x - sp, y - sp + drop, x + static_cast<float>(w) + sp, y + static_cast<float>(h) + sp + drop),
-                               static_cast<float>(0.55 * p * fade), D2D1_INTERPOLATION_MODE_LINEAR);
-            }
-            brush->SetTransform(D2D1::Matrix3x2F::Scale(static_cast<float>(w / iw), static_cast<float>(h / ih)) *
-                                D2D1::Matrix3x2F::Translation(x, y));
-            brush->SetOpacity(static_cast<float>((0.85 + 0.15 * p) * fade));
-            dc->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x, y, x + static_cast<float>(w), y + static_cast<float>(h)),
-                                                       static_cast<float>(r), static_cast<float>(r)),
-                                     brush.get());
-            const HRESULT hr = dc->EndDraw();
-            dc->SetTarget(nullptr);
-            if (FAILED(hr) || FAILED(swap->Present(1, 0))) break;
-            if (!shown) {
-                shown = true;
-                ShowWindow(hwnd, SW_SHOWNOACTIVATE);
-            }
-            if (waitable) WaitForSingleObjectEx(waitable, 100, TRUE);
-            else DwmFlush();
-        }
-        const double ms = nowMs() - start;
-        Wh_Log(L"capa ampliada: %d quadros em %.0f ms (%.0f fps), %d lentos; %ux%u -> %.0fx%.0f", frames, ms,
-               frames * 1000.0 / std::max(1.0, ms), slow, iw, ih, dstW, dstH);
-    }
-    if (waitable) CloseHandle(waitable);
-    DestroyWindow(hwnd);
-}
-
-DWORD WINAPI LvArtZoomThread(void* param) {
-    std::unique_ptr<LvZoomJob> job(static_cast<LvZoomJob*>(param));
-    CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-    try {
-        LvRunArtZoom(*job);
-    } catch (...) {
-        Wh_Log(L"art zoom failed");
-    }
-    CoUninitialize();
-    g_lvZoom.running = false;
-    return 0;
-}
-
-void LvOpenArtZoom() {
-    if (g_lvZoom.running || !g_taskbarWnd) return;
-    if (g_lvZoom.thread) {
-        WaitForSingleObject(g_lvZoom.thread, 0);
-        CloseHandle(g_lvZoom.thread);
-        g_lvZoom.thread = nullptr;
-    }
-    std::shared_ptr<PreparedArtwork const> art;
-    {
-        std::lock_guard lock(g_mediaMutex);
-        art = g_media.preparedArtwork;
-    }
-    if (!art) return;
-    auto job = std::make_unique<LvZoomJob>();
-    job->bytes = !art->displayBytes.empty() ? art->displayBytes : art->visualBytes;
-    job->from = g_lvArtScreen;
-    if (job->bytes.empty() || job->from.right - job->from.left < 8) return;
-    job->scale = PopupDpiScale(g_taskbarWnd);
-    job->radius = PopupG2CornerRadius((job->from.right - job->from.left) / job->scale,
-                                      (job->from.bottom - job->from.top) / job->scale) * job->scale;
-    MONITORINFO mi{sizeof(mi)};
-    if (!GetMonitorInfoW(MonitorFromRect(&job->from, MONITOR_DEFAULTTONEAREST), &mi)) return;
-    job->work = mi.rcWork;
-    g_lvZoom.window = mi.rcWork;
-    g_lvZoom.close = false;
-    g_lvZoom.quick = false;
-    g_lvZoom.running = true;
-    g_lvZoom.thread = CreateThread(nullptr, 0, LvArtZoomThread, job.get(), 0, nullptr);
-    if (g_lvZoom.thread) job.release();
-    else g_lvZoom.running = false;
-}
-
-void LvStopArtZoom() {
-    LvCloseArtZoom(true);
-    if (g_lvZoom.thread) {
-        WaitForSingleObject(g_lvZoom.thread, 3000);
-        CloseHandle(g_lvZoom.thread);
-        g_lvZoom.thread = nullptr;
-    }
-}
-
-// lv: clicking the title/artist in the card brings the playing app to the front
-// (or starts it) and closes the card; clicking the cover enlarges it (above).
-// Two invisible click targets sit over them, below the selector pill.
-
-Border LvCreateOpenAppTarget(controls::Canvas const& parent, wchar_t const* name, bool zoom) {
+// lv: a click anywhere in the card, but on the buttons, the progress bar and the selector, brings the playing app to the
+// front (or starts it), maximized, and closes the card. The target is the whole card, under all the controls.
+Border LvCreateOpenAppTarget() {
     Border target;
-    target.Name(name);
+    target.Name(L"IslandMedia_OpenApp");
     target.Background(mediax::SolidColorBrush(Color(0x01, 0, 0, 0)));
     target.Visibility(Visibility::Collapsed);
     target.PointerPressed([](auto const& sender, input::PointerRoutedEventArgs const& e) { try {
@@ -11715,84 +11625,37 @@ Border LvCreateOpenAppTarget(controls::Canvas const& parent, wchar_t const* name
         if (!b || !e.GetCurrentPoint(b).Properties().IsLeftButtonPressed()) return;
         e.Handled(true);
         b.CapturePointer(e.Pointer());
-     } catch (...) { LvHandlerFailed(L"PointerPressed", __LINE__, (unsigned)winrt::to_hresult().value); } // lv: nenhuma exceção escapa para o XAML
-});
-    target.PointerReleased([zoom](auto const& sender, input::PointerRoutedEventArgs const& e) { try {
+    } catch (...) { LvHandlerFailed(L"PointerPressed", __LINE__, (unsigned)winrt::to_hresult().value); } // lv: nenhuma exceção escapa para o XAML
+    });
+    target.PointerReleased([](auto const& sender, input::PointerRoutedEventArgs const& e) { try {
         auto b = sender.template try_as<Border>();
         if (!b) return;
         e.Handled(true);
         b.ReleasePointerCapture(e.Pointer());
         auto p = e.GetCurrentPoint(b).Position();
         if (p.X < 0 || p.Y < 0 || p.X > b.ActualWidth() || p.Y > b.ActualHeight()) return;
-        if (zoom) {
-            LvOpenArtZoom();
-            return;
-        }
         std::wstring aumid = LvActiveMediaAumid();
         if (aumid.empty()) return;
-        try {
-            LvActivateApp(aumid);
-            BeginCloseExpandedPopup();
-        } catch (...) {
-        }
-     } catch (...) { LvHandlerFailed(L"PointerReleased", __LINE__, (unsigned)winrt::to_hresult().value); } // lv: nenhuma exceção escapa para o XAML
-});
-    controls::ToolTipService::SetToolTip(target, winrt::box_value(zoom ? L"Ampliar a capa" : L"Abrir o app"));
-    parent.Children().Append(target);
+        LvActivateApp(aumid);
+        BeginCloseExpandedPopup();
+    } catch (...) { LvHandlerFailed(L"PointerReleased", __LINE__, (unsigned)winrt::to_hresult().value); } // lv: nenhuma exceção escapa para o XAML
+    });
     return target;
 }
 
-void LvCreateOpenAppTargets(controls::Canvas const& parent) {
-    g_lvOpenArtTarget = LvCreateOpenAppTarget(parent, L"IslandMedia_OpenAppArt", true);
-    g_lvOpenTextTarget = LvCreateOpenAppTarget(parent, L"IslandMedia_OpenAppText", false);
-}
-
 // Placed only once the card has finished opening; hidden while it moves.
-void LvUpdateOpenAppTargets(RECT const& art, RECT const& popupScreen, bool usable) {
-    if (!g_lvOpenArtTarget || !g_lvOpenTextTarget) return;
+void LvUpdateOpenAppTarget(RECT const& card, RECT const& art, bool usable) {
+    if (!g_lvOpenAppTarget) return;
     try {
-        if (!usable) {
-            for (auto const& t : {g_lvOpenArtTarget, g_lvOpenTextTarget})
-                if (t.Visibility() != Visibility::Collapsed) t.Visibility(Visibility::Collapsed);
-            return;
+        RECT all{};
+        UnionRect(&all, &card, &art);
+        const bool show = usable && all.right - all.left > 8 && all.bottom - all.top > 8;
+        if (show) {
+            SetElementSizeIfChanged(g_lvOpenAppTarget, all.right - all.left, all.bottom - all.top, 0.5);
+            SetCanvasPositionIfChanged(g_lvOpenAppTarget, all.left, all.top, 0.5);
         }
-        double artWidth = art.right - art.left, artHeight = art.bottom - art.top;
-        g_lvArtScreen = art;
-        if (artWidth > 8 && artHeight > 8 && !g_settings.compact) {
-            SetElementSizeIfChanged(g_lvOpenArtTarget, artWidth, artHeight, 0.5);
-            SetCanvasPositionIfChanged(g_lvOpenArtTarget, art.left - popupScreen.left,
-                                       art.top - popupScreen.top, 0.5);
-            if (g_lvOpenArtTarget.Visibility() != Visibility::Visible)
-                g_lvOpenArtTarget.Visibility(Visibility::Visible);
-        } else if (g_lvOpenArtTarget.Visibility() != Visibility::Collapsed) {
-            g_lvOpenArtTarget.Visibility(Visibility::Collapsed);
-        }
-        winrt::Windows::Foundation::Rect text{};
-        bool hasText = false;
-        for (auto const& host : {g_popupXamlTitleHost, g_popupXamlArtistHost}) {
-            if (!host || host.ActualWidth() <= 0 || host.ActualHeight() <= 0) continue;
-            auto bounds = host.TransformToVisual(g_popupXamlCanvas).TransformBounds(
-                {0, 0, static_cast<float>(host.ActualWidth()), static_cast<float>(host.ActualHeight())});
-            if (!hasText) {
-                text = bounds;
-                hasText = true;
-            } else {
-                float right = std::max(text.X + text.Width, bounds.X + bounds.Width);
-                float bottom = std::max(text.Y + text.Height, bounds.Y + bounds.Height);
-                text.X = std::min(text.X, bounds.X);
-                text.Y = std::min(text.Y, bounds.Y);
-                text.Width = right - text.X;
-                text.Height = bottom - text.Y;
-            }
-        }
-        if (hasText) {
-            SetElementSizeIfChanged(g_lvOpenTextTarget, text.Width, text.Height, 0.5);
-            SetCanvasPositionIfChanged(g_lvOpenTextTarget, text.X, text.Y, 0.5);
-            if (g_lvOpenTextTarget.Visibility() != Visibility::Visible)
-                g_lvOpenTextTarget.Visibility(Visibility::Visible);
-        } else if (g_lvOpenTextTarget.Visibility() != Visibility::Collapsed) {
-            g_lvOpenTextTarget.Visibility(Visibility::Collapsed);
-        }
+        const auto wanted = show ? Visibility::Visible : Visibility::Collapsed;
+        if (g_lvOpenAppTarget.Visibility() != wanted) g_lvOpenAppTarget.Visibility(wanted);
     } catch (...) {
     }
 }
@@ -11909,6 +11772,10 @@ bool InitializePopupXamlHost(HWND hwnd) {
         canvas.Children().Append(panelProjection);
         g_popupXamlPanelProjection = panelProjection;
 
+        // Under the cover, the panel and the controls; what only shows lets the click through to it.
+        g_lvOpenAppTarget = LvCreateOpenAppTarget();
+        canvas.Children().Append(g_lvOpenAppTarget);
+
         // One logical playback-control subtree: card surface + album wash +
         // all text, progress and transport controls. Seek feedback gives the
         // entire block one shared spring and center.
@@ -11964,6 +11831,7 @@ bool InitializePopupXamlHost(HWND hwnd) {
         panel.Opacity(0.0);
         AttachGpuFriendlyTransform(panel, g_popupXamlPanelScale, g_popupXamlPanelTranslate);
         panel.RenderTransformOrigin({0.5, 0.5});
+        panel.IsHitTestVisible(false);
         playbackContent.Children().Append(panel);
 
         Border artFrame;
@@ -11991,6 +11859,7 @@ bool InitializePopupXamlHost(HWND hwnd) {
         artFrame.Child(artHost);
         Grid artBreath;artBreath.IsHitTestVisible(false);artBreath.Opacity(0);
         canvas.Children().Append(artBreath);g_popupXamlArtBreath=artBreath;
+        artFrame.IsHitTestVisible(false);
         canvas.Children().Append(artFrame);
         Border artOuterRim;
         artOuterRim.IsHitTestVisible(false);
@@ -12093,6 +11962,7 @@ bool InitializePopupXamlHost(HWND hwnd) {
         elapsed.FontSize(11);
         elapsed.Text(L"0:00");
         elapsed.VerticalAlignment(VerticalAlignment::Center);
+        elapsed.IsHitTestVisible(false);
         playbackContent.Children().Append(elapsed);
 
         TextBlock duration;
@@ -12102,6 +11972,7 @@ bool InitializePopupXamlHost(HWND hwnd) {
         duration.Text(L"0:00");
         duration.TextAlignment(xaml::TextAlignment::Right);
         duration.VerticalAlignment(VerticalAlignment::Center);
+        duration.IsHitTestVisible(false);
         playbackContent.Children().Append(duration);
 
         Border progressTrack;
@@ -12221,7 +12092,6 @@ bool InitializePopupXamlHost(HWND hwnd) {
         progressHitTarget.Height(22);
         progressHitTarget.Background(Brush(Color(0x01, 0x00, 0x00, 0x00)));
         inputCanvas.Children().Append(progressHitTarget);
-        LvCreateOpenAppTargets(inputCanvas);
         LvCreateSessionSelector(inputCanvas);
 
         controls::Canvas controlsPanel;
@@ -13788,7 +13658,7 @@ void UpdatePopupXamlVisuals() {
         }
     }
 
-    LvUpdateOpenAppTargets(artScreen, popupScreen,
+    LvUpdateOpenAppTarget(backdropScreen, artScreen,
         !g_popupClosing && controlsOpacity > 0.9 &&
         std::abs(g_popupAnimationTarget - g_popupAnimationProgress) < 0.003);
     LvUpdateSessionSelector(g_settings.compact ? backdropScreen : artScreen, popupScreen, controlsOpacity);
@@ -15745,11 +15615,6 @@ void EndPopupSeek(bool commit) {
 
 void HandlePopupOutsidePointerDown(HWND hwnd, POINT cursor) {
     if (!g_expanded || g_popupClosing || g_popupSeekDragging) return;
-    // lv: a capa ampliada cobre a tela: o clique nela só a fecha. Fora dela (na barra), fecha tudo.
-    if (LvArtZoomOpen()) {
-        if (PtInRect(&g_lvZoom.window, cursor)) return;
-        LvCloseArtZoom(true);
-    }
     RECT popupRect{};
     if (g_popupXamlRoot) {
         popupRect = CurrentPopupSurfaceScreenRect();
@@ -15766,7 +15631,6 @@ void HandlePopupOutsidePointerDown(HWND hwnd, POINT cursor) {
 void FinishCloseExpandedPopup(HWND hwnd);
 
 void BeginCloseExpandedPopup() {
-    LvCloseArtZoom(true);
     if (g_popupClosing) return; // Repeated outside clicks must not restart the curve.
     // lv: the taskbar is gone all the same (without the Autohide mod): nowhere to land, so no morph.
     if (LvTaskbarOffScreen()) {
@@ -19779,8 +19643,7 @@ void DestroyExpandedPopup() {
     g_popupXamlJellyScale = nullptr;
     g_popupXamlCanvas = nullptr;
     g_lvSelector = nullptr;
-    g_lvOpenArtTarget = nullptr;
-    g_lvOpenTextTarget = nullptr;
+    g_lvOpenAppTarget = nullptr;
     g_lvSelectorPanel = nullptr;
     g_lvSelectorBuiltKey.clear();
     g_lvAppIcons.clear();
@@ -26554,7 +26417,7 @@ void Wh_ModUninit() {
     if (g_unloading.exchange(true)) {
         return;
     }
-    LvStopArtZoom();
+    LvStopLaunch();
 
     g_modActive = false;
     StopPopupOverlayWgcBorderlessAccessThread();

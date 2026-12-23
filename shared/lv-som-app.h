@@ -1,5 +1,5 @@
 // lv: de qual botão da barra é este processo? O botão se chama "Appid: <AppUserModelID>"; um som é dele quando o processo que toca (ou um
-// pai com o mesmo programa: Chrome, Discord) tem esse nome: o do pacote, o de uma janela, o caminho do programa (também na forma
+// pai com o mesmo programa: Chrome, Discord; ou o dono de um ajudante sem janela: TIDALPlayer) tem esse nome: o do pacote, o de uma janela, o caminho do programa (também na forma
 // "{pasta conhecida}\\resto") ou o do atalho fixado. Precisa de ComPtr, <vector>, <string>, <shlobj.h>, <propsys.h>, <appmodel.h> e -lshell32.
 #include <tlhelp32.h>
 struct KnownFolder { std::wstring path, guid; };
@@ -123,6 +123,26 @@ struct LvProcesses {
     }
 };
 
+// A helper with a name of its own (TIDAL's sound comes from resources\\...\\TIDALPlayer.exe): it lives under its parent's folder
+// and shows no window. A game under Steam's folder has a window, so it is never Steam's; what Windows' own folder holds is not Explorer's.
+bool IsHelperOf(DWORD pid, DWORD parent) {
+    const std::wstring exe = ProcessPath(pid), owner = ProcessPath(parent);
+    const size_t dir = owner.rfind(L'\\') + 1;
+    if (exe.empty() || !dir || exe.size() <= dir || _wcsnicmp(exe.c_str(), owner.c_str(), dir) != 0) return false;
+    wchar_t windows[MAX_PATH];
+    const UINT n = GetWindowsDirectoryW(windows, ARRAYSIZE(windows));
+    if (n && n < ARRAYSIZE(windows) && _wcsnicmp(owner.c_str(), windows, n) == 0) return false;
+    struct Find { DWORD pid; bool found; } find{pid, false};
+    EnumWindows([](HWND hwnd, LPARAM param) -> BOOL {
+        auto& f = *reinterpret_cast<Find*>(param);
+        DWORD of = 0;
+        GetWindowThreadProcessId(hwnd, &of);
+        f.found = of == f.pid && IsWindowVisible(hwnd);
+        return !f.found;
+    }, reinterpret_cast<LPARAM>(&find));
+    return !find.found;
+}
+
 // `target`: ShortcutTarget(aumid), guardado por quem chama.
 bool ProcessOfApp(const LvProcesses& procs, DWORD pid, const std::wstring& aumid, const std::wstring& target) {
     const LvProcesses::Proc* self = procs.Find(pid);
@@ -133,8 +153,10 @@ bool ProcessOfApp(const LvProcesses& procs, DWORD pid, const std::wstring& aumid
         // Only up through the same program (its helper processes), never to its launcher. A WebView2's sound is of the
         // program that shows it.
         const bool web = info && _wcsicmp(info->name.c_str(), L"msedgewebview2.exe") == 0;
-        pid = info && parent && self && (web || _wcsicmp(parent->name.c_str(), self->name.c_str()) == 0) ? info->parent : 0;
-        if (web) self = parent;
+        const bool same = parent && self && _wcsicmp(parent->name.c_str(), self->name.c_str()) == 0;
+        const bool helper = parent && !web && !same && IsHelperOf(pid, info->parent);
+        pid = parent && (web || same || helper) ? info->parent : 0;
+        if (web || helper) self = parent;
     }
     return false;
 }

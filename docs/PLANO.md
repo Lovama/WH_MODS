@@ -63,6 +63,7 @@ Feito, recusado ou decidido; detalhes em `PROBLEMAS.md` e `DECISOES.md`.
 - World of Tanks não volta da área de trabalho → feito (P-028). Desligar lento → feito (P-029), falta reiniciar.
 - Windows Animations → desligado a pedido dele (P-026). Gerenciador de Tarefas → feito (P-041).
 - Hash no menu, renomear em lote, PDF, texto da imagem, mapa de espaço, remover fundo, favoritos → recusados.
+- Capa ampliada na ilha → tirada a pedido dele (22/12).
 - Cor de destaque tirada do fundo → testada e recusada (o roxo fica).
 - Mover o Windhawk de disco → já está no NVMe.
 - Rodada de testes guiada → só se ele pedir.
@@ -70,6 +71,8 @@ Feito, recusado ou decidido; detalhes em `PROBLEMAS.md` e `DECISOES.md`.
 
 ## Últimas sessões (detalhes no HISTORICO)
 
+- **22/12 fim da noite:** som do TIDAL na barra (P-050), volume do app em cima da miniatura, ilha lv.25 (clique abre o app maximizado, P-051), fundo
+  animado 1.1 mais vivo. O Explorer caiu uma vez na troca da ilha (P-052, monitorando).
 - **22/12 noite:** Barra de captura 2.1 (HDR, rolagem), Avisos de vidro 1.5 (calar, programa pesado), som ao lado do risco da barra, quem segura o
   desligamento, e os cartões que não devolviam a placa de vídeo (P-045 a P-047).
 - **22/12 fim da tarde:** Som da partida 1.2.1 (P-042, P-044), Windows Animations desligado, paginação menor, Gerenciador de Tarefas.
