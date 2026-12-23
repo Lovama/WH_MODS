@@ -707,4 +707,5 @@ do PC, não me peça nada, faça tudo sozinho, audite tudo por favor". O mapa e 
 - **Pequenos que eu tinha anotado:** Executar lv.10, Marquee lv.11 e miniaturas lv.4 (sair limpo, P-062); Window Motion lv.18 (devolve a placa); conversor:
   "Organizar" sem pasta vazia, "Reduzir" não regrava o que já cabe, a pastilha das abas em 50 ms. Teste novo: `executar.py`.
 - **Erro meu, sério (P-069):** a troca do `tar.exe` pela biblioteca deixou, por cerca de meia hora, um .zip malicioso gravar fora da pasta. Achei relendo a noite
+- **Cartão de cópia 1.4.3 (P-070):** o botão Desfazer funciona com outra janela na frente (antes, 0 de 3 arquivos voltavam); o vigia da Lixeira saiu da pilha. Teste novo: `desfazer.py`.
   inteira, provei, consertei e instalei; teste novo `zip_fora.py`. Nenhum .zip foi extraído pelo dono nesse intervalo.

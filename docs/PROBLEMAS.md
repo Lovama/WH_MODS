@@ -10,6 +10,7 @@ Problema novo: o próximo número, no topo da tabela e no topo da lista. Status:
 
 | ID | Data | Mod | Problema | Status |
 |---|---|---|---|---|
+| P-070 | 23/12 | Cartão de cópia | O botão Desfazer não fazia nada se outra janela estivesse na frente | resolvido |
 | P-069 | 23/12 | lv-convert | "Extrair aqui" gravava por cima de um arquivo fora da pasta, se o .zip trouxesse um caminho completo (defeito de 2 h de vida) | resolvido |
 | P-068 | 23/12 | Fundo animado | O fundo podia cair quando o driver da placa é trocado, e sumia se um desligamento fosse cancelado | resolvido (parte só revista) |
 | P-067 | 23/12 | lv-convert | "Caber em 10 MB" dizia que coube quando não coube; e o GIF de gravação de tela saía acelerado | resolvido |
@@ -81,6 +82,14 @@ Problema novo: o próximo número, no topo da tabela e no topo da lista. Status:
 | P-001 | 10–14/12 | Island, Instant Thumbnail Previews | Travamento ao ligar o PC; quedas do XAML | resolvido |
 
 ---
+
+### P-070 · Desfazer não fazia nada com outra janela na frente · resolvido
+- **Sintoma:** nenhum relatado; achado com um teste novo, ao reler as mudanças da noite.
+- **Causa:** o botão trazia a pasta para a frente e simulava Ctrl+Z, mas o foco voltava para a moldura (`CabinetWClass`), não para a lista, e a tecla se perdia. Já era
+  assim antes; a conferência da 1.4.2 (a pasta já está na frente?), feita na mesma hora, somou uma segunda falha.
+- **Solução (1.4.3):** o comando de desfazer do Explorador (`WM_COMMAND` 0x701B) para o `SHELLDLL_DefView` da aba da frente.
+- **Resultado:** `desfazer.py`: antes 0 de 3 arquivos voltavam com outra janela na frente; agora 3 de 3, em todas as voltas.
+- **Lição:** simular teclas depende do foco, que não acompanha a janela da frente. Se há um comando para a janela certa, mandar o comando.
 
 ### P-069 · Extrair podia mexer num arquivo fora da pasta · resolvido
 - **Sintoma:** nenhum visto pelo dono; achado por mim ao reler as mudanças da noite, e provado: um .zip com um nome começando por `/` (`/Users/...`) gravava

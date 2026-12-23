@@ -57,6 +57,7 @@ toma o PC começa por ela.
 | `abas.ps1 [-Segura s]` | A pergunta "Fechar N abas?" fora da tela; `-Segura 100` para trocar o mod com ela aberta (P-062) | não (PC parado) |
 | `dobro.py <id>...` | Mod de ferramenta: um segundo processo tem de desistir em 10 s (P-061) | não |
 | `bin/janela-some.exe` | Window Motion: a janela fechada no meio de um aviso não faz o mod escrever em memória alheia (P-057) | não |
+| `desfazer.py [voltas]` | O aviso "Movido para a Lixeira" e o botão Desfazer no Explorador, com a pasta e com outra janela na frente, e sem Lixeira | sim |
 | `pilula.py` | A pílula da Barra de downloads ao lado do Cartão de cópia | não |
 | `noite.py [escuro]` | O Noite: o volume máximo com tons inaudíveis e uma escuta; `escuro`: apagar e acender com um monitor falso | não |
 | `brilho.py` | O brilho dos Avisos com um monitor falso que apaga, volta, mente e fica surdo | não |

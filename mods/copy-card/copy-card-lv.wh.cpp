@@ -2,7 +2,7 @@
 // @id              copy-card-lv
 // @name            Cartão de cópia (lv)
 // @description     As cópias e movimentações do Explorador aparecem num cartão de vidro ao vivo (velocidade, tempo que falta, pausar e cancelar) no lugar da janela do Windows, que continua fazendo o trabalho; depois de apagar, mover ou renomear, um aviso de desfazer
-// @version         1.4.2
+// @version         1.4.3
 // @author          Lovama
 // @github          https://github.com/Lovama
 // @include         explorer.exe
@@ -1042,16 +1042,22 @@ bool IsFolderWindow(HWND hwnd) {
 // Counts what was deleted for good: a USB stick or a network folder has no Recycle Bin, whatever the flags say.
 struct GoneSink final : IFileOperationProgressSink {
     int gone = 0;
+    std::atomic<ULONG> refs{1};
     HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** out) override {
         if (riid != IID_IUnknown && riid != __uuidof(IFileOperationProgressSink)) {
             *out = nullptr;
             return E_NOINTERFACE;
         }
         *out = this;
+        AddRef();
         return S_OK;
     }
-    ULONG STDMETHODCALLTYPE AddRef() override { return 2; }  // On the stack: outlives the operation it watches.
-    ULONG STDMETHODCALLTYPE Release() override { return 1; }
+    ULONG STDMETHODCALLTYPE AddRef() override { return ++refs; }
+    ULONG STDMETHODCALLTYPE Release() override {
+        const ULONG left = --refs;
+        if (!left) delete this;
+        return left;
+    }
     HRESULT STDMETHODCALLTYPE StartOperations() override { return S_OK; }
     HRESULT STDMETHODCALLTYPE FinishOperations(HRESULT) override { return S_OK; }
     HRESULT STDMETHODCALLTYPE PreRenameItem(DWORD, IShellItem*, LPCWSTR) override { return S_OK; }
@@ -1081,9 +1087,10 @@ HRESULT STDMETHODCALLTYPE PerformOperations_Hook(IFileOperation* self) {
         const auto it = g_undoNotes.find(self);
         deletes = it != g_undoNotes.end() && it->second.kind == 1 && (it->second.flags & FOF_ALLOWUNDO);
     }
-    GoneSink sink;
+    ComPtr<GoneSink> sink;
+    if (deletes) sink.Attach(new GoneSink);
     DWORD cookie = 0;
-    const bool watching = deletes && SUCCEEDED(self->Advise(&sink, &cookie));
+    const bool watching = sink && SUCCEEDED(self->Advise(sink.Get(), &cookie));
     HRESULT hr = PerformOperations_Original(self);
     if (watching) self->Unadvise(cookie);
     UndoNote note;
@@ -1098,7 +1105,7 @@ HRESULT STDMETHODCALLTYPE PerformOperations_Hook(IFileOperation* self) {
     Wh_Log(L"Desfazer: PerformOperations hr=%08X tipo=%d itens=%d flags=%08X", static_cast<unsigned>(hr), note.kind,
            note.count, note.flags);
     BOOL aborted = FALSE;
-    if (sink.gone) return hr;  // Windows has asked "delete permanently?"; there is nothing to undo.
+    if (sink && sink->gone) return hr;  // Windows has asked "delete permanently?"; there is nothing to undo.
     if (FAILED(hr) || note.kind <= 0 || !note.count || !(note.flags & FOF_ALLOWUNDO) || !g_settings.undoToast ||
         (SUCCEEDED(self->GetAnyOperationsAborted(&aborted)) && aborted)) {
         return hr;
@@ -2032,14 +2039,16 @@ LRESULT CALLBACK CardWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) 
                     }
                     if (IsWindow(origin)) {
                         SetForegroundWindow(origin);
-                        if (GetForegroundWindow() != origin) return 0;  // Ctrl+Z must not go to another app.
-                        INPUT in[4]{};
-                        for (auto& k : in) k.type = INPUT_KEYBOARD;
-                        in[0].ki.wVk = VK_CONTROL;
-                        in[1].ki.wVk = 'Z';
-                        in[2].ki.wVk = 'Z', in[2].ki.dwFlags = KEYEVENTF_KEYUP;
-                        in[3].ki.wVk = VK_CONTROL, in[3].ki.dwFlags = KEYEVENTF_KEYUP;
-                        SendInput(4, in, sizeof(INPUT));
+                        // Explorer's own undo command, to the list of the tab in front. Ctrl+Z got lost when the folder was
+                        // not the window in front: the focus comes back to its frame, not to the list.
+                        HWND view = nullptr;
+                        EnumChildWindows(origin, [](HWND h, LPARAM out) -> BOOL {
+                            wchar_t name[32];
+                            if (!GetClassNameW(h, name, ARRAYSIZE(name)) || _wcsicmp(name, L"SHELLDLL_DefView")) return TRUE;
+                            *reinterpret_cast<HWND*>(out) = h;
+                            return FALSE;
+                        }, reinterpret_cast<LPARAM>(&view));
+                        if (view) PostMessageW(view, WM_COMMAND, 0x701B, 0);  // FCIDM_SHVIEW_UNDO.
                     }
                     g_card.hover = -1;
                     OnUpdate();
@@ -2048,8 +2057,8 @@ LRESULT CALLBACK CardWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) 
                     {
                         std::lock_guard lock(g_dataMutex);
                         const size_t total = std::count_if(g_card.sections.begin(), g_card.sections.end(),
-                        [&](const Section& s) { return s.hwnd == sec.hwnd && !s.info.undo; });
-                    g_commands.push_back({sec.hwnd, sec.op, sec.info.title, total, hit % 3});
+                                                           [&](const Section& s) { return s.hwnd == sec.hwnd && !s.info.undo; });
+                        g_commands.push_back({sec.hwnd, sec.op, sec.info.title, total, hit % 3});
                     }
                     SetEvent(g_readerWake);
                 }
