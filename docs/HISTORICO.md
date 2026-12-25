@@ -723,4 +723,4 @@ Pedido do dono: "deixe tudo em ordem e crie um .html com links e todos passo a p
 - **`INSTALAR.md`:** não dizia que a Área de transferência e o Em uso precisam do conversor; ganhou o ponto de restauração.
 - **Erro meu:** disse ao dono que o zip da v1.7 tinha a falha P-069; não tem (ela nasceu e morreu em 23/12, depois da v1.7). Corrigido na conversa.
 - **Conversa de 24/12:** aulas com o volume que estoura. Sugerido usar o Noite como está; se o começo do estouro incomodar, Equalizer APO com limitador. Nada criado.
-Ficou: juntar ao `main` (o dono decide); a release v1.8.
+Ficou: a release v1.8. Push: sim, no `main`, com o "sim, pode juntar ao main" do dono.

@@ -24,7 +24,7 @@ como está, em `docs/REVISAO.md`. Se um estranhar: `python tools/versoes.py volt
 
 - **Extrair aqui e a marca "veio da internet":** passar aos arquivos extraídos? (REVISAO, seção 4)
 - **Release v1.8 do conversor** (P-065, P-066, P-067, P-069): o código foi enviado em 23/12 ("Publicar no GitHub"); falta o sim dele para a release.
-- **INSTALAR.html (25/12):** o guia para outro PC está pronto no ramo `claude/epic-allen-hhzrgm`; falta juntar ao `main`. Nunca foi seguido num Windows
+- **INSTALAR.html (25/12):** o guia para outro PC está no `main`. Nunca foi seguido num Windows
   limpo: anotar onde o primo do dono travar.
 - **PDF → Markdown no conversor:** só se ele converte PDF toda semana (perguntado em 22/12).
 - **Leitor (lv):** escolher como padrão dos `.md` (o Windows só deixa ele mesmo) e dizer se o vidro do Windows serve (DECISOES, "Leitor de .md").
