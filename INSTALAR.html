@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Instalar os mods do Windhawk (lv)</title>
+<style>
+:root{--bg:#121214;--card:#1b1b1f;--line:#303036;--text:#ececf0;--dim:#a9a9b4;--accent:#b48cf2;--warn:#e6b566;--code:#0c0c0e}
+*{box-sizing:border-box}
+html{scroll-padding-top:64px}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.6 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif}
+main,header,.bar>div,footer{max-width:820px;margin:0 auto;padding:0 20px}
+header{padding-top:40px;padding-bottom:20px}
+h1{font-size:30px;line-height:1.2;margin:0 0 10px}
+h2{font-size:22px;line-height:1.3;margin:0 0 12px}
+h3{font-size:17px;margin:24px 0 8px}
+p{margin:0 0 12px}
+a{color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.bar{position:sticky;top:0;background:var(--bg);border-bottom:1px solid var(--line);z-index:2}
+.bar>div{display:flex;gap:18px;overflow-x:auto;padding-top:11px;padding-bottom:11px;font-size:14px;white-space:nowrap}
+.bar a{color:var(--dim);text-decoration:none}
+.bar a:hover{color:var(--text)}
+section{padding:32px 0;border-bottom:1px solid var(--line)}
+ol,ul{margin:0 0 14px;padding-left:24px}
+li{margin:5px 0}
+.dim{color:var(--dim)}
+.note{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:12px 16px;margin:14px 0}
+.warn{border-color:#6b5530}
+.warn b:first-child{color:var(--warn)}
+code,kbd{font-family:"Cascadia Mono",Consolas,monospace;font-size:14px;overflow-wrap:anywhere}
+kbd{border:1px solid var(--line);border-radius:4px;padding:1px 5px;background:var(--card)}
+.cmd{position:relative;background:var(--code);border:1px solid var(--line);border-radius:8px;margin:10px 0 14px}
+.cmd pre{margin:0;padding:14px 100px 14px 16px;overflow-x:auto}
+.cmd button{position:absolute;top:8px;right:8px}
+button,.btn{font:inherit;font-size:14px;line-height:1.4;color:var(--text);background:#2a2a31;border:1px solid var(--line);border-radius:6px;padding:5px 12px;cursor:pointer;text-decoration:none;display:inline-block;white-space:nowrap}
+button:hover,.btn:hover{background:#383841}
+.main{background:var(--accent);border-color:var(--accent);color:#17101f;font-weight:600}
+.main:hover{background:#c5a5f7}
+.done{display:flex;gap:10px;align-items:center;margin-top:18px;cursor:pointer;width:fit-content}
+input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent);flex:none;margin:0}
+.mod{display:grid;grid-template-columns:18px 1fr auto;gap:4px 12px;padding:14px 0;border-top:1px solid var(--line);align-items:start}
+.mod input{margin-top:4px}
+.mod p{margin:2px 0 0;font-size:14px;line-height:1.5}
+.mod label{font-weight:600;cursor:pointer}
+.mod .acts{display:flex;gap:8px}
+.mod .w{color:var(--warn)}
+@media(max-width:600px){.mod{grid-template-columns:18px 1fr}.mod .acts{grid-column:2;margin-top:6px}h1{font-size:25px}}
+footer{padding-top:24px;padding-bottom:48px;font-size:14px}
+</style>
+</head>
+<body>
+<header>
+<h1>Instalar os mods do Windhawk (lv)</h1>
+<p>Siga na ordem. Só os passos 1 a 3 são obrigatórios; depois instale apenas os mods que quiser. As caixas marcadas ficam salvas neste navegador.</p>
+<p class="dim"><b>Precisa de:</b> Windows 11 de 64 bits atualizado, conta de administrador e internet.</p>
+</header>
+<nav class="bar" aria-label="Passos"><div>
+<a href="#p1">1. Restauração</a><a href="#p2">2. Windhawk</a><a href="#p3">3. Primeiro mod</a><a href="#p4">4. Conversor</a><a href="#p5">5. Mods</a><a href="#problemas">Problemas</a><a href="#depois">Atualizar e remover</a>
+</div></nav>
+<main>
+
+<section id="p1">
+<h2>1. Criar um ponto de restauração</h2>
+<p>Se algo der muito errado, o Windows volta a este momento.</p>
+<ol>
+<li>Abra o <b>Iniciar</b>, digite <b>Criar ponto de restauração</b> e abra o resultado.</li>
+<li>Na lista, selecione o disco <b>C:</b> (Sistema). Se a proteção estiver <b>Desativada</b>, clique em <b>Configurar</b>, marque <b>Ativar a proteção do sistema</b>, deixe o uso máximo em uns 5% e clique em <b>OK</b>.</li>
+<li>Clique em <b>Criar</b>, dê o nome <b>Antes dos mods</b> e confirme.</li>
+<li>Espere a mensagem de que o ponto foi criado com êxito.</li>
+</ol>
+<div class="note"><b>Não é um backup.</b> O ponto guarda programas, drivers e configurações do sistema, não seus documentos e fotos.</div>
+<label class="done"><input type="checkbox" data-k="p1"> Ponto de restauração criado</label>
+</section>
+
+<section id="p2">
+<h2>2. Instalar o Windhawk</h2>
+<p>É o programa gratuito que compila e carrega os mods.</p>
+<ol>
+<li>Baixe no site oficial: <a href="https://windhawk.net" target="_blank" rel="noopener">windhawk.net</a>.</li>
+<li>Instale na <b>pasta padrão</b>, sem escolher o modo portátil. O conversor do passo 4 procura o Windhawk lá.</li>
+<li>Abra o Windhawk uma vez para conferir.</li>
+</ol>
+<label class="done"><input type="checkbox" data-k="p2"> Windhawk instalado</label>
+</section>
+
+<section id="p3">
+<h2>3. Instalar o primeiro mod</h2>
+<p>Todos os mods são instalados assim. Comece pelo <b>Tema (lv)</b>.</p>
+<ol>
+<li>No <a href="#p5">passo 5</a>, clique em <b>Copiar código</b> ao lado do mod. Se o botão não funcionar, clique em <b>Abrir</b>, depois <kbd>Ctrl</kbd>+<kbd>A</kbd> e <kbd>Ctrl</kbd>+<kbd>C</kbd>.</li>
+<li>No Windhawk, clique em <b>Criar um novo mod</b> (<i>Create a New Mod</i>).</li>
+<li>Clique no texto do editor, aperte <kbd>Ctrl</kbd>+<kbd>A</kbd> para selecionar o exemplo e <kbd>Ctrl</kbd>+<kbd>V</kbd> para colar por cima.</li>
+<li>Clique em <b>Compilar mod</b> (<i>Compile Mod</i>) e espere terminar. Pode demorar um pouco.</li>
+<li>Saia do editor e confira se o mod está <b>ativado</b>.</li>
+</ol>
+<div class="note warn"><b>Um mod de cada vez.</b> Use o PC por alguns minutos antes de instalar o próximo. Se algo ficar estranho, você saberá qual foi.</div>
+<div class="note"><b>Já usa o mod original?</b> Desative-o antes. A lista do passo 5 diz qual é, quando existe.</div>
+<label class="done"><input type="checkbox" data-k="p3"> Primeiro mod funcionando</label>
+</section>
+
+<section id="p4">
+<h2>4. Instalar o conversor (só para 4 mods)</h2>
+<p>O <b>Espiar com Espaço</b>, a <b>Área de transferência</b> e o <b>Em uso</b> precisam dele. No <b>Context Menu</b>, ele faz Converter, Extrair, Compactar e Ferramentas. Se não quer nenhum desses, pule.</p>
+<ol>
+<li>Baixe e instale o <a href="https://git-scm.com/download/win" target="_blank" rel="noopener">Git para Windows</a>. Pode deixar todas as opções como estão.</li>
+<li>Abra o <b>Git Bash</b> pelo Iniciar, normalmente (não como administrador).</li>
+<li>Copie o comando abaixo, clique com o botão direito na janela preta, escolha <b>Paste</b> e aperte <kbd>Enter</kbd>:
+<div class="cmd"><pre><code>cd ~ &amp;&amp; git clone https://github.com/Lovama/WH_MODS.git &amp;&amp; cd WH_MODS &amp;&amp; bash tools/build-converter.sh</code></pre><button type="button" data-copy>Copiar</button></div></li>
+<li>Espere aparecer uma linha que começa com <code>installed</code> e termina em <code>lv-convert.exe</code>.</li>
+</ol>
+<div class="note"><b>Pode ignorar:</b> <code>python: command not found</code>, <code>mapa não guardado</code> e <code>ficha: falhou</code>. São registros internos do projeto.</div>
+<details>
+<summary><b>Plano B, se o Git Bash não funcionar</b></summary>
+<ol style="margin-top:10px">
+<li>Baixe o <code>lv-convert-1.7-win-x64.zip</code> na <a href="https://github.com/Lovama/WH_MODS/releases/tag/v1.7" target="_blank" rel="noopener">página da versão 1.7</a> e extraia.</li>
+<li>Aperte <kbd>Win</kbd>+<kbd>R</kbd>, cole <code>%LOCALAPPDATA%\Programs</code> e aperte Enter.</li>
+<li>Crie ali a pasta <code>lv-convert</code> e copie para dentro dela o <code>lv-convert.exe</code> e o <code>lv-stage.dll</code>.</li>
+</ol>
+<p class="dim">É uma versão mais antiga, não testada com os mods atuais. Nela, Compactar e Extrair falham com emoji ou japonês no nome, Renomear em lote pode deixar nomes provisórios se um arquivo estiver em uso, e "Caber em 10 MB" pode passar do tamanho em vídeos longos.</p>
+</details>
+<label class="done"><input type="checkbox" data-k="p4"> Conversor instalado</label>
+</section>
+
+<section id="p5">
+<h2>5. Escolher os mods</h2>
+<p>São independentes: instale só os que quiser, como no passo 3. <span class="dim" id="count"></span></p>
+<p id="status" class="dim" role="status"></p>
+<noscript><p>Esta lista precisa de JavaScript. Os mods também estão em <a href="https://github.com/Lovama/WH_MODS">github.com/Lovama/WH_MODS</a>.</p></noscript>
+<div id="mods"></div>
+</section>
+
+<section id="problemas">
+<h2>Se der problema</h2>
+<h3>Algo ficou estranho depois de um mod</h3>
+<p>Abra o Windhawk e <b>desative o último mod instalado</b>.</p>
+<h3>A barra de tarefas ou a área de trabalho sumiu</h3>
+<ol>
+<li>Aperte <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd> para abrir o Gerenciador de Tarefas.</li>
+<li>Clique em <b>Executar nova tarefa</b>, digite <code>explorer.exe</code> e clique em OK. <b>Não</b> marque a opção de administrador.</li>
+<li>Se sumir de novo, use <b>Executar nova tarefa</b> com o caminho abaixo e desative o último mod:
+<div class="cmd"><pre><code>"C:\Program Files\Windhawk\windhawk.exe"</code></pre><button type="button" data-copy>Copiar</button></div></li>
+</ol>
+<h3>O mod não compila</h3>
+<p>Confira se o exemplo do editor foi apagado e se o código foi colado inteiro, um mod só por vez. Se continuar, envie uma foto do erro a quem passou este guia.</p>
+<h3>O mod compila, mas não faz nada</h3>
+<p>Veja se está ativado, reinicie o PC e confira o aviso dele na lista do passo 5. O antivírus ou o Controle Inteligente de Aplicativos do Windows também podem bloquear mods.</p>
+<h3>Voltar o Windows ao ponto de restauração</h3>
+<ol>
+<li>Abra de novo <b>Criar ponto de restauração</b> e clique em <b>Restauração do Sistema</b>.</li>
+<li>Escolha <b>Antes dos mods</b> e siga até o fim. O PC reinicia.</li>
+</ol>
+<p><b>Se o Windows abre, mas nada responde:</b> na tela de login, segure <kbd>Shift</kbd> e clique em <b>Reiniciar</b>. Depois: Solução de Problemas → Opções avançadas → Restauração do Sistema. Se pedir a chave do BitLocker, ela costuma estar em <a href="https://account.microsoft.com/devices/recoverykey" target="_blank" rel="noopener">account.microsoft.com/devices/recoverykey</a>.</p>
+</section>
+
+<section id="depois">
+<h2>Atualizar e remover</h2>
+<h3>Atualizar um mod</h3>
+<p>Os mods não se atualizam sozinhos. Copie o código de novo no passo 5, abra o mod no Windhawk, clique em <b>Editar</b>, cole por cima e compile.</p>
+<h3>Atualizar o conversor</h3>
+<p>No Git Bash:</p>
+<div class="cmd"><pre><code>cd ~/WH_MODS &amp;&amp; git pull &amp;&amp; bash tools/build-converter.sh</code></pre><button type="button" data-copy>Copiar</button></div>
+<h3>Remover</h3>
+<ul>
+<li><b>Um mod:</b> no Windhawk, abra o mod e clique em <b>Remover</b>.</li>
+<li><b>Tudo:</b> desative os mods, desinstale o Windhawk em Configurações → Aplicativos e apague a pasta <code>%LOCALAPPDATA%\Programs\lv-convert</code>.</li>
+</ul>
+</section>
+</main>
+<footer class="dim">Mods de Lovama: <a href="https://github.com/Lovama/WH_MODS" target="_blank" rel="noopener">github.com/Lovama/WH_MODS</a>. Alguns são versões de mods da comunidade, com crédito na página de cada um. Foram feitos e testados num PC só: em outro, podem ter defeitos ainda não vistos.</footer>
+
+<script>
+const RAW = 'https://raw.githubusercontent.com/Lovama/WH_MODS/main/mods/';
+// [arquivo, nome, o que faz, aviso, original a desativar]
+const GROUPS = [
+ ['Bons para começar', '', [
+  ['lv-theme/lv-theme', 'Tema (lv)', 'Uma cor de destaque e um vidro para todos os mods.'],
+  ['night/night-lv', 'Noite (lv)', 'Win+Alt+N: apaga a tela com o PC ligado e define um volume máximo.'],
+  ['capture-bar/capture-bar-lv', 'Barra de captura (lv)', 'Win+Shift+S: foto, vídeo e GIF, com editor na tela.'],
+  ['taskbar-smooth-motion/taskbar-smooth-motion-lv', 'Taskbar Smooth Motion (lv)', 'Os ícones da barra deslizam quando um app abre ou fecha.'],
+  ['win-hold-shortcuts/win-hold-shortcuts-lv', 'Atalhos ao segurar Win (lv)', 'Segurar a tecla Windows mostra os atalhos, com busca.'],
+  ['desktop-marquee-fade/desktop-marquee-fade-lv', 'Desktop Marquee (lv)', 'O retângulo de seleção da área de trabalho na cor de destaque, com fade.', '', 'Desktop Marquee Fade'],
+  ['smooth-cursor/smooth-cursor-lv', 'Bolinha suave (lv)', 'A bolinha de carregar gira mais suave.', 'Só muda ponteiros animados em que a bolinha é um anel com um arco colorido.'],
+  ['smooth-scroll/smooth-scroll-lv', 'Rolagem suave (lv)', 'A roda do mouse desliza nas listas antigas do Windows.']]],
+ ['Barra de tarefas e som', '', [
+  ['glass-osd/glass-osd-lv', 'Avisos de vidro (lv)', 'Volume, volume por app e brilho num cartão de vidro.', '', 'Taskbar Volume Control'],
+  ['island-media-controls/island-media-controls-lv', 'Media Island (lv)', 'O que está tocando, com controles, na barra.', '', 'Island Media Controls'],
+  ['windows-11-taskbar-styler/windows-11-taskbar-styler-lv', 'Taskbar Styler (lv)', 'Temas para a barra de tarefas.', 'Já vem com o tema DockLike; dá para trocar nas configurações.', 'Windows 11 Taskbar Styler'],
+  ['instant-taskbar-thumbnail-previews/instant-taskbar-thumbnail-previews-lv', 'Miniaturas da barra (lv)', 'As miniaturas das janelas aparecem sem atraso.', 'Precisa do Windows 11 24H2 ou mais novo.', 'Instant Taskbar Thumbnail Previews'],
+  ['taskbar-autohide-instant-show/taskbar-autohide-instant-show-vsync', 'Taskbar Instant Reveal (lv)', 'A barra oculta aparece na hora.', 'Só serve com "Ocultar automaticamente a barra de tarefas" ligado no Windows.', 'Taskbar Auto-Hide Instant Show'],
+  ['taskbar-progress/taskbar-progress-lv', 'Barra de downloads (lv)', 'Progresso de downloads, cópias e conversões acima da barra.']]],
+ ['Pastas e janelas', '', [
+  ['explorer-gpu/explorer-gpu-lv', 'Explorer GPU (lv)', 'O Explorador de Arquivos com rolagem e transições fluidas.', '', 'GPU Accelerated Explorer View e Confirm Closing Multiple Explorer Tabs'],
+  ['copy-card/copy-card-lv', 'Cartão de cópia (lv)', 'Cópias num cartão de vidro e um botão Desfazer.'],
+  ['window-motion/window-motion-lv', 'Window Motion (lv)', 'Animações ao abrir, minimizar, maximizar e fechar janelas.'],
+  ['alt-tab-flip-3d/alt-tab-flip-3d-vsync', 'Flip 3D Alt+Tab (lv)', 'Alt+Tab em 3D com as janelas ao vivo.', '', 'Alt+Tab Flip 3D'],
+  ['modern-run-dialog-ui/modern-run-dialog-ui-lv', 'Run Dialog (lv)', 'Um Executar (Win+R) moderno, com histórico e sugestões.', '', 'Modern Run Dialog UI'],
+  ['magic-pointer/magic-pointer-lv', 'Magic Pointer (lv)', 'Chacoalhe o mouse e selecione algo na tela para o Claude, o Gemini ou o Google Lens.', 'A imagem selecionada vai para o serviço que você escolher.', 'Magic Pointer'],
+  ['translucent-windows/translucent-windows-lv', 'Translucent Windows (lv)', 'Vidro e tema escuro nas janelas clássicas.', 'Muda cores do sistema. Se alguma continuar alterada depois de desativar, troque o tema do Windows e volte.', 'Translucent Windows']]],
+ ['Precisam do conversor', 'Faça o passo 4 antes.', [
+  ['context-menu/context-menu-lv', 'Context Menu (lv)', 'Menu do botão direito em vidro, com Converter, Extrair, Compactar e Ferramentas.', 'Se usa o Nilesoft Shell, desinstale-o antes. Sem o conversor, o menu abre, mas sem essas funções.'],
+  ['space-peek/space-peek-lv', 'Espiar com Espaço (lv)', 'Espaço mostra o arquivo sem abrir programa.', 'Não use junto com o QuickLook ou o Peek do PowerToys na mesma tecla.'],
+  ['clipboard/clipboard-lv', 'Área de transferência (lv)', 'Win+V com busca, imagens, arquivos e itens fixados.'],
+  ['in-use/in-use-lv', 'Em uso (lv)', 'Mostra quem está prendendo um arquivo ou pendrive.']]],
+ ['Casos especiais', 'Leia o aviso antes; a maioria das pessoas pode pular.', [
+  ['center-new-windows/center-new-windows-lv', 'Centralizar Novas Janelas (lv)', 'As janelas novas abrem maximizadas ou centralizadas.', 'Toda janela que pode ser maximizada passa a abrir maximizada.', 'Center New Windows'],
+  ['battle-sound/battle-sound-lv', 'Som da partida (lv)', 'Avisa quando a partida do World of Tanks vai começar.', 'Só é útil para quem joga.'],
+  ['clock-meter-click/clock-meter-click-lv', 'Clique no medidor (lv)', 'Clicar nos números de CPU e GPU do relógio abre o Gerenciador de Tarefas.', 'Precisa do Taskbar Clock Customization e do Taskbar Styler (lv) configurados.'],
+  ['lv-fundo/lv-fundo', 'Fundo animado (lv)', 'O papel de parede se move devagar.', 'Não funciona só com o mod: precisa de um programa compilado à parte. Peça ajuda a quem passou este guia.'],
+  ['rgb-lights/rgb-lights-lv', 'Luzes RGB (lv)', 'Controla as luzes das memórias e da placa de vídeo.', 'Não recomendado em outro PC: precisa do OpenRGB configurado para as peças certas e, por padrão, apaga as luzes.']]]
+];
+const $ = (t, p = {}, ...kids) => { const e = Object.assign(document.createElement(t), p); e.append(...kids); return e; };
+const load = k => { try { return localStorage.getItem('lv-' + k) === '1'; } catch { return false; } };
+const save = (k, v) => { try { localStorage.setItem('lv-' + k, v ? '1' : '0'); } catch {} };
+const status = document.getElementById('status');
+
+async function copy(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch {}
+  const t = $('textarea', { value: text });
+  t.style.cssText = 'position:fixed;top:0;opacity:0';
+  document.body.append(t); t.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch {}
+  t.remove();
+  return ok;
+}
+function flash(b, text) {
+  b.dataset.old ??= b.textContent;
+  b.textContent = text;
+  clearTimeout(b.timer);
+  b.timer = setTimeout(() => b.textContent = b.dataset.old, 2500);
+}
+const code = {};  // Baixado uma vez; um segundo clique copia na hora.
+async function copyMod(b, path, name) {
+  try {
+    if (!code[path]) {
+      b.dataset.old ??= b.textContent;
+      b.textContent = 'Baixando…';
+      const r = await fetch(RAW + path + '.wh.cpp');
+      if (!r.ok) throw 0;
+      const text = await r.text();
+      if (!text.includes('==/WindhawkMod==')) throw 0;
+      code[path] = text;
+    }
+    if (await copy(code[path])) { flash(b, 'Copiado ✓'); status.textContent = name + ' copiado. Agora cole no editor do Windhawk.'; }
+    else flash(b, 'Clique de novo');
+  } catch {
+    flash(b, 'Falhou');
+    status.textContent = 'Não deu para baixar ' + name + '. Use o botão Abrir e copie com Ctrl+A e Ctrl+C.';
+  }
+}
+const list = document.getElementById('mods');
+for (const [title, sub, mods] of GROUPS) {
+  list.append($('h3', { textContent: title }));
+  if (sub) list.append($('p', { className: 'dim', textContent: sub }));
+  for (const [path, name, what, warn, original] of mods) {
+    const id = 'm-' + path.split('/')[1];
+    const box = $('input', { type: 'checkbox', id });
+    box.dataset.k = id;
+    const info = $('div', {}, $('label', { htmlFor: id, textContent: name }), $('p', { className: 'dim', textContent: what }));
+    if (warn) info.append($('p', { className: 'w', textContent: warn }));
+    if (original) info.append($('p', { textContent: 'Desative antes, se tiver: ' + original + '.' }));
+    const b = $('button', { type: 'button', className: 'main', textContent: 'Copiar código' });
+    b.setAttribute('aria-label', 'Copiar código: ' + name);
+    b.onclick = () => copyMod(b, path, name);
+    const open = $('a', { className: 'btn', href: RAW + path + '.wh.cpp', target: '_blank', rel: 'noopener', textContent: 'Abrir' });
+    open.setAttribute('aria-label', 'Abrir o código: ' + name);
+    list.append($('div', { className: 'mod' }, box, info, $('div', { className: 'acts' }, b, open)));
+  }
+}
+const modBoxes = [...list.querySelectorAll('input')];
+const count = () => document.getElementById('count').textContent = modBoxes.filter(b => b.checked).length + ' de ' + modBoxes.length + ' marcados como instalados.';
+for (const box of document.querySelectorAll('input[data-k]')) {
+  box.checked = load(box.dataset.k);
+  box.onchange = () => { save(box.dataset.k, box.checked); count(); };
+}
+count();
+for (const b of document.querySelectorAll('[data-copy]'))
+  b.onclick = async () => flash(b, await copy(b.parentElement.querySelector('code').textContent) ? 'Copiado ✓' : 'Falhou');
+</script>
+</body>
+</html>

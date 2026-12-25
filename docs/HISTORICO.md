@@ -715,3 +715,12 @@ do PC, não me peça nada, faça tudo sozinho, audite tudo por favor". O mapa e 
 - **Noite 1.0.4 instalado às 6h39, com o ok do dono** (a tela estava acesa): o processo antigo tinha 257 linhas de execução e acordava 579 vezes por segundo; o novo nasce com 4.
   `noite.py escuro` OK. Falta ver depois de algumas noites de uso (P-056).
 - **Enviado ao GitHub em 23/12**, com o "Publicar no GitHub" do dono (antes, conferido: nenhum e-mail, segredo ou arquivo proibido nos commits). Push: sim.
+
+## 25/12 (guia para instalar em outro PC)
+Pedido do dono: "deixe tudo em ordem e crie um .html com links e todos passo a passo para tudo que ele precisar, com ponto de restauração".
+- **`INSTALAR.html`:** ponto de restauração, Windhawk, conversor, os 30 mods com um botão que copia o código do GitHub, problemas, atualizar e remover.
+  Testado no Chromium: os 30 botões copiam, o texto colado é igual ao arquivo, os links dos mods respondem, cabe em 390 px. Não testado num Windows.
+- **`INSTALAR.md`:** não dizia que a Área de transferência e o Em uso precisam do conversor; ganhou o ponto de restauração.
+- **Erro meu:** disse ao dono que o zip da v1.7 tinha a falha P-069; não tem (ela nasceu e morreu em 23/12, depois da v1.7). Corrigido na conversa.
+- **Conversa de 24/12:** aulas com o volume que estoura. Sugerido usar o Noite como está; se o começo do estouro incomodar, Equalizer APO com limitador. Nada criado.
+Ficou: juntar ao `main` (o dono decide); a release v1.8.

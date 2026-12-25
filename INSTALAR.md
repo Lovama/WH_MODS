@@ -4,7 +4,13 @@ Guia para instalar os mods em outro PC. Dá para seguir sozinho, mas foi
 escrito pensando em quem pede ajuda a uma IA (Claude, ChatGPT…): passe este
 arquivo para ela.
 
+**Prefere clicar em vez de ler?** Baixe o [INSTALAR.html](INSTALAR.html) e abra no navegador: o mesmo passo a passo,
+com um botão que copia o código de cada mod.
+
 ## Antes de começar
+
+- **Ponto de restauração:** Iniciar → "Criar ponto de restauração" → **Criar**
+  (com a proteção do disco C: ligada em **Configurar**).
 
 - **Windows 11** de 64 bits, atualizado.
 - **[Windhawk](https://windhawk.net)** instalado (gratuito). Ele compila e
@@ -31,13 +37,13 @@ Os mods são independentes: instale só os que quiser.
 As opções de cada mod ficam na aba **Configurações** (*Settings*) dele no
 Windhawk. Para desfazer, desative ou remova o mod.
 
-## Context Menu e Espiar com Espaço: instalar também o conversor
+## Context Menu, Espiar com Espaço, Área de transferência e Em uso: instalar também o conversor
 
 O menu funciona sozinho. Para ter **Converter para**, **Extrair aqui**,
 **Compactar em .zip** e o submenu **Ferramentas** (Quem está usando?,
 Renomear em lote, Limpar dados da foto, Cortar vídeo, Organizar pasta, Achar
-duplicados), e para o **Espiar com Espaço** funcionar, é preciso instalar o
-lv-convert, que é compilado com o próprio Windhawk:
+duplicados), e para o **Espiar com Espaço**, a **Área de transferência** e o
+**Em uso** funcionarem, é preciso instalar o lv-convert, que é compilado com o próprio Windhawk:
 
 1. Instale o **[Git para Windows](https://git-scm.com/download/win)** (ele
    traz o Git Bash).

@@ -8,7 +8,8 @@ comunidade (cada página credita o original); outros são novos.
 3060), na qualidade máxima. Movimentos suaves, sem molas, e hover
 instantâneo. Tamanhos de texto e linhas iguais aos do Windows.
 
-**Quer instalar no seu PC?** Veja o [INSTALAR.md](INSTALAR.md).
+**Quer instalar no seu PC?** Veja o [INSTALAR.md](INSTALAR.md) ou baixe o
+[INSTALAR.html](INSTALAR.html), com botões que copiam cada mod.
 
 ## Mods
 
@@ -68,7 +69,7 @@ upstream/    os originais em que as versões próprias se basearam, para compara
 shared/      peças de código iguais em vários mods (vidro ao vivo, relógio de quadros...)
 tools/       check.sh, install.sh, build-converter.sh, conflicts.py, upstream-check.py; test/ (as ferramentas de teste)
 docs/        CONEXOES.md (os contratos entre mods), ai/ (uma ficha por mod), PROBLEMAS.md, HISTORICO.md
-INSTALAR.md  como instalar em outro PC
+INSTALAR.md  como instalar em outro PC (INSTALAR.html: o mesmo, com botões; mod novo entra na lista dele)
 ```
 
 ## Compilar e instalar
